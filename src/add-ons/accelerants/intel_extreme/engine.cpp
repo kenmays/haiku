@@ -375,7 +375,7 @@ intel_screen_to_screen_blit(engine_token* token, blit_params* params,
 
 	for (uint32 i = 0; i < count; i++) {
 		if (!can_encode_blit(params[i])) {
-			ERROR("skipping BLT with unrepresentable coordinates\\n");
+			ERROR("skipping BLT with unrepresentable coordinates\n");
 			continue;
 		}
 
@@ -403,7 +403,7 @@ intel_fill_rectangle(engine_token* token, uint32 color,
 
 	for (uint32 i = 0; i < count; i++) {
 		if (!can_encode_fill(params[i])) {
-			ERROR("skipping fill with unrepresentable coordinates\\n");
+			ERROR("skipping fill with unrepresentable coordinates\n");
 			continue;
 		}
 
@@ -430,7 +430,7 @@ intel_invert_rectangle(engine_token* token, fill_rect_params* params,
 
 	for (uint32 i = 0; i < count; i++) {
 		if (!can_encode_fill(params[i])) {
-			ERROR("skipping invert with unrepresentable coordinates\\n");
+			ERROR("skipping invert with unrepresentable coordinates\n");
 			continue;
 		}
 

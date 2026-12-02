@@ -33,6 +33,7 @@ class QueueCommands {
 
 	private:
 		ring_buffer	&fRingBuffer;
+		bool			fFailed;
 };
 
 

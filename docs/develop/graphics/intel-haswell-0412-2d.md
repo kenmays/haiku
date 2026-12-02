@@ -40,9 +40,9 @@ Intel's published HD Graphics 4600 specification lists up to three displays, wit
 | HDMI | 4096 x 2304 @ 24 Hz |
 | VGA | 1920 x 1200 @ 60 Hz |
 
-These are GPU/processor capability ceilings, not guaranteed modes for every motherboard. Actual modes must be filtered by detected connector, VBT routing, EDID, link rate, pixel clock, pipe/transcoder constraints, and simultaneous-display bandwidth. Do not hard-code a universal 4K mode list.
+These are the Intel-published limits for the Core i7-4770 / HD Graphics 4600 reference configuration (PCI device ID 0x412). Treat these figures as the specification authority for this project. They are not a promise that a particular motherboard exposes every connector; board wiring, firmware/VBT, attached sink, EDID, and link configuration still determine which of the published outputs are physically usable. The published maximum is three displays. The 2 GB "Graphics Video Max Memory" figure is a maximum shared-memory allocation specification, not dedicated VRAM and not a fixed amount that the driver may reserve. Actual mode setting must validate the requested mode against the Intel output ceiling as well as EDID, connector routing, pixel clock, link rate, and pipe/transcoder limits. Do not advertise a mode above the applicable Intel output maximum.
 
-Recommended mode-validation coverage: 640x480, 800x600, 1024x768, 1280x720, 1366x768, 1600x900, 1920x1080, 1920x1200, 2560x1440, 2560x1600, and 3840x2160 at only those refresh rates accepted by the connector/link/EDID validation. HDMI 4K at 24 Hz must not be represented as 4K60.
+Recommended mode-validation coverage: 640x480, 800x600, 1024x768, 1280x720, 1366x768, 1600x900, 1920x1080, 1920x1200, 2560x1440, 2560x1600, and 3840x2160, with refresh rates restricted by the applicable Intel output maximum and the sink's EDID. For the i7-4770 reference: HDMI must not exceed 4096x2304@24Hz; DisplayPort/eDP must not exceed 3840x2160@60Hz; VGA must not exceed 1920x1200@60Hz. Intel's output table does not publish a DVI maximum for this SKU, so do not infer one from the HDMI or DP limits.
 
 Framebuffer storage targets:
 - Primary format: Haiku `B_RGB32` (validate byte order against the existing accelerant and display plane).
@@ -65,6 +65,8 @@ Required work:
 
 ## Overlay work
 
+Intel's Haswell programmer reference describes display sprite planes as the video-overlay mechanism. The Intel 4th-generation developer guide and the Haswell PRM are the register-level authority for sprite plane programming; the HD Graphics 4600 product specification remains the authority for product-level output limits. Do not infer overlay format support, scaling ranges, or sprite-plane count from the product specification alone.
+
 Separate the old overlay engine path from Haswell display sprite-plane support.
 
 Before advertising overlay support on Haswell:
@@ -84,6 +86,7 @@ Initial conservative overlay format candidates to validate against the Haswell p
 - Reject malformed/disabled ring configurations and reserve even-sized (8-byte aligned) packet slots.
 - Pad odd-dword packets with a NOOP so the next command remains aligned.
 - On a ring-space timeout, abandon the queued batch and do not publish a new tail pointer; this avoids continuing to write into a potentially full ring.
+- On a failed queue batch, restore the software-side ring position/space accounting because the batch tail was never published.
 - This change is not yet hardware-tested. The full Haiku build and 8086:0412 runtime tests remain required.
 
 ## Implementation sequence
@@ -108,7 +111,9 @@ Initial conservative overlay format candidates to validate against the Haswell p
 
 ## References
 
-- Intel HD Graphics 4600 product specifications: https://www.intel.com/content/www/us/en/products/sku/77495/intel-core-i74770-processor-8m-cache-up-to-3-90-ghz/specifications.html
+- Intel Core i7-4770 / HD Graphics 4600 official specifications (device ID 0x412): https://www.intel.com/content/www/us/en/products/sku/75122/intel-core-i74770-processor-8m-cache-up-to-3-90-ghz/specifications.html
+- Intel 2013 Haswell Programmer's Reference Manual: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-core-processor-2013.html
+- Intel 4th Generation Core Processor Graphics Developer Guide: https://www.intel.com/content/dam/develop/external/us/en/documents/4th-gen-core-graphics-dev-guide-166010.pdf
 - Intel 4th Gen Core graphics developer guide: https://www.intel.com/content/dam/develop/external/us/en/documents/4th-gen-core-graphics-dev-guide-166010.pdf
 - Haiku kernel driver source: `src/add-ons/kernel/drivers/graphics/intel_extreme/`
 - Haiku accelerant source: `src/add-ons/accelerants/intel_extreme/`

@@ -769,3 +769,8 @@ eligibility. The test is registered in the accelerant test Jamfile but has
 not been compiled or executed. The transition helpers are not yet called by
 a complete runtime activation path; public Haswell overlay support remains
 disabled.
+
+The rollback helpers also require proof that an owned allocation was released
+before returning the shared state to `DISABLED`. If the graphics allocator
+cannot confirm the free, the lifecycle remains reserved/pinned; a failed
+pre-MMIO attempt is not permission to lose track of an allocated buffer.

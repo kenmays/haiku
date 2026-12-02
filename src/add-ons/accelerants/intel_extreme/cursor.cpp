@@ -169,20 +169,14 @@ haswell_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
 			bool andBit = (andMask[y * byteWidth + (x >> 3)] & bit) != 0;
 			bool xorBit = (xorMask[y * byteWidth + (x >> 3)] & bit) != 0;
 
-			// ARGB cursors cannot express the legacy destination-invert
-			// operation. Preserve transparency, black and white; map invert
-			// to opaque white as the least surprising visible fallback.
-			uint32 pixel;
-			if (andBit && !xorBit)
-				pixel = 0x00000000;
-			else if (!andBit && !xorBit)
-				pixel = 0xff000000;
-			else
-				pixel = 0xffffffff;
-
-			((uint32*)data)[y * HASWELL_CURSOR_SIZE + x] = pixel;
+			((uint32*)data)[y * HASWELL_CURSOR_SIZE + x]
+				= haswell_cursor_mask_to_argb(andBit, xorBit);
 		}
 	}
+
+	// The cursor surface is mapped write-combining; flush pixel stores before
+	// CUR_BASE arms the new image for scanout.
+	asm volatile("sfence" ::: "memory");
 
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
 	sharedInfo.cursor_hot_x = hotX;

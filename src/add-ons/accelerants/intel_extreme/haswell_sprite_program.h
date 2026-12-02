@@ -170,6 +170,16 @@ haswell_sprite_program_is_latched(const haswell_sprite_program& program,
 
 
 static inline bool
+haswell_sprite_live_surface_matches_owner(uint32 liveSurface,
+	uint32 ownedSurface)
+{
+	// Zero means the sprite is not currently fetching a surface. A nonzero
+	// live address must match this lifecycle's allocation exactly.
+	return liveSurface == 0 || liveSurface == ownedSurface;
+}
+
+
+static inline bool
 haswell_build_sprite_disable_program(pipe_index pipe,
 	haswell_sprite_program& program)
 {

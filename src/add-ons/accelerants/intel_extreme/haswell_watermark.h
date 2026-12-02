@@ -461,8 +461,13 @@ haswell_choose_watermark_partition(const bool levelFits12[5],
 	haswell_watermark_lp_selection selection56 = {};
 	bool valid12 = haswell_select_low_power_watermarks(levelFits12,
 		memoryLatencyRegisterValues, haswellAStep, selection12);
-	bool valid56 = haswell_select_low_power_watermarks(levelFits56,
-		memoryLatencyRegisterValues, haswellAStep, selection56);
+	bool valid56 = false;
+	if (activePipeCount == 1 && spriteEnabled) {
+		valid56 = haswell_select_low_power_watermarks(levelFits56,
+			memoryLatencyRegisterValues, haswellAStep, selection56);
+	} else {
+		selection56 = selection12;
+	}
 
 	if (!valid12 && !valid56)
 		return false;

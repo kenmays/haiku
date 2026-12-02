@@ -1,0 +1,60 @@
+/*
+ * Copyright 2026, Haiku, Inc. All Rights Reserved.
+ * Distributed under the terms of the MIT License.
+ *
+ * Explicit Haiku-to-Haswell sprite source format mapping.
+ */
+
+#ifndef INTEL_HASWELL_SPRITE_FORMAT_H
+#define INTEL_HASWELL_SPRITE_FORMAT_H
+
+#include "haswell_sprite_program.h"
+
+#include <GraphicsDefs.h>
+
+
+struct haswell_sprite_format_mapping {
+	haswell_sprite_pixel_format format;
+	haswell_sprite_yuv_order yuv_order;
+	bool rgb_order_rgbx;
+	uint32 bytes_per_pixel;
+};
+
+
+/*
+ * Map only formats whose byte order is specified by Haiku and represented
+ * unambiguously by the Haswell Gen7.5 sprite plane.
+ *
+ * B_RGB32 is little-endian B,G,R,X memory order. It maps to the Haswell
+ * 32-bit BGRX sprite format (RGB_ORDER clear).
+ *
+ * B_YCbCr422 is Y0,Cb0,Y1,Cr0 byte order, exactly the Haswell YUYV packing.
+ *
+ * Do not infer support for other Haiku formats from matching bit depth.
+ */
+static inline bool
+haswell_get_sprite_format_for_color_space(uint32 colorSpace,
+	haswell_sprite_format_mapping& mapping)
+{
+	mapping = {};
+	switch (colorSpace) {
+		case B_RGB32:
+			mapping.format = HASWELL_SPRITE_PIXEL_FORMAT_RGBX8888;
+			mapping.yuv_order = HASWELL_SPRITE_YUV_ORDER_YUYV;
+			mapping.rgb_order_rgbx = false;
+			mapping.bytes_per_pixel = 4;
+			return true;
+
+		case B_YCbCr422:
+			mapping.format = HASWELL_SPRITE_PIXEL_FORMAT_YUV422;
+			mapping.yuv_order = HASWELL_SPRITE_YUV_ORDER_YUYV;
+			mapping.rgb_order_rgbx = false;
+			mapping.bytes_per_pixel = 2;
+			return true;
+
+		default:
+			return false;
+	}
+}
+
+#endif // INTEL_HASWELL_SPRITE_FORMAT_H

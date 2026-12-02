@@ -135,6 +135,8 @@ main()
 	fullImage.activePipeMask = 7;
 	fullImage.lineTime[1] = 119;
 	fullImage.lineTime[2] = 119;
+	fullImage.pipe[1] = 2U << 16;
+	fullImage.pipe[2] = 2U << 16;
 	fullImage.lowPower[1] = HASWELL_WM_LP_ENABLE | (11U << 24)
 		| (20U << 8);
 	fullImage.lowPower[2] = HASWELL_WM_LP_ENABLE | (12U << 24)

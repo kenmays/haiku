@@ -385,7 +385,7 @@ intel_set_display_mode(display_mode* mode)
 
 	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
 	uint64 apertureOffset = base >= apertureBase
-		? (uint64)(base - apertureBase) : UINT64_MAX;
+		? (uint64)(base - apertureBase) : ~(uint64)0;
 	if (apertureOffset > sharedInfo.graphics_memory_size
 		|| frameBufferSize > sharedInfo.graphics_memory_size - apertureOffset
 		|| apertureOffset > UINT32_MAX) {

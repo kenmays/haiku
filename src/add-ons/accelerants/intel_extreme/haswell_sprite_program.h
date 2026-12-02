@@ -86,6 +86,7 @@ haswell_build_sprite_program(pipe_index pipe,
 	haswell_sprite_yuv_order yuvOrder, bool rgbOrderRGBX,
 	haswell_sprite_program& program)
 {
+	program = {};
 	haswell_sprite_validation_result validation
 		= haswell_validate_sprite_descriptor(descriptor);
 	if (validation != HASWELL_SPRITE_VALID)
@@ -154,6 +155,7 @@ static inline bool
 haswell_build_sprite_disable_program(pipe_index pipe,
 	haswell_sprite_program& program)
 {
+	program = {};
 	uint32 controlRegister;
 	uint32 strideRegister;
 	uint32 positionRegister;

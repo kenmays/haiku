@@ -75,6 +75,15 @@ main()
 			&& lpSelection.latencyField[0] == 5
 			&& lpSelection.latencyField[1] == 7
 			&& lpSelection.latencyField[2] == 8);
+	levelFits[4] = true;
+	rawLatencies[4] = 64;
+	CHECK("fall back when level-4 latency field is unencodable",
+		haswell_select_low_power_watermarks(levelFits, rawLatencies, false,
+			lpSelection)
+			&& lpSelection.enabled[1] && lpSelection.enabled[2]
+			&& lpSelection.memoryLevel[1] == 2
+			&& lpSelection.memoryLevel[2] == 3);
+	rawLatencies[4] = 8;
 	levelFits[4] = false;
 	CHECK("select levels 2 and 3 when level 4 exceeds maximum",
 		haswell_select_low_power_watermarks(levelFits, rawLatencies, false,

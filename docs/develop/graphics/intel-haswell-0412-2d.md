@@ -550,3 +550,22 @@ The LP selector also treats level 4 as unavailable when its selected raw latency
 ### WM_MISC partition candidate selection
 
 Added a pure candidate selector for the single-active-pipe, sprite-enabled case where Haswell permits evaluating both WM_MISC data-buffer partitions. It chooses the candidate with the deepest enabled low-power watermark level; if both reach the same level, it prefers the candidate retaining FBC watermarks, then defaults to the 1:2 partition. This matches the upstream Haswell i915 result-selection policy. The helper deliberately does not evaluate the 5:6 partition for multi-pipe modes or when sprites are disabled. The WM_MISC bit-0 encoding is 0 for 1:2 and 1 for 5:6; the register writer must preserve unrelated bits and perform this change only as part of a full watermark/display transaction. Tests cover depth selection, FBC tie-break, default tie-break, and partition eligibility.
+
+
+### System-wide watermark state calculator
+
+Added `haswell_watermark_state.h` as a pure state builder above the individual formula helpers. The input is a scalar snapshot of up to three active pipes, including pixel clock, horizontal total, source/fitter geometry, primary plane format width, optional sprite and cursor geometry, optional FBC state, decoded raw SSKPD values, and Haswell stepping.
+
+The calculator now:
+
+- Rejects an empty or malformed active-pipe snapshot.
+- Applies the adjusted pixel rate independently to each active pipe while calculating WM_LINETIME from the unadjusted pixel rate.
+- Calculates primary, sprite, and cursor WM_PIPE values per pipe and rejects values above the respective hardware limits without clamping.
+- Calculates all five memory-latency levels for every enabled plane, then consolidates the largest requirement across all active pipes.
+- Evaluates the 1:2 and 5:6 partition limits, with the 5:6 candidate eligible only for a single active pipe with a sprite.
+- Selects LP1/LP2/LP3 using the existing bottom-up and WM3/WM4 mapping rules.
+- Keeps optional FBC overflow or unrepresentable FBC arithmetic from invalidating otherwise usable LP watermarks.
+
+Added `HaswellWatermarkStateTest.cpp` and wired it into the test Jamfile. Its cases cover empty configurations, per-pipe WM_PIPE and line-time output, multi-pipe LP aggregation, selection of the 5:6 partition when sprite depth requires it, and FBC-only overflow handling.
+
+This state builder is deliberately not connected to the modeset path yet. The current accelerant does not expose a trustworthy complete snapshot of per-pipe primary/sprite/cursor/FBC state, and the Haswell SSKPD/WM_MISC/WM register transaction has not been implemented. It must not be treated as permission to program watermark registers. In particular, the input must come from validated live mode and plane state; guessed values or the shared single-mode field are not sufficient for multi-head operation. The tests are wired but have not been compiled or run in a Haiku build environment.

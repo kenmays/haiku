@@ -184,9 +184,23 @@ haswell_build_watermark_register_image(
 {
 	if (state.activePipeCount == 0
 		|| state.activePipeCount > HASWELL_WATERMARK_MAX_PIPES
-		|| currentLineTime == NULL) {
+		|| currentLineTime == NULL
+		|| (state.lowPowerSelection.enabled[1]
+			&& !state.lowPowerSelection.enabled[0])
+		|| (state.lowPowerSelection.enabled[2]
+			&& !state.lowPowerSelection.enabled[1])
+		|| (state.fbcEnabled
+			&& !state.lowPowerSelection.enabled[0])) {
 		return false;
 	}
+
+	uint32 activePipeCount = 0;
+	for (uint32 pipe = 0; pipe < HASWELL_WATERMARK_MAX_PIPES; pipe++) {
+		if (state.pipes[pipe].lineTimeEighthUs != 0)
+			activePipeCount++;
+	}
+	if (activePipeCount != state.activePipeCount)
+		return false;
 
 	image = {};
 	for (uint32 pipe = 0; pipe < HASWELL_WATERMARK_MAX_PIPES; pipe++) {
@@ -289,6 +303,11 @@ haswell_build_watermark_write_plan(
 		HASWELL_WM_LP1_SPR, HASWELL_WM_LP2_SPR,
 		HASWELL_WM_LP3_SPR
 	};
+
+	if ((image.activePipeMask
+			& ~((1U << HASWELL_WATERMARK_MAX_PIPES) - 1)) != 0) {
+		return false;
+	}
 
 	plan = {};
 

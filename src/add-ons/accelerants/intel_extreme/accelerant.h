@@ -114,6 +114,7 @@ extern status_t create_mode_list(void);
 
 // memory.cpp
 extern void intel_free_memory(addr_t base);
-extern status_t intel_allocate_memory(size_t size, uint32 flags, addr_t &base);
+extern status_t intel_allocate_memory(size_t size, uint32 flags, addr_t &base,
+	uint32 alignment = 0);
 
 #endif	/* INTEL_EXTREME_ACCELERANT_H */

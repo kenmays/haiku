@@ -849,7 +849,13 @@ intel_extreme_init(intel_info &info)
 		// TODO: set status page
 	}
 	if (hardwareCursor) {
-		intel_allocate_memory(info, B_PAGE_SIZE, 0, B_APERTURE_NEED_PHYSICAL,
+		// Haswell's native ARGB cursor is 64x64x32bpp (16KiB) and its
+		// graphics base must be page aligned. Preserve the legacy 4KiB
+		// allocation on earlier generations.
+		size_t cursorSize = info.device_type.InGroup(INTEL_GROUP_HAS)
+			? 4 * B_PAGE_SIZE : B_PAGE_SIZE;
+		intel_allocate_memory(info, cursorSize, B_PAGE_SIZE,
+			B_APERTURE_NEED_PHYSICAL,
 			(addr_t*)&info.shared_info->cursor_memory,
 			&info.shared_info->physical_cursor_memory);
 	}

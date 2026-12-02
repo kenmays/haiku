@@ -84,6 +84,14 @@ main()
 		haswell_validate_sprite_descriptor(descriptor) == HASWELL_SPRITE_INVALID_ALLOCATION);
 
 	descriptor = valid_rgb_descriptor();
+	descriptor.aperture_base = ~(uint64)0 - 0x1fff;
+	descriptor.aperture_size = 0x4000;
+	descriptor.allocation_base = ~(uint64)0 - 0xfff;
+	descriptor.allocation_size = 4096;
+	CHECK("reject wrapped aperture end",
+		haswell_validate_sprite_descriptor(descriptor) == HASWELL_SPRITE_INVALID_ALLOCATION);
+
+	descriptor = valid_rgb_descriptor();
 	descriptor.stride = 2561;
 	CHECK("reject non-64-byte stride",
 		haswell_validate_sprite_descriptor(descriptor) == HASWELL_SPRITE_INVALID_STRIDE);

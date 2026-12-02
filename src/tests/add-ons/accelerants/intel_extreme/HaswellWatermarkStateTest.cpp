@@ -123,7 +123,7 @@ main()
 	// An unselected WM4 can overflow the FBC field without invalidating
 	// FBC values for the shallower LP levels that are actually enabled.
 	configuration = {};
-	set_pipe(configuration.pipes[0], 148500, 64);
+	set_pipe(configuration.pipes[0], 594000, 256);
 	configuration.pipes[0].htotal = 700;
 	configuration.pipes[0].fbcEnabled = true;
 	configuration.memoryLatencyRegisterValues[0] = 10;

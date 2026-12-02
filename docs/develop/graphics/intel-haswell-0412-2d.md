@@ -694,3 +694,13 @@ overwriting the descriptor format from the color-space result. This prevents
 callers from accidentally pairing a buffer's declared color space with
 inconsistent hardware format bits. Tests cover the resulting RGBX/BGRX and
 YUYV control words and rejection of unsupported formats.
+
+
+### Source-offset safety boundary
+
+The overlay-request validator now rejects nonzero `view_x` or `view_y`.
+The current register-image builder programs `SPR_OFFSET=0`; previously the
+request validator could accept a nonzero source origin even though the
+program builder did not encode it. This mismatch could display the wrong
+portion of a buffer. The request is now rejected until source-offset
+programming is implemented and tested. Regression tests cover both axes.

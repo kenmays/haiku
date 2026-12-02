@@ -863,3 +863,9 @@ previously queued retrace from being mistaken for the update's completion.
 The shared semaphore still does not identify its pipe, so operation remains
 restricted to one enabled pipe and one connected port owner. A successful
 build and physical hardware run are still outstanding.
+
+The post-vblank activation check requires an exact readback match for the
+staged sprite control word, the staged surface address, and
+`SPR_SURFLIVE`. A correct live surface alone is not enough to publish
+`ACTIVE` if the staged format/control image differs from the intended
+program.

@@ -624,97 +624,131 @@ Port::_DpAuxSendReceive(uint32 slaveAddress,
 		if (writeLength > 0 || readLength > 0)
 			message.request |= DP_AUX_I2C_MOT;
 		message.size = 0;
-		ssize_t result = _DpAuxTransfer(&message);
-		if (result < 0)
-			return result;
+
+		bool acknowledged = false;
+		for (int attempt = 0; attempt < 7; attempt++) {
+			ssize_t result = _DpAuxTransfer(&message);
+			if (result < 0)
+				return result;
+
+			switch (message.reply & DP_AUX_I2C_REPLY_MASK) {
+				case DP_AUX_I2C_REPLY_ACK:
+					acknowledged = true;
+					break;
+				case DP_AUX_I2C_REPLY_NACK:
+					return B_IO_ERROR;
+				case DP_AUX_I2C_REPLY_DEFER:
+					snooze(400);
+					continue;
+				default:
+					return B_ERROR;
+			}
+			break;
+		}
+		if (!acknowledged)
+			return B_BUSY;
 
 		for (size_t i = 0; i < writeLength;) {
 			message.buffer = (void*)(writeBuffer + i);
 			message.size = min_c(transferLength, writeLength - i);
-			// Preserve the I2C transaction across the write/read
-			// repeated-start when the caller is doing a combined transfer.
+			// Preserve the I2C transaction across a following read phase.
 			if (writeLength - i > transferLength || readLength > 0)
 				message.request |= DP_AUX_I2C_MOT;
 			else
 				message.request &= ~DP_AUX_I2C_MOT;
 
+			acknowledged = false;
+			ssize_t transferred = 0;
 			for (int attempt = 0; attempt < 7; attempt++) {
-				ssize_t result = _DpAuxTransfer(&message);
-				if (result < 0) {
-					ERROR("%s: aux_ch transaction failed!\n", __func__);
-					return result;
-				}
+				transferred = _DpAuxTransfer(&message);
+				if (transferred < 0)
+					return transferred;
 
 				switch (message.reply & DP_AUX_I2C_REPLY_MASK) {
 					case DP_AUX_I2C_REPLY_ACK:
-						goto nextWrite;
+						acknowledged = true;
+						break;
 					case DP_AUX_I2C_REPLY_NACK:
-						TRACE("%s: aux i2c nack\n", __func__);
 						return B_IO_ERROR;
 					case DP_AUX_I2C_REPLY_DEFER:
-						TRACE("%s: aux i2c defer\n", __func__);
 						snooze(400);
-						break;
+						continue;
 					default:
-						TRACE("%s: aux invalid I2C reply: 0x%02x\n",
-							__func__, message.reply);
 						return B_ERROR;
 				}
+				break;
 			}
-nextWrite:
-			if (result < 0)
-				return result;
-			i += message.size;
+			if (!acknowledged)
+				return B_BUSY;
+			if (transferred <= 0 || transferred > message.size)
+				return B_IO_ERROR;
+			i += transferred;
 		}
 	}
-
 
 	if (readBuffer != NULL) {
 		message.address = slaveAddress;
 		message.buffer = NULL;
 		message.request = DP_AUX_I2C_READ | DP_AUX_I2C_MOT;
 		message.size = 0;
-		ssize_t result = _DpAuxTransfer(&message);
-		if (result < 0)
-			return result;
+
+		bool acknowledged = false;
+		for (int attempt = 0; attempt < 7; attempt++) {
+			ssize_t result = _DpAuxTransfer(&message);
+			if (result < 0)
+				return result;
+
+			switch (message.reply & DP_AUX_I2C_REPLY_MASK) {
+				case DP_AUX_I2C_REPLY_ACK:
+					acknowledged = true;
+					break;
+				case DP_AUX_I2C_REPLY_NACK:
+					return B_IO_ERROR;
+				case DP_AUX_I2C_REPLY_DEFER:
+					snooze(400);
+					continue;
+				default:
+					return B_ERROR;
+			}
+			break;
+		}
+		if (!acknowledged)
+			return B_BUSY;
 
 		for (size_t i = 0; i < readLength;) {
 			message.buffer = readBuffer + i;
 			message.size = min_c(transferLength, readLength - i);
-			// Middle-Of-Transmission on final transaction
 			if (readLength - i > transferLength)
 				message.request |= DP_AUX_I2C_MOT;
 			else
 				message.request &= ~DP_AUX_I2C_MOT;
 
+			acknowledged = false;
+			ssize_t transferred = 0;
 			for (int attempt = 0; attempt < 7; attempt++) {
-				result = _DpAuxTransfer(&message);
-				if (result < 0) {
-					ERROR("%s: aux_ch transaction failed!\n", __func__);
-					return result;
-				}
+				transferred = _DpAuxTransfer(&message);
+				if (transferred < 0)
+					return transferred;
 
 				switch (message.reply & DP_AUX_I2C_REPLY_MASK) {
 					case DP_AUX_I2C_REPLY_ACK:
-						goto nextRead;
+						acknowledged = true;
+						break;
 					case DP_AUX_I2C_REPLY_NACK:
-						TRACE("%s: aux i2c nack\n", __func__);
 						return B_IO_ERROR;
 					case DP_AUX_I2C_REPLY_DEFER:
-						TRACE("%s: aux i2c defer\n", __func__);
 						snooze(400);
-						break;
+						continue;
 					default:
-						TRACE("%s: aux invalid I2C reply: 0x%02x\n",
-							__func__, message.reply);
 						return B_ERROR;
 				}
+				break;
 			}
-nextRead:
-			if (result < 0)
-				return result;
-			if (result == 0)
-				i += message.size;
+			if (!acknowledged)
+				return B_BUSY;
+			if (transferred <= 0 || transferred > message.size)
+				return B_IO_ERROR;
+			i += transferred;
 		}
 	}
 

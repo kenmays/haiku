@@ -658,7 +658,7 @@ intel_uninit_accelerant(void)
 			if (spriteStatus != B_OK) {
 				// Do not release a possibly scanned-out sprite allocation.
 				// The retirement path leaves it pinned on uncertain completion.
-				ERROR("%s: Haswell sprite teardown left pinned state (%" B_PRId32 ")\\n",
+				ERROR("%s: Haswell sprite teardown left pinned state (%" B_PRId32 ")\n",
 					__func__, spriteStatus);
 			}
 		}

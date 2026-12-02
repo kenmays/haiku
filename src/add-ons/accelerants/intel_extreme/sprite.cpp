@@ -170,7 +170,13 @@ intel_haswell_sprite_retire(void)
 	}
 
 	uint32 liveBeforeDisable = read32(liveSurface);
-	if (liveBeforeDisable != bufferOffset) {
+	uint32 controlBeforeDisable = read32(control);
+	uint32 surfaceBeforeDisable = read32(surface);
+	bool alreadyDisabled = liveBeforeDisable == 0
+		&& (controlBeforeDisable & HASWELL_SPRITE_ENABLE) == 0
+		&& surfaceBeforeDisable == 0;
+
+	if (!alreadyDisabled && liveBeforeDisable != bufferOffset) {
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
 		ERROR("%s: live sprite surface 0x%08" B_PRIx32
 			" does not match owned allocation 0x%08" B_PRIx32
@@ -179,23 +185,24 @@ intel_haswell_sprite_retire(void)
 		return B_BUSY;
 	}
 
-	// Haswell sprite updates are double-buffered. Clear control, then write
-	// the surface register to arm the disable at the next vblank. The surface
-	// read is the posting read for both writes. The active control state must
-	// not be checked until after the update has had a chance to latch.
-	sharedInfo.haswell_sprite_state = HASWELL_SPRITE_DISABLING;
-	write32(control, 0);
-	write32(surface, 0);
-	(void)read32(surface);
+	if (!alreadyDisabled) {
+		// Haswell sprite updates are double-buffered. Clear control, then
+		// write the surface register to arm the disable at the next vblank.
+		// The surface read is the posting read for both writes.
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_DISABLING;
+		write32(control, 0);
+		write32(surface, 0);
+		(void)read32(surface);
 
-	status = wait_for_vblank();
-	if (status != B_OK) {
-		// The plane may still be fetching the old allocation. Keep it pinned;
-		// never free memory when the latch point cannot be confirmed.
-		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-		ERROR("%s: vblank not confirmed; sprite buffer remains pinned (%" B_PRId32 ")\n",
-			__func__, status);
-		return status;
+		status = wait_for_vblank();
+		if (status != B_OK) {
+			// The plane may still be fetching the old allocation. Keep it
+			// pinned; never free memory without confirming the latch point.
+			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+			ERROR("%s: vblank not confirmed; sprite buffer remains pinned (%" B_PRId32 ")\n",
+				__func__, status);
+			return status;
+		}
 	}
 
 	// SPR_CTL and SPR_SURF reads return their programmed (first-stage)

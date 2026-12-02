@@ -120,6 +120,6 @@ main()
 	if (decoded.cta_block.num_data_blocks != 8)
 		return fail("CTA data-block destination capacity was not enforced");
 
-	printf("E-EDID extension decoder tests passed\\n");
+	printf("E-EDID extension decoder tests passed\n");
 	return 0;
 }

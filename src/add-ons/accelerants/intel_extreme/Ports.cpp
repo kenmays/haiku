@@ -612,6 +612,11 @@ status_t
 Port::_DpAuxSendReceive(uint32 slaveAddress,
 	const uint8 *writeBuffer, size_t writeLength, uint8 *readBuffer, size_t readLength)
 {
+	if (slaveAddress > 0x7f || (writeLength > 0 && writeBuffer == NULL)
+		|| (readLength > 0 && readBuffer == NULL)) {
+		return B_BAD_VALUE;
+	}
+
 	size_t transferLength = 16;
 
 	dp_aux_msg message;

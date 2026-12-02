@@ -373,13 +373,13 @@ intel_set_display_mode(display_mode* mode)
 		|| frameBufferSize > UINT32_MAX
 		|| sharedInfo.graphics_memory == NULL
 		|| sharedInfo.graphics_memory_size == 0) {
-		ERROR("%s: Invalid framebuffer dimensions or aperture\\n", __func__);
+		ERROR("%s: Invalid framebuffer dimensions or aperture\n", __func__);
 		return B_BAD_VALUE;
 	}
 
 	addr_t base;
 	if (intel_allocate_memory((size_t)frameBufferSize, 0, base) < B_OK) {
-		ERROR("%s: Failed to allocate framebuffer !\\n", __func__);
+		ERROR("%s: Failed to allocate framebuffer !\n", __func__);
 		return B_NO_MEMORY;
 	}
 
@@ -390,7 +390,7 @@ intel_set_display_mode(display_mode* mode)
 		|| frameBufferSize > sharedInfo.graphics_memory_size - apertureOffset
 		|| apertureOffset > UINT32_MAX) {
 		intel_free_memory(base);
-		ERROR("%s: Framebuffer allocation is outside the graphics aperture\\n",
+		ERROR("%s: Framebuffer allocation is outside the graphics aperture\n",
 			__func__);
 		return B_BAD_DATA;
 	}

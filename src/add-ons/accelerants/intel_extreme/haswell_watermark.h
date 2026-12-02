@@ -239,6 +239,68 @@ haswell_compute_sprite_watermark(uint32 pixelRateKHz, uint32 htotal,
 }
 
 
+enum haswell_watermark_partition {
+	HASWELL_WATERMARK_PARTITION_1_2 = 0,
+	HASWELL_WATERMARK_PARTITION_5_6 = 1
+};
+
+
+struct haswell_watermark_maximums {
+	uint32 primary;
+	uint32 sprite;
+	uint32 cursor;
+	uint32 fbc;
+};
+
+
+/*
+ * Return the Haswell Volume 11b LP watermark maxima for the active-pipe
+ * count, sprite enable state, and WM_MISC data-buffer partition. The
+ * single-pipe sprite-enabled case has two distinct partition tables.
+ */
+static inline bool
+haswell_get_watermark_maximums(uint32 activePipeCount, bool spriteEnabled,
+	uint32 partition, haswell_watermark_maximums& maximums)
+{
+	if (activePipeCount == 0 || activePipeCount > 3
+		|| partition > HASWELL_WATERMARK_PARTITION_5_6) {
+		return false;
+	}
+
+	maximums.fbc = 15;
+	if (activePipeCount == 1) {
+		maximums.cursor = 255;
+		if (!spriteEnabled) {
+			maximums.primary = 768;
+			maximums.sprite = 0;
+		} else if (partition == HASWELL_WATERMARK_PARTITION_1_2) {
+			maximums.primary = 384;
+			maximums.sprite = 384;
+		} else {
+			maximums.primary = 128;
+			maximums.sprite = 640;
+		}
+	} else {
+		maximums.cursor = 64;
+		if (!spriteEnabled) {
+			maximums.primary = 256;
+			maximums.sprite = 0;
+		} else {
+			maximums.primary = 128;
+			maximums.sprite = 128;
+		}
+	}
+	return true;
+}
+
+
+static inline bool
+haswell_watermark_fits_maximum(uint32 value, uint32 maximum)
+{
+	return value <= maximum;
+}
+
+
 /*
  * Haswell WM_PIPE sprite maximum is 127. Exceeding it means the mode cannot
  * be supported; callers must reject the configuration, never clamp it.

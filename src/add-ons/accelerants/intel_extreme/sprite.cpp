@@ -144,6 +144,9 @@ validate_sprite_allocation(const intel_shared_info& sharedInfo,
 }
 
 
+static status_t haswell_sprite_disable(bool releaseAllocation);
+
+
 /*
  * Activate one caller-owned overlay buffer on the uniquely routed Haswell
  * sprite plane. The caller's overlay_buffer memory is already allocated in
@@ -185,6 +188,12 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 			|| sharedInfo.haswell_sprite_buffer_size != 0
 			|| sharedInfo.haswell_sprite_stride != 0)) {
 		return B_BAD_DATA;
+	}
+	if (sharedInfo.haswell_sprite_state == HASWELL_SPRITE_ACTIVE
+		&& sharedInfo.haswell_sprite_buffer_base == sprite->buffer_base) {
+		status_t retireStatus = haswell_sprite_disable(false);
+		if (retireStatus != B_OK)
+			return retireStatus;
 	}
 	if (!haswell_sprite_begin_allocation(sharedInfo.haswell_sprite_state))
 		return B_BUSY;
@@ -496,5 +505,9 @@ intel_haswell_sprite_retire(void)
 status_t
 intel_haswell_sprite_hide(void)
 {
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
 	return haswell_sprite_disable(false);
 }

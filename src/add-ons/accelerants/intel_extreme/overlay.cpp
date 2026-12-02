@@ -313,6 +313,12 @@ hide_overlay(void)
 uint32
 intel_overlay_count(const display_mode* mode)
 {
+	// Haswell uses Gen7.5 display sprite planes, not the legacy overlay
+	// engine implemented in this file. Do not advertise an overlay until
+	// the dedicated Haswell sprite-plane path is implemented.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return 0;
+
 	// TODO: make this depending on the amount of RAM and the screen mode
 	// (and we could even have more than one when using 3D as well)
 	return 1;
@@ -327,6 +333,11 @@ intel_overlay_supported_spaces(const display_mode* mode)
 	static const uint32 kSupportedi965Spaces[] = {B_YCbCr422, 0};
 	intel_shared_info &sharedInfo = *gInfo->shared_info;
 
+	// The formats below belong to the legacy overlay engine. They are not
+	// a declaration of Haswell sprite-plane format support.
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
+		return kNoSupportedSpaces;
+
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_96x))
 		return kSupportedi965Spaces;
 
@@ -337,6 +348,9 @@ intel_overlay_supported_spaces(const display_mode* mode)
 uint32
 intel_overlay_supported_features(uint32 colorSpace)
 {
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return 0;
+
 	return B_OVERLAY_COLOR_KEY
 		| B_OVERLAY_HORIZONTAL_FILTERING
 		| B_OVERLAY_VERTICAL_FILTERING

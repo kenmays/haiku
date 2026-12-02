@@ -162,7 +162,7 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	// mapped to retirement here: retirement frees the allocation, while the
 	// overlay API permits the client to show the same buffer again.
 	if (window == NULL || view == NULL)
-		return B_NOT_SUPPORTED;
+		return intel_haswell_sprite_hide();
 	if (buffer == NULL)
 		return B_BAD_VALUE;
 
@@ -179,6 +179,13 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	if (!locker.IsLocked())
 		return B_ERROR;
 
+	if (sharedInfo.haswell_sprite_state == HASWELL_SPRITE_DISABLED
+		&& (sharedInfo.haswell_sprite_buffer_base != 0
+			|| sharedInfo.haswell_sprite_buffer_offset != 0
+			|| sharedInfo.haswell_sprite_buffer_size != 0
+			|| sharedInfo.haswell_sprite_stride != 0)) {
+		return B_BAD_DATA;
+	}
 	if (!haswell_sprite_begin_allocation(sharedInfo.haswell_sprite_state))
 		return B_BUSY;
 

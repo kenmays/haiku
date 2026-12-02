@@ -615,3 +615,10 @@ Added `HaswellSpriteProgramTest.cpp` for A/B/C register routing, RGBX/YUV format
 Also corrected `Pipe::Enable()` so the old CPT default watermark constants are not written on Haswell. Haswell uses the Gen7.5 WM_PIPE A/B/C registers in the north-shared block; the legacy constants in the older path are not substitutes for those registers.
 
 This still does not enable sprite scanout. The runtime must connect the register image to a lifetime-safe overlay buffer object, confirm the relevant display power well (especially Pipe C), hold the shared accelerant lock, wait for the surface update to latch, verify SPR_SURFLIVE, and retire the buffer only after confirmed disable. The public overlay API continues to advertise zero Haswell channels until those runtime ownership and integration steps are complete.
+
+
+### Display power-well guard for sprite retirement
+
+Added `haswell_power_well.h` to decode the Haswell global display power-well state in `PWR_WELL_CTL2`. The global display well uses index 15: request bit 31 and state bit 30. `validate_sprite_route()` now checks the state bit before reading pipe or sprite registers. If the well is off, retirement fails closed and keeps the sprite allocation pinned; it does not assume that an enabled pipe proves register access is live.
+
+The helper is read-only. It does not acquire the driver's power-well request bit or implement power-well reference counting. The active display pipe/firmware must keep the well powered for the guarded operation; the driver still needs a proper request/release lifecycle before it can claim full power-well ownership. Added `HaswellPowerWellTest.cpp` for request/state bit decoding and wired it into the Jamfile.

@@ -312,7 +312,8 @@ decode_displayid_block(edid1_info *edid, const displayid_raw *raw)
 
 //!	Main function to decode edid data
 void
-edid_decode(edid1_info *edid, const edid1_raw *raw)
+edid_decode_extended(edid1_info *edid, const edid1_raw *raw,
+	uint32 extensionCount)
 {
 	int i;
 	memset(edid, 0, sizeof(edid1_info));
@@ -334,7 +335,8 @@ edid_decode(edid1_info *edid, const edid1_raw *raw)
 
 	// ddc2_read_edid1() supplies a bounded contiguous array. Keep this
 	// decoder independently bounded as it is also called by other drivers.
-	uint32 extensionCount = edid->num_sections;
+	if (extensionCount > raw[0].num_sections)
+		extensionCount = raw[0].num_sections;
 	if (extensionCount > EDID1_MAX_EXTENSION_BLOCKS)
 		extensionCount = EDID1_MAX_EXTENSION_BLOCKS;
 
@@ -360,4 +362,16 @@ edid_decode(edid1_info *edid, const edid1_raw *raw)
 				break;
 		}
 	}
+}
+
+
+/*
+ * Compatibility entry point for callers that only provide the 128-byte
+ * base EDID block. Extension parsing requires an explicitly sized block
+ * array and is therefore performed only by edid_decode_extended().
+ */
+void
+edid_decode(edid1_info *edid, const edid1_raw *raw)
+{
+	edid_decode_extended(edid, raw, 0);
 }

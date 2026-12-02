@@ -569,3 +569,27 @@ The calculator now:
 Added `HaswellWatermarkStateTest.cpp` and wired it into the test Jamfile. Its cases cover empty configurations, per-pipe WM_PIPE and line-time output, multi-pipe LP aggregation, selection of the 5:6 partition when sprite depth requires it, and FBC-only overflow handling.
 
 This state builder is deliberately not connected to the modeset path yet. The current accelerant does not expose a trustworthy complete snapshot of per-pipe primary/sprite/cursor/FBC state, and the Haswell SSKPD/WM_MISC/WM register transaction has not been implemented. It must not be treated as permission to program watermark registers. In particular, the input must come from validated live mode and plane state; guessed values or the shared single-mode field are not sufficient for multi-head operation. The tests are wired but have not been compiled or run in a Haiku build environment.
+
+
+### Haswell watermark register image and transaction plan
+
+Added `haswell_watermark_registers.h` with the Haswell register offsets and checked field encoders. The offsets are the raw GTTMMADR offsets from Intel Volume 11b; a runtime caller using this accelerant's `read32()/write32()` accessors must encode them in the north-shared register block rather than treating the raw offsets as flat register-block addresses.
+
+Register map:
+
+- WM_PIPE A/B/C: `0x45100`, `0x45104`, `0x45200`.
+- WM_LP1/2/3: `0x45108`, `0x4510c`, `0x45110`.
+- WM_LP1/2/3_SPR: `0x45120`, `0x45124`, `0x45128`.
+- WM_MISC: `0x45260`, partition selector in bit 0 (1:2 = 0, 5:6 = 1).
+- WM_LINETIME A/B/C: `0x45270`, `0x45274`, `0x45278`.
+- ARB_CTL: `0x45000`, bit 15 disables the FBC watermark.
+
+The encoder enforces WM_PIPE primary/sprite/cursor limits of 127/127/63; WM_LP latency/FBC/primary/cursor field widths of 7/4/11/8 bits; and the Haswell sprite LP payload width of 10 bits. It preserves unrelated WM_MISC, ARB_CTL, and WM_LINETIME fields. Disabled LP payloads are emitted as zero, not stale watermark data.
+
+The register-image builder combines the system-wide calculator result with current WM_MISC, ARB_CTL, and WM_LINETIME values. A separate pure write-plan builder orders the register writes as follows: disable LP3, LP2, LP1; update WM_MISC; update active-pipe WM_PIPE and WM_LINETIME; write sprite LP payloads; write LP payloads with enable clear; update ARB_CTL's FBC-disable bit; then enable LP1, LP2, LP3 bottom-up. The write plan is a proposal for the runtime transaction, not an MMIO writer. The PRM requires bottom-up LP enable dependencies and says FBC watermark overflow should disable FBC watermarks via ARB_CTL bit 15 rather than suppressing LP levels.
+
+Added `HaswellWatermarkRegisterTest.cpp` for field packing, overflow rejection, reserved/unrelated-bit preservation, disabled payload clearing, register-image construction, and transaction ordering. The test is wired into the Jamfile but has not been compiled or executed in Haiku.
+
+The runtime transaction is still intentionally absent. Before using this plan, the driver must obtain a complete live snapshot of active pipes and planes, read SSKPD through the correct MCHBAR/GTTMMADR path, identify stepping, validate display power-well state, hold the accelerant lock, and integrate the transaction into the full Haswell modeset/plane enable sequence. Do not call this a completed hardware watermark implementation until those steps and hardware validation are done.
+
+Intel references: Haswell Volume 11b, watermark calculations/mappings/LP requirements (pages 6-20), and Volume 11a, Display Watermarks and Display Power Well (page 189): https://cdrdv2-public.intel.com/690992/intel-gfx-prm-osrc-hsw-displaywatermark_guide.pdf and https://cdrdv2-public.intel.com/690989/intel-gfx-prm-osrc-hsw-display.pdf

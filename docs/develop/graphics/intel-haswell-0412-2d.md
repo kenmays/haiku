@@ -63,6 +63,12 @@ Required work:
 - Add a completion/fence mechanism for engine sync; an emitted flush alone is not proof that GPU work has completed.
 - Keep unsupported alpha compositing, pattern operations, and color expansion on the software path until explicitly implemented and tested.
 
+## Legacy overlay compliance finding
+
+The existing `overlay.cpp` path is not a compliant Haswell/HD Graphics 4600 sprite-plane implementation. It programs the legacy overlay register structure and submits legacy overlay-flip commands through the render ring. Haswell instead uses Gen7.5 display sprite planes, with Haswell-specific register semantics (including `SPROFFSET` in place of the Ivy Bridge `SPRLINOFF` / `SPRTILEOFF` pair) and surface-register arming. The Intel HD Graphics 4600 product page specifies display outputs and maximum display modes; it does not certify this legacy overlay path or define its sprite-plane programming.
+
+Safety change: on `INTEL_GROUP_HAS`, the accelerant now reports zero overlay channels, an empty supported-colorspace list, and zero overlay features. The legacy buffer-release, constraints, allocate, release, and configure hooks are withheld. The old path remains available to generations for which it was designed; no Haswell sprite-plane support is claimed yet.
+
 ## Overlay work
 
 Intel's Haswell programmer reference describes display sprite planes as the video-overlay mechanism. The Intel 4th-generation developer guide and the Haswell PRM are the register-level authority for sprite plane programming; the HD Graphics 4600 product specification remains the authority for product-level output limits. Do not infer overlay format support, scaling ranges, or sprite-plane count from the product specification alone.

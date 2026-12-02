@@ -338,13 +338,47 @@ intel_sync_to_token(sync_token* syncToken)
 //	#pragma mark - engine acceleration
 
 
+// BLT packet coordinates are 16-bit and use an exclusive right/bottom edge.
+// Reject rectangles whose exclusive edge cannot be represented instead of
+// allowing the packet fields to wrap around to the opposite side of the
+// framebuffer.
+static bool
+can_encode_blit(const blit_params& params)
+{
+	uint32 width = (uint32)params.width + 1;
+	uint32 height = (uint32)params.height + 1;
+
+	return (uint32)params.dest_left + width <= 0xffff
+		&& (uint32)params.dest_top + height <= 0xffff
+		&& (uint32)params.src_left + width <= 0xffff
+		&& (uint32)params.src_top + height <= 0xffff;
+}
+
+
+static bool
+can_encode_fill(const fill_rect_params& params)
+{
+	return params.left <= params.right && params.top <= params.bottom
+		&& (uint32)params.right + 1 <= 0xffff
+		&& (uint32)params.bottom + 1 <= 0xffff;
+}
+
+
 void
 intel_screen_to_screen_blit(engine_token* token, blit_params* params,
 	uint32 count)
 {
+	if (params == NULL || count == 0)
+		return;
+
 	QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
 
 	for (uint32 i = 0; i < count; i++) {
+		if (!can_encode_blit(params[i])) {
+			ERROR("skipping BLT with unrepresentable coordinates\\n");
+			continue;
+		}
+
 		xy_source_blit_command blit;
 		blit.source_left = params[i].src_left;
 		blit.source_top = params[i].src_top;
@@ -362,9 +396,17 @@ void
 intel_fill_rectangle(engine_token* token, uint32 color,
 	fill_rect_params* params, uint32 count)
 {
+	if (params == NULL || count == 0)
+		return;
+
 	QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
 
 	for (uint32 i = 0; i < count; i++) {
+		if (!can_encode_fill(params[i])) {
+			ERROR("skipping fill with unrepresentable coordinates\\n");
+			continue;
+		}
+
 		xy_color_blit_command blit(false);
 		blit.dest_left = params[i].left;
 		blit.dest_top = params[i].top;
@@ -381,9 +423,17 @@ void
 intel_invert_rectangle(engine_token* token, fill_rect_params* params,
 	uint32 count)
 {
+	if (params == NULL || count == 0)
+		return;
+
 	QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
 
 	for (uint32 i = 0; i < count; i++) {
+		if (!can_encode_fill(params[i])) {
+			ERROR("skipping invert with unrepresentable coordinates\\n");
+			continue;
+		}
+
 		xy_color_blit_command blit(true);
 		blit.dest_left = params[i].left;
 		blit.dest_top = params[i].top;

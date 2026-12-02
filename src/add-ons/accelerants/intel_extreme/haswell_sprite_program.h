@@ -162,6 +162,7 @@ haswell_sprite_program_is_latched(const haswell_sprite_program& program,
 	uint32 stagedControl, uint32 stagedSurface, uint32 liveSurface)
 {
 	return program.writeCount == 6
+		&& stagedControl == program.control
 		&& (stagedControl & HASWELL_SPRITE_ENABLE) != 0
 		&& stagedSurface == program.surface
 		&& liveSurface == program.surface;

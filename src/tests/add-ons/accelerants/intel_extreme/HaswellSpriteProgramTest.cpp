@@ -108,6 +108,9 @@ main()
 				program.surface + 0x1000)
 			&& !haswell_sprite_program_is_latched(program,
 				program.control & ~HASWELL_SPRITE_ENABLE,
+				program.surface, program.surface)
+			&& !haswell_sprite_program_is_latched(program,
+				program.control ^ (1 << 20),
 				program.surface, program.surface));
 
 	CHECK("build ordered disable program",

@@ -1306,6 +1306,16 @@ struct intel_brightness_legacy {
 #define HASWELL_SPRITE_B_SURFACE		(0x129c | REGS_NORTH_PLANE_CONTROL)
 #define HASWELL_SPRITE_B_OFFSET			(0x12a4 | REGS_NORTH_PLANE_CONTROL)
 
+// Haswell Volume 2c documents a Sprite C register set as well. These
+// registers are in the C display power well and must not be accessed until
+// the relevant power well is known to be enabled.
+#define HASWELL_SPRITE_C_CONTROL		(0x2280 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_STRIDE			(0x2288 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_POSITION		(0x228c | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_SIZE			(0x2290 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_SURFACE		(0x229c | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_OFFSET			(0x22a4 | REGS_NORTH_PLANE_CONTROL)
+
 #define HASWELL_SPRITE_ENABLE			(1UL << 31)
 #define HASWELL_SPRITE_FORMAT_MASK		(7UL << 25)
 #define HASWELL_SPRITE_FORMAT_YUV422		(0UL << 25)

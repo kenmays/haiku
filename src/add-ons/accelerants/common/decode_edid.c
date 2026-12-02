@@ -253,14 +253,15 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 {
 	unsigned int i, j;
 
-	edid->cta_block.tag = raw->tag;
-	edid->cta_block.revision = raw->revision;
-	edid->cta_block.num_native_detailed = raw->num_native_detailed;
-	edid->cta_block.ycbcr422_supported = raw->ycbcr422;
-	edid->cta_block.ycbcr444_supported = raw->ycbcr444;
-	edid->cta_block.audio_supported = raw->audio;
-	edid->cta_block.underscan = raw->underscan;
-	edid->cta_block.num_data_blocks = 0;
+	if (edid->cta_block.tag == 0)
+		edid->cta_block.tag = raw->tag;
+	if (raw->revision > edid->cta_block.revision)
+		edid->cta_block.revision = raw->revision;
+	edid->cta_block.num_native_detailed += raw->num_native_detailed;
+	edid->cta_block.ycbcr422_supported |= raw->ycbcr422;
+	edid->cta_block.ycbcr444_supported |= raw->ycbcr444;
+	edid->cta_block.audio_supported |= raw->audio;
+	edid->cta_block.underscan |= raw->underscan;
 
 	// CTA offset 0 means no detailed timing section. Values 1..3 and
 	// values beyond the checksum byte are malformed and must not be parsed.
@@ -284,16 +285,19 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 		i += blockSize;
 	}
 
-	for (i = raw->offset, j = 0;
+	j = edid->cta_block.num_detailed_timings;
+	for (i = raw->offset;
 		j < sizeof(edid->cta_block.detailed_timing)
 			/ sizeof(edid->cta_block.detailed_timing[0])
 		&& i + sizeof(edid1_detailed_timing_raw) <= 127;
-		i += sizeof(edid1_detailed_timing_raw), j++) {
+		i += sizeof(edid1_detailed_timing_raw)) {
 		const edid1_detailed_timing_raw* timing =
 			(const edid1_detailed_timing_raw*)&((uint8*)raw)[i];
 		if (timing->pixel_clock == 0)
 			continue;
 		decode_detailed_timing(&edid->cta_block.detailed_timing[j], timing);
+		j++;
+		edid->cta_block.num_detailed_timings = j;
 	}
 }
 
@@ -340,16 +344,12 @@ edid_decode_extended(edid1_info *edid, const edid1_raw *raw,
 	if (extensionCount > EDID1_MAX_EXTENSION_BLOCKS)
 		extensionCount = EDID1_MAX_EXTENSION_BLOCKS;
 
-	bool haveCTA = false;
 	bool haveDisplayID = false;
 	for (i = 1; i <= (int)extensionCount; i++) {
 		const uint8* extension = (const uint8*)&raw[i];
 		switch (extension[0]) {
 			case 0x02:
-				if (!haveCTA) {
-					decode_cta_block(edid, (const cta_raw*)extension);
-					haveCTA = true;
-				}
+				decode_cta_block(edid, (const cta_raw*)extension);
 				break;
 			case 0x70:
 				if (!haveDisplayID) {

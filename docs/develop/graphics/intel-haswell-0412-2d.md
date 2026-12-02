@@ -388,6 +388,14 @@ unsupported/odd-width formats, aperture ownership and bounds, surface
 alignment, truncated allocation, wrapped aperture ranges, invalid stride, pipe-boundary overflow,
 field-width overflow, and zero dimensions.
 
+Added a scalar-only public-overlay request validator alongside the
+descriptor validator. It accepts only a conservative 1:1 request: no scaling,
+negative placement, clipping offsets, color-key/filter/mirror feature flags,
+or source/destination rectangles outside their buffer/pipe bounds. It returns
+the source and destination rectangles for a future native sprite adapter.
+Regression cases cover accepted geometry, source/destination mapping, scaling,
+negative placement, clipping, feature flags, and buffer/pipe bounds.
+
 This is a pure validation primitive only. It is not yet called by a public
 overlay hook and does not program MMIO. The test target has been added but
 has not been compiled or executed in this environment. In particular, the

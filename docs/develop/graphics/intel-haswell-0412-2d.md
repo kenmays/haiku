@@ -531,3 +531,16 @@ Added a pure low-power register-selection helper. The caller supplies whether ea
 The helper also distinguishes raw SSKPD values used in the WM_LP latency register from the converted 0.1us values used in the arithmetic. It writes the raw selected SSKPD latency value for Haswell A-step and twice that value for B-step and later, rejecting a value that cannot fit the 7-bit latency field and disabling that level and deeper levels rather than truncating it. A separate decoder exposes raw SSKPD register values; the existing latency decoder converts WM1-WM4 to 0.1us units for watermark calculations.
 
 Tests cover both stepping encodings, level-4-dependent level mapping, bottom-up enable dependencies, missing latency, unrepresentable latency fields, and WM_PIPE rejection. Stepping identification and integration with a real SSKPD read are not yet implemented; no WM_LP register writes are performed.
+
+### Primary, cursor, and FBC calculations
+
+The arithmetic layer now exposes the common Method 1/Method 2 pair and applies the plane-specific Haswell selection rules:
+
+- Primary WM_PIPE uses Method 1; primary WM_LP* uses the lesser of Methods 1 and 2.
+- Sprite WM_PIPE and WM_LP* use the lesser of Methods 1 and 2.
+- Cursor WM_PIPE and WM_LP* use Method 2.
+- The optional FBC watermark uses `ceil(primary_watermark * 64 / (source_width * cpp)) + 2`.
+
+The raw SSKPD decoder is separate from the calculation-latency decoder: the former preserves native WM1-WM4 field values for the WM_LP register latency field, while the latter converts WM1-WM4 from 0.5us to 0.1us units for the arithmetic. The LP selector applies the A-step direct value versus B-step-and-later doubled value rule and rejects values outside the 7-bit register field. Regression tests include Intel's FBC example and the primary/cursor method selection.
+
+This completes the side-effect-free formula and selection primitives for individual planes and LP level mapping. It does not complete a system-wide watermark state builder: the driver still needs to collect the actual mode/plane inputs for every active pipe, evaluate both data-buffer partitions where applicable, choose the supported partition, merge LP maxima across pipes, read and validate SSKPD and WM_MISC, identify stepping, and program the correct per-pipe and global registers in the required display transaction. No runtime path consumes these helpers yet.

@@ -66,6 +66,43 @@ validate_sprite_route(pipe_index pipeIndex)
 }
 
 
+/*
+ * Validate ownership metadata before touching the plane. A non-disabled
+ * lifecycle state must always describe one live graphics-aperture
+ * allocation; otherwise we cannot prove which memory the sprite fetches.
+ * The caller holds accelerant_lock.
+ */
+static status_t
+validate_sprite_allocation(const intel_shared_info& sharedInfo,
+	addr_t& bufferBase, uint32& bufferOffset)
+{
+	bufferBase = sharedInfo.haswell_sprite_buffer_base;
+	bufferOffset = sharedInfo.haswell_sprite_buffer_offset;
+
+	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
+	if (bufferBase == 0 || sharedInfo.graphics_memory == NULL
+		|| sharedInfo.haswell_sprite_buffer_size == 0
+		|| bufferBase < apertureBase) {
+		return B_BAD_DATA;
+	}
+
+	uint64 offset = (uint64)(bufferBase - apertureBase);
+	if (offset != bufferOffset
+		|| offset > sharedInfo.graphics_memory_size
+		|| sharedInfo.haswell_sprite_buffer_size
+			> sharedInfo.graphics_memory_size - offset
+		|| (offset & 0xfff) != 0
+		|| sharedInfo.haswell_sprite_stride == 0
+		|| sharedInfo.haswell_sprite_stride > HASWELL_SPRITE_STRIDE_MAX
+		|| (sharedInfo.haswell_sprite_stride
+			& (HASWELL_SPRITE_STRIDE_ALIGNMENT - 1)) != 0) {
+		return B_BAD_DATA;
+	}
+
+	return B_OK;
+}
+
+
 status_t
 intel_haswell_sprite_retire(void)
 {
@@ -118,6 +155,30 @@ intel_haswell_sprite_retire(void)
 			return B_NOT_SUPPORTED;
 	}
 
+	// Prove that the allocation metadata still describes the live sprite
+	// before changing hardware. The shared lifecycle state is not sufficient
+	// ownership proof on its own: firmware or another display client may have
+	// changed the plane since the state was recorded.
+	addr_t bufferBase;
+	uint32 bufferOffset;
+	status = validate_sprite_allocation(sharedInfo, bufferBase, bufferOffset);
+	if (status != B_OK) {
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		ERROR("%s: invalid sprite allocation metadata; refusing MMIO disable\n",
+			__func__);
+		return status;
+	}
+
+	uint32 liveBeforeDisable = read32(liveSurface);
+	if (liveBeforeDisable != bufferOffset) {
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		ERROR("%s: live sprite surface 0x%08" B_PRIx32
+			" does not match owned allocation 0x%08" B_PRIx32
+			"; refusing to alter another owner\n",
+			__func__, liveBeforeDisable, bufferOffset);
+		return B_BUSY;
+	}
+
 	// Haswell sprite updates are double-buffered. Clear control, then write
 	// the surface register to arm the disable at the next vblank. The surface
 	// read is the posting read for both writes. The active control state must
@@ -150,42 +211,15 @@ intel_haswell_sprite_retire(void)
 		return B_ERROR;
 	}
 
-	addr_t bufferBase = sharedInfo.haswell_sprite_buffer_base;
-	uint32 bufferSize = sharedInfo.haswell_sprite_buffer_size;
-	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
-	uint64 offset = bufferBase >= apertureBase
-		? (uint64)(bufferBase - apertureBase) : ~(uint64)0;
-
-	if (bufferBase == 0) {
-		if (bufferSize != 0 || sharedInfo.haswell_sprite_buffer_offset != 0
-			|| sharedInfo.haswell_sprite_stride != 0) {
-			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-			return B_BAD_DATA;
-		}
-	} else {
-		if (bufferSize == 0 || sharedInfo.graphics_memory == NULL
-			|| offset != sharedInfo.haswell_sprite_buffer_offset
-			|| offset > sharedInfo.graphics_memory_size
-			|| bufferSize > sharedInfo.graphics_memory_size - offset
-			|| (offset & 0xfff) != 0
-			|| sharedInfo.haswell_sprite_stride == 0
-			|| (sharedInfo.haswell_sprite_stride
-				& (HASWELL_SPRITE_STRIDE_ALIGNMENT - 1)) != 0) {
-			// Hardware is disabled, but the allocation metadata is not safe
-			// enough to release. Preserve it for diagnosis/recovery.
-			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-			return B_BAD_DATA;
-		}
-		status = intel_free_memory_checked(bufferBase);
-		if (status != B_OK) {
-			// The plane is confirmed disabled, but the kernel allocator did
-			// not confirm release. Keep the ownership metadata so teardown or
-			// a later recovery path cannot mistake this allocation for free.
-			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-			ERROR("%s: failed to release retired sprite allocation (%" B_PRId32 ")\n",
-				__func__, status);
-			return status;
-		}
+	status = intel_free_memory_checked(bufferBase);
+	if (status != B_OK) {
+		// The plane is confirmed disabled, but the kernel allocator did
+		// not confirm release. Keep the ownership metadata so teardown or
+		// a later recovery path cannot mistake this allocation for free.
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		ERROR("%s: failed to release retired sprite allocation (%" B_PRId32 ")\n",
+			__func__, status);
+		return status;
 	}
 
 	sharedInfo.haswell_sprite_buffer_base = 0;

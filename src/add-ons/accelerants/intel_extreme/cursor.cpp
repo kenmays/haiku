@@ -332,11 +332,15 @@ intel_show_cursor(bool isVisible)
 		if (gInfo->shared_info->cursor_visible == isVisible)
 			return;
 
-		gInfo->shared_info->cursor_visible = isVisible;
-		if (!isVisible)
-			(void)intel_haswell_cursor_retire();
-		else
+		if (!isVisible) {
+			// Preserve the requested-visible state if the disable latch
+			// cannot be confirmed; a later hide request can retry safely.
+			if (intel_haswell_cursor_retire() == B_OK)
+				gInfo->shared_info->cursor_visible = false;
+		} else {
+			gInfo->shared_info->cursor_visible = true;
 			(void)intel_haswell_cursor_restore();
+		}
 		return;
 	}
 

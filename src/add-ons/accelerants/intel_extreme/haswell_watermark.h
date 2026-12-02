@@ -453,10 +453,14 @@ haswell_low_power_highest_enabled_level(
 static inline bool
 haswell_choose_watermark_partition(const bool levelFits12[5],
 	const bool levelFits56[5], const uint32 memoryLatencyRegisterValues[5],
-	bool haswellAStep, bool fbcWatermarkEnabled12,
-	bool fbcWatermarkEnabled56, uint32& selectedPartition,
+	uint32 activePipeCount, bool spriteEnabled, bool haswellAStep,
+	bool fbcWatermarkEnabled12, bool fbcWatermarkEnabled56,
+	uint32& selectedPartition,
 	haswell_watermark_lp_selection& selectedSelection)
 {
+	if (activePipeCount == 0 || activePipeCount > 3)
+		return false;
+
 	haswell_watermark_lp_selection selection12 = {};
 	haswell_watermark_lp_selection selection56 = {};
 	bool valid12 = haswell_select_low_power_watermarks(levelFits12,

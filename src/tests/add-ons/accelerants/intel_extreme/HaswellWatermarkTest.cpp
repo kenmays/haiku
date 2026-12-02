@@ -55,6 +55,36 @@ main()
 	CHECK("reject zero pixel rate for WM_LINETIME",
 		!haswell_compute_watermark_line_time(0, 2200, lineTime));
 
+	haswell_watermark_maximums maximums = {};
+	CHECK("single pipe without sprite uses primary maximum 768",
+		haswell_get_watermark_maximums(1, false,
+			HASWELL_WATERMARK_PARTITION_1_2, maximums)
+			&& maximums.primary == 768 && maximums.sprite == 0
+			&& maximums.cursor == 255 && maximums.fbc == 15);
+	CHECK("single pipe sprite partition 1:2 maxima",
+		haswell_get_watermark_maximums(1, true,
+			HASWELL_WATERMARK_PARTITION_1_2, maximums)
+			&& maximums.primary == 384 && maximums.sprite == 384);
+	CHECK("single pipe sprite partition 5:6 maxima",
+		haswell_get_watermark_maximums(1, true,
+			HASWELL_WATERMARK_PARTITION_5_6, maximums)
+			&& maximums.primary == 128 && maximums.sprite == 640);
+	CHECK("multi-pipe sprite maxima",
+		haswell_get_watermark_maximums(3, true,
+			HASWELL_WATERMARK_PARTITION_1_2, maximums)
+			&& maximums.primary == 128 && maximums.sprite == 128
+			&& maximums.cursor == 64);
+	CHECK("reject invalid active pipe count",
+		!haswell_get_watermark_maximums(0, false,
+			HASWELL_WATERMARK_PARTITION_1_2, maximums)
+		&& !haswell_get_watermark_maximums(4, false,
+			HASWELL_WATERMARK_PARTITION_1_2, maximums));
+	CHECK("reject invalid partition",
+		!haswell_get_watermark_maximums(1, true, 2, maximums));
+	CHECK("compare against watermark maximum without clamping",
+		haswell_watermark_fits_maximum(127, 127)
+			&& !haswell_watermark_fits_maximum(128, 127));
+
 	uint32 adjustedRate = 0;
 	CHECK("apply panel fitter downscale adjustment",
 		haswell_adjust_watermark_pixel_rate(148500, 1920, 1080, 1700,

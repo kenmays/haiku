@@ -206,3 +206,41 @@ A dedicated `sprite.cpp` path implements conservative retirement:
 - Primary accelerant teardown invokes the same retirement path before destroying shared locks. Clones do not attempt shared hardware teardown.
 
 This is a retirement foundation, not a complete sprite overlay implementation. No path currently sets the shared state to ACTIVE or programs a new sprite surface. That is intentional: the format-to-Haiku-colorspace mapping and full enable ordering have not been verified. Consequently Haswell overlay callbacks remain disabled. The new source has not yet been compiled or run on hardware.
+
+
+## E-EDID and DDC/AUX implementation (2026-12-02)
+
+The shared display DDC layer now reads the base EDID block and up to
+`EDID1_MAX_EXTENSION_BLOCKS` (32) 128-byte extension blocks. Every block is
+checksum-verified by the DDC reader. The base block header and EDID version
+are validated before decoding. Larger extension chains are rejected with
+`B_BUFFER_OVERFLOW` rather than being truncated or allowing an unbounded
+stack read.
+
+Extension addressing follows E-EDID segment/offset rules: block 1 uses
+segment 0 and offset 0x80; blocks 2 and later write the segment number to
+I2C slave 0x30 and use offset 0x00 or 0x80 at EDID slave 0x50. The generic
+GPIO-I2C implementation now supports write-only transactions so the segment
+pointer is terminated with STOP as required. DisplayPort AUX/I2C preserves
+MOT across address, offset-write, and read phases for combined EDID reads.
+
+The decoder has a new size-aware `edid_decode_extended()` entry point. The
+legacy `edid_decode()` remains base-block-only, avoiding an out-of-bounds
+extension walk for older callers that supply only one 128-byte block.
+CTA extension parsing validates the DTD offset, data-block lengths, and
+destination capacities. CTA flags, data blocks, and detailed timings are
+merged across CTA extensions within the existing `cta_info` storage limits.
+The current `edid1_info` ABI retains up to eight CTA data-block records and
+six detailed timings; DisplayID currently exposes its extension header
+metadata, not the full DisplayID payload parser.
+
+The Intel port EDID path now attempts its configured fallback bus even when
+primary DDC/AUX setup fails, not only after an EDID transfer failure. This
+matters for hybrid HDMI/DP ports whose VBT routing can expose alternate DDC
+wiring.
+
+Validation still required: compile all users of the shared DDC/EDID headers,
+test base-only and multi-extension EDID fixtures (including bad checksums,
+bad CTA offsets, segment transitions, and AUX DEFER/NACK), then test actual
+Haswell analog, HDMI, DP, and eDP connectors. The current 32-extension cap
+and limited DisplayID payload parsing are deliberate bounded-scope limits.

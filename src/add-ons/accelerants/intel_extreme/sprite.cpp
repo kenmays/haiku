@@ -175,9 +175,8 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
 		return B_NOT_SUPPORTED;
 
-	// A null window/view is the public hide request. It is deliberately not
-	// mapped to retirement here: retirement frees the allocation, while the
-	// overlay API permits the client to show the same buffer again.
+	// A null window/view is the public hide request. Hiding retires the
+	// scanout ownership but leaves the caller's buffer allocation intact.
 	if (window == NULL || view == NULL)
 		return intel_haswell_sprite_hide();
 	if (buffer == NULL)

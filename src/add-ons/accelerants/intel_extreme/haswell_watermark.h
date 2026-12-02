@@ -348,6 +348,145 @@ haswell_compute_sprite_watermark(uint32 pixelRateKHz, uint32 htotal,
 }
 
 
+struct haswell_watermark_lp_selection {
+	bool enabled[3];
+	uint8 memoryLevel[3];
+	uint8 latencyField[3];
+};
+
+
+/*
+ * Apply the Haswell Volume 11b level-to-register mapping. levelFits[] must
+ * already reflect the selected WM_MISC partition and the worst value across
+ * all enabled pipes and all primary/sprite/cursor planes. Return false when
+ * WM_PIPE level 0 cannot fit; LP levels are enabled strictly bottom-up.
+ *
+ * memoryLatencyRegisterValues contains raw SSKPD fields, not the converted
+ * 0.1us arithmetic values. Haswell A-step stores the raw selected value;
+ * B-step and later store twice that value in the 7-bit WM_LP latency field.
+ */
+static inline bool
+haswell_select_low_power_watermarks(const bool levelFits[5],
+	const uint32 memoryLatencyRegisterValues[5], bool haswellAStep,
+	haswell_watermark_lp_selection& selection)
+{
+	if (levelFits == NULL || memoryLatencyRegisterValues == NULL
+		|| !levelFits[0]) {
+		return false;
+	}
+
+	for (uint32 i = 0; i < 3; i++) {
+		selection.enabled[i] = false;
+		selection.memoryLevel[i] = 0;
+		selection.latencyField[i] = 0;
+	}
+
+	if (!levelFits[1] || memoryLatencyRegisterValues[1] == 0)
+		return true;
+
+	uint32 latencyField = memoryLatencyRegisterValues[1]
+		* (haswellAStep ? 1 : 2);
+	if (latencyField > 0x7f)
+		return true;
+
+	selection.enabled[0] = true;
+	selection.memoryLevel[0] = 1;
+	selection.latencyField[0] = (uint8)latencyField;
+
+	uint32 level4Field = memoryLatencyRegisterValues[4]
+		* (haswellAStep ? 1 : 2);
+	bool level4Fits = levelFits[4]
+		&& memoryLatencyRegisterValues[4] != 0 && level4Field <= 0x7f;
+	uint32 level2 = level4Fits ? 3 : 2;
+	if (!levelFits[level2] || memoryLatencyRegisterValues[level2] == 0)
+		return true;
+
+	latencyField = memoryLatencyRegisterValues[level2]
+		* (haswellAStep ? 1 : 2);
+	if (latencyField > 0x7f)
+		return true;
+
+	selection.enabled[1] = true;
+	selection.memoryLevel[1] = (uint8)level2;
+	selection.latencyField[1] = (uint8)latencyField;
+
+	uint32 level3 = level4Fits ? 4 : 3;
+	if (!levelFits[level3] || memoryLatencyRegisterValues[level3] == 0)
+		return true;
+
+	latencyField = memoryLatencyRegisterValues[level3]
+		* (haswellAStep ? 1 : 2);
+	if (latencyField > 0x7f)
+		return true;
+
+	selection.enabled[2] = true;
+	selection.memoryLevel[2] = (uint8)level3;
+	selection.latencyField[2] = (uint8)latencyField;
+	return true;
+}
+
+
+enum haswell_watermark_partition {
+	HASWELL_WATERMARK_PARTITION_1_2 = 0,
+	HASWELL_WATERMARK_PARTITION_5_6 = 1
+};
+
+
+struct haswell_watermark_maximums {
+	uint32 primary;
+	uint32 sprite;
+	uint32 cursor;
+	uint32 fbc;
+};
+
+
+/*
+ * Return the Haswell Volume 11b LP watermark maxima for active-pipe count,
+ * sprite enable state, and WM_MISC data-buffer partition.
+ */
+static inline bool
+haswell_get_watermark_maximums(uint32 activePipeCount, bool spriteEnabled,
+	uint32 partition, haswell_watermark_maximums& maximums)
+{
+	if (activePipeCount == 0 || activePipeCount > 3
+		|| partition > HASWELL_WATERMARK_PARTITION_5_6) {
+		return false;
+	}
+
+	maximums.fbc = 15;
+	if (activePipeCount == 1) {
+		maximums.cursor = 255;
+		if (!spriteEnabled) {
+			maximums.primary = 768;
+			maximums.sprite = 0;
+		} else if (partition == HASWELL_WATERMARK_PARTITION_1_2) {
+			maximums.primary = 384;
+			maximums.sprite = 384;
+		} else {
+			maximums.primary = 128;
+			maximums.sprite = 640;
+		}
+	} else {
+		maximums.cursor = 64;
+		if (!spriteEnabled) {
+			maximums.primary = 256;
+			maximums.sprite = 0;
+		} else {
+			maximums.primary = 128;
+			maximums.sprite = 128;
+		}
+	}
+	return true;
+}
+
+
+static inline bool
+haswell_watermark_fits_maximum(uint32 value, uint32 maximum)
+{
+	return value <= maximum;
+}
+
+
 /*
  * Haswell WM_PIPE sprite maximum is 127. Exceeding it means the mode cannot
  * be supported; callers must reject the configuration, never clamp it.

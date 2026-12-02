@@ -86,6 +86,42 @@ main()
 			descriptor, B_RGB16, program) == HASWELL_SPRITE_INVALID_FORMAT
 			&& program.writeCount == 0);
 
+	haswell_sprite_allocation_layout layout = {};
+	CHECK("compute 1080p B_RGB32 backing-store layout",
+		haswell_compute_sprite_allocation_layout(B_RGB32, 1920, 1080,
+			layout) == HASWELL_SPRITE_VALID
+			&& layout.stride == 7680
+			&& layout.allocation_size == 7680 * 1080);
+
+	CHECK("align odd RGB row bytes to 64-byte stride",
+		haswell_compute_sprite_allocation_layout(B_RGB32, 641, 480,
+			layout) == HASWELL_SPRITE_VALID
+			&& layout.stride == 2624
+			&& layout.allocation_size == 2624 * 480);
+
+	CHECK("compute packed YUYV backing-store layout",
+		haswell_compute_sprite_allocation_layout(B_YCbCr422, 640, 480,
+			layout) == HASWELL_SPRITE_VALID
+			&& layout.stride == 1280
+			&& layout.allocation_size == 1280 * 480);
+
+	CHECK("reject odd-width packed YUYV allocation",
+		haswell_compute_sprite_allocation_layout(B_YCbCr422, 641, 480,
+			layout) == HASWELL_SPRITE_INVALID_FORMAT);
+
+	CHECK("reject sprite stride beyond hardware limit",
+		haswell_compute_sprite_allocation_layout(B_RGB32, 4096, 480,
+			layout) == HASWELL_SPRITE_VALID
+			&& layout.stride == HASWELL_SPRITE_STRIDE_MAX);
+
+	CHECK("reject oversized sprite width",
+		haswell_compute_sprite_allocation_layout(B_RGB32, 4097, 480,
+			layout) == HASWELL_SPRITE_INVALID_GEOMETRY);
+
+	CHECK("reject unsupported allocation format",
+		haswell_compute_sprite_allocation_layout(B_RGBA32, 640, 480,
+			layout) == HASWELL_SPRITE_INVALID_FORMAT);
+
 	if (sFailures != 0) {
 		printf("%" B_PRId32 " test(s) failed\n", sFailures);
 		return 1;

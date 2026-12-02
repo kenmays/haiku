@@ -189,8 +189,29 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 			|| sharedInfo.haswell_sprite_stride != 0)) {
 		return B_BAD_DATA;
 	}
-	if (sharedInfo.haswell_sprite_state == HASWELL_SPRITE_ACTIVE
-		&& sharedInfo.haswell_sprite_buffer_base == sprite->buffer_base) {
+
+	// Validate both CPU and DMA views against the allocator's aperture
+	// metadata. The plane consumes the aperture-relative offset, while
+	// clients may write through the mapped CPU pointer.
+	if (sharedInfo.graphics_memory == NULL
+		|| sprite->buffer_base < (addr_t)sharedInfo.graphics_memory) {
+		return B_BAD_DATA;
+	}
+	uint64 allocationOffset = sprite->buffer_base
+		- (addr_t)sharedInfo.graphics_memory;
+	if (allocationOffset != sprite->buffer_offset
+		|| allocationOffset > sharedInfo.graphics_memory_size
+		|| sprite->allocation_size
+			> sharedInfo.graphics_memory_size - allocationOffset
+		|| sprite->buffer.buffer_dma
+			!= (void*)(sharedInfo.physical_graphics_memory
+				+ sprite->buffer_offset)) {
+		return B_BAD_DATA;
+	}
+	if (sharedInfo.haswell_sprite_state == HASWELL_SPRITE_ACTIVE) {
+		// Switching buffers is a disable/latch/verify transaction first.
+		// Never overwrite shared ownership metadata while the old surface
+		// could still be fetched by scanout.
 		status_t retireStatus = haswell_sprite_disable(false);
 		if (retireStatus != B_OK)
 			return retireStatus;

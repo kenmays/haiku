@@ -1,5 +1,5 @@
 /*
- * Copyright 2006-2008, Haiku, Inc. All Rights Reserved.
+ * Copyright 2006-2026, Haiku, Inc. All Rights Reserved.
  * Distributed under the terms of the MIT License.
  *
  * Authors:
@@ -9,14 +9,200 @@
 
 #include "accelerant_protos.h"
 #include "accelerant.h"
+#include "haswell_cursor.h"
 
 #include <string.h>
+
+
+static status_t
+get_haswell_cursor_pipe(haswell_cursor_registers& registers)
+{
+	Pipe* selectedPipe = NULL;
+	for (uint32 i = 0; i < gInfo->port_count; i++) {
+		Port* port = gInfo->ports[i];
+		if (port == NULL || !port->IsConnected())
+			continue;
+
+		Pipe* pipe = port->GetPipe();
+		if (pipe == NULL || !pipe->IsEnabled())
+			continue;
+
+		if (selectedPipe != NULL
+			&& selectedPipe->Index() != pipe->Index())
+			return B_NOT_SUPPORTED;
+		selectedPipe = pipe;
+	}
+
+	if (selectedPipe == NULL)
+		return B_ENTRY_NOT_FOUND;
+
+	if (!haswell_cursor_get_registers((uint32)selectedPipe->Index(),
+			registers))
+		return B_NOT_SUPPORTED;
+
+	return B_OK;
+}
+
+
+static status_t
+get_haswell_cursor_surface(uint32& graphicsAddress)
+{
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	uint64 address = (uint64)sharedInfo.physical_cursor_memory;
+	if (sharedInfo.cursor_memory == NULL
+		|| !haswell_cursor_validate_surface(address,
+			HASWELL_CURSOR_BYTES))
+		return B_BAD_DATA;
+
+	graphicsAddress = (uint32)address;
+	return B_OK;
+}
+
+
+static status_t
+haswell_cursor_disable_on_pipe(const haswell_cursor_registers& registers,
+	uint32 graphicsAddress, bool waitForLatch)
+{
+	uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;
+	uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
+
+	// CUR_BASE is the update trigger for the staged cursor control/position.
+	write32(control, 0);
+	write32(base, graphicsAddress);
+	(void)read32(base);
+
+	if (waitForLatch)
+		return wait_for_vblank();
+	return B_OK;
+}
+
+
+status_t
+intel_haswell_cursor_retire(void)
+{
+	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
+	haswell_cursor_registers registers;
+	status_t status = get_haswell_cursor_pipe(registers);
+	if (status == B_ENTRY_NOT_FOUND)
+		return B_OK;
+	if (status != B_OK)
+		return status;
+
+	uint32 graphicsAddress;
+	status = get_haswell_cursor_surface(graphicsAddress);
+	if (status != B_OK)
+		return status;
+
+	return haswell_cursor_disable_on_pipe(registers, graphicsAddress, true);
+}
+
+
+status_t
+intel_haswell_cursor_restore(void)
+{
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
+	haswell_cursor_registers registers;
+	status_t status = get_haswell_cursor_pipe(registers);
+	if (status == B_ENTRY_NOT_FOUND)
+		return B_OK;
+	if (status != B_OK)
+		return status;
+
+	uint32 graphicsAddress;
+	status = get_haswell_cursor_surface(graphicsAddress);
+	if (status != B_OK)
+		return status;
+
+	uint32 position;
+	if (!haswell_cursor_encode_position(sharedInfo.cursor_x,
+			sharedInfo.cursor_y, sharedInfo.cursor_hot_x,
+			sharedInfo.cursor_hot_y, position)) {
+		// The hardware position fields cannot represent this location.
+		// Keep the requested visibility state; a later move can restore it.
+		return haswell_cursor_disable_on_pipe(registers, graphicsAddress,
+			false);
+	}
+
+	uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;
+	uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
+	uint32 positionRegister = REGS_NORTH_PLANE_CONTROL | registers.position;
+
+	write32(positionRegister, position);
+	write32(control, sharedInfo.cursor_visible
+		? HASWELL_CURSOR_MODE_64_ARGB : 0);
+	write32(base, graphicsAddress);
+	(void)read32(base);
+	return B_OK;
+}
+
+
+static status_t
+haswell_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
+	uint16 hotY, uint8* andMask, uint8* xorMask)
+{
+	if (width == 0 || height == 0 || width > HASWELL_CURSOR_SIZE
+		|| height > HASWELL_CURSOR_SIZE || hotX >= width || hotY >= height
+		|| andMask == NULL || xorMask == NULL)
+		return B_BAD_VALUE;
+
+	status_t status = intel_haswell_cursor_retire();
+	if (status != B_OK)
+		return status;
+
+	uint8* data = gInfo->shared_info->cursor_memory;
+	if (data == NULL)
+		return B_BAD_DATA;
+
+	// Clear the complete fixed-size ARGB surface. Pixels outside the supplied
+	// shape are transparent, as required by the 64x64 cursor mode.
+	memset(data, 0, HASWELL_CURSOR_BYTES);
+
+	uint32 byteWidth = (width + 7) / 8;
+	for (uint32 y = 0; y < height; y++) {
+		for (uint32 x = 0; x < width; x++) {
+			uint8 bit = 0x80 >> (x & 7);
+			bool andBit = (andMask[y * byteWidth + (x >> 3)] & bit) != 0;
+			bool xorBit = (xorMask[y * byteWidth + (x >> 3)] & bit) != 0;
+
+			// ARGB cursors cannot express the legacy destination-invert
+			// operation. Preserve transparency, black and white; map invert
+			// to opaque white as the least surprising visible fallback.
+			uint32 pixel;
+			if (andBit && !xorBit)
+				pixel = 0x00000000;
+			else if (!andBit && !xorBit)
+				pixel = 0xff000000;
+			else
+				pixel = 0xffffffff;
+
+			((uint32*)data)[y * HASWELL_CURSOR_SIZE + x] = pixel;
+		}
+	}
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	sharedInfo.cursor_hot_x = hotX;
+	sharedInfo.cursor_hot_y = hotY;
+	sharedInfo.cursor_format = HASWELL_CURSOR_MODE_64_ARGB;
+
+	return intel_haswell_cursor_restore();
+}
 
 
 status_t
 intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 	uint8* andMask, uint8* xorMask)
 {
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		Autolock locker(gInfo->shared_info->accelerant_lock);
+		return haswell_set_cursor_shape(width, height, hotX, hotY,
+			andMask, xorMask);
+	}
+
 	if (width > 64 || height > 64)
 		return B_BAD_VALUE;
 
@@ -30,9 +216,8 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 	//	plane 1: line 1 (AND mask)
 	//	...
 	//
-	// If the planes add to the value 0x2, the corresponding pixel is
-	// transparent, for 0x3 it inverts the background, so only the first
-	// two palette entries will be used (since we're using the 2 color mode).
+	// The legacy hardware supports transparent and destination-invert
+	// operations in addition to the two palette colors.
 
 	uint8* data = gInfo->shared_info->cursor_memory;
 	uint8 byteWidth = (width + 7) / 8;
@@ -44,7 +229,6 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 		}
 	}
 
-	// set palette entries to white/black
 	write32(INTEL_CURSOR_PALETTE + 0, 0x00ffffff);
 	write32(INTEL_CURSOR_PALETTE + 4, 0);
 
@@ -58,14 +242,12 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 		(uint32)gInfo->shared_info->physical_graphics_memory
 		+ gInfo->shared_info->cursor_buffer_offset);
 
-	// changing the hot point changes the cursor position, too
-
 	if (hotX != gInfo->shared_info->cursor_hot_x
 		|| hotY != gInfo->shared_info->cursor_hot_y) {
 		int32 x = read32(INTEL_CURSOR_POSITION);
 		int32 y = x >> 16;
 		x &= 0xffff;
-		
+
 		if (x & CURSOR_POSITION_NEGATIVE)
 			x = -(x & CURSOR_POSITION_MASK);
 		if (y & CURSOR_POSITION_NEGATIVE)
@@ -87,8 +269,16 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 void
 intel_move_cursor(uint16 _x, uint16 _y)
 {
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		Autolock locker(gInfo->shared_info->accelerant_lock);
+		gInfo->shared_info->cursor_x = _x;
+		gInfo->shared_info->cursor_y = _y;
+		(void)intel_haswell_cursor_restore();
+		return;
+	}
+
 	int32 x = (int32)_x - gInfo->shared_info->cursor_hot_x;
-	int32 y = (int32)_y - gInfo->shared_info->cursor_hot_x;
+	int32 y = (int32)_y - gInfo->shared_info->cursor_hot_y;
 
 	if (x < 0)
 		x = -x | CURSOR_POSITION_NEGATIVE;
@@ -102,6 +292,19 @@ intel_move_cursor(uint16 _x, uint16 _y)
 void
 intel_show_cursor(bool isVisible)
 {
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		Autolock locker(gInfo->shared_info->accelerant_lock);
+		if (gInfo->shared_info->cursor_visible == isVisible)
+			return;
+
+		gInfo->shared_info->cursor_visible = isVisible;
+		if (!isVisible)
+			(void)intel_haswell_cursor_retire();
+		else
+			(void)intel_haswell_cursor_restore();
+		return;
+	}
+
 	if (gInfo->shared_info->cursor_visible == isVisible)
 		return;
 
@@ -113,4 +316,3 @@ intel_show_cursor(bool isVisible)
 
 	gInfo->shared_info->cursor_visible = isVisible;
 }
-

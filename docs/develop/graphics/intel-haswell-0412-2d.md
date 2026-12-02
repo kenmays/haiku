@@ -198,7 +198,7 @@ The accelerant now has shared sprite lifecycle metadata in `intel_shared_info`: 
 
 A dedicated `sprite.cpp` path implements conservative retirement:
 
-- It accepts only Pipe A or B, resolves the exact `Pipe` object, requires that pipe to be enabled, and counts connected port owners. It refuses zero or multiple owners; Pipe C is rejected.
+- It accepts only Pipe A or B, resolves the exact `Pipe` object, requires that pipe to be enabled, rejects any other enabled pipe, and requires exactly one connected port owner. This single-active-pipe restriction is necessary because the current shared vblank semaphore does not identify its source pipe. Pipe C is rejected.
 - It selects the corresponding Haswell A/B sprite control and surface registers. It writes control=0, writes surface=0, and performs a posting read from the surface register.
 - It checks the control enable bit and waits for the shared vblank semaphore. A route error, register error, or retrace timeout leaves the allocation pinned; it is never freed on uncertain completion.
 - After confirmed disable/retrace, it validates the allocation base, aperture offset, range, and 4 KiB alignment before freeing. Metadata is then reset to the disabled state.

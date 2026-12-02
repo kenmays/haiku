@@ -36,7 +36,15 @@ main()
 		!haswell_sprite_can_retire(state));
 
 	CHECK("allocation failure rolls back before MMIO",
-		haswell_sprite_abort_allocation(state)
+		haswell_sprite_abort_allocation(state, false, false)
+			&& state == HASWELL_SPRITE_DISABLED);
+
+	state = HASWELL_SPRITE_ALLOCATING;
+	CHECK("owned allocation cannot be abandoned without release",
+		!haswell_sprite_abort_allocation(state, true, false)
+			&& state == HASWELL_SPRITE_ALLOCATING);
+	CHECK("owned allocation rolls back after confirmed release",
+		haswell_sprite_abort_allocation(state, true, true)
 			&& state == HASWELL_SPRITE_DISABLED);
 
 	CHECK("allocation can be reserved again",
@@ -48,14 +56,19 @@ main()
 		!haswell_sprite_can_retire(state));
 
 	CHECK("pre-MMIO programming failure releases reservation",
-		haswell_sprite_fail_programming(state, false)
+		haswell_sprite_fail_programming(state, false, true, true)
 			&& state == HASWELL_SPRITE_DISABLED);
+
+	state = HASWELL_SPRITE_PROGRAMMING;
+	CHECK("pre-MMIO failure pins allocation if free is unconfirmed",
+		haswell_sprite_fail_programming(state, false, true, false)
+			&& state == HASWELL_SPRITE_PINNED);
 
 	CHECK("begin second activation",
 		haswell_sprite_begin_allocation(state)
 			&& haswell_sprite_begin_programming(state));
 	CHECK("post-MMIO failure pins the allocation",
-		haswell_sprite_fail_programming(state, true)
+		haswell_sprite_fail_programming(state, true, true, false)
 			&& state == HASWELL_SPRITE_PINNED);
 	CHECK("pinned allocation remains eligible for retirement",
 		haswell_sprite_can_retire(state));

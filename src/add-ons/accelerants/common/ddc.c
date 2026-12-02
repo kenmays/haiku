@@ -198,6 +198,11 @@ ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid,
 	edid1_raw raw[EDID1_MAX_EXTENSION_BLOCKS + 1];
 	memset(raw, 0, sizeof(raw));
 
+	// Best-effort reset: a prior interrupted transaction may have left an
+	// E-EDID segment selected. Displays without a segment-pointer device NACK
+	// this harmless probe; their base-block read still proceeds normally.
+	(void)ddc2_set_edid_segment(bus, 0);
+
 	status_t status = ddc2_read(bus, 0, (uint8 *)&raw[0], sizeof(edid1_raw));
 	if (status != B_OK)
 		return status;

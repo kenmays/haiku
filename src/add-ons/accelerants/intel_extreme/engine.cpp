@@ -164,7 +164,8 @@ QueueCommands::MakeSpace(uint32 size)
 		if (fRingBuffer.space_left < size) {
 			if (system_time() > start + 1000000LL) {
 				ERROR("engine stalled, head %" B_PRIx32 "\n", head);
-				break;
+				fFailed = true;
+				return;
 			}
 			spin(10);
 		}

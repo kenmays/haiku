@@ -33,5 +33,10 @@ SimpleTest EdidTest :
 	:
 	;
 
+SimpleTest HaswellWatermarkTest :
+	HaswellWatermarkTest.cpp
+	:
+	;
+
 SEARCH on [ FGristFiles decode_edid.c ] = [
 	FDirName $(HAIKU_TOP) src add-ons accelerants common ] ;

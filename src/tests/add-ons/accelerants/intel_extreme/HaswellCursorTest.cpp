@@ -1,0 +1,68 @@
+/*
+ * Copyright 2026, Haiku, Inc. All Rights Reserved.
+ * Distributed under the terms of the MIT License.
+ */
+
+#include "haswell_cursor.h"
+
+#include <stdio.h>
+
+static int sFailures = 0;
+
+#define CHECK(name, expression) \
+	do { \
+		if (!(expression)) { \
+			printf("FAIL: %s\\n", name); \
+			sFailures++; \
+		} \
+	} while (0)
+
+int
+main()
+{
+	haswell_cursor_registers registers = {};
+	CHECK("pipe A cursor register bank",
+		haswell_cursor_get_registers(HASWELL_CURSOR_PIPE_A, registers)
+			&& registers.control == 0x0080 && registers.base == 0x0084
+			&& registers.position == 0x0088);
+	CHECK("pipe B cursor register bank",
+		haswell_cursor_get_registers(HASWELL_CURSOR_PIPE_B, registers)
+			&& registers.control == 0x1080 && registers.base == 0x1084
+			&& registers.position == 0x1088);
+	CHECK("pipe C cursor register bank",
+		haswell_cursor_get_registers(HASWELL_CURSOR_PIPE_C, registers)
+			&& registers.control == 0x2080 && registers.base == 0x2084
+			&& registers.position == 0x2088);
+	CHECK("reject unsupported pipe D",
+		!haswell_cursor_get_registers(3, registers));
+
+	uint32_t position = 0;
+	CHECK("independent positive X and Y hotspot offsets",
+		haswell_cursor_encode_position(100, 80, 5, 9, position)
+			&& position == ((71u << 16) | 95u));
+	CHECK("independent negative X and Y hotspot offsets",
+		haswell_cursor_encode_position(2, 3, 5, 9, position)
+			&& position == ((HASWELL_CURSOR_POS_SIGN | 6u) << 16
+				| (HASWELL_CURSOR_POS_SIGN | 3u)));
+	CHECK("zero position",
+		haswell_cursor_encode_position(0, 0, 0, 0, position)
+			&& position == 0);
+	CHECK("reject coordinate outside encoded range",
+		!haswell_cursor_encode_position(4096, 0, 0, 0, position));
+
+	CHECK("accept aligned 16KiB cursor surface",
+		haswell_cursor_validate_surface(0x12340000, 16384));
+	CHECK("reject unaligned cursor surface",
+		!haswell_cursor_validate_surface(0x12340100, 16384));
+	CHECK("reject undersized cursor surface",
+		!haswell_cursor_validate_surface(0x12340000, 4096));
+	CHECK("reject address above 32-bit graphics address space",
+		!haswell_cursor_validate_surface(0x100000000ULL, 16384));
+
+	if (sFailures != 0) {
+		printf("%d Haswell cursor test(s) failed\\n", sFailures);
+		return 1;
+	}
+	printf("All Haswell cursor helper tests passed.\\n");
+	return 0;
+}

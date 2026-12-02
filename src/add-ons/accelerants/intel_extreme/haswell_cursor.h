@@ -14,9 +14,12 @@
 
 #define HASWELL_CURSOR_MODE_MASK 0x00000027
 #define HASWELL_CURSOR_MODE_64_ARGB 0x00000027
-#define HASWELL_CURSOR_POS_MASK 0x000007ff
-#define HASWELL_CURSOR_POS_SIGN 0x00008000
-#define HASWELL_CURSOR_COORD_MAX 0x7ff
+#define HASWELL_CURSOR_X_MASK 0x00001fff
+#define HASWELL_CURSOR_Y_MASK 0x00000fff
+#define HASWELL_CURSOR_X_SIGN 0x00008000
+#define HASWELL_CURSOR_Y_SIGN 0x80000000
+#define HASWELL_CURSOR_X_MAX 0x1fff
+#define HASWELL_CURSOR_Y_MAX 0x0fff
 
 enum haswell_cursor_pipe {
 	HASWELL_CURSOR_PIPE_A = 0,
@@ -64,18 +67,18 @@ haswell_cursor_encode_position(int32_t x, int32_t y, uint16_t hotX,
 	x -= hotX;
 	y -= hotY;
 
-	if (x < -(int32_t)HASWELL_CURSOR_COORD_MAX
-		|| x > (int32_t)HASWELL_CURSOR_COORD_MAX
-		|| y < -(int32_t)HASWELL_CURSOR_COORD_MAX
-		|| y > (int32_t)HASWELL_CURSOR_COORD_MAX)
+	if (x < -(int32_t)HASWELL_CURSOR_X_MAX
+		|| x > (int32_t)HASWELL_CURSOR_X_MAX
+		|| y < -(int32_t)HASWELL_CURSOR_Y_MAX
+		|| y > (int32_t)HASWELL_CURSOR_Y_MAX)
 		return false;
 
 	uint32_t posX = (uint32_t)(x < 0 ? -x : x);
 	uint32_t posY = (uint32_t)(y < 0 ? -y : y);
 	if (x < 0)
-		posX |= HASWELL_CURSOR_POS_SIGN;
+		posX |= HASWELL_CURSOR_X_SIGN;
 	if (y < 0)
-		posY |= HASWELL_CURSOR_POS_SIGN;
+		posY |= HASWELL_CURSOR_Y_SIGN;
 
 	encoded = (posY << 16) | posX;
 	return true;

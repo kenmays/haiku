@@ -652,6 +652,16 @@ intel_uninit_accelerant(void)
 
 	if (!gInfo->is_clone) {
 		intel_shared_info &info = *gInfo->shared_info;
+		if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
+			Autolock locker(info.accelerant_lock);
+			status_t spriteStatus = intel_haswell_sprite_retire();
+			if (spriteStatus != B_OK) {
+				// Do not release a possibly scanned-out sprite allocation.
+				// The retirement path leaves it pinned on uncertain completion.
+				ERROR("%s: Haswell sprite teardown left pinned state (%" B_PRId32 ")\\n",
+					__func__, spriteStatus);
+			}
+		}
 		uninit_lock(&info.accelerant_lock);
 		uninit_lock(&info.engine_lock);
 		uninit_ring_buffer(info.primary_ring_buffer);

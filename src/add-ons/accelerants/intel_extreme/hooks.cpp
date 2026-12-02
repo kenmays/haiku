@@ -139,15 +139,28 @@ get_accelerant_hook(uint32 feature, void* data)
 
 			return (void*)intel_allocate_overlay_buffer;
 		case B_RELEASE_OVERLAY_BUFFER:
-			return (void*)intel_release_overlay_buffer;
 		case B_GET_OVERLAY_CONSTRAINTS:
-			return (void*)intel_get_overlay_constraints;
 		case B_ALLOCATE_OVERLAY:
-			return (void*)intel_allocate_overlay;
 		case B_RELEASE_OVERLAY:
-			return (void*)intel_release_overlay;
 		case B_CONFIGURE_OVERLAY:
-			return (void*)intel_configure_overlay;
+			// These callbacks program the legacy overlay engine. Haswell
+			// requires a separate Gen7.5 sprite-plane implementation.
+			if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+				return NULL;
+
+			switch (feature) {
+				case B_RELEASE_OVERLAY_BUFFER:
+					return (void*)intel_release_overlay_buffer;
+				case B_GET_OVERLAY_CONSTRAINTS:
+					return (void*)intel_get_overlay_constraints;
+				case B_ALLOCATE_OVERLAY:
+					return (void*)intel_allocate_overlay;
+				case B_RELEASE_OVERLAY:
+					return (void*)intel_release_overlay;
+				case B_CONFIGURE_OVERLAY:
+					return (void*)intel_configure_overlay;
+			}
+			return NULL;
 	}
 
 	return NULL;

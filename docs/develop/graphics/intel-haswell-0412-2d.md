@@ -70,8 +70,10 @@ Intel's Haswell programmer reference describes display sprite planes as the vide
 Separate the old overlay engine path from Haswell display sprite-plane support.
 
 Before advertising overlay support on Haswell:
-- Identify the Haswell sprite plane registers and pipe association. The Haswell PRM documents sprite control register offsets 0x70280 (A), 0x71280 (B), and 0x72280 (C); use the Haswell register-block mapping in this tree rather than copying raw absolute offsets blindly.
-- Read and document the plane control, stride, surface, offset, source-size, destination-position, and scaler register definitions from the Haswell programming reference.
+- Identify the Haswell sprite plane registers and pipe association from the Haswell-specific PRM. Do not copy Ivy Bridge's three-plane A/B/C register table into Haswell code: Haswell's sprite register model must be selected by the Haswell platform path, and the upstream i915 implementation uses the Haswell sprite register mapping plus the Haswell-specific SPROFFSET register. Verify the exact plane/pipe mapping against the Haswell PRM before exposing a Haiku overlay count.
+- The Haswell path consolidates the legacy linear and tiled offsets into SPROFFSET; do not program Ivy Bridge SPRLINOFF/SPRTILEOFF as though they were interchangeable on Haswell. The surface register write arms the double-buffered update. Follow the documented control-then-surface programming sequence and perform the required posting read / completion handling.
+- The sprite stride field is in 64-byte units for linear surfaces; enforce 64-byte stride alignment. The documented maximum stride is 16 KiB without scaling and 4 KiB with scaling. These are register constraints, not optional allocation preferences.
+- Read and document the plane control, stride, surface, Haswell offset, source-size, destination-position, and scaler register definitions from the Haswell programming reference. Use the existing encoded-register / register-block accessor (`read32` / `write32`) only after confirming the register block index and BAR mapping for each register.
 - Validate supported pixel formats and chroma ordering from the plane format field.
 - Validate even-width/chroma alignment for packed 4:2:2 and plane alignment for planar/semi-planar formats.
 - Implement clipping, scaling bounds, color conversion, and buffer lifetime rules.

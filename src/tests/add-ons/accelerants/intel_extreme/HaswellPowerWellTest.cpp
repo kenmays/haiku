@@ -46,6 +46,23 @@ main()
 	CHECK("reject powered-down well",
 		!haswell_display_power_well_is_enabled(0));
 
+	const uint32 unrelated = (1U << 29) | (1U << 12) | (1U << 4);
+	CHECK("request helper sets only driver request bit",
+		haswell_display_power_well_request_value(unrelated)
+			== (unrelated | request));
+	CHECK("request helper is idempotent",
+		haswell_display_power_well_request_value(
+			unrelated | request) == (unrelated | request));
+	CHECK("release helper clears only driver request bit",
+		haswell_display_power_well_release_value(
+			unrelated | request | state) == (unrelated | state));
+	CHECK("release helper preserves other power-well requests",
+		haswell_display_power_well_release_value(
+			unrelated | request) == unrelated);
+	CHECK("access requires state bit, not request bit",
+		!haswell_display_power_well_can_access(request)
+			&& haswell_display_power_well_can_access(state));
+
 	if (sFailures != 0) {
 		printf("%ld Haswell power-well test(s) failed\n",
 			(long)sFailures);

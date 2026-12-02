@@ -25,6 +25,7 @@ enum {
 	HASWELL_WM_LP3_SPR = 0x45128,
 
 	HASWELL_WM_MISC = 0x45260,
+	HASWELL_ARB_CTL = 0x45000,
 	HASWELL_WM_LINETIME_A = 0x45270,
 	HASWELL_WM_LINETIME_B = 0x45274,
 	HASWELL_WM_LINETIME_C = 0x45278
@@ -40,16 +41,19 @@ enum {
 	HASWELL_WM_LP_FBC_SHIFT = 20,
 	HASWELL_WM_LP_PRIMARY_SHIFT = 8,
 	HASWELL_WM_MISC_PARTITION_5_6 = 1U,
-	HASWELL_WM_MISC_PARTITION_MASK = 1U
+	HASWELL_WM_MISC_PARTITION_MASK = 1U,
+	HASWELL_ARB_CTL_FBC_WATERMARK_DISABLE = 1U << 15
 };
 
 
 struct haswell_watermark_register_image {
+	uint32 activePipeMask;
 	uint32 pipe[HASWELL_WATERMARK_MAX_PIPES];
 	uint32 lowPower[3];
 	uint32 lowPowerSprite[3];
 	uint32 lineTime[HASWELL_WATERMARK_MAX_PIPES];
 	uint32 wmMisc;
+	uint32 arbCtl;
 };
 
 
@@ -137,6 +141,19 @@ haswell_update_watermark_misc(uint32 current, uint32 partition,
 }
 
 
+
+/*
+ * ARB_CTL bit 15 disables the FBC watermark. Preserve all other arbitration
+ * controls while selecting the state calculated for the LP registers.
+ */
+static inline uint32
+haswell_update_arb_ctl_fbc(uint32 current, bool fbcWatermarkEnabled)
+{
+	if (fbcWatermarkEnabled)
+		return current & ~HASWELL_ARB_CTL_FBC_WATERMARK_DISABLE;
+	return current | HASWELL_ARB_CTL_FBC_WATERMARK_DISABLE;
+}
+
 /*
  * Replace only WM_LINETIME[8:0], preserving IPS line time and all other
  * register fields. The line-time calculation itself is done separately.
@@ -161,6 +178,7 @@ haswell_update_watermark_line_time(uint32 current, uint32 lineTime,
 static inline bool
 haswell_build_watermark_register_image(
 	const haswell_watermark_state_result& state, uint32 currentWMMisc,
+	uint32 currentArbCtl,
 	const uint32 currentLineTime[HASWELL_WATERMARK_MAX_PIPES],
 	haswell_watermark_register_image& image)
 {
@@ -173,6 +191,7 @@ haswell_build_watermark_register_image(
 	image = {};
 	for (uint32 pipe = 0; pipe < HASWELL_WATERMARK_MAX_PIPES; pipe++) {
 		if (state.pipes[pipe].lineTimeEighthUs != 0) {
+			image.activePipeMask |= 1U << pipe;
 			if (!haswell_pack_pipe_watermark(state.pipes[pipe],
 					image.pipe[pipe])
 				|| !haswell_update_watermark_line_time(
@@ -204,6 +223,8 @@ haswell_build_watermark_register_image(
 			image.wmMisc)) {
 		return false;
 	}
+	image.arbCtl = haswell_update_arb_ctl_fbc(currentArbCtl,
+		state.fbcEnabled);
 	return true;
 }
 

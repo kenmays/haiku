@@ -482,7 +482,7 @@ struct intel_shared_info {
 	uint32			haswell_sprite_buffer_offset;
 	uint32			haswell_sprite_buffer_size;
 	uint32			haswell_sprite_stride;
-	bool			haswell_sprite_power_well_requested;
+	bool			haswell_sprite_power_well_requested; // retained driver request
 
 	bool			hardware_cursor_enabled;
 	sem_id			vblank_sem;

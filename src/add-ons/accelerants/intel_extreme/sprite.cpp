@@ -34,7 +34,8 @@ acquire_sprite_display_power_well(intel_shared_info& sharedInfo)
 	}
 	sharedInfo.haswell_sprite_power_well_requested = true;
 
-	for (uint32 elapsed = 0; elapsed < 1000; elapsed++) {
+	bigtime_t startTime = system_time();
+	while (system_time() - startTime < 1000) {
 		if (haswell_display_power_well_is_enabled(
 				read32(HSW_PWR_WELL_CTL2))) {
 			return B_OK;

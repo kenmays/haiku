@@ -99,11 +99,16 @@ intel_haswell_cursor_retire(void)
 	if (status != B_OK)
 		return status;
 
-	uint32 graphicsAddress;
-	status = get_haswell_cursor_surface(graphicsAddress);
-	if (status != B_OK)
-		return status;
+	uint32 graphicsAddress = 0;
+	if (gInfo->shared_info->cursor_memory != NULL) {
+		status = get_haswell_cursor_surface(graphicsAddress);
+		if (status != B_OK)
+			return status;
+	}
 
+	// Even without an allocated cursor buffer, explicitly disable the pipe's
+	// cursor plane. This keeps modesets safe when hardware_cursor is disabled
+	// or the kernel allocation failed.
 	return haswell_cursor_disable_on_pipe(registers, graphicsAddress, true);
 }
 
@@ -114,6 +119,8 @@ intel_haswell_cursor_restore(void)
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
 	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
 		return B_NOT_SUPPORTED;
+	if (!sharedInfo.cursor_visible)
+		return B_OK;
 
 	haswell_cursor_registers registers;
 	status_t status = get_haswell_cursor_pipe(registers);

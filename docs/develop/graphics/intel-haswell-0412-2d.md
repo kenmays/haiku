@@ -206,7 +206,7 @@ A dedicated `sprite.cpp` path implements conservative retirement:
 - `intel_set_display_mode()` invokes retirement while holding `accelerant_lock`, before DPMS and framebuffer changes. A retirement error aborts the modeset.
 - Primary accelerant teardown invokes the same retirement path before destroying shared locks. Clones do not attempt shared hardware teardown.
 
-This is a retirement foundation, not a complete sprite overlay implementation. No path currently sets the shared state to ACTIVE or programs a new sprite surface. That is intentional: the format-to-Haiku-colorspace mapping and full enable ordering have not been verified. Consequently Haswell overlay callbacks remain disabled. The new source has not yet been compiled or run on hardware.
+Historical status at this point in the development log: this described the pre-activation implementation. It is superseded by the later “Public overlay API activation path” sections below, which connect the public Haswell overlay hooks to the native sprite program. The later path remains unbuilt and unvalidated on physical hardware.
 
 
 ## E-EDID and DDC/AUX implementation (2026-12-02)
@@ -766,9 +766,8 @@ in-progress activation as an active or disabled plane.
 A standalone regression test covers reservation exclusion, rollback,
 pre-MMIO versus post-MMIO failure, active publication, and retirement
 eligibility. The test is registered in the accelerant test Jamfile but has
-not been compiled or executed. The transition helpers are not yet called by
-a complete runtime activation path; public Haswell overlay support remains
-disabled.
+not been compiled or executed. The helpers were subsequently integrated into
+the runtime activation path described below.
 
 The rollback helpers also require proof that an owned allocation was released
 before returning the shared state to `DISABLED`. If the graphics allocator

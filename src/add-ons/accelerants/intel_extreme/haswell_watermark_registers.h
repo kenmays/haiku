@@ -82,12 +82,16 @@ static inline bool
 haswell_pack_low_power_watermark(bool enabled, uint32 latencyField,
 	uint32 fbc, uint32 primary, uint32 cursor, uint32& value)
 {
-	if (latencyField > 0x7f || fbc > 0xf || primary > 0x7ff
-		|| cursor > 0xff) {
+	if (!enabled) {
+		value = 0;
+		return true;
+	}
+	if (latencyField == 0 || latencyField > 0x7f || fbc > 0xf
+		|| primary > 0x7ff || cursor > 0xff) {
 		return false;
 	}
 
-	value = (enabled ? HASWELL_WM_LP_ENABLE : 0)
+	value = HASWELL_WM_LP_ENABLE
 		| (latencyField << HASWELL_WM_LP_LATENCY_SHIFT)
 		| (fbc << HASWELL_WM_LP_FBC_SHIFT)
 		| (primary << HASWELL_WM_LP_PRIMARY_SHIFT)
@@ -98,8 +102,13 @@ haswell_pack_low_power_watermark(bool enabled, uint32 latencyField,
 
 /* Haswell WM_LP*_SPR carries the sprite watermark in bits [9:0]. */
 static inline bool
-haswell_pack_low_power_sprite_watermark(uint32 sprite, uint32& value)
+haswell_pack_low_power_sprite_watermark(bool enabled, uint32 sprite,
+	uint32& value)
 {
+	if (!enabled) {
+		value = 0;
+		return true;
+	}
 	if (sprite > 0x3ff)
 		return false;
 
@@ -184,6 +193,7 @@ haswell_build_watermark_register_image(
 				state.lowPowerCursor[level],
 				image.lowPower[level])
 			|| !haswell_pack_low_power_sprite_watermark(
+				state.lowPowerSelection.enabled[level],
 				state.lowPowerSprite[level],
 				image.lowPowerSprite[level])) {
 			return false;

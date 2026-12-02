@@ -654,6 +654,11 @@ intel_uninit_accelerant(void)
 		intel_shared_info &info = *gInfo->shared_info;
 		if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
 			Autolock locker(info.accelerant_lock);
+			status_t cursorStatus = intel_haswell_cursor_retire();
+			if (cursorStatus != B_OK) {
+				ERROR("%s: Haswell cursor teardown could not confirm disable (%"
+					B_PRId32 ")\\n", __func__, cursorStatus);
+			}
 			status_t spriteStatus = intel_haswell_sprite_retire();
 			if (spriteStatus != B_OK) {
 				// Do not release a possibly scanned-out sprite allocation.

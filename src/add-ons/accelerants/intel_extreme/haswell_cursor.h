@@ -75,8 +75,6 @@ haswell_cursor_encode_position(int32_t x, int32_t y, uint16_t hotX,
 
 	uint32_t posX = (uint32_t)(x < 0 ? -x : x);
 	uint32_t posY = (uint32_t)(y < 0 ? -y : y);
-	if (x < 0)
-		posX |= HASWELL_CURSOR_X_SIGN;
 	encoded = (posY << 16) | posX;
 	if (x < 0)
 		encoded |= HASWELL_CURSOR_X_SIGN;
@@ -84,6 +82,19 @@ haswell_cursor_encode_position(int32_t x, int32_t y, uint16_t hotX,
 		encoded |= HASWELL_CURSOR_Y_SIGN;
 	return true;
 }
+
+static inline uint32_t
+haswell_cursor_mask_to_argb(bool andBit, bool xorBit)
+{
+	// ARGB cannot represent destination inversion; map that legacy state to
+	// opaque white while preserving transparent, black and white pixels.
+	if (andBit && !xorBit)
+		return 0x00000000;
+	if (!andBit && !xorBit)
+		return 0xff000000;
+	return 0xffffffff;
+}
+
 
 static inline bool
 haswell_cursor_validate_surface(uint64_t graphicsAddress,

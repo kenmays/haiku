@@ -26,6 +26,8 @@ struct overlay {
 	uint32			buffer_offset;
 	addr_t			state_base;
 	uint32			state_offset;
+	uint32			allocation_size;
+	uint32			haswell_magic;
 };
 
 struct overlay_frame {

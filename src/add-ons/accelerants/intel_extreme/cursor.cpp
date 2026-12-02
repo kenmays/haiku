@@ -18,12 +18,8 @@ static status_t
 get_haswell_cursor_pipe(haswell_cursor_registers& registers)
 {
 	Pipe* selectedPipe = NULL;
-	for (uint32 i = 0; i < gInfo->port_count; i++) {
-		Port* port = gInfo->ports[i];
-		if (port == NULL || !port->IsConnected())
-			continue;
-
-		Pipe* pipe = port->GetPipe();
+	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
+		Pipe* pipe = gInfo->pipes[i];
 		if (pipe == NULL || !pipe->IsEnabled())
 			continue;
 
@@ -119,8 +115,6 @@ intel_haswell_cursor_restore(void)
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
 	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
 		return B_NOT_SUPPORTED;
-	if (!sharedInfo.cursor_visible)
-		return B_OK;
 
 	haswell_cursor_registers registers;
 	status_t status = get_haswell_cursor_pipe(registers);
@@ -129,10 +123,14 @@ intel_haswell_cursor_restore(void)
 	if (status != B_OK)
 		return status;
 
-	uint32 graphicsAddress;
-	status = get_haswell_cursor_surface(graphicsAddress);
-	if (status != B_OK)
-		return status;
+	uint32 graphicsAddress = 0;
+	if (sharedInfo.cursor_memory != NULL) {
+		status = get_haswell_cursor_surface(graphicsAddress);
+		if (status != B_OK)
+			return status;
+	} else if (sharedInfo.cursor_visible) {
+		return B_BAD_DATA;
+	}
 
 	uint32 position;
 	if (!haswell_cursor_encode_position(sharedInfo.cursor_x,
@@ -283,7 +281,8 @@ intel_move_cursor(uint16 _x, uint16 _y)
 		Autolock locker(gInfo->shared_info->accelerant_lock);
 		gInfo->shared_info->cursor_x = _x;
 		gInfo->shared_info->cursor_y = _y;
-		(void)intel_haswell_cursor_restore();
+		if (gInfo->shared_info->cursor_visible)
+			(void)intel_haswell_cursor_restore();
 		return;
 	}
 

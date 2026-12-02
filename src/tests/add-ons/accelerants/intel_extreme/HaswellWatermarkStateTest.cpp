@@ -120,6 +120,32 @@ main()
 			&& !state.fbcEnabled
 			&& state.lowPowerSelection.enabled[0]);
 
+	// WM4 is optional. If absent, LP2/LP3 use WM2/WM3 rather than
+	// rejecting the mode or trying to program a zero-latency WM4.
+	configuration = {};
+	set_pipe(configuration.pipes[0], 108000, 1920);
+	configuration.memoryLatencyRegisterValues[0] = 10;
+	configuration.memoryLatencyRegisterValues[1] = 5;
+	configuration.memoryLatencyRegisterValues[2] = 6;
+	configuration.memoryLatencyRegisterValues[3] = 7;
+	configuration.memoryLatencyRegisterValues[4] = 0;
+	CHECK("fall back to WM2/WM3 when WM4 latency is absent",
+		haswell_calculate_watermark_state(configuration, state)
+			== HASWELL_WATERMARK_OK
+			&& state.lowPowerSelection.enabled[0]
+			&& state.lowPowerSelection.enabled[1]
+			&& state.lowPowerSelection.enabled[2]
+			&& state.lowPowerSelection.memoryLevel[1] == 2
+			&& state.lowPowerSelection.memoryLevel[2] == 3);
+
+	configuration.memoryLatencyRegisterValues[1] = 0;
+	CHECK("missing WM1 disables LP chain without invalidating WM_PIPE",
+		haswell_calculate_watermark_state(configuration, state)
+			== HASWELL_WATERMARK_OK
+			&& !state.lowPowerSelection.enabled[0]
+			&& !state.lowPowerSelection.enabled[1]
+			&& !state.lowPowerSelection.enabled[2]);
+
 	if (sFailures != 0) {
 		printf("%ld Haswell watermark state test(s) failed\n",
 			(long)sFailures);

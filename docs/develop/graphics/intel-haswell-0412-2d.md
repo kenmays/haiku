@@ -847,3 +847,19 @@ This is a conservative first native API path: exactly one connected display
 pipe, one connected port owner, no clipping, no scaling, no rotation, and no
 overlay features. Pipe C still depends on the global display power well being
 available. No hardware test or Haiku build has yet validated these operations.
+
+
+The runtime activation work supersedes the earlier status notes above that
+described enable/configure as unavailable. The public overlay hooks are now
+connected to the conservative sprite path. Sprite hide, modeset retirement,
+and accelerant teardown clear verified scanout ownership but preserve the
+client-owned allocation; the explicit overlay-buffer release hook performs
+the allocator free. This distinction prevents a modeset from invalidating a
+buffer that the overlay client still owns.
+
+Before both enable and disable latch waits, the path drains queued vblank
+semaphore notifications after the surface posting read. This prevents a
+previously queued retrace from being mistaken for the update's completion.
+The shared semaphore still does not identify its pipe, so operation remains
+restricted to one enabled pipe and one connected port owner. A successful
+build and physical hardware run are still outstanding.

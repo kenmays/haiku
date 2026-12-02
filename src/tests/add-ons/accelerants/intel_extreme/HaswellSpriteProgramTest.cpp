@@ -95,6 +95,21 @@ main()
 			HASWELL_SPRITE_YUV_ORDER_YUYV, false, program)
 			== HASWELL_SPRITE_INVALID_ARGUMENT);
 
+	CHECK("confirm only a live latched sprite surface",
+		haswell_build_sprite_program(INTEL_PIPE_A, descriptor,
+			HASWELL_SPRITE_YUV_ORDER_YUYV, false, program)
+			== HASWELL_SPRITE_VALID
+			&& haswell_sprite_program_is_latched(program,
+				program.control, program.surface, program.surface)
+			&& !haswell_sprite_program_is_latched(program,
+				program.control, program.surface, 0)
+			&& !haswell_sprite_program_is_latched(program,
+				program.control, program.surface + 0x1000,
+				program.surface + 0x1000)
+			&& !haswell_sprite_program_is_latched(program,
+				program.control & ~HASWELL_SPRITE_ENABLE,
+				program.surface, program.surface));
+
 	CHECK("build ordered disable program",
 		haswell_build_sprite_disable_program(INTEL_PIPE_B, program)
 			&& program.writeCount == 2

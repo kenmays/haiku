@@ -14,7 +14,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -105,11 +105,11 @@ main()
 			&& image.wmMisc == 0x12345678);
 
 	if (sFailures != 0) {
-		printf("%ld Haswell watermark register test(s) failed\\n",
+		printf("%ld Haswell watermark register test(s) failed\n",
 			(long)sFailures);
 		return 1;
 	}
 
-	printf("Haswell watermark register tests passed\\n");
+	printf("Haswell watermark register tests passed\n");
 	return 0;
 }

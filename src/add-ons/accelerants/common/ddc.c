@@ -162,6 +162,13 @@ ddc2_init_timing(i2c_bus *bus)
 }
 
 
+static status_t
+ddc2_set_edid_segment(const i2c_bus *bus, uint8 segment)
+{
+	return call_send_receive(bus, 0x30, &segment, sizeof(segment), NULL, 0);
+}
+
+
 /*
  * Read one 128-byte E-EDID extension block. Block 1 is directly addressed
  * with offset 0x80. Blocks 2+ use the DDC segment pointer (slave 0x30) and
@@ -174,20 +181,14 @@ ddc2_read_edid_extension(const i2c_bus *bus, uint32 block, uint8 *buffer)
 		return B_BAD_VALUE;
 
 	uint8 offset = (block & 1) != 0 ? 0x80 : 0x00;
-
-	// Block 1 is directly addressable at offset 0x80. Only block 2 and
-	// later require the E-EDID segment pointer at slave address 0x30.
 	if (block >= 2) {
-		uint8 segment = block / 2;
-		status_t status = call_send_receive(bus, 0x30, &segment,
-			sizeof(segment), NULL, 0);
+		status_t status = ddc2_set_edid_segment(bus, block / 2);
 		if (status != B_OK)
 			return status;
 	}
 
 	return ddc2_read(bus, offset, buffer, 128);
 }
-
 
 //! Read base EDID and its bounded E-EDID extension chain via DDC2/DDC-CI.
 status_t
@@ -221,13 +222,31 @@ ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid,
 		return B_BUFFER_OVERFLOW;
 	}
 
+	// A previous interrupted read may have left the monitor's segment
+	// pointer nonzero. If this EDID has block 2+, reset it before block 1.
+	bool hasSegmentPointer = extensionCount >= 2;
+	if (hasSegmentPointer) {
+		status = ddc2_set_edid_segment(bus, 0);
+		if (status != B_OK)
+			return status;
+	}
+
 	for (uint32 block = 1; block <= extensionCount; block++) {
 		status = ddc2_read_edid_extension(bus, block, (uint8 *)&raw[block]);
 		if (status != B_OK) {
+			if (hasSegmentPointer)
+				(void)ddc2_set_edid_segment(bus, 0);
 			TRACE("%s: failed to read extension block %" B_PRIu32 "\n",
 				__func__, block);
 			return status;
 		}
+	}
+
+	// Leave the display's segment pointer at zero for subsequent reads.
+	if (hasSegmentPointer) {
+		status = ddc2_set_edid_segment(bus, 0);
+		if (status != B_OK)
+			return status;
 	}
 
 	edid_decode_extended(edid, raw, extensionCount);

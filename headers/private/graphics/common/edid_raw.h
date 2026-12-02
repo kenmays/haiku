@@ -24,6 +24,9 @@
 */
 
 #define EDID1_NUM_DETAILED_MONITOR_DESC 4
+
+// Bound extension parsing so malformed displays cannot overrun decoder storage.
+#define EDID1_MAX_EXTENSION_BLOCKS 32
 #define EDID1_NUM_STD_TIMING 8
 #define EDID1_NUM_EXTRA_STD_TIMING 6
 #define EDID1_EXTRA_STRING_LEN 13

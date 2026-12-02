@@ -50,8 +50,9 @@ struct haswell_sprite_watermark {
  *       / (10000 * htotal)) + 1
  *   M2 = ceil(lines * source_width * cpp / 64) + 2
  *
- * This helper does not select memory levels, check WM_MISC partitioning,
- * program registers, or calculate the primary/cursor plane values.
+ * The method helper returns both raw results; plane-specific helpers below
+ * apply primary, sprite, cursor, and FBC selection rules. No helper selects
+ * memory levels, checks WM_MISC partitioning, or programs registers.
  */
 static inline bool
 haswell_watermark_multiply(uint64 left, uint64 right, uint64& result)

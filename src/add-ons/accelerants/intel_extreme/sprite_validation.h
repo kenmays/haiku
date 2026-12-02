@@ -93,6 +93,7 @@ haswell_validate_sprite_overlay_request(
 	}
 
 	if (request.window_x < 0 || request.window_y < 0
+		|| request.view_x != 0 || request.view_y != 0
 		|| request.window_width != request.view_width
 		|| request.window_height != request.view_height) {
 		return HASWELL_SPRITE_INVALID_GEOMETRY;

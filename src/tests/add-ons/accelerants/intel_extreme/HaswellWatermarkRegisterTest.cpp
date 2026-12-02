@@ -131,6 +131,24 @@ main()
 			&& plan.writes[13].offset == HASWELL_WM_LP1
 			&& (plan.writes[13].value & HASWELL_WM_LP_ENABLE) != 0);
 
+	haswell_watermark_register_image fullImage = image;
+	fullImage.activePipeMask = 7;
+	fullImage.lowPower[1] |= HASWELL_WM_LP_ENABLE;
+	fullImage.lowPower[2] |= HASWELL_WM_LP_ENABLE;
+	haswell_watermark_write_plan fullPlan = {};
+	CHECK("maximum three-pipe transaction fits write-plan capacity",
+		haswell_build_watermark_write_plan(fullImage, fullPlan)
+			&& fullPlan.count == HASWELL_WATERMARK_MAX_REGISTER_WRITES
+			&& fullPlan.writes[19].offset == HASWELL_WM_LP3);
+	fullImage.activePipeMask = 8;
+	CHECK("reject out-of-range pipe mask",
+		!haswell_build_watermark_write_plan(fullImage, fullPlan));
+
+	state.lowPowerSelection.enabled[1] = true;
+	CHECK("reject non-bottom-up LP enable image",
+		!haswell_build_watermark_register_image(state, 0x12345678,
+			0x1234, currentLineTime, image));
+
 	if (sFailures != 0) {
 		printf("%ld Haswell watermark register test(s) failed\n",
 			(long)sFailures);

@@ -304,20 +304,48 @@ The same Haswell PRM also explicitly warns that transitions from one enabled pip
 This source correction does not change runtime behavior, advertise an overlay, or authorize any new MMIO writes. The native sprite path remains disabled pending exact register mapping, format ABI proof, per-pipe vblank completion, watermark/bandwidth handling, and physical HD 4600 validation.
 
 
-### Pipe C register-map result (2026-12-02 follow-up)
+### Pipe C register-map result — corrected from Haswell Volume 2c (2026-12-02)
 
-The address audit found an important cross-generation trap:
+The earlier A/B-only conclusion in this section is superseded by direct inspection
+of Intel's Haswell-specific Volume 11a and Volume 2c PDFs.
 
-- The Ivy Bridge display PRM lists sprite C at absolute MMIO 0x72280 (SPR_CTL_C), with its surface register at 0x7229c. That is an Ivy Bridge register table, not a Haswell register table.
-- The same absolute range is reused by other Intel display generations for different plane/register assignments. For example, Valleyview documentation maps 0x72280 to Sprite B, not Sprite C. Therefore an address such as 0x72280 cannot be assigned a semantic name based on address arithmetic alone.
-- The Haswell-specific upstream i915 register definitions and update path identify the Haswell sprite register pair as A (0x70280 family) and B (0x71280 family), and use a two-entry A/B sprite register selector. They do not provide a Haswell Pipe C sprite register mapping.
-- Haswell's three display pipes and general plane architecture do not, on their own, prove that every pipe exposes an independently addressable sprite plane. The public Haswell PRM's architecture overview must not be conflated with the platform-specific register map.
+Haswell Volume 11a states that each of the three display pipes contains a
+primary plane, sprite plane, and cursor. Volume 2c explicitly defines the
+Haswell Pipe C sprite register set:
 
-Decision: keep Pipe C rejected. Do not define HASWELL_SPRITE_C_*; do not compute C addresses by adding 0x1000; and do not route a Pipe C client to A or B registers. The Ivy Bridge PRM's 0x72280 entry does not establish Haswell Pipe C support. A future change requires an unambiguous Haswell-specific register definition or direct hardware documentation for the exact Haswell stepping, plus hardware readback validation.
+- SPR_CTL_C: 0x72280
+- SPR_STRIDE_C: 0x72288
+- SPR_POS_C: 0x7228c
+- SPR_SIZE_C: 0x72290
+- SPR_SURF_C: 0x7229c
+- SPR_OFFSET_C: 0x722a4
 
-Cross-check references:
-- Ivy Bridge PRM, Sprite Control and Surface register tables: https://kiwitree.net/~lina/intel-gfx-docs/prm/ivb/ivb_ihd_os_vol3_part3.pdf
-- Haswell-specific upstream i915 sprite update path: https://kernel.googlesource.com/pub/scm/linux/kernel/git/netdev/net-next/+/daaeec235e46b45a0dbd4facfb275cc43022028d/drivers/gpu/drm/i915/display/intel_sprite.c
-- Haswell-specific upstream i915 register definitions: https://gbmc.googlesource.com/linux/+/a96cb3bf390eebfead5fc7a2092f8452a7997d1b/drivers/gpu/drm/i915/i915_reg.h
+The A/B sets remain at 0x70280/0x71280 for control, with corresponding
+register offsets. The C definitions are now present in
+`headers/private/graphics/intel_extreme/intel_extreme.h` using the
+north-plane-control register block.
 
-This is a documentation and source-audit correction only. No Pipe C MMIO access or new sprite capability is added.
+Important restrictions before enabling Pipe C in runtime code:
+
+- Volume 2c marks the Pipe C registers power off/on. The driver must verify
+  and acquire the appropriate display power well before reading or writing
+  these registers, and must release it according to the platform power policy.
+- The current shared vblank semaphore does not identify its source pipe.
+  Pipe C must not be enabled for sprite operations until per-pipe completion
+  is implemented or a rigorously validated single-pipe route is enforced.
+- The current retirement implementation remains A/B-only. Adding register
+  definitions does not authorize C MMIO access.
+- The Haswell multi-pipe plane-enable workaround in Volume 11a must be
+  integrated before enabling sprite planes across multiple active pipes.
+
+Authoritative references:
+
+- Intel Haswell Volume 11a, Display, pages 139 and 231-233:
+  https://cdrdv2-public.intel.com/690989/intel-gfx-prm-osrc-hsw-display.pdf
+- Intel Haswell Volume 2c, Command Reference: Registers, SPR_CTL pages 731-736,
+  SPR_STRIDE pages 737-738, SPR_POS pages 739-740, SPR_SIZE pages 741-742,
+  SPR_SURF pages 747-748, and SPR_OFFSET pages 751-752:
+  https://cdrdv2-public.intel.com/690873/intel-gfx-prm-osrc-hsw-commandreference-registers_0.pdf
+
+This correction establishes the Pipe C register map from the correct Haswell
+manual. It does not yet enable Pipe C operation or claim hardware validation.

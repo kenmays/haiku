@@ -506,7 +506,7 @@ Added `HaswellWatermarkTest.cpp` and wired it into the accelerants test Jamfile.
 
 This is a calculation primitive, not a complete watermark subsystem. The caller must apply PF-ID and panel-fitter pixel-rate adjustments, decode the correct SSKPD memory latency (including the New WM0 versus Old WM0 selection), compute primary and cursor values, evaluate the WM_MISC data-buffer partition and active-pipe-dependent LP maxima, consolidate LP values across active pipes, select the correct LP memory-level mapping, and program the per-pipe WM_PIPE / WM_LINETIME plus WM_LP* and WM_LP*_SPR registers in the documented enable order. No watermark MMIO writes or runtime call sites are added. The tests are wired into the build graph but have not been compiled or executed in a Haiku build environment.
 
-Intel source: Haswell Volume 11b, sections Watermark Calculations (pages 6-8), Watermark Maximum Value (pages 10-11), Watermark Mappings (pages 12-13), Pixel Rate Adjustments (pages 14-15), Multiple Pipes (page 16), Memory Values (pages 17-18), and Display Low Power Configuration Requirements (pages 19-20): https://cdrdv2-public.intel.com/690992/intel-gfx-prm-osrc-hsw-displaywatermark_guide.pdf
+Intel source: Haswell Volume 11b, sections Watermark Calculations (pages 6-8), Watermark Maximum Value (pages 10-11), Watermark Mappings (pages 12-13), Pixel Rate Adjustments (pages 14-15), Multiple Pipes (page 16), Memory Values (pages 17-18), and Display Low Power Configuration Requirements (pages 19-20): https://cdrdv2.intel.com/v1/dl/getcontent/690992
 
 ### Watermark input decoding and line-time helpers
 

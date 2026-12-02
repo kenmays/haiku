@@ -94,6 +94,7 @@ main()
 	configuration.memoryLatencyRegisterValues[2] = 83;
 	configuration.memoryLatencyRegisterValues[3] = 83;
 	configuration.memoryLatencyRegisterValues[4] = 83;
+	configuration.haswellAStep = true;
 	CHECK("select 5:6 partition when sprite depth requires it",
 		haswell_calculate_watermark_state(configuration, state)
 			== HASWELL_WATERMARK_OK
@@ -104,13 +105,17 @@ main()
 	// suppress otherwise valid primary/sprite LP levels.
 	configuration = {};
 	set_pipe(configuration.pipes[0], 148500, 640);
-	configuration.pipes[0].htotal = 1000;
+	configuration.pipes[0].htotal = 700;
 	configuration.pipes[0].fbcEnabled = true;
 	configuration.memoryLatencyRegisterValues[0] = 10;
 	configuration.memoryLatencyRegisterValues[1] = 255;
 	configuration.memoryLatencyRegisterValues[2] = 255;
 	configuration.memoryLatencyRegisterValues[3] = 255;
-	configuration.memoryLatencyRegisterValues[4] = 255;
+	configuration.memoryLatencyRegisterValues[4] = 127;
+	configuration.memoryLatencyRegisterValues[1] = 127;
+	configuration.memoryLatencyRegisterValues[2] = 127;
+	configuration.memoryLatencyRegisterValues[3] = 127;
+	configuration.haswellAStep = true;
 	CHECK("FBC overflow disables FBC only",
 		haswell_calculate_watermark_state(configuration, state)
 			== HASWELL_WATERMARK_OK

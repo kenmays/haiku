@@ -217,9 +217,10 @@ are validated before decoding. Larger extension chains are rejected with
 `B_BUFFER_OVERFLOW` rather than being truncated or allowing an unbounded
 stack read.
 
-Extension addressing follows E-EDID segment/offset rules: block 1 uses
-segment 0 and offset 0x80; blocks 2 and later write the segment number to
-I2C slave 0x30 and use offset 0x00 or 0x80 at EDID slave 0x50. The generic
+Extension addressing follows E-EDID segment/offset rules: block 1 is read
+at offset 0x80 without requiring a segment-pointer device; blocks 2 and later
+write the segment number to I2C slave 0x30 and use offset 0x00 or 0x80 at
+EDID slave 0x50. The generic
 GPIO-I2C implementation now supports write-only transactions so the segment
 pointer is terminated with STOP as required. DisplayPort AUX/I2C preserves
 MOT across address, offset-write, and read phases for combined EDID reads.

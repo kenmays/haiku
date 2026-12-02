@@ -269,7 +269,9 @@ haswell_calculate_watermark_state(
 		return HASWELL_WATERMARK_INVALID_ARGUMENT;
 	}
 
-	state.fbcEnabled = anyFBC && fbcFits;
+	state.fbcEnabled = anyFBC && fbcFits
+		&& haswell_low_power_highest_enabled_level(
+			state.lowPowerSelection) != 0;
 	for (uint32 lp = 0; lp < 3; lp++) {
 		if (!state.lowPowerSelection.enabled[lp])
 			continue;

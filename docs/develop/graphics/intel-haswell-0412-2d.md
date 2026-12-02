@@ -333,8 +333,12 @@ Important restrictions before enabling Pipe C in runtime code:
 - The current shared vblank semaphore does not identify its source pipe.
   Pipe C must not be enabled for sprite operations until per-pipe completion
   is implemented or a rigorously validated single-pipe route is enforced.
-- The current retirement implementation remains A/B-only. Adding register
-  definitions does not authorize C MMIO access.
+- The retirement implementation now selects the exact A/B/C register set.
+  Pipe C is accepted only when Pipe C itself is enabled and the route validator
+  confirms it is the only enabled pipe with exactly one connected port owner.
+  This active-pipe check is also the prerequisite for touching Pipe C's
+  power-well-dependent registers; no disabled Pipe C register access is made.
+  This adds safe C retirement, not C enable/configure or multi-pipe support.
 - The Haswell multi-pipe plane-enable workaround in Volume 11a must be
   integrated before enabling sprite planes across multiple active pipes.
 
@@ -348,4 +352,7 @@ Authoritative references:
   https://cdrdv2-public.intel.com/690873/intel-gfx-prm-osrc-hsw-commandreference-registers_0.pdf
 
 This correction establishes the Pipe C register map from the correct Haswell
-manual. It does not yet enable Pipe C operation or claim hardware validation.
+manual. The retirement path now supports Pipe C only for an already-enabled,
+unambiguous single-pipe route. Native sprite enable/configure, multi-pipe
+operation, power-well sequencing for a disabled pipe, and hardware validation
+remain outstanding.

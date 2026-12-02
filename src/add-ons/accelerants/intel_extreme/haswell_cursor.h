@@ -21,10 +21,11 @@
 #define HASWELL_CURSOR_X_MAX 0x1fff
 #define HASWELL_CURSOR_Y_MAX 0x0fff
 
+// Values intentionally match Haiku's pipe_index enum (A=1, B=2, C=3).
 enum haswell_cursor_pipe {
-	HASWELL_CURSOR_PIPE_A = 0,
-	HASWELL_CURSOR_PIPE_B = 1,
-	HASWELL_CURSOR_PIPE_C = 2
+	HASWELL_CURSOR_PIPE_A = 1,
+	HASWELL_CURSOR_PIPE_B = 2,
+	HASWELL_CURSOR_PIPE_C = 3
 };
 
 struct haswell_cursor_registers {

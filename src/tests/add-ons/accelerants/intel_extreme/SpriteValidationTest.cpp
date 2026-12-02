@@ -15,7 +15,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -119,11 +119,11 @@ main()
 		haswell_validate_sprite_descriptor(descriptor) == HASWELL_SPRITE_INVALID_ARGUMENT);
 
 	if (sFailures != 0) {
-		printf("%ld sprite descriptor validation test(s) failed\\n",
+		printf("%ld sprite descriptor validation test(s) failed\n",
 			(long)sFailures);
 		return 1;
 	}
 
-	printf("Haswell sprite descriptor validation tests passed\\n");
+	printf("Haswell sprite descriptor validation tests passed\n");
 	return 0;
 }

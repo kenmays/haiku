@@ -49,7 +49,8 @@ intel_allocate_memory(size_t size, uint32 flags, addr_t &base,
 	allocMemory.magic = INTEL_PRIVATE_DATA_MAGIC;
 	// The ioctl ABI uses 32-bit size and alignment fields. Reject values that
 	// would otherwise be silently truncated before reaching the GART allocator.
-	if (size == 0 || size > 0xffffffffUL)
+	if (size == 0 || size > 0xffffffffUL
+		|| (alignment != 0 && (alignment & (alignment - 1)) != 0))
 		return B_BAD_VALUE;
 
 	allocMemory.size = (uint32)size;
@@ -61,6 +62,25 @@ intel_allocate_memory(size_t size, uint32 flags, addr_t &base,
 		return errno;
 
 	base = allocMemory.buffer_base;
+
+	// All accelerant allocations are addressed relative to the mapped GART
+	// aperture. Validate the returned range before exposing it to a caller.
+	addr_t apertureBase = (addr_t)gInfo->shared_info->graphics_memory;
+	if (base < apertureBase) {
+		intel_free_memory(base);
+		base = 0;
+		return B_BAD_DATA;
+	}
+
+	addr_t offset = base - apertureBase;
+	uint32 apertureSize = gInfo->shared_info->graphics_memory_size;
+	if (offset > apertureSize || size > apertureSize - offset
+		|| (alignment != 0 && (offset & (alignment - 1)) != 0)) {
+		intel_free_memory(base);
+		base = 0;
+		return B_BAD_DATA;
+	}
+
 	return B_OK;
 }
 

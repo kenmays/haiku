@@ -380,8 +380,7 @@ release_haswell_sprite_overlay_buffer(const overlay_buffer* buffer)
 	// If this is the currently scanned-out allocation, only the verified
 	// retirement path may release it. On uncertainty it deliberately keeps
 	// the allocation pinned and the caller must retain the object.
-	if (sharedInfo.haswell_sprite_buffer_base == sprite->buffer_base
-		&& sharedInfo.haswell_sprite_state != HASWELL_SPRITE_DISABLED) {
+	if (sharedInfo.haswell_sprite_buffer_base == sprite->buffer_base) {
 		status_t status = intel_haswell_sprite_retire();
 		if (status != B_OK)
 			return status;

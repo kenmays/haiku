@@ -115,7 +115,7 @@ intel_haswell_sprite_retire(void)
 		// The plane may still be fetching the old allocation. Keep it pinned;
 		// never free memory when the latch point cannot be confirmed.
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-		ERROR("%s: vblank not confirmed; sprite buffer remains pinned (%" B_PRId32 ")\\n",
+		ERROR("%s: vblank not confirmed; sprite buffer remains pinned (%" B_PRId32 ")\n",
 			__func__, status);
 		return status;
 	}
@@ -125,7 +125,7 @@ intel_haswell_sprite_retire(void)
 	if ((read32(control) & HASWELL_SPRITE_ENABLE) != 0
 		|| read32(surface) != 0) {
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-		ERROR("%s: sprite disable did not latch; buffer remains pinned\\n",
+		ERROR("%s: sprite disable did not latch; buffer remains pinned\n",
 			__func__);
 		return B_ERROR;
 	}

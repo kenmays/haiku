@@ -88,6 +88,13 @@ haswell_calculate_watermark_state(
 	uint32 latencies[5];
 	// The caller supplies already-decoded raw SSKPD fields. WM0 is in
 	// 0.1us units; WM1-WM4 are in 0.5us units for arithmetic.
+	if (configuration.memoryLatencyRegisterValues[0] > 0xff
+		|| configuration.memoryLatencyRegisterValues[1] > 0xff
+		|| configuration.memoryLatencyRegisterValues[2] > 0xff
+		|| configuration.memoryLatencyRegisterValues[3] > 0x1ff
+		|| configuration.memoryLatencyRegisterValues[4] > 0x1ff) {
+		return HASWELL_WATERMARK_INVALID_ARGUMENT;
+	}
 	latencies[0] = configuration.memoryLatencyRegisterValues[0];
 	latencies[1] = configuration.memoryLatencyRegisterValues[1] * 5;
 	latencies[2] = configuration.memoryLatencyRegisterValues[2] * 5;
@@ -169,6 +176,11 @@ haswell_calculate_watermark_state(
 		anyFBC = anyFBC || pipe.fbcEnabled;
 
 		for (uint32 level = 0; level < 5; level++) {
+			// A missing LP latency level makes that level unavailable, but
+			// must not invalidate WM_PIPE or shallower LP levels.
+			if (latencies[level] == 0)
+				continue;
+
 			uint32 primaryValue;
 			result = haswell_compute_primary_watermark(adjustedRate,
 				pipe.htotal, pipe.primaryWidth,
@@ -234,10 +246,12 @@ haswell_calculate_watermark_state(
 			return HASWELL_WATERMARK_INVALID_ARGUMENT;
 		}
 
-		fits12[level] = primary[level] <= maximums12.primary
+		fits12[level] = latencies[level] != 0
+			&& primary[level] <= maximums12.primary
 			&& (!state.spriteEnabled || sprite[level] <= maximums12.sprite)
 			&& (!state.cursorEnabled || cursor[level] <= maximums12.cursor);
-		fits56[level] = primary[level] <= maximums56.primary
+		fits56[level] = latencies[level] != 0
+			&& primary[level] <= maximums56.primary
 			&& (!state.spriteEnabled || sprite[level] <= maximums56.sprite)
 			&& (!state.cursorEnabled || cursor[level] <= maximums56.cursor);
 

@@ -868,3 +868,56 @@ staged sprite control word, the staged surface address, and
 `SPR_SURFLIVE`. A correct live surface alone is not enough to publish
 `ACTIVE` if the staged format/control image differs from the intended
 program.
+
+
+### Haswell hardware cursor: ARGB cursor plane
+
+The Haswell accelerant now has a separate native cursor path for the dedicated
+per-pipe cursor plane. It does not use the sprite plane or the legacy
+two-colour cursor register bank. The implementation supports cursor pipes A,
+B, and C and selects the currently enabled pipe from the accelerant's pipe
+objects. It deliberately refuses an ambiguous multi-pipe route because the
+shared vblank semaphore does not identify which pipe generated a notification.
+
+The kernel allocates a page-aligned 16 KiB cursor surface for Haswell
+(64x64x32bpp). Unlike the legacy cursor allocation, this allocation does not
+require physically contiguous pages: the GART binds its pages into the GGTT.
+The accelerant computes the graphics address as the surface's offset from the
+mapped aperture base, validates the full 16 KiB range and 4 KiB alignment,
+and programs that GGTT offset into CUR_BASE. The CPU physical address of the
+backing pages is not used as the cursor graphics address.
+
+The register banks are encoded as CUR_CTL/CUR_BASE/CUR_POS offsets 0x70080,
+0x70084, and 0x70088 for pipe A; 0x71080, 0x71084, and 0x71088 for pipe B;
+and 0x72080, 0x72084, and 0x72088 for pipe C. The cursor mode is the 64x64
+ARGB mode (0x27). CUR_BASE is written last to arm the staged cursor
+control/position update. The cursor image is stored as a linear 64x64 ARGB
+surface, and a write-combining store fence is issued before the base update.
+
+Haiku's AND/XOR cursor masks are converted to transparent, opaque black, and
+opaque white pixels. The legacy destination-invert operation cannot be
+represented by the ARGB cursor plane and currently maps to opaque white.
+This is an explicit compatibility limitation, not a bit-exact conversion.
+Hotspot handling uses independent X and Y offsets. Position encoding uses
+the Haswell register's distinct X/Y magnitude and sign fields, and the
+cursor is disabled when it is wholly outside the active pipe source bounds
+or would violate the documented edge-clipping restriction.
+
+Cursor disable is posted through CUR_BASE, stale shared-vblank notifications
+are drained, and retirement waits for a subsequent vblank before allowing the
+surface to be overwritten. Modesets retire the cursor before display or
+framebuffer changes and restore the requested visibility and position after
+the new pipe is active. Accelerant teardown also requests retirement before
+destroying the shared locks. If the kernel cursor allocation is unavailable,
+the modeset path still explicitly disables the Haswell cursor plane.
+
+The pure helper test covers A/B/C register selection, independent hotspot
+coordinates and sign bits, clipping/off-screen behavior, mask conversion,
+surface alignment, allocation size, and the 32-bit graphics-address limit.
+The test is registered in the accelerant test Jamfile. Neither the Haiku
+accelerant test nor a full Haiku build has been run in this environment, and
+physical Intel HD Graphics 4600 validation is still required. In particular,
+the cursor format/position sequence, actual GTT scanout, cursor update latency,
+vblank interrupt attribution, multi-display behavior, and invert-mask
+compatibility must be checked on Haswell hardware before calling this
+production-ready.

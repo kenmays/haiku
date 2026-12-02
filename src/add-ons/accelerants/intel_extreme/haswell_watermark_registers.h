@@ -314,6 +314,7 @@ haswell_build_watermark_write_plan(
 		uint32 pipeValue = image.pipe[pipe];
 		if ((image.lineTime[pipe] & 0x1ff) == 0
 			|| (pipeValue & 0xff0000c0U) != 0
+			|| ((pipeValue >> 16) & 0xff) == 0
 			|| ((pipeValue >> 16) & 0xff) > 127
 			|| ((pipeValue >> 8) & 0xff) > 127
 			|| (pipeValue & 0x3f) > 63) {

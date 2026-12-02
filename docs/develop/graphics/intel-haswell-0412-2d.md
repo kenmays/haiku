@@ -171,3 +171,20 @@ The existing `wait_for_vblank()` helper previously discarded the result of `acqu
 4. Restrict initial operation to verified linear formats, no scaling, no rotation, and bounded source/destination rectangles. Do not advertise colorspaces until the Haiku byte-order mapping is confirmed.
 5. Implement checked enable/disable programming, posting reads, retrace result checks, deferred retirement on timeout, and mode-change/primary-teardown integration.
 6. Add arithmetic/lifecycle tests, build the accelerant and kernel driver, and run on physical 8086:0412 hardware. None of those validation stages is complete yet.
+
+
+## Format ABI check: Haiku colorspaces are not yet a safe sprite contract
+
+A further ABI check blocks advertising the apparent legacy formats as Haswell sprite formats:
+
+- Haiku's `B_YCbCr422` is documented as currently unused. Its name alone does not define the byte sequence supplied by clients, so it cannot safely be mapped to Haswell YUYV or UYVY without a producer-side contract and test vectors.
+- Haiku's `B_RGB32` is documented as xRGB 8:8:8:8 stored as a little-endian 32-bit word. That yields a concrete byte layout, but it still must be matched against the Haswell sprite control's RGB-order selection and validated with a known-color scanout test before the colorspace can be advertised.
+- The Intel Gen7.5 memory-format documentation lists four packed YUV 4:2:2 byte orders. That establishes hardware capabilities, not the semantics of Haiku's unused `B_YCbCr422` colorspace.
+
+Therefore the first Haswell sprite implementation must not expose either `B_YCbCr422` or `B_RGB32` until the mapping is proven. The overlay remains unavailable on Haswell; an empty supported-colorspace list is intentional rather than an unfinished default.
+
+## Allocation range validation
+
+The accelerant memory helper now also validates the GART result before returning it: alignment must be zero or a power of two; the returned base must be at or above the mapped aperture base; the requested allocation must fit wholly inside the aperture; and the returned aperture offset must satisfy the requested alignment. An invalid allocation is immediately returned to the allocator and not exposed to callers. This check uses the aperture base and size published by the kernel shared-info structure, not a guessed physical address.
+
+This validation is a prerequisite, not proof that the GART allocator's alignment contract has been hardware-tested. The 4 KiB sprite-surface alignment and 32-bit SPRSURF address range must still be checked at the sprite call site.

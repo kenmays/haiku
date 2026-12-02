@@ -77,10 +77,11 @@ haswell_cursor_encode_position(int32_t x, int32_t y, uint16_t hotX,
 	uint32_t posY = (uint32_t)(y < 0 ? -y : y);
 	if (x < 0)
 		posX |= HASWELL_CURSOR_X_SIGN;
-	if (y < 0)
-		posY |= HASWELL_CURSOR_Y_SIGN;
-
 	encoded = (posY << 16) | posX;
+	if (x < 0)
+		encoded |= HASWELL_CURSOR_X_SIGN;
+	if (y < 0)
+		encoded |= HASWELL_CURSOR_Y_SIGN;
 	return true;
 }
 

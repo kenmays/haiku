@@ -383,7 +383,7 @@ fail_before_mmio:
 }
 
 
-status_t
+static status_t
 haswell_sprite_disable()
 {
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
@@ -505,7 +505,7 @@ haswell_sprite_disable()
 	// values, not necessarily the values currently used by scanout. The
 	// read-only SPR_SURFLIVE register is the hardware's live surface address.
 	// Require the staged disable and the live base to both be zero before
-	// considering the allocation releasable.
+	// relinquishing shared scanout ownership of the client allocation.
 	if ((read32(control) & HASWELL_SPRITE_ENABLE) != 0
 		|| read32(surface) != 0 || read32(liveSurface) != 0) {
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;

@@ -73,6 +73,11 @@ main()
 	CHECK("reject invalid WM_MISC partition",
 		!haswell_update_watermark_misc(0, 2, updated));
 
+	CHECK("disable FBC watermark while preserving ARB_CTL bits",
+		haswell_update_arb_ctl_fbc(0x1234, false) == 0x9234);
+	CHECK("enable FBC watermark while preserving ARB_CTL bits",
+		haswell_update_arb_ctl_fbc(0x9234, true) == 0x1234);
+
 	CHECK("update WM_LINETIME while preserving IPS field",
 		haswell_update_watermark_line_time(0x01ff1234, 119, updated)
 			&& updated == ((0x01ff1234U & ~0x1ffU) | 119));
@@ -99,13 +104,15 @@ main()
 	haswell_watermark_register_image image = {};
 	CHECK("build complete register image",
 		haswell_build_watermark_register_image(state, 0x12345678,
-			currentLineTime, image)
+			0x1234, currentLineTime, image)
 			&& image.pipe[0] == ((53U << 16) | (42U << 8) | 6U)
 			&& image.lowPower[0] == (0x80000000U | (10U << 24)
 				| (3U << 20) | (19U << 8) | 6U)
 			&& image.lowPowerSprite[0] == 19
 			&& image.lineTime[0] == 0x00100077
-			&& image.wmMisc == 0x12345678);
+			&& image.wmMisc == 0x12345678
+			&& image.arbCtl == 0x1234
+			&& image.activePipeMask == 1);
 
 	if (sFailures != 0) {
 		printf("%ld Haswell watermark register test(s) failed\n",

@@ -120,6 +120,25 @@ main()
 			&& !state.fbcEnabled
 			&& state.lowPowerSelection.enabled[0]);
 
+	// An unselected WM4 can overflow the FBC field without invalidating
+	// FBC values for the shallower LP levels that are actually enabled.
+	configuration = {};
+	set_pipe(configuration.pipes[0], 148500, 64);
+	configuration.pipes[0].htotal = 700;
+	configuration.pipes[0].fbcEnabled = true;
+	configuration.memoryLatencyRegisterValues[0] = 10;
+	configuration.memoryLatencyRegisterValues[1] = 5;
+	configuration.memoryLatencyRegisterValues[2] = 6;
+	configuration.memoryLatencyRegisterValues[3] = 10;
+	configuration.memoryLatencyRegisterValues[4] = 127;
+	configuration.haswellAStep = true;
+	CHECK("ignore FBC overflow at unselected WM4 level",
+		haswell_calculate_watermark_state(configuration, state)
+			== HASWELL_WATERMARK_OK
+			&& state.lowPowerSelection.enabled[2]
+			&& state.lowPowerSelection.memoryLevel[2] == 3
+			&& state.fbcEnabled);
+
 	// WM4 is optional. If absent, LP2/LP3 use WM2/WM3 rather than
 	// rejecting the mode or trying to program a zero-latency WM4.
 	configuration = {};

@@ -638,8 +638,11 @@ Pipe::Enable(bool enable)
 		write32(planeReg, (read32(planeReg) | DISPLAY_CONTROL_ENABLED)
 			& ~DISPLAY_CONTROL_TILE_MODE_MASK);
 
-		//Enable default display main watermarks
-		if (gInfo->shared_info->pch_info == INTEL_PCH_CPT) {
+		// The legacy CPT watermark registers are not Haswell WM_PIPE.
+		// Haswell Gen7.5 uses WM_PIPE A/B/C in the north-shared register
+		// block and must be programmed from its calculated plane state.
+		if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+			&& gInfo->shared_info->pch_info == INTEL_PCH_CPT) {
 			if (fPipeOffset == 0)
 				write32(INTEL_DISPLAY_A_PIPE_WATERMARK, 0x0783818);
 			else

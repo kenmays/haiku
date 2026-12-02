@@ -21,6 +21,12 @@ SimpleTest intel_reg :
 	;
 
 
+
+SimpleTest SpriteValidationTest :
+	SpriteValidationTest.cpp
+	:
+	;
+
 SimpleTest EdidTest :
 	EdidTest.cpp
 	decode_edid.c

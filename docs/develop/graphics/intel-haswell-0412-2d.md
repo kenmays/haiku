@@ -517,3 +517,9 @@ The pure helper now also:
 - Computes WM_LINETIME in 0.125 microsecond units from the unadjusted pixel rate and horizontal total, using round-to-nearest consistent with the Haswell i915 implementation. It rejects values outside the 9-bit field. Multiple-refresh-rate aggregation remains a caller responsibility and must select the smallest line time.
 
 A zero SSKPD latency is treated as missing/invalid rather than as a valid zero-latency configuration. The calculator returns an error for it; the caller must not program a fabricated guard-only watermark. Regression coverage now includes Intel's numeric formula examples, PF-ID and panel-fitter adjustments, SSKPD field extraction and WM0 fallback, line-time rounding/field bounds, arithmetic overflow, and WM_PIPE maximum rejection. These tests remain unexecuted in a Haiku build environment.
+
+### Low-power watermark maximum table helper
+
+Added a pure selector for the Volume 11b low-power watermark maxima. It accepts one to three active pipes, sprite enablement, and the WM_MISC data-buffer partition. For one pipe with sprites enabled, partition 1:2 yields primary/sprite maxima 384/384, while partition 5:6 yields 128/640; with sprites disabled the primary maximum is 768. For multiple pipes, sprite-enabled maxima are 128/128 for primary/sprite, and sprite-disabled primary maximum is 256. Cursor maxima are 255 for one pipe and 64 for multiple pipes; FBC maximum is 15 lines. Invalid pipe counts and partition values are rejected. The helper compares values to maxima without clamping.
+
+The test suite covers each table branch and invalid configurations. This helper selects the documented maximum table only; it does not yet choose the best WM_MISC partition, compute primary/cursor/FBC values, merge LP results across pipes, or map SSKPD levels to WM_LP1/2/3. Those steps remain required before register programming.

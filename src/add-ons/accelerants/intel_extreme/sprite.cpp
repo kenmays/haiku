@@ -482,8 +482,9 @@ haswell_sprite_disable()
 
 	// A zero live surface means the plane is not currently fetching this
 	// allocation, even if a failed transaction left nonzero staged values.
-	if (!alreadyDisabled && liveBeforeDisable != 0
-		&& liveBeforeDisable != bufferOffset) {
+	if (!alreadyDisabled
+		&& !haswell_sprite_live_surface_matches_owner(liveBeforeDisable,
+			bufferOffset)) {
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
 		ERROR("%s: live sprite surface 0x%08" B_PRIx32
 			" does not match owned allocation 0x%08" B_PRIx32

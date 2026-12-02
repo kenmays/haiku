@@ -37,11 +37,9 @@ main()
 	CHECK("reject zero bytes per pixel",
 		haswell_compute_sprite_watermark(148500, 2200, 1920, 0, 75,
 			watermark) == HASWELL_WATERMARK_INVALID_ARGUMENT);
-	CHECK("accept zero SSKPD memory latency with guard entries",
+	CHECK("reject missing SSKPD memory latency",
 		haswell_compute_sprite_watermark(148500, 2200, 1920, 4, 0,
-			watermark) == HASWELL_WATERMARK_OK
-			&& watermark.method1 == 2 && watermark.method2 == 122
-			&& watermark.selected == 2);
+			watermark) == HASWELL_WATERMARK_INVALID_ARGUMENT);
 
 	CHECK("reject overflowing intermediate arithmetic",
 		haswell_compute_sprite_watermark(0xffffffffU, 0xffffffffU,

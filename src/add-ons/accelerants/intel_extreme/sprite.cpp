@@ -164,7 +164,7 @@ intel_haswell_sprite_retire(void)
 	status_t status = acquire_sprite_display_power_well(sharedInfo);
 	if (status != B_OK) {
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-		ERROR("%s: display power well did not become ready; sprite remains pinned (%" B_PRId32 ")\\n",
+		ERROR("%s: display power well did not become ready; sprite remains pinned (%" B_PRId32 ")\n",
 			__func__, status);
 		return status;
 	}

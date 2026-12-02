@@ -78,6 +78,15 @@ haswell_validate_sprite_descriptor(
 	if (descriptor.allocation_base < descriptor.aperture_base)
 		return HASWELL_SPRITE_INVALID_ALLOCATION;
 
+	// Treat both ranges as half-open address intervals. Reject a wrapped
+	// aperture end before using its size to prove that the allocation fits.
+	const uint64 maxAddress = ~(uint64)0;
+	if (descriptor.aperture_base > maxAddress - descriptor.aperture_size
+		|| descriptor.allocation_base
+			> maxAddress - descriptor.allocation_size) {
+		return HASWELL_SPRITE_INVALID_ALLOCATION;
+	}
+
 	uint64 apertureOffset = descriptor.allocation_base
 		- descriptor.aperture_base;
 	if (apertureOffset > descriptor.aperture_size

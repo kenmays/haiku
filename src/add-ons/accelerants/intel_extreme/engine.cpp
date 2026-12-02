@@ -32,6 +32,8 @@ static engine_token sEngineToken = {1, 0 /*B_2D_ACCELERATION*/, NULL};
 QueueCommands::QueueCommands(ring_buffer &ring)
 	:
 	fRingBuffer(ring),
+	fOriginalPosition(ring.position),
+	fOriginalSpaceLeft(ring.space_left),
 	fFailed(false)
 {
 	acquire_lock(&fRingBuffer.lock);
@@ -55,6 +57,11 @@ QueueCommands::~QueueCommands()
 
 		write32(fRingBuffer.register_base + RING_BUFFER_TAIL,
 			fRingBuffer.position);
+	} else {
+		// No tail was published, so none of this batch is visible to the GPU.
+		// Restore the software-side ring accounting for the next queue owner.
+		fRingBuffer.position = fOriginalPosition;
+		fRingBuffer.space_left = fOriginalSpaceLeft;
 	}
 
 	release_lock(&fRingBuffer.lock);
@@ -143,7 +150,7 @@ QueueCommands::MakeSpace(uint32 size)
 	if (fRingBuffer.base == NULL || fRingBuffer.size < 8
 		|| (fRingBuffer.size & (fRingBuffer.size - 1)) != 0
 		|| size * sizeof(uint32) >= fRingBuffer.size) {
-		ERROR("invalid or disabled command ring buffer\\n");
+		ERROR("invalid or disabled command ring buffer\n");
 		fFailed = true;
 		return;
 	}

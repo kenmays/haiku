@@ -247,6 +247,9 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	haswell_sprite_allocation_layout layout = {};
 	haswell_sprite_descriptor descriptor = {};
 	haswell_sprite_program program = {};
+	uint32 stagedControl = 0;
+	uint32 stagedSurface = 0;
+	uint32 liveSurface = 0;
 	for (uint32 i = 0; i < gInfo->port_count; i++) {
 		Port* port = gInfo->ports[i];
 		if (port == NULL || !port->IsConnected())
@@ -351,9 +354,9 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 		return status;
 	}
 
-	uint32 stagedControl = read32(program.writes[4].reg);
-	uint32 stagedSurface = read32(program.writes[5].reg);
-	uint32 liveSurface = read32(
+	stagedControl = read32(program.writes[4].reg);
+	stagedSurface = read32(program.writes[5].reg);
+	liveSurface = read32(
 		selectedPipe == INTEL_PIPE_A ? HASWELL_SPRITE_A_SURFACE_LIVE
 		: selectedPipe == INTEL_PIPE_B ? HASWELL_SPRITE_B_SURFACE_LIVE
 		: HASWELL_SPRITE_C_SURFACE_LIVE);

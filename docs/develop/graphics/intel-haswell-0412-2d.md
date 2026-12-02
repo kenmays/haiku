@@ -165,11 +165,11 @@ The existing `wait_for_vblank()` helper previously discarded the result of `acqu
 
 ### Remaining blockers before advertising Haswell overlay
 
-1. Add a dedicated Haswell sprite implementation and shared lifecycle state; do not reuse legacy `overlay_registers` or overlay-flip ring commands.
+1. Implement the Haswell sprite enable/configure path and token/buffer API; do not reuse legacy `overlay_registers` or overlay-flip ring commands.
 2. Add checked 4 KiB-aligned allocation for sprite surfaces and verify the returned aperture/GGTT offset is in range, aligned, and representable by the hardware surface register.
 3. Validate one connected, enabled A/B pipe and reject Pipe C, disabled pipes, multiple candidate pipes, or a sprite plane already owned by firmware/another client.
 4. Restrict initial operation to verified linear formats, no scaling, no rotation, and bounded source/destination rectangles. Do not advertise colorspaces until the Haiku byte-order mapping is confirmed.
-5. Implement checked enable/disable programming, posting reads, retrace result checks, deferred retirement on timeout, and mode-change/primary-teardown integration.
+5. Add safe enable programming, surface register validation, posting reads, and checked retrace completion. The disable/retirement path is now implemented, but enable/configure remains intentionally unavailable.
 6. Add arithmetic/lifecycle tests, build the accelerant and kernel driver, and run on physical 8086:0412 hardware. None of those validation stages is complete yet.
 
 
@@ -190,3 +190,19 @@ The accelerant memory helper now also validates the GART result before returning
 This validation is a prerequisite, not proof that the GART allocator's alignment contract has been hardware-tested. The 4 KiB sprite-surface alignment and 32-bit SPRSURF address range must still be checked at the sprite call site.
 
 The alignment argument is a byte alignment, not an alignment mask: the Haiku GART allocator's aperture insertion path raises values below one page to page alignment and rounds candidate aperture addresses up to the requested alignment. Because that rounding helper requires a power-of-two alignment, the accelerant rejects non-power-of-two requests. This was checked against the Haiku GART allocator implementation, rather than inferred from legacy overlay call-site constants.
+
+
+## Haswell sprite lifecycle implementation status (2026-12-02)
+
+The accelerant now has shared sprite lifecycle metadata in `intel_shared_info`: state, selected pipe, allocation base, aperture offset, allocation size, and stride. This state is shared by primary/cloned accelerants and is protected by the existing `accelerant_lock`.
+
+A dedicated `sprite.cpp` path implements conservative retirement:
+
+- It accepts only Pipe A or B, resolves the exact `Pipe` object, requires that pipe to be enabled, and counts connected port owners. It refuses zero or multiple owners; Pipe C is rejected.
+- It selects the corresponding Haswell A/B sprite control and surface registers. It writes control=0, writes surface=0, and performs a posting read from the surface register.
+- It checks the control enable bit and waits for the shared vblank semaphore. A route error, register error, or retrace timeout leaves the allocation pinned; it is never freed on uncertain completion.
+- After confirmed disable/retrace, it validates the allocation base, aperture offset, range, and 4 KiB alignment before freeing. Metadata is then reset to the disabled state.
+- `intel_set_display_mode()` invokes retirement while holding `accelerant_lock`, before DPMS and framebuffer changes. A retirement error aborts the modeset.
+- Primary accelerant teardown invokes the same retirement path before destroying shared locks. Clones do not attempt shared hardware teardown.
+
+This is a retirement foundation, not a complete sprite overlay implementation. No path currently sets the shared state to ACTIVE or programs a new sprite surface. That is intentional: the format-to-Haiku-colorspace mapping and full enable ordering have not been verified. Consequently Haswell overlay callbacks remain disabled. The new source has not yet been compiled or run on hardware.

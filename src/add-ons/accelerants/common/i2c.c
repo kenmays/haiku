@@ -410,6 +410,10 @@ i2c_send_receive_callback(const i2c_bus *bus, uint32 slaveAddress, const uint8 *
 	if (slaveAddress > 0xff)
 		return B_BAD_VALUE;
 
+	if ((writeLength > 0 && writeBuffer == NULL)
+		|| (readLength > 0 && readBuffer == NULL))
+		return B_BAD_VALUE;
+
 	status = send_start_condition(bus);
 	if (status != B_OK)
 		return status;
@@ -421,6 +425,11 @@ i2c_send_receive_callback(const i2c_bus *bus, uint32 slaveAddress, const uint8 *
 	status = send_bytes(bus, writeBuffer, writeLength);
 	if (status != B_OK)
 		goto err;
+
+	// Support a genuine write-only transaction (STOP after the payload).
+	// E-EDID uses this for the DDC segment pointer at slave 0x30.
+	if (readLength == 0)
+		return send_stop_condition(bus);
 
 	status = send_start_condition(bus);
 	if (status != B_OK)

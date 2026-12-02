@@ -228,21 +228,18 @@ Port::GetEDID(edid1_info* edid, bool forceRead)
 		TRACE("%s: trying to read EDID\n", PortName());
 
 		i2c_bus bus;
-		if (SetupI2c(&bus) != B_OK)
-			return fEDIDState;
-
-		fEDIDState = ddc2_read_edid1(&bus, &fEDIDInfo, NULL, NULL);
-
-		if (fEDIDState == B_OK) {
-			TRACE("%s: found EDID information!\n", PortName());
-			edid_dump(&fEDIDInfo);
-		} else if (SetupI2cFallback(&bus) == B_OK) {
+		fEDIDState = SetupI2c(&bus);
+		if (fEDIDState == B_OK)
 			fEDIDState = ddc2_read_edid1(&bus, &fEDIDInfo, NULL, NULL);
 
-			if (fEDIDState == B_OK) {
-				TRACE("%s: found EDID information!\n", PortName());
-				edid_dump(&fEDIDInfo);
-			}
+		// Some hybrid HDMI/DP ports expose AUX first and a GPIO DDC
+		// fallback. Try the fallback after either setup or transfer failure.
+		if (fEDIDState != B_OK && SetupI2cFallback(&bus) == B_OK)
+			fEDIDState = ddc2_read_edid1(&bus, &fEDIDInfo, NULL, NULL);
+
+		if (fEDIDState == B_OK) {
+			TRACE("%s: found EDID/E-EDID information!\\n", PortName());
+			edid_dump(&fEDIDInfo);
 		}
 	}
 

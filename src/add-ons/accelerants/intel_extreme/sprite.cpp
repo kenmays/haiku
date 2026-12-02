@@ -35,18 +35,32 @@ validate_sprite_route(pipe_index pipeIndex)
 	if (pipe == NULL || !pipe->IsEnabled())
 		return B_BUSY;
 
+	// The shared retrace semaphore does not identify its source pipe. Require
+	// this to be the only enabled display pipe so a semaphore wake cannot be
+	// mistaken for the selected pipe's latch event.
+	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
+		Pipe* candidate = gInfo->pipes[i];
+		if (candidate != NULL && candidate != pipe
+			&& candidate->IsEnabled()) {
+			return B_BUSY;
+		}
+	}
+
 	uint32 owners = 0;
 	for (uint32 i = 0; i < gInfo->port_count; i++) {
 		Port* port = gInfo->ports[i];
 		if (port == NULL || !port->IsConnected())
 			continue;
-		if (port->GetPipe() == pipe)
+		Pipe* assignedPipe = port->GetPipe();
+		if (assignedPipe == NULL)
+			return B_BUSY;
+		if (assignedPipe == pipe)
 			owners++;
 	}
 
 	// Multiple connectors may be mirrored from one pipe in the general
-	// display code. Until per-pipe vblank tracking exists, sprite retirement
-	// refuses that ambiguous route rather than assuming which retrace fired.
+	// display code. Until per-pipe retrace tracking exists, require exactly
+	// one connected owner and one enabled pipe.
 	return owners == 1 ? B_OK : B_BUSY;
 }
 

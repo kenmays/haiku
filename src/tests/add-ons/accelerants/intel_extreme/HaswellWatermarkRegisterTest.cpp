@@ -114,6 +114,23 @@ main()
 			&& image.arbCtl == 0x1234
 			&& image.activePipeMask == 1);
 
+	haswell_watermark_write_plan plan = {};
+	CHECK("build ordered watermark write plan",
+		haswell_build_watermark_write_plan(image, plan)
+			&& plan.count == 14
+			&& plan.writes[0].offset == HASWELL_WM_LP3
+			&& plan.writes[1].offset == HASWELL_WM_LP2
+			&& plan.writes[2].offset == HASWELL_WM_LP1
+			&& plan.writes[3].offset == HASWELL_WM_MISC
+			&& plan.writes[4].offset == HASWELL_WM_PIPE_A
+			&& plan.writes[5].offset == HASWELL_WM_LINETIME_A
+			&& plan.writes[6].offset == HASWELL_WM_LP1_SPR
+			&& plan.writes[9].offset == HASWELL_WM_LP1
+			&& (plan.writes[9].value & HASWELL_WM_LP_ENABLE) == 0
+			&& plan.writes[12].offset == HASWELL_ARB_CTL
+			&& plan.writes[13].offset == HASWELL_WM_LP1
+			&& (plan.writes[13].value & HASWELL_WM_LP_ENABLE) != 0);
+
 	if (sFailures != 0) {
 		printf("%ld Haswell watermark register test(s) failed\n",
 			(long)sFailures);

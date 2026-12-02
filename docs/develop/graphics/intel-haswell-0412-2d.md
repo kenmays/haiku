@@ -774,3 +774,45 @@ The rollback helpers also require proof that an owned allocation was released
 before returning the shared state to `DISABLED`. If the graphics allocator
 cannot confirm the free, the lifecycle remains reserved/pinned; a failed
 pre-MMIO attempt is not permission to lose track of an allocated buffer.
+
+
+### Public overlay API: conservative sprite activation path
+
+The Haswell overlay hooks now route through the native Gen7.5 sprite code and
+never enter the legacy overlay register/ring path. The API advertises one
+sprite channel and only the two explicitly mapped formats: `B_RGB32` and
+`B_YCbCr422`. Supported features remain zero.
+
+The Haswell buffer allocator calculates the checked 64-byte stride and total
+size, requests a 4 KiB-aligned non-reserved graphics-aperture allocation,
+validates the allocator's aperture range, initializes the buffer to zero,
+and publishes both CPU and physical aperture addresses. The private overlay
+object retains the allocation size and an ownership marker. Release validates
+that object, disables scanout through the verified retirement path if it is
+currently active, and frees the allocation only after the allocator confirms
+the release.
+
+The configure path currently accepts only one connected display owner on one
+enabled A/B/C pipe, and only a 1:1, unclipped, unkeyed, unfiltered,
+unmirrored rectangle. It validates the caller buffer's CPU/DMA addresses,
+aperture offset, allocation range, stride, color-space mapping, and geometry.
+It reserves the shared lifecycle slot, requests the display power well,
+publishes ownership metadata before MMIO, writes the six-register sprite
+program with `SPR_SURF` last, waits for vblank, and checks staged control,
+staged surface, and `SPR_SURFLIVE` before publishing `ACTIVE`.
+
+A repeated configure of the same active buffer first disables and verifies
+the old rectangle, then programs the new one. A different buffer cannot
+replace an active owner. A null window or view hides the sprite but retains
+the client-owned allocation so it can be configured again. Mode changes and
+accelerant teardown likewise stop scanout without freeing the client's
+buffer; only the overlay-buffer release hook frees it.
+
+Any failure after sprite MMIO may have exposed the allocation leaves the
+buffer pinned in shared state. The public API returns the failure rather than
+claiming activation. The path has not yet been compiled or run on Haswell
+hardware. Cache-coherency behavior for CPU writes into the GART mapping,
+real-world RGB/YUYV test patterns, power-well sequencing, multi-pipe routing,
+and vblank-source attribution still require platform validation. Until those
+checks pass, this is an experimental conservative path, not a declaration of
+production-ready overlay support.

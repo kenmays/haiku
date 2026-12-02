@@ -455,11 +455,25 @@ assign_pipes()
 		pipe_index preference = gInfo->ports[i]->PipePreference();
 		if (preference != INTEL_PIPE_ANY) {
 			int index = (int)preference - 1;
+			if (index < 0 || (uint32)index >= gInfo->pipe_count
+				|| gInfo->pipes[index] == NULL
+				|| gInfo->pipes[index]->Index() != preference) {
+				ERROR("%s: Invalid preferred pipe %d for port %s\n", __func__,
+					(int)preference, gInfo->ports[i]->PortName());
+				return B_BAD_DATA;
+			}
+
 			if (assigned[index]) {
 				TRACE("Pipe %d is already assigned, it will drive multiple "
 					"displays\n", index);
 			}
-			gInfo->ports[i]->SetPipe(gInfo->pipes[index]);
+
+			status_t status = gInfo->ports[i]->SetPipe(gInfo->pipes[index]);
+			if (status != B_OK) {
+				ERROR("%s: Failed to assign preferred pipe %d to port %s\n",
+					__func__, index, gInfo->ports[i]->PortName());
+				return status;
+			}
 			assigned[index] = true;
 			continue;
 		}
@@ -474,10 +488,21 @@ assign_pipes()
 			if (current >= gInfo->pipe_count) {
 				ERROR("%s: No pipes left to assign to port %s!\n", __func__,
 					gInfo->ports[i]->PortName());
-				continue;
+				return B_BUSY;
 			}
 
-			gInfo->ports[i]->SetPipe(gInfo->pipes[current]);
+			if (gInfo->pipes[current] == NULL) {
+				ERROR("%s: Pipe %u is unavailable for port %s\n", __func__,
+					current, gInfo->ports[i]->PortName());
+				return B_NO_MEMORY;
+			}
+
+			status_t status = gInfo->ports[i]->SetPipe(gInfo->pipes[current]);
+			if (status != B_OK) {
+				ERROR("%s: Failed to assign pipe %u to port %s\n", __func__,
+					current, gInfo->ports[i]->PortName());
+				return status;
+			}
 			assigned[current] = true;
 		}
 	}

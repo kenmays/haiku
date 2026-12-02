@@ -189,6 +189,11 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	pipe_index selectedPipe = INTEL_PIPE_ANY;
 	Pipe* pipe = NULL;
 	uint32 connectedOwners = 0;
+	haswell_sprite_overlay_request request = {};
+	haswell_sprite_overlay_geometry geometry = {};
+	haswell_sprite_allocation_layout layout = {};
+	haswell_sprite_descriptor descriptor = {};
+	haswell_sprite_program program = {};
 	for (uint32 i = 0; i < gInfo->port_count; i++) {
 		Port* port = gInfo->ports[i];
 		if (port == NULL || !port->IsConnected())
@@ -215,7 +220,6 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	if (status != B_OK)
 		goto fail_before_mmio;
 
-	haswell_sprite_overlay_request request = {};
 	request.window_x = window->h_start;
 	request.window_y = window->v_start;
 	request.window_width = window->width;
@@ -234,19 +238,15 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	request.clipped_bottom = window->offset_bottom;
 	request.feature_flags = window->flags;
 
-	haswell_sprite_overlay_geometry geometry;
 	if (haswell_validate_sprite_overlay_request(request, geometry)
 			!= HASWELL_SPRITE_VALID) {
 		status = B_NOT_SUPPORTED;
 		goto fail_before_mmio;
 	}
 
-	haswell_sprite_allocation_layout layout;
 	if (haswell_compute_sprite_allocation_layout(buffer->space,
 			buffer->width, buffer->height, layout) != HASWELL_SPRITE_VALID
 		|| layout.stride != buffer->bytes_per_row
-		|| layout.stride != sharedInfo.haswell_sprite_stride
-			&& sharedInfo.haswell_sprite_state == HASWELL_SPRITE_ACTIVE
 		|| layout.allocation_size > sprite->allocation_size) {
 		status = B_BAD_VALUE;
 		goto fail_before_mmio;
@@ -256,7 +256,6 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	if (status != B_OK)
 		goto fail_before_mmio;
 
-	haswell_sprite_descriptor descriptor = {};
 	descriptor.aperture_base = (addr_t)sharedInfo.graphics_memory;
 	descriptor.aperture_size = sharedInfo.graphics_memory_size;
 	descriptor.allocation_base = sprite->buffer_base;
@@ -269,7 +268,6 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	descriptor.pipe_width = request.pipe_width;
 	descriptor.pipe_height = request.pipe_height;
 
-	haswell_sprite_program program;
 	if (haswell_build_sprite_program_for_color_space(selectedPipe,
 			descriptor, buffer->space, program) != HASWELL_SPRITE_VALID) {
 		status = B_BAD_VALUE;

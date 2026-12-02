@@ -50,6 +50,17 @@ main()
 	CHECK("reject coordinate outside encoded range",
 		!haswell_cursor_encode_position(8192, 0, 0, 0, position));
 
+	CHECK("cursor intersects display at normal position",
+		haswell_cursor_intersects_display(100, 100, 0, 0, 1920, 1080));
+	CHECK("cursor may be partially clipped at top-left",
+		haswell_cursor_intersects_display(10, 10, 20, 20, 1920, 1080));
+	CHECK("cursor fully left of display is hidden",
+		!haswell_cursor_intersects_display(0, 100, 64, 0, 1920, 1080));
+	CHECK("cursor fully below display is hidden",
+		!haswell_cursor_intersects_display(100, 1080, 0, 0, 1920, 1080));
+	CHECK("reject cursor spanning both horizontal edges",
+		!haswell_cursor_intersects_display(10, 10, 20, 0, 32, 1080));
+
 	CHECK("transparent AND=1 XOR=0 pixel",
 		haswell_cursor_mask_to_argb(true, false) == 0x00000000);
 	CHECK("black AND=0 XOR=0 pixel",

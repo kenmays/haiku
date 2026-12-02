@@ -9,8 +9,43 @@
 #include "haswell_power_well.h"
 
 #include <Debug.h>
+#include <OS.h>
 
 #define ERROR(x...) _sPrintf("intel_extreme: " x)
+
+
+/*
+ * Request the Haswell global display power well through the driver-owned
+ * PWR_WELL_CTL2 register. The request is retained for the lifetime of the
+ * active display engine: sprite retirement alone is not sufficient evidence
+ * that the primary display pipe no longer needs the well.
+ *
+ * The 1 ms software bound is a fail-safe for this accelerant path, not an
+ * Intel-specified power-well latency. The caller holds accelerant_lock.
+ */
+static status_t
+acquire_sprite_display_power_well(intel_shared_info& sharedInfo)
+{
+	uint32 value = read32(HSW_PWR_WELL_CTL2);
+	if (!haswell_display_power_well_is_requested_by_driver(value)) {
+		write32(HSW_PWR_WELL_CTL2,
+			haswell_display_power_well_request_value(value));
+		(void)read32(HSW_PWR_WELL_CTL2);
+	}
+	sharedInfo.haswell_sprite_power_well_requested = true;
+
+	for (uint32 elapsed = 0; elapsed < 1000; elapsed++) {
+		if (haswell_display_power_well_is_enabled(
+				read32(HSW_PWR_WELL_CTL2))) {
+			return B_OK;
+		}
+		snooze(1);
+	}
+
+	// Keep the request asserted after a timeout. Clearing it here could
+	// race a delayed power transition or another in-flight display operation.
+	return B_TIMED_OUT;
+}
 
 
 /*
@@ -25,14 +60,8 @@ validate_sprite_route(pipe_index pipeIndex)
 		&& pipeIndex != INTEL_PIPE_C)
 		return B_NOT_SUPPORTED;
 
-	// Haswell sprite and plane registers are in the display power well.
-	// Pipe enabled state alone is not proof that register writes will latch:
-	// the PRM specifies that accesses complete but writes are dropped when
-	// the well is powered down. Check the global well state before any pipe
-	// or sprite register access.
-	if (!haswell_display_power_well_is_enabled(read32(HSW_PWR_WELL_CTL2)))
-		return B_BUSY;
-
+ 	// The caller acquires and confirms the global display well before
+	// querying pipe state or touching any sprite register.
 	Pipe* pipe = NULL;
 	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
 		if (gInfo->pipes[i] != NULL
@@ -129,8 +158,19 @@ intel_haswell_sprite_retire(void)
 		return B_BAD_DATA;
 	}
 
+	// Acquire the driver-owned global display power-well request before
+	// any pipe/sprite MMIO. Do not release it here: the primary display
+	// engine may still depend on the well after the sprite has retired.
+	status_t status = acquire_sprite_display_power_well(sharedInfo);
+	if (status != B_OK) {
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		ERROR("%s: display power well did not become ready; sprite remains pinned (%" B_PRId32 ")\\n",
+			__func__, status);
+		return status;
+	}
+
 	pipe_index pipeIndex = (pipe_index)sharedInfo.haswell_sprite_pipe;
-	status_t status = validate_sprite_route(pipeIndex);
+	status = validate_sprite_route(pipeIndex);
 	if (status != B_OK) {
 		ERROR("%s: refusing to retire sprite on unverified pipe %u: %" B_PRId32 "\n",
 			__func__, (uint32)pipeIndex, status);

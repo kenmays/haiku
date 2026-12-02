@@ -1289,9 +1289,9 @@ struct intel_brightness_legacy {
 
 #define INTEL_PLANE_OFFSET				0x1000
 
-// Haswell Gen7.5 sprite planes. Unlike Ivy Bridge's three sprite planes,
-// Haswell exposes the A and B sprite register sets only. These registers are
-// in the north plane-control block and are armed by writing SPRSURF.
+// Haswell Gen7.5 sprite planes. The Haswell PRM documents independent
+// sprite register sets for pipes A, B, and C. These registers are in the
+// north plane-control block and updates are armed by writing SPRSURF.
 #define HASWELL_SPRITE_A_CONTROL		(0x0280 | REGS_NORTH_PLANE_CONTROL)
 #define HASWELL_SPRITE_A_STRIDE			(0x0288 | REGS_NORTH_PLANE_CONTROL)
 #define HASWELL_SPRITE_A_POSITION		(0x028c | REGS_NORTH_PLANE_CONTROL)

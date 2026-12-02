@@ -388,8 +388,13 @@ haswell_sprite_disable()
 		return B_NOT_SUPPORTED;
 
 	uint32 state = sharedInfo.haswell_sprite_state;
-	if (state == HASWELL_SPRITE_DISABLED)
-		return B_OK;
+	if (state == HASWELL_SPRITE_DISABLED) {
+		return sharedInfo.haswell_sprite_buffer_base == 0
+				&& sharedInfo.haswell_sprite_buffer_offset == 0
+				&& sharedInfo.haswell_sprite_buffer_size == 0
+				&& sharedInfo.haswell_sprite_stride == 0
+			? B_OK : B_BAD_DATA;
+	}
 
 	if (!haswell_sprite_can_retire(state)) {
 		// A concurrent activation owns the shared slot. The caller holds

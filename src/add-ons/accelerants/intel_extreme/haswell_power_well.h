@@ -16,8 +16,10 @@
  * display power well uses power-well index 15; the state bit is the even
  * bit in its request/state pair (bit 30).
  *
- * This helper only decodes state. It does not acquire or hold a power-well
- * request, so callers must ensure their display lifetime keeps the well on.
+ * These helpers only manipulate/decode register values. Runtime acquisition
+ * and state polling are performed by the Haswell sprite lifecycle code; the
+ * caller must retain the driver request for as long as display hardware needs
+ * the global well.
  */
 static inline bool
 haswell_display_power_well_is_enabled(uint32 powerWellCtl2)

@@ -359,9 +359,14 @@ intel_set_display_mode(display_mode* mode)
 	intel_shared_info &sharedInfo = *gInfo->shared_info;
 	Autolock locker(sharedInfo.accelerant_lock);
 
-	// Retire any Haswell sprite before DPMS or framebuffer changes. A timeout
-	// leaves the old allocation pinned and aborts the modeset.
+	// Retire the Haswell cursor and sprite before DPMS or framebuffer
+	// changes. Both surfaces are retained if a vblank latch cannot be
+	// confirmed, so the display engine never scans freed storage.
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
+		status_t cursorStatus = intel_haswell_cursor_retire();
+		if (cursorStatus != B_OK)
+			return cursorStatus;
+
 		status_t spriteStatus = intel_haswell_sprite_retire();
 		if (spriteStatus != B_OK)
 			return spriteStatus;
@@ -538,6 +543,13 @@ intel_set_display_mode(display_mode* mode)
 	set_frame_buffer_base();
 		// triggers writing back double-buffered registers
 		// which is INTEL_DISPLAY_X_BYTES_PER_ROW only apparantly
+
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
+		status_t cursorStatus = intel_haswell_cursor_restore();
+		if (cursorStatus != B_OK)
+			ERROR("%s: Unable to restore Haswell cursor on new pipe (%"
+				B_PRId32 ")\\n", __func__, cursorStatus);
+	}
 
 	// Second register dump
 	//dump_registers();

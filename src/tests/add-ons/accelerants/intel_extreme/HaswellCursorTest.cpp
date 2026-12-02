@@ -42,13 +42,13 @@ main()
 			&& position == ((71u << 16) | 95u));
 	CHECK("independent negative X and Y hotspot offsets",
 		haswell_cursor_encode_position(2, 3, 5, 9, position)
-			&& position == ((HASWELL_CURSOR_POS_SIGN | 6u) << 16
-				| (HASWELL_CURSOR_POS_SIGN | 3u)));
+			&& position == ((HASWELL_CURSOR_Y_SIGN | 6u) << 16
+				| (HASWELL_CURSOR_X_SIGN | 3u)));
 	CHECK("zero position",
 		haswell_cursor_encode_position(0, 0, 0, 0, position)
 			&& position == 0);
 	CHECK("reject coordinate outside encoded range",
-		!haswell_cursor_encode_position(4096, 0, 0, 0, position));
+		!haswell_cursor_encode_position(8192, 0, 0, 0, position));
 
 	CHECK("accept aligned 16KiB cursor surface",
 		haswell_cursor_validate_surface(0x12340000, 16384));

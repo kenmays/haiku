@@ -85,7 +85,8 @@ main()
 	// With one pipe, a wide/high-latency sprite can require the 5:6
 	// partition while a narrow primary plane still fits its 128-unit limit.
 	configuration = {};
-	set_pipe(configuration.pipes[0], 148500, 640);
+	set_pipe(configuration.pipes[0], 148500, 3840);
+	configuration.pipes[0].primaryWidth = 640;
 	configuration.pipes[0].spriteEnabled = true;
 	configuration.pipes[0].spriteWidth = 3200;
 	configuration.pipes[0].spriteBytesPerPixel = 4;
@@ -108,13 +109,10 @@ main()
 	configuration.pipes[0].htotal = 700;
 	configuration.pipes[0].fbcEnabled = true;
 	configuration.memoryLatencyRegisterValues[0] = 10;
-	configuration.memoryLatencyRegisterValues[1] = 255;
-	configuration.memoryLatencyRegisterValues[2] = 255;
-	configuration.memoryLatencyRegisterValues[3] = 255;
-	configuration.memoryLatencyRegisterValues[4] = 127;
 	configuration.memoryLatencyRegisterValues[1] = 127;
 	configuration.memoryLatencyRegisterValues[2] = 127;
 	configuration.memoryLatencyRegisterValues[3] = 127;
+	configuration.memoryLatencyRegisterValues[4] = 127;
 	configuration.haswellAStep = true;
 	CHECK("FBC overflow disables FBC only",
 		haswell_calculate_watermark_state(configuration, state)

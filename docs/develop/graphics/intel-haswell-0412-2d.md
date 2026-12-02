@@ -686,3 +686,11 @@ References: Intel Haswell Volume 11a, Sprite Plane source-format mapping
 definitions. Intel's PRM identifies the YUYV byte mapping and the BGRX/RGBX
 32-bit sprite channel layouts; Haiku defines the two byte sequences used
 above.
+
+The format header also provides
+`haswell_build_sprite_program_for_color_space()`. It composes the verified
+color-space mapping with descriptor validation and register-image generation,
+overwriting the descriptor format from the color-space result. This prevents
+callers from accidentally pairing a buffer's declared color space with
+inconsistent hardware format bits. Tests cover the resulting RGBX/BGRX and
+YUYV control words and rejection of unsupported formats.

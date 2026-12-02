@@ -359,6 +359,14 @@ intel_set_display_mode(display_mode* mode)
 	intel_shared_info &sharedInfo = *gInfo->shared_info;
 	Autolock locker(sharedInfo.accelerant_lock);
 
+	// Retire any Haswell sprite before DPMS or framebuffer changes. A timeout
+	// leaves the old allocation pinned and aborts the modeset.
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
+		status_t spriteStatus = intel_haswell_sprite_retire();
+		if (spriteStatus != B_OK)
+			return spriteStatus;
+	}
+
 	// First register dump
 	//dump_registers();
 

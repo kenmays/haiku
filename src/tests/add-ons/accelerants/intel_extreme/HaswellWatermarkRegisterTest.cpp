@@ -146,6 +146,7 @@ main()
 	CHECK("reject out-of-range pipe mask",
 		!haswell_build_watermark_write_plan(fullImage, fullPlan));
 
+	state.lowPowerSelection.enabled[0] = false;
 	state.lowPowerSelection.enabled[1] = true;
 	CHECK("reject non-bottom-up LP enable image",
 		!haswell_build_watermark_register_image(state, 0x12345678,

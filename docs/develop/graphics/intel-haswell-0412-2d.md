@@ -198,7 +198,7 @@ The accelerant now has shared sprite lifecycle metadata in `intel_shared_info`: 
 
 A dedicated `sprite.cpp` path implements conservative retirement:
 
-- It accepts only Pipe A or B, resolves the exact `Pipe` object, requires that pipe to be enabled, rejects any other enabled pipe, and requires exactly one connected port owner. This single-active-pipe restriction is necessary because the current shared vblank semaphore does not identify its source pipe. Pipe C is rejected.
+- It accepts Pipe A, B, or C, resolves the exact `Pipe` object, requires that pipe to be enabled, rejects any other enabled pipe, and requires exactly one connected port owner. The single-active-pipe restriction is necessary because the current shared vblank semaphore does not identify its source pipe. Pipe C uses the Haswell-specific C sprite register set and is touched only after its own pipe is confirmed enabled.
 - It selects the corresponding Haswell A/B sprite control and surface registers. It writes control=0, writes surface=0, and performs a posting read from the surface register.
 - It checks the control enable bit and waits for the shared vblank semaphore. A route error, register error, or retrace timeout leaves the allocation pinned; it is never freed on uncertain completion.
 - After confirmed disable/retrace, it validates the allocation base, aperture offset, range, and 4 KiB alignment before freeing. Metadata is then reset to the disabled state.
@@ -295,13 +295,13 @@ The register-level source list now points to the actual Haswell Volume 11a Displ
 - Haswell PRM Volume 11a: Display (2013): https://kiwitree.net/~lina/intel-gfx-docs/prm/hsw/intel-gfx-prm-osrc-hsw-display.pdf
 - Intel's official Haswell PRM landing page and downloadable volumes: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-core-processor-2013.html
 
-Important architectural qualification: Haswell has three display pipes (A, B, and C), but that fact and the PRM's general display-plane discussion do not establish an independently addressable sprite register set on every pipe. The earlier statement that the architecture overview proves a sprite plane on each pipe was too strong. Plane availability must be established from the Haswell-specific register map and platform driver implementation, not inferred from the number of display pipes.
+Important architectural qualification: Haswell has three display pipes (A, B, and C). Intel Volume 11a explicitly states that each display pipe has a primary plane, sprite plane, and cursor. Volume 2c then defines independent A/B/C sprite register sets. The earlier A/B-only conclusion was incorrect; the Pipe C register set is now added to the Haiku register definitions and the retirement path.
 
-The current Haiku implementation still deliberately accepts only A/B. This is a conservative software restriction, not a claim that Pipe C lacks a sprite plane. The exact Pipe C sprite register addresses, their register-block mapping, and any stepping/product restrictions must be verified against the Haswell register-level PRM and corroborated against platform-specific upstream i915 definitions before Pipe C is enabled. Until that audit is complete, Pipe C remains unsupported and no C register address may be derived by extrapolating the A/B offsets.
+The retirement path now accepts Pipe C only when Pipe C itself is enabled, no other pipe is enabled, and exactly one connected port owns the route. This uses the documented C register set. Pipe C enable/configure, multi-pipe operation, and operation when its display power well is off remain disabled pending complete power-well sequencing and per-pipe completion handling.
 
 The same Haswell PRM also explicitly warns that transitions from one enabled pipe to multiple enabled pipes require a plane-enable workaround: when enabling planes after the second pipe is enabled, wait at least two vertical-blank starts on the first pipe before enabling planes on the second. This is additional evidence that the current single-enabled-pipe restriction is conservative and that multi-pipe sprite support cannot be enabled merely by adding a Pipe C register selector. The relevant sequencing and arbitration must be implemented and tested as a separate step.
 
-This source correction does not change runtime behavior, advertise an overlay, or authorize any new MMIO writes. The native sprite path remains disabled pending exact register mapping, format ABI proof, per-pipe vblank completion, watermark/bandwidth handling, and physical HD 4600 validation.
+This source correction adds Pipe C register definitions and extends conservative retirement to an already-enabled C route. It does not advertise an overlay or implement native enable/configure. Format ABI proof, per-pipe vblank completion, watermark/bandwidth handling, full buffer replacement semantics, and physical HD 4600 validation remain outstanding.
 
 
 ### Pipe C register-map result — corrected from Haswell Volume 2c (2026-12-02)

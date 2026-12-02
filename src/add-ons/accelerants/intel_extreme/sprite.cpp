@@ -176,7 +176,16 @@ intel_haswell_sprite_retire(void)
 			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
 			return B_BAD_DATA;
 		}
-		intel_free_memory(bufferBase);
+		status = intel_free_memory_checked(bufferBase);
+		if (status != B_OK) {
+			// The plane is confirmed disabled, but the kernel allocator did
+			// not confirm release. Keep the ownership metadata so teardown or
+			// a later recovery path cannot mistake this allocation for free.
+			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+			ERROR("%s: failed to release retired sprite allocation (%" B_PRId32 ")\\n",
+				__func__, status);
+			return status;
+		}
 	}
 
 	sharedInfo.haswell_sprite_buffer_base = 0;

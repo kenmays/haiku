@@ -182,6 +182,22 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	if (!locker.IsLocked())
 		return B_ERROR;
 
+	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
+	if (sharedInfo.graphics_memory == NULL
+		|| sprite->buffer_base < apertureBase) {
+		return B_BAD_DATA;
+	}
+	uint64 allocationOffset = sprite->buffer_base - apertureBase;
+	if (allocationOffset != sprite->buffer_offset
+		|| allocationOffset > sharedInfo.graphics_memory_size
+		|| sprite->allocation_size
+			> sharedInfo.graphics_memory_size - allocationOffset
+		|| sprite->buffer.buffer_dma
+			!= (void*)(sharedInfo.physical_graphics_memory
+				+ sprite->buffer_offset)) {
+		return B_BAD_DATA;
+	}
+
 	if (sharedInfo.haswell_sprite_state == HASWELL_SPRITE_DISABLED
 		&& (sharedInfo.haswell_sprite_buffer_base != 0
 			|| sharedInfo.haswell_sprite_buffer_offset != 0

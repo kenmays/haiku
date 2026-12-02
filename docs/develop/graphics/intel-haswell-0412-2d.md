@@ -593,3 +593,25 @@ Added `HaswellWatermarkRegisterTest.cpp` for field packing, overflow rejection, 
 The runtime transaction is still intentionally absent. Before using this plan, the driver must obtain a complete live snapshot of active pipes and planes, read SSKPD through the correct MCHBAR/GTTMMADR path, identify stepping, validate display power-well state, hold the accelerant lock, and integrate the transaction into the full Haswell modeset/plane enable sequence. Do not call this a completed hardware watermark implementation until those steps and hardware validation are done.
 
 Intel references: Haswell Volume 11b, watermark calculations/mappings/LP requirements (pages 6-20), and Volume 11a, Display Watermarks and Display Power Well (page 189): https://cdrdv2-public.intel.com/690992/intel-gfx-prm-osrc-hsw-displaywatermark_guide.pdf and https://cdrdv2-public.intel.com/690989/intel-gfx-prm-osrc-hsw-display.pdf
+
+
+### Sprite register-program image
+
+Added `haswell_sprite_program.h` as the next layer above descriptor validation. It builds the exact Haswell A/B/C sprite register sequence without performing MMIO:
+
+1. SPR_STRIDE
+2. SPR_POS
+3. SPR_OFFSET
+4. SPR_SIZE
+5. SPR_CTL
+6. SPR_SURF (arming write; posting-read register)
+
+The disable plan writes SPR_CTL=0 followed by SPR_SURF=0. The builder supports explicit RGBX8888 channel order and all four YUV422 byte orders, but does not decide whether a Haiku `color_space` is byte-compatible with one of those hardware formats. The caller must establish that mapping. The builder emits linear, unscaled, unrotated, zero-source-offset programs only; it does not claim support for crop offsets, scaling, rotation, tiled surfaces, color keying, or clipping.
+
+The control word includes the Haswell sprite enable, sprite gamma, pipe CSC, and selected format/order bits. The size word uses the documented 12-bit width and height minus-one fields. Surface address remains the aperture-relative allocation base, which the descriptor validator requires to be 4 KiB aligned.
+
+Added `HaswellSpriteProgramTest.cpp` for A/B/C register routing, RGBX/YUV format control, explicit byte order, size/position packing, surface-last ordering, invalid pipe/format rejection, and disable ordering. It is wired into the test Jamfile but has not been compiled or run.
+
+Also corrected `Pipe::Enable()` so the old CPT default watermark constants are not written on Haswell. Haswell uses the Gen7.5 WM_PIPE A/B/C registers in the north-shared block; the legacy constants in the older path are not substitutes for those registers.
+
+This still does not enable sprite scanout. The runtime must connect the register image to a lifetime-safe overlay buffer object, confirm the relevant display power well (especially Pipe C), hold the shared accelerant lock, wait for the surface update to latch, verify SPR_SURFLIVE, and retire the buffer only after confirmed disable. The public overlay API continues to advertise zero Haswell channels until those runtime ownership and integration steps are complete.

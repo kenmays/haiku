@@ -480,7 +480,9 @@ haswell_sprite_disable(bool releaseAllocation)
 status_t
 intel_haswell_sprite_retire(void)
 {
-	return haswell_sprite_disable(true);
+	// The overlay object owns this allocation. Mode changes and accelerant
+	// teardown may stop scanout, but must not free a client-owned buffer.
+	return haswell_sprite_disable(false);
 }
 
 

@@ -52,6 +52,40 @@ main()
 	CHECK("reject B_YUV422 distinct from B_YCbCr422",
 		!haswell_get_sprite_format_for_color_space(B_YUV422, mapping));
 
+	haswell_sprite_descriptor descriptor = {};
+	descriptor.aperture_base = 0x10000000;
+	descriptor.aperture_size = 64 * 1024 * 1024;
+	descriptor.allocation_base = 0x10001000;
+	descriptor.allocation_size = 640 * 480 * 4;
+	descriptor.stride = 2560;
+	descriptor.width = 640;
+	descriptor.height = 480;
+	descriptor.pipe_width = 1920;
+	descriptor.pipe_height = 1080;
+	haswell_sprite_program program = {};
+
+	CHECK("build program directly from B_RGB32",
+		haswell_build_sprite_program_for_color_space(INTEL_PIPE_A,
+			descriptor, B_RGB32, program) == HASWELL_SPRITE_VALID
+			&& (program.control & HASWELL_SPRITE_FORMAT_MASK)
+				== HASWELL_SPRITE_FORMAT_RGBX8888
+			&& (program.control & HASWELL_SPRITE_RGB_ORDER_RGBX) == 0);
+
+	descriptor.allocation_size = 640 * 480 * 2;
+	descriptor.stride = 1280;
+	CHECK("build program directly from B_YCbCr422",
+		haswell_build_sprite_program_for_color_space(INTEL_PIPE_B,
+			descriptor, B_YCbCr422, program) == HASWELL_SPRITE_VALID
+			&& (program.control & HASWELL_SPRITE_FORMAT_MASK)
+				== HASWELL_SPRITE_FORMAT_YUV422
+			&& (program.control & HASWELL_SPRITE_YUV_ORDER_MASK)
+				== HASWELL_SPRITE_YUV_ORDER_YUYV);
+
+	CHECK("reject unsupported color space in program builder",
+		haswell_build_sprite_program_for_color_space(INTEL_PIPE_A,
+			descriptor, B_RGB16, program) == HASWELL_SPRITE_INVALID_FORMAT
+			&& program.writeCount == 0);
+
 	if (sFailures != 0) {
 		printf("%" B_PRId32 " test(s) failed\n", sFailures);
 		return 1;

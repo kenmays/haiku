@@ -659,3 +659,30 @@ The register address and request/status tuple were cross-checked against
 upstream i915 definitions: `HSW_PWR_WELL_CTL2` at 0x45404, with driver
 request and state bits in the pair for global well index 15. This runtime
 change has not been compiled or tested on hardware.
+
+
+### Explicit Haiku sprite source-format mapping
+
+Added `haswell_sprite_format.h` to map only source formats whose memory byte
+order is specified by Haiku and has an unambiguous Haswell sprite equivalent:
+
+- `B_RGB32`: Haiku documents little-endian B,G,R,X storage. The mapping uses
+  the Haswell 32-bit BGRX sprite format with the RGB-order selector clear.
+- `B_YCbCr422`: Haiku documents Y0,Cb0,Y1,Cr0 storage. The mapping selects
+  the Haswell YUYV 4:2:2 order.
+
+Other color spaces, including 16-bit RGB, big-endian RGB32, B_RGBA32, and
+B_YUV422, are rejected rather than inferred from their nominal bit depth.
+This is deliberately conservative; support can be widened only after the
+exact Haswell SPR_CTL format and channel mapping is checked and tested.
+
+Added `HaswellSpriteFormatTest.cpp` and wired it into the test Jamfile.
+The format mapping is a pure helper only: it is not yet connected to public
+overlay allocation/configuration or the runtime sprite-enable path. Tests
+have not been compiled or run.
+
+References: Intel Haswell Volume 11a, Sprite Plane source-format mapping
+(pages 232-233), and Haiku `headers/os/interface/GraphicsDefs.h` color-space
+definitions. Intel's PRM identifies the YUYV byte mapping and the BGRX/RGBX
+32-bit sprite channel layouts; Haiku defines the two byte sequences used
+above.

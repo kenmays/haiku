@@ -6,6 +6,7 @@
  */
 
 #include "accelerant.h"
+#include "haswell_power_well.h"
 
 #include <Debug.h>
 
@@ -23,6 +24,14 @@ validate_sprite_route(pipe_index pipeIndex)
 	if (pipeIndex != INTEL_PIPE_A && pipeIndex != INTEL_PIPE_B
 		&& pipeIndex != INTEL_PIPE_C)
 		return B_NOT_SUPPORTED;
+
+	// Haswell sprite and plane registers are in the display power well.
+	// Pipe enabled state alone is not proof that register writes will latch:
+	// the PRM specifies that accesses complete but writes are dropped when
+	// the well is powered down. Check the global well state before any pipe
+	// or sprite register access.
+	if (!haswell_display_power_well_is_enabled(read32(HSW_PWR_WELL_CTL2)))
+		return B_BUSY;
 
 	Pipe* pipe = NULL;
 	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
@@ -144,9 +153,8 @@ intel_haswell_sprite_retire(void)
 			liveSurface = HASWELL_SPRITE_B_SURFACE_LIVE;
 			break;
 		case INTEL_PIPE_C:
-			// Pipe C's sprite registers are in the C display power well.
-			// validate_sprite_route() first confirms that Pipe C is enabled,
-			// which also establishes that its display power domain is active.
+			// validate_sprite_route() has confirmed the global Haswell
+			// display power well is on before any sprite register access.
 			control = HASWELL_SPRITE_C_CONTROL;
 			surface = HASWELL_SPRITE_C_SURFACE;
 			liveSurface = HASWELL_SPRITE_C_SURFACE_LIVE;

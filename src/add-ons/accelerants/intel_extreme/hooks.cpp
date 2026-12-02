@@ -122,6 +122,10 @@ get_accelerant_hook(uint32 feature, void* data)
 		case B_OVERLAY_SUPPORTED_FEATURES:
 			return (void*)intel_overlay_supported_features;
 		case B_ALLOCATE_OVERLAY_BUFFER:
+			// Haswell (8086:0412) uses Gen7.5 display sprite planes. The
+			// legacy overlay-register/flip implementation below is not the
+			// Haswell sprite-plane implementation; keep it disabled until the
+			// dedicated Haswell plane path is implemented and validated.
 			// TODO: overlay doesn't seem to work on these chips
 			if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_91x)
 				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_94x)

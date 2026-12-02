@@ -331,6 +331,7 @@ intel_overlay_supported_spaces(const display_mode* mode)
 	static const uint32 kSupportedSpaces[] = {B_RGB15, B_RGB16, B_RGB32,
 		B_YCbCr422, 0};
 	static const uint32 kSupportedi965Spaces[] = {B_YCbCr422, 0};
+	static const uint32 kNoSupportedSpaces[] = {0};
 	intel_shared_info &sharedInfo = *gInfo->shared_info;
 
 	// The formats below belong to the legacy overlay engine. They are not

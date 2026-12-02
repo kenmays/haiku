@@ -51,10 +51,13 @@ haswell_sprite_begin_programming(uint32& state)
  * pin the allocation until a verified disable transaction retires it.
  */
 static inline bool
-haswell_sprite_abort_allocation(uint32& state)
+haswell_sprite_abort_allocation(uint32& state, bool allocationOwned,
+	bool allocationReleased)
 {
-	if (state != HASWELL_SPRITE_ALLOCATING)
+	if (state != HASWELL_SPRITE_ALLOCATING
+		|| (allocationOwned && !allocationReleased)) {
 		return false;
+	}
 
 	state = HASWELL_SPRITE_DISABLED;
 	return true;
@@ -62,13 +65,14 @@ haswell_sprite_abort_allocation(uint32& state)
 
 
 static inline bool
-haswell_sprite_fail_programming(uint32& state, bool hardwareTouched)
+haswell_sprite_fail_programming(uint32& state, bool hardwareTouched,
+	bool allocationOwned, bool allocationReleased)
 {
 	if (state != HASWELL_SPRITE_PROGRAMMING)
 		return false;
 
-	state = hardwareTouched ? HASWELL_SPRITE_PINNED
-		: HASWELL_SPRITE_DISABLED;
+	state = hardwareTouched || (allocationOwned && !allocationReleased)
+		? HASWELL_SPRITE_PINNED : HASWELL_SPRITE_DISABLED;
 	return true;
 }
 

@@ -170,6 +170,18 @@ main()
 			== HASWELL_SPRITE_INVALID_GEOMETRY);
 
 	request = valid_overlay_request();
+	request.view_x = 1;
+	CHECK("reject nonzero source X until offset programming is enabled",
+		haswell_validate_sprite_overlay_request(request, geometry)
+			== HASWELL_SPRITE_INVALID_GEOMETRY);
+
+	request = valid_overlay_request();
+	request.view_y = 1;
+	CHECK("reject nonzero source Y until offset programming is enabled",
+		haswell_validate_sprite_overlay_request(request, geometry)
+			== HASWELL_SPRITE_INVALID_GEOMETRY);
+
+	request = valid_overlay_request();
 	request.clipped_left = 1;
 	CHECK("reject clipped overlay request",
 		haswell_validate_sprite_overlay_request(request, geometry)

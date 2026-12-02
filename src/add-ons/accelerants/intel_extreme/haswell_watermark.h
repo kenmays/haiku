@@ -168,6 +168,28 @@ haswell_compute_watermark_line_time(uint32 pixelRateKHz, uint32 htotal,
 
 
 /*
+ * Decode the raw SSKPD values used in the WM_LP latency register field.
+ * These are not the 0.1us calculation values: WM1-WM4 remain in their
+ * native 0.5us units here, as required by the WM_LP register mapping.
+ */
+static inline bool
+haswell_decode_watermark_latency_register_values(uint64 sskpd,
+	uint32 values[5])
+{
+	if (values == NULL)
+		return false;
+
+	uint32 newWM0 = (uint32)((sskpd >> 56) & 0xff);
+	values[0] = newWM0 != 0 ? newWM0 : (uint32)(sskpd & 0xf);
+	values[1] = (uint32)((sskpd >> 4) & 0xff);
+	values[2] = (uint32)((sskpd >> 12) & 0xff);
+	values[3] = (uint32)((sskpd >> 20) & 0x1ff);
+	values[4] = (uint32)((sskpd >> 32) & 0x1ff);
+	return true;
+}
+
+
+/*
  * Decode SSKPD memory latencies into 0.1 microsecond units:
  * WM0 uses New WM0 [63:56] when nonzero, otherwise Old WM0 [3:0].
  * WM1 [11:4], WM2 [19:12], WM3 [28:20], and WM4 [40:32] are
@@ -257,10 +279,13 @@ struct haswell_watermark_lp_selection {
  */
 static inline bool
 haswell_select_low_power_watermarks(const bool levelFits[5],
-	bool haswellAStep, haswell_watermark_lp_selection& selection)
+	const uint32 memoryLatencyRegisterValues[5], bool haswellAStep,
+	haswell_watermark_lp_selection& selection)
 {
-	if (levelFits == NULL || !levelFits[0])
+	if (levelFits == NULL || memoryLatencyRegisterValues == NULL
+		|| !levelFits[0]) {
 		return false;
+	}
 
 	for (uint32 i = 0; i < 3; i++) {
 		selection.enabled[i] = false;
@@ -268,30 +293,43 @@ haswell_select_low_power_watermarks(const bool levelFits[5],
 		selection.latencyField[i] = 0;
 	}
 
-	if (!levelFits[1])
+	if (!levelFits[1] || memoryLatencyRegisterValues[1] == 0)
+		return true;
+
+	uint32 latencyField = memoryLatencyRegisterValues[1]
+		* (haswellAStep ? 1 : 2);
+	if (latencyField > 0x7f)
 		return true;
 
 	selection.enabled[0] = true;
 	selection.memoryLevel[0] = 1;
-	selection.latencyField[0] = haswellAStep ? 1 : 2;
+	selection.latencyField[0] = (uint8)latencyField;
 
 	uint32 level2 = levelFits[4] ? 3 : 2;
-	if (!levelFits[level2])
+	if (!levelFits[level2] || memoryLatencyRegisterValues[level2] == 0)
+		return true;
+
+	latencyField = memoryLatencyRegisterValues[level2]
+		* (haswellAStep ? 1 : 2);
+	if (latencyField > 0x7f)
 		return true;
 
 	selection.enabled[1] = true;
 	selection.memoryLevel[1] = (uint8)level2;
-	selection.latencyField[1] = (uint8)(haswellAStep
-		? level2 : level2 * 2);
+	selection.latencyField[1] = (uint8)latencyField;
 
 	uint32 level3 = levelFits[4] ? 4 : 3;
-	if (!levelFits[level3])
+	if (!levelFits[level3] || memoryLatencyRegisterValues[level3] == 0)
+		return true;
+
+	latencyField = memoryLatencyRegisterValues[level3]
+		* (haswellAStep ? 1 : 2);
+	if (latencyField > 0x7f)
 		return true;
 
 	selection.enabled[2] = true;
 	selection.memoryLevel[2] = (uint8)level3;
-	selection.latencyField[2] = (uint8)(haswellAStep
-		? level3 : level3 * 2);
+	selection.latencyField[2] = (uint8)latencyField;
 	return true;
 }
 

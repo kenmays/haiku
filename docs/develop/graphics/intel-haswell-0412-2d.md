@@ -816,3 +816,34 @@ real-world RGB/YUYV test patterns, power-well sequencing, multi-pipe routing,
 and vblank-source attribution still require platform validation. Until those
 checks pass, this is an experimental conservative path, not a declaration of
 production-ready overlay support.
+
+
+### Public overlay API activation path
+
+The Haswell accelerant now exposes one native sprite-backed overlay channel
+with only the explicitly mapped `B_RGB32` and `B_YCbCr422` formats. The
+legacy overlay engine remains isolated. Feature reporting is zero, and the
+constraints callback advertises only 1:1 presentation with no scaling.
+
+Buffer allocation uses the checked 64-byte stride calculation and requests a
+4 KiB-aligned, non-reserved GART allocation. The overlay object retains
+allocator ownership; the sprite lifecycle only borrows the allocation while
+it is scanned out. Release first retires an active sprite, then separately
+checks the allocator free result.
+
+The configure path validates the overlay token, buffer ownership marker,
+aperture-relative CPU address, DMA address, allocation range, stride, pipe
+route, source/destination geometry, and supported pixel format. Replacing an
+active buffer now completes a verified disable/latch transaction before
+publishing the new buffer metadata. The new surface is published as active
+only after the programmed surface and `SPR_SURFLIVE` agree after vblank.
+
+A null window or view uses the hide transaction; it does not free the client
+buffer. Releasing the overlay token also hides the sprite before releasing
+the channel. Mode changes and accelerant teardown continue to use retirement
+without freeing client-owned overlay buffers.
+
+This is a conservative first native API path: exactly one connected display
+pipe, one connected port owner, no clipping, no scaling, no rotation, and no
+overlay features. Pipe C still depends on the global display power well being
+available. No hardware test or Haiku build has yet validated these operations.

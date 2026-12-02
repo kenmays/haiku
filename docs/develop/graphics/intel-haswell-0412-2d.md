@@ -274,3 +274,16 @@ These are decoder-level tests: they do not exercise DDC electrical timing,
 I2C segment-pointer behavior, AUX DEFER handling, or checksum validation in
 the transport reader. The test target has been added to the build graph but
 has not been compiled or executed in this environment.
+
+## Haswell legacy-hook isolation and retirement correction (2026-12-02)
+
+The Haswell legacy-overlay isolation now covers every public overlay operation, not only capability discovery. On INTEL_GROUP_HAS, buffer allocation returns NULL; buffer release, constraints, token release, and configure return B_NOT_SUPPORTED; token allocation returns NULL. This prevents a caller from bypassing the zero-channel/zero-format capability report and reaching the legacy overlay register/ring-command path. Older generations retain their existing behavior.
+
+The sprite retirement ordering was also corrected: after writing SPRCTL=0 and SPRSURF=0 and performing the posting read, the code waits for vblank before inspecting the plane's enable state. It no longer treats a pre-vblank control-register read as evidence that the disable latched. Only after the wait and readback checks does it validate and free the old allocation. A failed wait or failed readback leaves the allocation pinned.
+
+The upstream i915 Haswell/Gen7 implementation was cross-checked for the programming sequence and format control construction. It programs SPRSTRIDE, SPRPOS, Haswell SPROFFSET, SPRSIZE, then SPRCTL, followed by SPRSURF and a posting read. It enables pipe CSC for Haswell and supports XRGB8888/XBGR8888 plus the four packed YUV422 byte orders. This reference confirms the sequence and hardware-side format choices; it does not establish Haiku colorspace byte layout, shared-vblank correctness, or the complete allocation and display integration contract. Therefore the Haiku overlay hooks remain disabled until those independent contracts and hardware tests are completed.
+
+Reference implementation: Linux i915 intel_sprite.c, Haswell sprite control and update path:
+https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/3c730b1041aefa2a92b96fcba9db237d28585922/drivers/gpu/drm/i915/intel_sprite.c
+
+Current state: safe legacy-path isolation and conservative retirement are implemented; native sprite enable/configure, a public token/buffer API, reliable per-pipe vblank completion, format byte-order tests, and physical HD 4600 validation remain outstanding.

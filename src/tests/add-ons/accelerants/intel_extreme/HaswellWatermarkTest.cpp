@@ -46,6 +46,15 @@ main()
 			0xffffffffU, 0xffffffffU, 0xffffffffU, watermark)
 			== HASWELL_WATERMARK_OVERFLOW);
 
+	uint32 lineTime = 0;
+	CHECK("calculate WM_LINETIME in eighth-microsecond units",
+		haswell_compute_watermark_line_time(148500, 2200, lineTime)
+			&& lineTime == 119);
+	CHECK("reject WM_LINETIME field overflow",
+		!haswell_compute_watermark_line_time(1, 65535, lineTime));
+	CHECK("reject zero pixel rate for WM_LINETIME",
+		!haswell_compute_watermark_line_time(0, 2200, lineTime));
+
 	uint32 adjustedRate = 0;
 	CHECK("apply panel fitter downscale adjustment",
 		haswell_adjust_watermark_pixel_rate(148500, 1920, 1080, 1700,

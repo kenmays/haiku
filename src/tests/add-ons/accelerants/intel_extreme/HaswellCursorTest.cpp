@@ -50,6 +50,15 @@ main()
 	CHECK("reject coordinate outside encoded range",
 		!haswell_cursor_encode_position(8192, 0, 0, 0, position));
 
+	CHECK("transparent AND=1 XOR=0 pixel",
+		haswell_cursor_mask_to_argb(true, false) == 0x00000000);
+	CHECK("black AND=0 XOR=0 pixel",
+		haswell_cursor_mask_to_argb(false, false) == 0xff000000);
+	CHECK("white AND=0 XOR=1 pixel",
+		haswell_cursor_mask_to_argb(false, true) == 0xffffffff);
+	CHECK("invert fallback AND=1 XOR=1 pixel",
+		haswell_cursor_mask_to_argb(true, true) == 0xffffffff);
+
 	CHECK("accept aligned 16KiB cursor surface",
 		haswell_cursor_validate_surface(0x12340000, 16384));
 	CHECK("reject unaligned cursor surface",

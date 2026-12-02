@@ -26,18 +26,31 @@
 #define CALLED(x...) TRACE("CALLED %s\n", __PRETTY_FUNCTION__)
 
 
-void
-intel_free_memory(addr_t base)
+status_t
+intel_free_memory_checked(addr_t base)
 {
 	if (base == 0)
-		return;
+		return B_OK;
 
 	intel_free_graphics_memory freeMemory;
 	freeMemory.magic = INTEL_PRIVATE_DATA_MAGIC;
 	freeMemory.buffer_base = base;
 
-	ioctl(gInfo->device, INTEL_FREE_GRAPHICS_MEMORY, &freeMemory,
-		sizeof(freeMemory));
+	if (ioctl(gInfo->device, INTEL_FREE_GRAPHICS_MEMORY, &freeMemory,
+			sizeof(freeMemory)) < 0) {
+		return errno;
+	}
+
+	return B_OK;
+}
+
+
+void
+intel_free_memory(addr_t base)
+{
+	// Preserve the historical fire-and-forget API for existing callers.
+	// Lifecycle-sensitive paths must use intel_free_memory_checked().
+	(void)intel_free_memory_checked(base);
 }
 
 

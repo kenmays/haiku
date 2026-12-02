@@ -143,6 +143,31 @@ haswell_adjust_watermark_pixel_rate(uint32 basePixelRateKHz,
 
 
 /*
+ * WM_LINETIME is expressed in 0.125 microsecond units. Unlike the
+ * watermark calculation rate, this uses the unadjusted pipe pixel rate:
+ * PF-ID and panel-fitter downscale do not alter the line-time register.
+ * The Haswell i915 implementation rounds to nearest, matching the PRM's
+ * line-time encoding. A caller handling multiple refresh rates must use
+ * the smallest resulting line time.
+ */
+static inline bool
+haswell_compute_watermark_line_time(uint32 pixelRateKHz, uint32 htotal,
+	uint32& lineTimeEighthUs)
+{
+	if (pixelRateKHz == 0 || htotal == 0)
+		return false;
+
+	uint64 numerator = (uint64)htotal * 8000;
+	uint64 value = (numerator + pixelRateKHz / 2) / pixelRateKHz;
+	if (value > 0x1ff)
+		return false;
+
+	lineTimeEighthUs = (uint32)value;
+	return true;
+}
+
+
+/*
  * Decode SSKPD memory latencies into 0.1 microsecond units:
  * WM0 uses New WM0 [63:56] when nonzero, otherwise Old WM0 [3:0].
  * WM1 [11:4], WM2 [19:12], WM3 [28:20], and WM4 [40:32] are

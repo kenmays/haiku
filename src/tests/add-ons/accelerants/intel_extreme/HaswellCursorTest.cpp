@@ -12,7 +12,7 @@ static int sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -69,9 +69,9 @@ main()
 		!haswell_cursor_validate_surface(0x100000000ULL, 16384));
 
 	if (sFailures != 0) {
-		printf("%d Haswell cursor test(s) failed\\n", sFailures);
+		printf("%d Haswell cursor test(s) failed\n", sFailures);
 		return 1;
 	}
-	printf("All Haswell cursor helper tests passed.\\n");
+	printf("All Haswell cursor helper tests passed.\n");
 	return 0;
 }

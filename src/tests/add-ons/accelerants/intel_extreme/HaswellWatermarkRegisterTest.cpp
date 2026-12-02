@@ -135,8 +135,10 @@ main()
 	fullImage.activePipeMask = 7;
 	fullImage.lineTime[1] = 119;
 	fullImage.lineTime[2] = 119;
-	fullImage.lowPower[1] |= HASWELL_WM_LP_ENABLE;
-	fullImage.lowPower[2] |= HASWELL_WM_LP_ENABLE;
+	fullImage.lowPower[1] = HASWELL_WM_LP_ENABLE | (11U << 24)
+		| (20U << 8);
+	fullImage.lowPower[2] = HASWELL_WM_LP_ENABLE | (12U << 24)
+		| (21U << 8);
 	haswell_watermark_write_plan fullPlan = {};
 	CHECK("maximum three-pipe transaction fits write-plan capacity",
 		haswell_build_watermark_write_plan(fullImage, fullPlan)

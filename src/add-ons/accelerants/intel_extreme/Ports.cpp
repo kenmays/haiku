@@ -621,6 +621,8 @@ Port::_DpAuxSendReceive(uint32 slaveAddress,
 		message.address = slaveAddress;
 		message.buffer = NULL;
 		message.request = DP_AUX_I2C_WRITE;
+		if (writeLength > 0 || readLength > 0)
+			message.request |= DP_AUX_I2C_MOT;
 		message.size = 0;
 		ssize_t result = _DpAuxTransfer(&message);
 		if (result < 0)
@@ -629,8 +631,9 @@ Port::_DpAuxSendReceive(uint32 slaveAddress,
 		for (size_t i = 0; i < writeLength;) {
 			message.buffer = (void*)(writeBuffer + i);
 			message.size = min_c(transferLength, writeLength - i);
-			// Middle-Of-Transmission on final transaction
-			if (writeLength - i > transferLength)
+			// Preserve the I2C transaction across the write/read
+			// repeated-start when the caller is doing a combined transfer.
+			if (writeLength - i > transferLength || readLength > 0)
 				message.request |= DP_AUX_I2C_MOT;
 			else
 				message.request &= ~DP_AUX_I2C_MOT;

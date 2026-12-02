@@ -854,8 +854,9 @@ intel_extreme_init(intel_info &info)
 		// allocation on earlier generations.
 		size_t cursorSize = info.device_type.InGroup(INTEL_GROUP_HAS)
 			? 4 * B_PAGE_SIZE : B_PAGE_SIZE;
-		intel_allocate_memory(info, cursorSize, B_PAGE_SIZE,
-			B_APERTURE_NEED_PHYSICAL,
+		uint32 cursorFlags = info.device_type.InGroup(INTEL_GROUP_HAS)
+			? 0 : B_APERTURE_NEED_PHYSICAL;
+		intel_allocate_memory(info, cursorSize, B_PAGE_SIZE, cursorFlags,
 			(addr_t*)&info.shared_info->cursor_memory,
 			&info.shared_info->physical_cursor_memory);
 	}

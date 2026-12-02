@@ -86,22 +86,8 @@ haswell_calculate_watermark_state(
 	state = {};
 
 	uint32 latencies[5];
-	if (!haswell_decode_watermark_latencies(
-			((uint64)configuration.memoryLatencyRegisterValues[0]
-				<< 56)
-				| ((uint64)configuration.memoryLatencyRegisterValues[1]
-					<< 4)
-				| ((uint64)configuration.memoryLatencyRegisterValues[2]
-					<< 12)
-				| ((uint64)configuration.memoryLatencyRegisterValues[3]
-					<< 20)
-				| ((uint64)configuration.memoryLatencyRegisterValues[4]
-					<< 32), latencies)) {
-		return HASWELL_WATERMARK_INVALID_ARGUMENT;
-	}
-
-	// The raw register values are retained for the WM_LP latency fields.
-	// Arithmetic values are derived directly from the raw fields below.
+	// The caller supplies already-decoded raw SSKPD fields. WM0 is in
+	// 0.1us units; WM1-WM4 are in 0.5us units for arithmetic.
 	latencies[0] = configuration.memoryLatencyRegisterValues[0];
 	latencies[1] = configuration.memoryLatencyRegisterValues[1] * 5;
 	latencies[2] = configuration.memoryLatencyRegisterValues[2] * 5;
@@ -182,14 +168,15 @@ haswell_calculate_watermark_state(
 		anyFBC = anyFBC || pipe.fbcEnabled;
 
 		for (uint32 level = 0; level < 5; level++) {
-			uint32 value;
+			uint32 primaryValue;
 			result = haswell_compute_primary_watermark(adjustedRate,
 				pipe.htotal, pipe.primaryWidth,
-				pipe.primaryBytesPerPixel, latencies[level], true, value);
+				pipe.primaryBytesPerPixel, latencies[level], true,
+				primaryValue);
 			if (result != HASWELL_WATERMARK_OK)
 				return result;
-			if (value > primary[level])
-				primary[level] = value;
+			if (primaryValue > primary[level])
+				primary[level] = primaryValue;
 
 			if (pipe.spriteEnabled) {
 				haswell_sprite_watermark spriteWM;
@@ -213,12 +200,13 @@ haswell_calculate_watermark_state(
 			}
 
 			if (pipe.fbcEnabled) {
-				result = haswell_compute_fbc_watermark(value,
-					pipe.primaryWidth, pipe.primaryBytesPerPixel, value);
+				uint32 fbcValue;
+				result = haswell_compute_fbc_watermark(primaryValue,
+					pipe.primaryWidth, pipe.primaryBytesPerPixel, fbcValue);
 				if (result != HASWELL_WATERMARK_OK)
 					return result;
-				if (value > fbc[level])
-					fbc[level] = value;
+				if (fbcValue > fbc[level])
+					fbc[level] = fbcValue;
 			}
 		}
 	}

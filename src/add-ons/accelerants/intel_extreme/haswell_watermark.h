@@ -432,6 +432,66 @@ enum haswell_watermark_partition {
 };
 
 
+static inline uint32
+haswell_low_power_highest_enabled_level(
+	const haswell_watermark_lp_selection& selection)
+{
+	for (int32 i = 2; i >= 0; i--) {
+		if (selection.enabled[i])
+			return (uint32)i + 1;
+	}
+	return 0;
+}
+
+
+/*
+ * Evaluate both Haswell single-pipe sprite buffer partitions and select the
+ * result with the deepest enabled LP level. On a tie prefer the candidate
+ * retaining FBC watermarks; if still tied, prefer the 1:2 partition, matching
+ * the upstream Haswell i915 result selection.
+ */
+static inline bool
+haswell_choose_watermark_partition(const bool levelFits12[5],
+	const bool levelFits56[5], const uint32 memoryLatencyRegisterValues[5],
+	bool haswellAStep, bool fbcWatermarkEnabled12,
+	bool fbcWatermarkEnabled56, uint32& selectedPartition,
+	haswell_watermark_lp_selection& selectedSelection)
+{
+	haswell_watermark_lp_selection selection12 = {};
+	haswell_watermark_lp_selection selection56 = {};
+	bool valid12 = haswell_select_low_power_watermarks(levelFits12,
+		memoryLatencyRegisterValues, haswellAStep, selection12);
+	bool valid56 = haswell_select_low_power_watermarks(levelFits56,
+		memoryLatencyRegisterValues, haswellAStep, selection56);
+
+	if (!valid12 && !valid56)
+		return false;
+
+	if (!valid12) {
+		selectedPartition = HASWELL_WATERMARK_PARTITION_5_6;
+		selectedSelection = selection56;
+		return true;
+	}
+	if (!valid56) {
+		selectedPartition = HASWELL_WATERMARK_PARTITION_1_2;
+		selectedSelection = selection12;
+		return true;
+	}
+
+	uint32 level12 = haswell_low_power_highest_enabled_level(selection12);
+	uint32 level56 = haswell_low_power_highest_enabled_level(selection56);
+	if (level56 > level12 || (level56 == level12
+		&& fbcWatermarkEnabled56 && !fbcWatermarkEnabled12)) {
+		selectedPartition = HASWELL_WATERMARK_PARTITION_5_6;
+		selectedSelection = selection56;
+	} else {
+		selectedPartition = HASWELL_WATERMARK_PARTITION_1_2;
+		selectedSelection = selection12;
+	}
+	return true;
+}
+
+
 struct haswell_watermark_maximums {
 	uint32 primary;
 	uint32 sprite;

@@ -133,6 +133,8 @@ main()
 
 	haswell_watermark_register_image fullImage = image;
 	fullImage.activePipeMask = 7;
+	fullImage.lineTime[1] = 119;
+	fullImage.lineTime[2] = 119;
 	fullImage.lowPower[1] |= HASWELL_WM_LP_ENABLE;
 	fullImage.lowPower[2] |= HASWELL_WM_LP_ENABLE;
 	haswell_watermark_write_plan fullPlan = {};

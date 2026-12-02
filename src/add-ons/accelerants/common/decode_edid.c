@@ -253,6 +253,13 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 {
 	unsigned int i, j;
 
+	// CTA offset 0 means no detailed timing section; its data-block
+	// collection still extends to the checksum byte. Values 1..3 and
+	// values beyond the checksum byte make the extension malformed.
+	if (raw->offset != 0 && (raw->offset < 4 || raw->offset > 127))
+		return;
+	uint32 dataBlockEnd = raw->offset == 0 ? 127 : raw->offset;
+
 	if (edid->cta_block.tag == 0)
 		edid->cta_block.tag = raw->tag;
 	if (raw->revision > edid->cta_block.revision)
@@ -267,13 +274,6 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 	edid->cta_block.ycbcr444_supported |= raw->ycbcr444;
 	edid->cta_block.audio_supported |= raw->audio;
 	edid->cta_block.underscan |= raw->underscan;
-
-	// CTA offset 0 means no detailed timing section; its data-block
-	// collection still extends to the checksum byte. Values 1..3 and
-	// values beyond the checksum byte are malformed.
-	if (raw->offset != 0 && (raw->offset < 4 || raw->offset > 127))
-		return;
-	uint32 dataBlockEnd = raw->offset == 0 ? 127 : raw->offset;
 
 	for (i = 4; i < dataBlockEnd;) {
 		cta_data_block* block = (cta_data_block*)&((uint8*)raw)[i];

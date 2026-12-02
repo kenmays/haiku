@@ -704,3 +704,20 @@ request validator could accept a nonzero source origin even though the
 program builder did not encode it. This mismatch could display the wrong
 portion of a buffer. The request is now rejected until source-offset
 programming is implemented and tested. Regression tests cover both axes.
+
+
+### Sprite update latch verification
+
+Added `haswell_sprite_program_is_latched()` as a pure predicate for the
+runtime enable path. It accepts a program only when the staged control
+register has the sprite enable bit set, the staged surface equals the
+programmed aperture-relative surface, and the read-only live-surface register
+reports that same surface. This intentionally does not accept staged
+SPR_CTL/SPR_SURF readback alone as proof of activation: Intel documents the
+sprite plane registers as double-buffered and identifies the live surface
+register separately.
+
+Regression tests cover the successful latch, a live-surface mismatch, a
+staged-surface mismatch, and a disabled staged control word. The helper is
+not yet wired into an enable/configure path; Haswell overlay allocation and
+configuration remain disabled, and this test has not been compiled or run.

@@ -627,3 +627,12 @@ The helper is read-only. It does not acquire the driver's power-well request bit
 ### FBC eligibility across selected LP levels
 
 The system-wide watermark calculator now evaluates FBC representability against the LP levels each partition candidate would actually enable. An overflow at an unavailable or unselected deeper latency level no longer disables FBC for a shallower valid selection. The 1:2 and 5:6 candidates receive independent FBC eligibility values for the partition tie-break; after selection, only the chosen candidate controls ARB_CTL's FBC watermark-disable state. A regression case covers a WM4 FBC overflow where WM4 itself is not eligible for LP3, while the selected LP1/LP2/LP3 levels remain FBC-representable. This remains pure calculation/test code and has not been built or run on Haiku.
+
+
+### Haswell global display power-well request helpers
+
+The power-well helper now includes pure request/release value builders for the driver's request bit (global well index 15, bit 31) while preserving all other request and state bits. Tests verify bit placement, idempotent request setting, selective release, and that register access eligibility depends on the state bit rather than the request bit alone.
+
+This does **not** yet perform MMIO acquisition or poll the state transition. The runtime owner must set the driver request in HSW_PWR_WELL_CTL2, poll the state bit with a bounded timeout, retain the request for the entire period in which sprite registers or scanout require the well, and clear only the driver's request after the last dependent operation has completed. A request bit set without the state bit is not proof that the well is ready. The current retirement path still only checks the state bit and therefore remains conservative; this helper is preparation, not a completed power-well lifecycle.
+
+The register address and request/status tuple were cross-checked against the upstream i915 definitions: HSW_PWR_WELL_CTL2 at 0x45404, with driver request and state bits in the pair for global well index 15.

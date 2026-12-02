@@ -202,7 +202,7 @@ A dedicated `sprite.cpp` path implements conservative retirement:
 - It selects the corresponding Haswell A/B sprite control and surface registers. It writes control=0, writes surface=0, and performs a posting read from the surface register.
 - It waits for the shared vblank semaphore after arming the disable. A route error or retrace timeout leaves the allocation pinned; it is never freed on uncertain completion.
 - After retrace, it checks the staged control/surface values and the Haswell read-only SPR_SURFLIVE register for the selected pipe. SPR_CTL/SPR_SURF reads alone are not treated as proof of active state because those registers are double-buffered; SPR_SURFLIVE reports the base currently used by scanout.
-- Only after the live surface base is confirmed zero does it validate the allocation base, aperture offset, range, and 4 KiB alignment before freeing. Metadata is then reset to the disabled state.
+- Only after the live surface base is confirmed zero does it validate the allocation base, aperture offset, range, and 4 KiB alignment before freeing. The sprite path uses a checked graphics-memory release ioctl; if the kernel allocator reports failure, ownership metadata remains pinned rather than being cleared.
 - `intel_set_display_mode()` invokes retirement while holding `accelerant_lock`, before DPMS and framebuffer changes. A retirement error aborts the modeset.
 - Primary accelerant teardown invokes the same retirement path before destroying shared locks. Clones do not attempt shared hardware teardown.
 

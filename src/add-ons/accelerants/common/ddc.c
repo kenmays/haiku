@@ -199,6 +199,14 @@ ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid,
 	if (status != B_OK)
 		return status;
 
+	static const uint8 kEDIDHeader[8] = {
+		0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00
+	};
+	if (memcmp(raw[0].header.pad, kEDIDHeader, sizeof(kEDIDHeader)) != 0) {
+		TRACE("%s: invalid EDID base-block header\\n", __func__);
+		return B_BAD_DATA;
+	}
+
 	if (raw[0].version.version != 1 || raw[0].version.revision > 4) {
 		TRACE("%s: EDID version or revision out of range\n", __func__);
 		return B_ERROR;

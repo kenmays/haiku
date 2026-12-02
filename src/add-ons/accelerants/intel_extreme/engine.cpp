@@ -32,11 +32,13 @@ static engine_token sEngineToken = {1, 0 /*B_2D_ACCELERATION*/, NULL};
 QueueCommands::QueueCommands(ring_buffer &ring)
 	:
 	fRingBuffer(ring),
-	fOriginalPosition(ring.position),
-	fOriginalSpaceLeft(ring.space_left),
+	fOriginalPosition(0),
+	fOriginalSpaceLeft(0),
 	fFailed(false)
 {
 	acquire_lock(&fRingBuffer.lock);
+	fOriginalPosition = fRingBuffer.position;
+	fOriginalSpaceLeft = fRingBuffer.space_left;
 }
 
 

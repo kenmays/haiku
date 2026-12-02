@@ -148,6 +148,20 @@ static status_t haswell_sprite_disable();
 
 
 /*
+ * The shared vblank semaphore can contain a notification from before a
+ * sprite update was armed. Drain queued notifications after the posting
+ * read; waiting after that point guarantees at least one later retrace.
+ */
+static void
+drain_pending_vblank_notifications(void)
+{
+	while (acquire_sem_etc(gInfo->shared_info->vblank_sem, 1,
+			B_RELATIVE_TIMEOUT, 0) == B_OK) {
+	}
+}
+
+
+/*
  * Activate one caller-owned overlay buffer on the uniquely routed Haswell
  * sprite plane. The caller's overlay_buffer memory is already allocated in
  * the GART aperture; this routine takes temporary shared ownership only for
@@ -330,6 +344,7 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	for (uint32 i = 0; i < program.writeCount; i++)
 		write32(program.writes[i].reg, program.writes[i].value);
 	(void)read32(program.postingReadRegister);
+	drain_pending_vblank_notifications();
 
 	status = wait_for_vblank();
 	if (status != B_OK) {
@@ -472,6 +487,7 @@ haswell_sprite_disable()
 		write32(control, 0);
 		write32(surface, 0);
 		(void)read32(surface);
+		drain_pending_vblank_notifications();
 
 		status = wait_for_vblank();
 		if (status != B_OK) {

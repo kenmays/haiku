@@ -182,7 +182,7 @@ intel_haswell_sprite_retire(void)
 			// not confirm release. Keep the ownership metadata so teardown or
 			// a later recovery path cannot mistake this allocation for free.
 			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-			ERROR("%s: failed to release retired sprite allocation (%" B_PRId32 ")\\n",
+			ERROR("%s: failed to release retired sprite allocation (%" B_PRId32 ")\n",
 				__func__, status);
 			return status;
 		}

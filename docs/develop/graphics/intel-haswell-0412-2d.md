@@ -738,3 +738,34 @@ range, initialize/copy pixels, and build the descriptor from the actual
 allocator result. It does not allocate memory or program hardware. Tests
 cover 1080p RGB, padded RGB rows, packed YUYV, odd YUYV width, maximum stride,
 oversized width, and unsupported formats. They have not been compiled or run.
+
+
+### Shared activation reservation states
+
+The shared sprite lifecycle now includes explicit `ALLOCATING` and
+`PROGRAMMING` states. Their numeric values are appended after the existing
+`DISABLED`, `ACTIVE`, `DISABLING`, and `PINNED` values to preserve the
+existing shared-info state encodings.
+
+The pure transition helpers require the caller to hold
+`intel_shared_info::accelerant_lock`. They enforce this protocol:
+
+1. Reserve only from `DISABLED`.
+2. Move to `ALLOCATING` before requesting a graphics allocation.
+3. Move to `PROGRAMMING` only after the allocation is owned and validated.
+4. Roll back to `DISABLED` only when failure occurs before MMIO can expose
+   the allocation to scanout.
+5. After any potentially visible MMIO write, failure moves to `PINNED`;
+   the allocation must be retired through the verified disable path.
+6. Publish `ACTIVE` only after the hardware latch has been confirmed.
+
+Sprite retirement now returns `B_BUSY` while activation is in either
+intermediate state. This prevents teardown or mode changes from treating an
+in-progress activation as an active or disabled plane.
+
+A standalone regression test covers reservation exclusion, rollback,
+pre-MMIO versus post-MMIO failure, active publication, and retirement
+eligibility. The test is registered in the accelerant test Jamfile but has
+not been compiled or executed. The transition helpers are not yet called by
+a complete runtime activation path; public Haswell overlay support remains
+disabled.

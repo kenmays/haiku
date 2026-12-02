@@ -175,6 +175,8 @@ extern "C" {
 #endif
 
 void edid_decode(edid1_info *edid, const edid1_raw *raw);
+void edid_decode_extended(edid1_info *edid, const edid1_raw *raw,
+	uint32 extensionCount);
 void edid_dump(edid1_info *edid);
 
 #ifdef __cplusplus

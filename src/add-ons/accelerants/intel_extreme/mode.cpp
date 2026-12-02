@@ -365,31 +365,44 @@ intel_set_display_mode(display_mode* mode)
 	// TODO: This may not be neccesary
 	set_display_power_mode(B_DPMS_OFF);
 
-	// free old and allocate new frame buffer in graphics memory
-
-	intel_free_memory(sharedInfo.frame_buffer);
+	// Allocate and validate the replacement before releasing the current
+	// framebuffer. This preserves the old allocation if allocation or
+	// aperture validation fails.
+	uint64 frameBufferSize = (uint64)bytesPerRow * target.virtual_height;
+	if (bytesPerRow == 0 || target.virtual_height == 0
+		|| frameBufferSize > UINT32_MAX
+		|| sharedInfo.graphics_memory == NULL
+		|| sharedInfo.graphics_memory_size == 0) {
+		ERROR("%s: Invalid framebuffer dimensions or aperture\\n", __func__);
+		return B_BAD_VALUE;
+	}
 
 	addr_t base;
-	if (intel_allocate_memory(bytesPerRow * target.virtual_height, 0,
-			base) < B_OK) {
-		// oh, how did that happen? Unfortunately, there is no really good way
-		// back. Try to restore a framebuffer for the previous mode, at least.
-		if (intel_allocate_memory(sharedInfo.current_mode.virtual_height
-				* sharedInfo.bytes_per_row, 0, base) == B_OK) {
-			sharedInfo.frame_buffer = base;
-			sharedInfo.frame_buffer_offset = base
-				- (addr_t)sharedInfo.graphics_memory;
-			set_frame_buffer_base();
-		}
-
-		ERROR("%s: Failed to allocate framebuffer !\n", __func__);
+	if (intel_allocate_memory((size_t)frameBufferSize, 0, base) < B_OK) {
+		ERROR("%s: Failed to allocate framebuffer !\\n", __func__);
 		return B_NO_MEMORY;
 	}
 
-	// clear frame buffer before using it
-	memset((uint8*)base, 0, bytesPerRow * target.virtual_height);
+	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
+	uint64 apertureOffset = base >= apertureBase
+		? (uint64)(base - apertureBase) : UINT64_MAX;
+	if (apertureOffset > sharedInfo.graphics_memory_size
+		|| frameBufferSize > sharedInfo.graphics_memory_size - apertureOffset
+		|| apertureOffset > UINT32_MAX) {
+		intel_free_memory(base);
+		ERROR("%s: Framebuffer allocation is outside the graphics aperture\\n",
+			__func__);
+		return B_BAD_DATA;
+	}
+
+	// Clear the new allocation before publishing it to the display engine.
+	memset((uint8*)base, 0, (size_t)frameBufferSize);
+
+	addr_t oldFrameBuffer = sharedInfo.frame_buffer;
 	sharedInfo.frame_buffer = base;
-	sharedInfo.frame_buffer_offset = base - (addr_t)sharedInfo.graphics_memory;
+	sharedInfo.frame_buffer_offset = (uint32)apertureOffset;
+	if (oldFrameBuffer != 0)
+		intel_free_memory(oldFrameBuffer);
 
 #if 0
 	if ((gInfo->head_mode & HEAD_MODE_TESTING) != 0) {

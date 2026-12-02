@@ -31,7 +31,8 @@ static engine_token sEngineToken = {1, 0 /*B_2D_ACCELERATION*/, NULL};
 
 QueueCommands::QueueCommands(ring_buffer &ring)
 	:
-	fRingBuffer(ring)
+	fRingBuffer(ring),
+	fFailed(false)
 {
 	acquire_lock(&fRingBuffer.lock);
 }
@@ -39,19 +40,22 @@ QueueCommands::QueueCommands(ring_buffer &ring)
 
 QueueCommands::~QueueCommands()
 {
-	if (fRingBuffer.position & 0x07) {
-		// make sure the command is properly aligned
-		Write(COMMAND_NOOP);
+	if (!fFailed) {
+		if (fRingBuffer.position & 0x07) {
+			// make sure the command is properly aligned
+			Write(COMMAND_NOOP);
+		}
+
+		// We must make sure memory is written back in case the ring buffer
+		// is in write combining mode - releasing the lock does this, as the
+		// buffer is flushed on a locked memory operation (which is what this
+		// benaphore does), but it must happen before writing the new tail...
+		int32 flush;
+		atomic_add(&flush, 1);
+
+		write32(fRingBuffer.register_base + RING_BUFFER_TAIL,
+			fRingBuffer.position);
 	}
-
-	// We must make sure memory is written back in case the ring buffer
-	// is in write combining mode - releasing the lock does this, as the
-	// buffer is flushed on a locked memory operation (which is what this
-	// benaphore does), but it must happen before writing the new tail...
-	int32 flush;
-	atomic_add(&flush, 1);
-
-	write32(fRingBuffer.register_base + RING_BUFFER_TAIL, fRingBuffer.position);
 
 	release_lock(&fRingBuffer.lock);
 }
@@ -60,14 +64,25 @@ QueueCommands::~QueueCommands()
 void
 QueueCommands::Put(struct command &command, size_t size)
 {
-	uint32 count = size / sizeof(uint32);
-	uint32 *data = command.Data();
-
-	MakeSpace(count);
-
-	for (uint32 i = 0; i < count; i++) {
-		Write(data[i]);
+	if (fFailed || (size % sizeof(uint32)) != 0) {
+		fFailed = true;
+		return;
 	}
+
+	uint32 count = size / sizeof(uint32);
+	uint32 reservedCount = (count + 1) & ~1;
+	uint32* data = command.Data();
+
+	MakeSpace(reservedCount);
+	if (fFailed)
+		return;
+
+	for (uint32 i = 0; i < count; i++)
+		Write(data[i]);
+
+	// Intel command packets must leave the next packet 8-byte aligned.
+	if ((count & 1) != 0)
+		Write(COMMAND_NOOP);
 }
 
 
@@ -75,6 +90,8 @@ void
 QueueCommands::PutFlush()
 {
 	MakeSpace(2);
+	if (fFailed)
+		return;
 
 	Write(COMMAND_FLUSH);
 	Write(COMMAND_NOOP);
@@ -85,6 +102,8 @@ void
 QueueCommands::PutWaitFor(uint32 event)
 {
 	MakeSpace(2);
+	if (fFailed)
+		return;
 
 	Write(COMMAND_WAIT_FOR_EVENT | event);
 	Write(COMMAND_NOOP);
@@ -95,6 +114,8 @@ void
 QueueCommands::PutOverlayFlip(uint32 mode, bool updateCoefficients)
 {
 	MakeSpace(2);
+	if (fFailed)
+		return;
 
 	Write(COMMAND_OVERLAY_FLIP | mode);
 
@@ -113,6 +134,19 @@ void
 QueueCommands::MakeSpace(uint32 size)
 {
 	ASSERT((size & 1) == 0);
+
+	if (fFailed)
+		return;
+
+	// Write() wraps with a power-of-two mask. Refuse malformed or disabled
+	// rings rather than allowing a bad size to corrupt command memory.
+	if (fRingBuffer.base == NULL || fRingBuffer.size < 8
+		|| (fRingBuffer.size & (fRingBuffer.size - 1)) != 0
+		|| size * sizeof(uint32) >= fRingBuffer.size) {
+		ERROR("invalid or disabled command ring buffer\\n");
+		fFailed = true;
+		return;
+	}
 
 	size *= sizeof(uint32);
 	bigtime_t start = system_time();
@@ -143,6 +177,9 @@ QueueCommands::MakeSpace(uint32 size)
 void
 QueueCommands::Write(uint32 data)
 {
+	if (fFailed)
+		return;
+
 	uint32 *target = (uint32 *)(fRingBuffer.base + fRingBuffer.position);
 	*target = data;
 

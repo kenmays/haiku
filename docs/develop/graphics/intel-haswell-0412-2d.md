@@ -629,10 +629,33 @@ The helper is read-only. It does not acquire the driver's power-well request bit
 The system-wide watermark calculator now evaluates FBC representability against the LP levels each partition candidate would actually enable. An overflow at an unavailable or unselected deeper latency level no longer disables FBC for a shallower valid selection. The 1:2 and 5:6 candidates receive independent FBC eligibility values for the partition tie-break; after selection, only the chosen candidate controls ARB_CTL's FBC watermark-disable state. A regression case covers a WM4 FBC overflow where WM4 itself is not eligible for LP3, while the selected LP1/LP2/LP3 levels remain FBC-representable. This remains pure calculation/test code and has not been built or run on Haiku.
 
 
-### Haswell global display power-well request helpers
+### Haswell global display power-well request helpers and runtime request
 
-The power-well helper now includes pure request/release value builders for the driver's request bit (global well index 15, bit 31) while preserving all other request and state bits. Tests verify bit placement, idempotent request setting, selective release, and that register access eligibility depends on the state bit rather than the request bit alone.
+The power-well helper includes pure request/release value builders for the
+driver's request bit (global well index 15, bit 31), preserving all other
+request and state bits. Tests verify bit placement, idempotent request
+setting, selective release, and that register access eligibility depends on
+the state bit rather than the request bit alone.
 
-This does **not** yet perform MMIO acquisition or poll the state transition. The runtime owner must set the driver request in HSW_PWR_WELL_CTL2, poll the state bit with a bounded timeout, retain the request for the entire period in which sprite registers or scanout require the well, and clear only the driver's request after the last dependent operation has completed. A request bit set without the state bit is not proof that the well is ready. The current retirement path still only checks the state bit and therefore remains conservative; this helper is preparation, not a completed power-well lifecycle.
+The sprite retirement path now performs runtime acquisition before querying
+pipe state or touching sprite registers. It sets the driver request in
+`HSW_PWR_WELL_CTL2`, performs a posting read, and polls the global-well
+state bit (bit 30) with a bounded 1 ms software timeout. The timeout is a
+conservative accelerant guard, not an Intel PRM timing requirement. The
+request ownership marker is stored in shared `intel_shared_info` under the
+existing `accelerant_lock`, so primary and cloned accelerants observe the
+same state. A request bit without the state bit is never treated as proof
+that the well is ready.
 
-The register address and request/status tuple were cross-checked against the upstream i915 definitions: HSW_PWR_WELL_CTL2 at 0x45404, with driver request and state bits in the pair for global well index 15.
+If the state bit does not assert before timeout, retirement fails closed and
+leaves the sprite allocation pinned. The request is intentionally retained
+after sprite retirement: disabling the sprite does not prove that the primary
+display pipe and other display-engine functions no longer need the global
+well. A safe release point requires a complete display shutdown sequence and
+is not yet implemented. Do not interpret this change as full display power
+management or a complete power-well reference-counting implementation.
+
+The register address and request/status tuple were cross-checked against
+upstream i915 definitions: `HSW_PWR_WELL_CTL2` at 0x45404, with driver
+request and state bits in the pair for global well index 15. This runtime
+change has not been compiled or tested on hardware.

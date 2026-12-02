@@ -94,14 +94,17 @@ intel_haswell_sprite_retire(void)
 
 	uint32 control;
 	uint32 surface;
+	uint32 liveSurface;
 	switch (pipeIndex) {
 		case INTEL_PIPE_A:
 			control = HASWELL_SPRITE_A_CONTROL;
 			surface = HASWELL_SPRITE_A_SURFACE;
+			liveSurface = HASWELL_SPRITE_A_SURFACE_LIVE;
 			break;
 		case INTEL_PIPE_B:
 			control = HASWELL_SPRITE_B_CONTROL;
 			surface = HASWELL_SPRITE_B_SURFACE;
+			liveSurface = HASWELL_SPRITE_B_SURFACE_LIVE;
 			break;
 		case INTEL_PIPE_C:
 			// Pipe C's sprite registers are in the C display power well.
@@ -109,6 +112,7 @@ intel_haswell_sprite_retire(void)
 			// which also establishes that its display power domain is active.
 			control = HASWELL_SPRITE_C_CONTROL;
 			surface = HASWELL_SPRITE_C_SURFACE;
+			liveSurface = HASWELL_SPRITE_C_SURFACE_LIVE;
 			break;
 		default:
 			return B_NOT_SUPPORTED;
@@ -133,10 +137,13 @@ intel_haswell_sprite_retire(void)
 		return status;
 	}
 
-	// A semaphore wake alone is not proof that the sprite disable latched.
-	// Confirm both the enable bit and the programmed surface before release.
+	// SPR_CTL and SPR_SURF reads return their programmed (first-stage)
+	// values, not necessarily the values currently used by scanout. The
+	// read-only SPR_SURFLIVE register is the hardware's live surface address.
+	// Require the staged disable and the live base to both be zero before
+	// considering the allocation releasable.
 	if ((read32(control) & HASWELL_SPRITE_ENABLE) != 0
-		|| read32(surface) != 0) {
+		|| read32(surface) != 0 || read32(liveSurface) != 0) {
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
 		ERROR("%s: sprite disable did not latch; buffer remains pinned\n",
 			__func__);

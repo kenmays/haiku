@@ -211,6 +211,12 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 		return B_BAD_DATA;
 	}
 
+	// The power well must be confirmed before Pipe::IsEnabled() or any
+	// A/B/C display register access used by route validation.
+	status_t status = acquire_sprite_display_power_well(sharedInfo);
+	if (status != B_OK)
+		return status;
+
 	if (sharedInfo.haswell_sprite_state == HASWELL_SPRITE_DISABLED
 		&& (sharedInfo.haswell_sprite_buffer_base != 0
 			|| sharedInfo.haswell_sprite_buffer_offset != 0
@@ -234,7 +240,6 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	// Any failure before the first sprite MMIO write can safely release the
 	// shared reservation. The buffer itself remains owned by the overlay
 	// object and is not freed by this configure operation.
-	status_t status = B_OK;
 	pipe_index selectedPipe = INTEL_PIPE_ANY;
 	Pipe* pipe = NULL;
 	uint32 connectedOwners = 0;
@@ -303,10 +308,6 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 		status = B_BAD_VALUE;
 		goto fail_before_mmio;
 	}
-
-	status = acquire_sprite_display_power_well(sharedInfo);
-	if (status != B_OK)
-		goto fail_before_mmio;
 
 	descriptor.aperture_base = (addr_t)sharedInfo.graphics_memory;
 	descriptor.aperture_size = sharedInfo.graphics_memory_size;

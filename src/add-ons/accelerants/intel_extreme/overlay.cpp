@@ -311,9 +311,6 @@ hide_overlay(void)
 //	#pragma mark -
 
 
-static const uint32 kHaswellSpriteOverlayMagic = 0x48535753;
-
-
 static const overlay_buffer*
 allocate_haswell_sprite_overlay_buffer(color_space colorSpace, uint16 width,
 	uint16 height)
@@ -345,7 +342,7 @@ allocate_haswell_sprite_overlay_buffer(color_space colorSpace, uint16 width,
 	sprite->buffer_offset = (uint32)(sprite->buffer_base
 		- (addr_t)sharedInfo.graphics_memory);
 	sprite->allocation_size = layout.allocation_size;
-	sprite->haswell_magic = kHaswellSpriteOverlayMagic;
+	sprite->haswell_magic = HASWELL_SPRITE_OVERLAY_MAGIC;
 
 	sprite->buffer.space = colorSpace;
 	sprite->buffer.width = width;
@@ -370,7 +367,7 @@ release_haswell_sprite_overlay_buffer(const overlay_buffer* buffer)
 
 	overlay* sprite = (overlay*)buffer;
 	if (&sprite->buffer != buffer
-		|| sprite->haswell_magic != kHaswellSpriteOverlayMagic
+		|| sprite->haswell_magic != HASWELL_SPRITE_OVERLAY_MAGIC
 		|| sprite->buffer_base == 0 || sprite->allocation_size == 0) {
 		return B_BAD_VALUE;
 	}

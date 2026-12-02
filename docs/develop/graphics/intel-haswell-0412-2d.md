@@ -357,3 +357,39 @@ manual. The retirement path now supports Pipe C only for an already-enabled,
 unambiguous single-pipe route. Native sprite enable/configure, multi-pipe
 operation, power-well sequencing for a disabled pipe, and hardware validation
 remain outstanding.
+
+
+## Native sprite descriptor validation foundation (2026-12-02)
+
+Added `sprite_validation.h` with a side-effect-free validator for a linear,
+unscaled, unrotated Haswell sprite descriptor. It deliberately does not map
+Haiku `color_space` values to hardware formats; the caller must establish
+that client-memory layout contract separately.
+
+The validator checks:
+
+- Nonzero aperture/allocation and nonzero sprite/pipe dimensions.
+- A recognized internal RGBX8888 or packed YUV422 descriptor format; YUV422
+  requires an even source width.
+- Allocation base at or above the graphics aperture, 4 KiB surface alignment,
+  aperture-relative offset representable by the surface register, and the
+  complete allocation contained in the aperture.
+- Linear stride at least as large as the visible row, 64-byte aligned, and no
+  greater than 16 KiB (the unscaled Haswell limit).
+- Width/height encodable by the 12-bit zero-based SPR_SIZE fields and the
+  complete sprite rectangle contained in the pipe source area.
+- The final visible byte of the last row contained in the allocation, using
+  64-bit arithmetic to avoid overflow.
+
+Added `SpriteValidationTest.cpp` and wired it into the accelerants test
+Jamfile. Fixtures cover valid RGBX8888 and even-width YUV422 descriptors,
+unsupported/odd-width formats, aperture ownership and bounds, surface
+alignment, truncated allocation, invalid stride, pipe-boundary overflow,
+field-width overflow, and zero dimensions.
+
+This is a pure validation primitive only. It is not yet called by a public
+overlay hook and does not program MMIO. The test target has been added but
+has not been compiled or executed in this environment. In particular, the
+Haiku colorspace byte-order mapping, sprite watermark/bandwidth requirements,
+pipe-specific vblank completion, and Pipe C power-well handling remain
+unresolved before any native sprite can be advertised.

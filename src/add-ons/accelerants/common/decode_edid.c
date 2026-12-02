@@ -262,17 +262,37 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 	edid->cta_block.underscan = raw->underscan;
 	edid->cta_block.num_data_blocks = 0;
 
+	// CTA offset 0 means no detailed timing section. Values 1..3 and
+	// values beyond the checksum byte are malformed and must not be parsed.
+	if (raw->offset == 0)
+		return;
+	if (raw->offset < 4 || raw->offset > 127)
+		return;
+
 	for (i = 4; i < raw->offset;) {
 		cta_data_block* block = (cta_data_block*)&((uint8*)raw)[i];
+		uint32 blockSize = (uint32)block->length + 1;
+		if (blockSize > raw->offset - i)
+			break;
+		if (edid->cta_block.num_data_blocks
+			>= sizeof(edid->cta_block.data_blocks)
+				/ sizeof(edid->cta_block.data_blocks[0])) {
+			break;
+		}
 		memcpy(&edid->cta_block.data_blocks[edid->cta_block.num_data_blocks++],
-			block, block->length + 1);
-		i += block->length + 1;
+			block, blockSize);
+		i += blockSize;
 	}
 
-	for (i = raw->offset, j = 0; i + sizeof(edid1_detailed_timing_raw) - 1 < 128;
+	for (i = raw->offset, j = 0;
+		j < sizeof(edid->cta_block.detailed_timing)
+			/ sizeof(edid->cta_block.detailed_timing[0])
+		&& i + sizeof(edid1_detailed_timing_raw) <= 127;
 		i += sizeof(edid1_detailed_timing_raw), j++) {
 		const edid1_detailed_timing_raw* timing =
 			(const edid1_detailed_timing_raw*)&((uint8*)raw)[i];
+		if (timing->pixel_clock == 0)
+			continue;
 		decode_detailed_timing(&edid->cta_block.detailed_timing[j], timing);
 	}
 }
@@ -312,17 +332,31 @@ edid_decode(edid1_info *edid, const edid1_raw *raw)
 
 	edid->num_sections = raw->num_sections;
 
-	for (i = 1; i < 1 + edid->num_sections; i++) {
-		cta_raw* cta = (cta_raw*)&raw[i];
-		switch (cta->tag) {
-			case 0x2:
-				decode_cta_block(edid, cta);
+	// ddc2_read_edid1() supplies a bounded contiguous array. Keep this
+	// decoder independently bounded as it is also called by other drivers.
+	uint32 extensionCount = edid->num_sections;
+	if (extensionCount > EDID1_MAX_EXTENSION_BLOCKS)
+		extensionCount = EDID1_MAX_EXTENSION_BLOCKS;
+
+	bool haveCTA = false;
+	bool haveDisplayID = false;
+	for (i = 1; i <= (int)extensionCount; i++) {
+		const uint8* extension = (const uint8*)&raw[i];
+		switch (extension[0]) {
+			case 0x02:
+				if (!haveCTA) {
+					decode_cta_block(edid, (const cta_raw*)extension);
+					haveCTA = true;
+				}
 				break;
 			case 0x70:
-				decode_displayid_block(edid, (displayid_raw*)&raw[i]);
+				if (!haveDisplayID) {
+					decode_displayid_block(edid,
+						(const displayid_raw*)extension);
+					haveDisplayID = true;
+				}
 				break;
 			default:
-				//printf("edid_decode unknown tag 0x%x\n", cta->tag);
 				break;
 		}
 	}

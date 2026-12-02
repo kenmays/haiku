@@ -171,7 +171,7 @@ haswell_compute_sprite_watermark(uint32 pixelRateKHz, uint32 htotal,
 	haswell_sprite_watermark& watermark)
 {
 	if (pixelRateKHz == 0 || htotal == 0 || sourceWidth == 0
-		|| bytesPerPixel == 0 || memoryLatencyTenthUs == 0) {
+		|| bytesPerPixel == 0) {
 		return HASWELL_WATERMARK_INVALID_ARGUMENT;
 	}
 

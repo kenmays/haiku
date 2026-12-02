@@ -239,6 +239,63 @@ haswell_compute_sprite_watermark(uint32 pixelRateKHz, uint32 htotal,
 }
 
 
+struct haswell_watermark_lp_selection {
+	bool enabled[3];
+	uint8 memoryLevel[3];
+	uint8 latencyField[3];
+};
+
+
+/*
+ * Apply the Haswell Volume 11b level-to-register mapping. levelFits[] must
+ * already reflect the selected WM_MISC partition and the worst value across
+ * all enabled pipes and all primary/sprite/cursor planes. Return false when
+ * WM_PIPE level 0 cannot fit; LP levels are enabled strictly bottom-up.
+ *
+ * Haswell A-step stores the selected SSKPD latency value directly in the
+ * WM_LP latency field. B-step and later store twice that value.
+ */
+static inline bool
+haswell_select_low_power_watermarks(const bool levelFits[5],
+	bool haswellAStep, haswell_watermark_lp_selection& selection)
+{
+	if (levelFits == NULL || !levelFits[0])
+		return false;
+
+	for (uint32 i = 0; i < 3; i++) {
+		selection.enabled[i] = false;
+		selection.memoryLevel[i] = 0;
+		selection.latencyField[i] = 0;
+	}
+
+	if (!levelFits[1])
+		return true;
+
+	selection.enabled[0] = true;
+	selection.memoryLevel[0] = 1;
+	selection.latencyField[0] = haswellAStep ? 1 : 2;
+
+	uint32 level2 = levelFits[4] ? 3 : 2;
+	if (!levelFits[level2])
+		return true;
+
+	selection.enabled[1] = true;
+	selection.memoryLevel[1] = (uint8)level2;
+	selection.latencyField[1] = (uint8)(haswellAStep
+		? level2 : level2 * 2);
+
+	uint32 level3 = levelFits[4] ? 4 : 3;
+	if (!levelFits[level3])
+		return true;
+
+	selection.enabled[2] = true;
+	selection.memoryLevel[2] = (uint8)level3;
+	selection.latencyField[2] = (uint8)(haswellAStep
+		? level3 : level3 * 2);
+	return true;
+}
+
+
 enum haswell_watermark_partition {
 	HASWELL_WATERMARK_PARTITION_1_2 = 0,
 	HASWELL_WATERMARK_PARTITION_5_6 = 1

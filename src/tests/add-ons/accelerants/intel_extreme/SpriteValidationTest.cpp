@@ -64,7 +64,7 @@ main()
 		haswell_validate_sprite_descriptor(descriptor) == HASWELL_SPRITE_INVALID_FORMAT);
 
 	descriptor = valid_rgb_descriptor();
-	descriptor.allocation_base--;
+	descriptor.allocation_base = 0x0ffff000;
 	CHECK("reject allocation before aperture",
 		haswell_validate_sprite_descriptor(descriptor) == HASWELL_SPRITE_INVALID_ALLOCATION);
 
@@ -76,6 +76,11 @@ main()
 	descriptor = valid_rgb_descriptor();
 	descriptor.allocation_size--;
 	CHECK("reject truncated allocation",
+		haswell_validate_sprite_descriptor(descriptor) == HASWELL_SPRITE_INVALID_ALLOCATION);
+
+	descriptor = valid_rgb_descriptor();
+	descriptor.allocation_size = descriptor.aperture_size;
+	CHECK("reject allocation beyond aperture",
 		haswell_validate_sprite_descriptor(descriptor) == HASWELL_SPRITE_INVALID_ALLOCATION);
 
 	descriptor = valid_rgb_descriptor();

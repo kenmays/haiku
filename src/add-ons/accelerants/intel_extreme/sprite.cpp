@@ -15,12 +15,13 @@
 /*
  * The caller must hold shared_info->accelerant_lock.  The vblank semaphore
  * is shared rather than per-pipe, so this implementation deliberately
- * requires one unambiguous, active A/B display route.
+ * requires one unambiguous, active A/B/C display route.
  */
 static status_t
 validate_sprite_route(pipe_index pipeIndex)
 {
-	if (pipeIndex != INTEL_PIPE_A && pipeIndex != INTEL_PIPE_B)
+	if (pipeIndex != INTEL_PIPE_A && pipeIndex != INTEL_PIPE_B
+		&& pipeIndex != INTEL_PIPE_C)
 		return B_NOT_SUPPORTED;
 
 	Pipe* pipe = NULL;
@@ -93,12 +94,24 @@ intel_haswell_sprite_retire(void)
 
 	uint32 control;
 	uint32 surface;
-	if (pipeIndex == INTEL_PIPE_A) {
-		control = HASWELL_SPRITE_A_CONTROL;
-		surface = HASWELL_SPRITE_A_SURFACE;
-	} else {
-		control = HASWELL_SPRITE_B_CONTROL;
-		surface = HASWELL_SPRITE_B_SURFACE;
+	switch (pipeIndex) {
+		case INTEL_PIPE_A:
+			control = HASWELL_SPRITE_A_CONTROL;
+			surface = HASWELL_SPRITE_A_SURFACE;
+			break;
+		case INTEL_PIPE_B:
+			control = HASWELL_SPRITE_B_CONTROL;
+			surface = HASWELL_SPRITE_B_SURFACE;
+			break;
+		case INTEL_PIPE_C:
+			// Pipe C's sprite registers are in the C display power well.
+			// validate_sprite_route() first confirms that Pipe C is enabled,
+			// which also establishes that its display power domain is active.
+			control = HASWELL_SPRITE_C_CONTROL;
+			surface = HASWELL_SPRITE_C_SURFACE;
+			break;
+		default:
+			return B_NOT_SUPPORTED;
 	}
 
 	// Haswell sprite updates are double-buffered. Clear control, then write

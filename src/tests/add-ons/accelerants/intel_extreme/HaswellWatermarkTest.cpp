@@ -171,6 +171,25 @@ main()
 			watermark) == HASWELL_WATERMARK_OK
 			&& watermark.method1 == 53);
 
+	uint32 primaryWatermark = 0;
+	CHECK("primary WM_PIPE uses Method 1",
+		haswell_compute_primary_watermark(108000, 2200, 1920, 4, 75,
+			false, primaryWatermark) == HASWELL_WATERMARK_OK
+			&& primaryWatermark == 53);
+	CHECK("primary WM_LP uses the lesser method",
+		haswell_compute_primary_watermark(108000, 2200, 1920, 4, 75,
+			true, primaryWatermark) == HASWELL_WATERMARK_OK
+			&& primaryWatermark == 53);
+	uint32 cursorWatermark = 0;
+	CHECK("cursor watermark uses Method 2",
+		haswell_compute_cursor_watermark(64000, 800, 640, 4, 17,
+			cursorWatermark) == HASWELL_WATERMARK_OK
+			&& cursorWatermark == 42);
+	uint32 fbcWatermark = 0;
+	CHECK("calculate Intel FBC watermark example",
+		haswell_compute_fbc_watermark(124, 800, 4, fbcWatermark)
+			== HASWELL_WATERMARK_OK && fbcWatermark == 5);
+
 	// Intel Volume 11b Method 2 example: 640 px, 4 Bpp, 12.5 us line,
 	// 1.7 us latency. Pixel rate 64 MHz and htotal 800 produce 12.5 us.
 	CHECK("calculate Intel Method 2 example",

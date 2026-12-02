@@ -328,7 +328,7 @@ fail_before_mmio:
 
 
 status_t
-intel_haswell_sprite_retire(void)
+haswell_sprite_disable(bool releaseAllocation)
 {
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
 	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
@@ -456,15 +456,16 @@ intel_haswell_sprite_retire(void)
 		return B_ERROR;
 	}
 
-	status = intel_free_memory_checked(bufferBase);
-	if (status != B_OK) {
-		// The plane is confirmed disabled, but the kernel allocator did
-		// not confirm release. Keep the ownership metadata so teardown or
-		// a later recovery path cannot mistake this allocation for free.
-		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-		ERROR("%s: failed to release retired sprite allocation (%" B_PRId32 ")\n",
-			__func__, status);
-		return status;
+	if (releaseAllocation) {
+		status = intel_free_memory_checked(bufferBase);
+		if (status != B_OK) {
+			// The plane is confirmed disabled, but the kernel allocator did
+			// not confirm release. Keep ownership metadata for a later retry.
+			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+			ERROR("%s: failed to release retired sprite allocation (%" B_PRId32 ")\n",
+				__func__, status);
+			return status;
+		}
 	}
 
 	sharedInfo.haswell_sprite_buffer_base = 0;
@@ -474,4 +475,17 @@ intel_haswell_sprite_retire(void)
 	sharedInfo.haswell_sprite_pipe = INTEL_PIPE_ANY;
 	sharedInfo.haswell_sprite_state = HASWELL_SPRITE_DISABLED;
 	return B_OK;
+}
+
+status_t
+intel_haswell_sprite_retire(void)
+{
+	return haswell_sprite_disable(true);
+}
+
+
+status_t
+intel_haswell_sprite_hide(void)
+{
+	return haswell_sprite_disable(false);
 }

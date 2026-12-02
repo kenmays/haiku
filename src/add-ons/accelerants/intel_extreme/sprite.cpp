@@ -7,6 +7,7 @@
 
 #include "accelerant.h"
 #include "haswell_power_well.h"
+#include "haswell_sprite_lifecycle.h"
 
 #include <Debug.h>
 #include <OS.h>
@@ -153,9 +154,13 @@ intel_haswell_sprite_retire(void)
 	if (state == HASWELL_SPRITE_DISABLED)
 		return B_OK;
 
-	if (state != HASWELL_SPRITE_ACTIVE
-		&& state != HASWELL_SPRITE_DISABLING
-		&& state != HASWELL_SPRITE_PINNED) {
+	if (!haswell_sprite_can_retire(state)) {
+		// A concurrent activation owns the shared slot. The caller holds
+		// accelerant_lock, so this state cannot change during retirement.
+		if (state == HASWELL_SPRITE_ALLOCATING
+			|| state == HASWELL_SPRITE_PROGRAMMING) {
+			return B_BUSY;
+		}
 		return B_BAD_DATA;
 	}
 

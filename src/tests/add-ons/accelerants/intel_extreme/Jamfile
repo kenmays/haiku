@@ -23,7 +23,7 @@ SimpleTest intel_reg :
 
 SimpleTest EdidTest :
 	EdidTest.cpp
-	[ FDirName $(HAIKU_TOP) src add-ons accelerants common decode_edid.c ]
+	decode_edid.c
 	:
 	;
 

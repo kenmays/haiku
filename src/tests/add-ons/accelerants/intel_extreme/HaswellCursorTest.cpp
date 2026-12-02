@@ -42,8 +42,8 @@ main()
 			&& position == ((71u << 16) | 95u));
 	CHECK("independent negative X and Y hotspot offsets",
 		haswell_cursor_encode_position(2, 3, 5, 9, position)
-			&& position == ((HASWELL_CURSOR_Y_SIGN | 6u) << 16
-				| (HASWELL_CURSOR_X_SIGN | 3u)));
+			&& position == (HASWELL_CURSOR_Y_SIGN | (6u << 16)
+				| HASWELL_CURSOR_X_SIGN | 3u));
 	CHECK("zero position",
 		haswell_cursor_encode_position(0, 0, 0, 0, position)
 			&& position == 0);

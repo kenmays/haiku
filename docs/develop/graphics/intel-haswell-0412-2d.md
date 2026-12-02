@@ -70,7 +70,7 @@ Intel's Haswell programmer reference describes display sprite planes as the vide
 Separate the old overlay engine path from Haswell display sprite-plane support.
 
 Before advertising overlay support on Haswell:
-- Identify the correct Haswell plane(s) and pipe association.
+- Identify the Haswell sprite plane registers and pipe association. The Haswell PRM documents sprite control register offsets 0x70280 (A), 0x71280 (B), and 0x72280 (C); use the Haswell register-block mapping in this tree rather than copying raw absolute offsets blindly.
 - Read and document the plane control, stride, surface, offset, source-size, destination-position, and scaler register definitions from the Haswell programming reference.
 - Validate supported pixel formats and chroma ordering from the plane format field.
 - Validate even-width/chroma alignment for packed 4:2:2 and plane alignment for planar/semi-planar formats.
@@ -78,7 +78,7 @@ Before advertising overlay support on Haswell:
 - Use vblank/flip completion and explicit GPU/CPU cache synchronization.
 - Expose only one overlay if the hardware/resource arbitration allows one; do not promise multiple independent overlays.
 
-Initial conservative overlay format candidates to validate against the Haswell plane format register: YUY2/UYVY and XRGB/ARGB formats. NV12 is not to be advertised until its plane support and UV plane addressing are confirmed. The existing legacy overlay code's `B_YCbCr422` support is not by itself proof of Haswell sprite-plane support.
+The Haswell Gen7.5 sprite-plane control format field documents packed YUV 4:2:2, RGB 32-bit 2:10:10:10, RGB 32-bit 8:8:8:8, RGB 64-bit 16:16:16:16 floating point, packed YUV 4:4:4, and extended-range RGB 10:10:10:10 formats. YUV 4:2:2 byte order is separately selected (YUYV, UYVY, YVYU, or VYUY); RGB channel order is also separately selected where applicable. For the initial Haiku implementation, restrict the exposed set to YUYV, UYVY, and XRGB8888 only after the Haiku colorspace mapping and the exact Haswell plane register encoding are verified. Do not advertise NV12: it is not among the sprite-plane packed formats documented here, and the plane's UV addressing model must not be guessed. The sprite plane's surface write arms a double-buffered update at vertical blank; use the documented flip/arming sequence rather than the old overlay-flip command. The existing legacy overlay code's `B_YCbCr422` support is not by itself proof of Haswell sprite-plane support.
 
 ## Work landed in this branch
 
@@ -113,6 +113,7 @@ Initial conservative overlay format candidates to validate against the Haswell p
 
 - Intel Core i7-4770 / HD Graphics 4600 official specifications (device ID 0x412): https://www.intel.com/content/www/us/en/products/sku/75122/intel-core-i74770-processor-8m-cache-up-to-3-90-ghz/specifications.html
 - Intel 2013 Haswell Programmer's Reference Manual: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-core-processor-2013.html
+- Haswell/Gen7.5 sprite plane register reference (SPR_CTL): https://www.x.org/docs/intel/HD/IHD_OS_Vol_3_Part3_BJS.pdf
 - Intel 4th Generation Core Processor Graphics Developer Guide: https://www.intel.com/content/dam/develop/external/us/en/documents/4th-gen-core-graphics-dev-guide-166010.pdf
 - Intel 4th Gen Core graphics developer guide: https://www.intel.com/content/dam/develop/external/us/en/documents/4th-gen-core-graphics-dev-guide-166010.pdf
 - Haiku kernel driver source: `src/add-ons/kernel/drivers/graphics/intel_extreme/`

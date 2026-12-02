@@ -148,6 +148,7 @@ typedef struct displayid_info {
 	uint8 tag;
 	uint8 version;
 	uint8 extension_count;
+	uint8 payload_length;
 } displayid_info;
 
 // EDID data block

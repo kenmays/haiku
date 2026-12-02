@@ -65,6 +65,19 @@ get_haswell_cursor_surface(uint32& graphicsAddress)
 
 
 static status_t
+drain_pending_cursor_vblank_notifications(void)
+{
+	while (true) {
+		status_t status = acquire_sem_etc(gInfo->shared_info->vblank_sem, 1,
+			B_RELATIVE_TIMEOUT, 0);
+		if (status == B_OK || status == B_INTERRUPTED)
+			continue;
+		return status == B_TIMED_OUT ? B_OK : status;
+	}
+}
+
+
+static status_t
 haswell_cursor_disable_on_pipe(const haswell_cursor_registers& registers,
 	uint32 graphicsAddress, bool waitForLatch)
 {
@@ -76,8 +89,12 @@ haswell_cursor_disable_on_pipe(const haswell_cursor_registers& registers,
 	write32(base, graphicsAddress);
 	(void)read32(base);
 
-	if (waitForLatch)
+	if (waitForLatch) {
+		status_t status = drain_pending_cursor_vblank_notifications();
+		if (status != B_OK)
+			return status;
 		return wait_for_vblank();
+	}
 	return B_OK;
 }
 
@@ -133,6 +150,15 @@ intel_haswell_cursor_restore(void)
 	}
 
 	uint32 position;
+	if (!haswell_cursor_intersects_display(sharedInfo.cursor_x,
+			sharedInfo.cursor_y, sharedInfo.cursor_hot_x,
+			sharedInfo.cursor_hot_y,
+			sharedInfo.current_mode.timing.h_display,
+			sharedInfo.current_mode.timing.v_display)) {
+		return haswell_cursor_disable_on_pipe(registers, graphicsAddress,
+			false);
+	}
+
 	if (!haswell_cursor_encode_position(sharedInfo.cursor_x,
 			sharedInfo.cursor_y, sharedInfo.cursor_hot_x,
 			sharedInfo.cursor_hot_y, position)) {

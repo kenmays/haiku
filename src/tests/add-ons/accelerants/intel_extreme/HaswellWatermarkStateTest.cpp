@@ -79,7 +79,7 @@ main()
 		haswell_calculate_watermark_state(configuration, state)
 			== HASWELL_WATERMARK_OK
 			&& state.activePipeCount == 2
-			&& state.lowPowerPrimary[0] >= 1
+			&& state.lowPowerPrimary[0] == 26
 			&& state.lowPowerCursor[0] >= 1);
 
 	// With one pipe, a wide/high-latency sprite can require the 5:6

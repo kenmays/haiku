@@ -128,7 +128,6 @@ haswell_build_sprite_program(pipe_index pipe,
 	if (surfaceOffset > 0xffffffffULL)
 		return HASWELL_SPRITE_INVALID_ALLOCATION;
 
-	program = {};
 	program.control = control;
 	program.stride = descriptor.stride;
 	program.position = (descriptor.position_y << 16)
@@ -168,7 +167,6 @@ haswell_build_sprite_disable_program(pipe_index pipe,
 		return false;
 	}
 
-	program = {};
 	program.postingReadRegister = surfaceRegister;
 	program.writes[0] = { controlRegister, 0 };
 	program.writes[1] = { surfaceRegister, 0 };

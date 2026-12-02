@@ -402,3 +402,73 @@ has not been compiled or executed in this environment. In particular, the
 Haiku colorspace byte-order mapping, sprite watermark/bandwidth requirements,
 pipe-specific vblank completion, and Pipe C power-well handling remain
 unresolved before any native sprite can be advertised.
+
+
+## Haswell sprite activation gate: watermarks, arbitration, and power well (2026-12-02)
+
+A further audit of the Haswell Volume 11a Display PRM and the companion
+Display Watermark Guide confirms that descriptor validation and a safe
+retirement path are not sufficient to activate a sprite plane.
+
+The PRM states that display watermarks control display-to-memory request
+timing and must be programmed according to the separate watermark
+programming guide. It also requires watermark levels to be enabled from the
+bottom up: LP3 cannot be enabled unless LP2 is enabled, and LP2 cannot be
+enabled unless LP1 is enabled. When multiple pipes are enabled, low-power
+watermark values must be calculated for each pipe and the worst-case value
+programmed. The watermark guide further calculates the primary, sprite, and
+cursor plane contributions against the applicable memory latency and
+maximum watermark fields. The current Haiku Haswell path does not implement
+these calculations or program the Haswell WM_PIPE / WM_LP / WM_LP_SPR
+register set. A fixed or copied watermark value is not an acceptable
+substitute.
+
+The PRM also lists ARB_CTL and ARB_CTL2 changes as pipe-wide mode-set
+triggers while any primary, sprite, or cursor plane is enabled. Plane
+activation therefore cannot be treated as an isolated register write:
+arbitration state and the multi-pipe enable sequence must be part of a
+coordinated display transaction. The PRM's single-to-multiple-pipe workaround
+requires two vertical-blank starts on the first pipe before enabling planes
+on the second pipe when the second pipe is enabled first.
+
+Power-well handling is likewise a first-class prerequisite. The PRM says
+register accesses to a powered-down display power well complete but writes
+are dropped and reads return zero. It specifies that power-well requests
+from all sources are ORed together, so a driver must not disable a well
+while another display resource still depends on it. The mode-set sequences
+require requesting the well and polling its state with a bounded timeout
+before touching dependent resources. An enabled pipe is evidence that the
+display path is in use, but it is not a substitute for a driver-owned
+power-well request/reference protocol when the driver changes power state.
+
+Consequences for this branch:
+
+- Haswell sprite enable/configure remains disabled. No format, geometry, or
+  buffer-lifetime validator can compensate for missing watermark and
+  arbitration programming.
+- Do not change ARB_CTL / ARB_CTL2 while any plane is enabled outside a
+  complete PRM-compliant mode-set transaction.
+- Do not add a guessed fixed watermark value. Implement the Haswell
+  watermark calculations from the official Display Watermark Guide, including
+  all active pipes and primary/sprite/cursor fetch contributions, before
+  enabling a sprite.
+- Implement shared power-well acquisition/reference counting and status
+  polling before extending Pipe C or any other power-well-dependent access.
+  Never release a well that another pipe, port, plane, or client still needs.
+- Add tests for watermark arithmetic, field saturation/rejection, LP-level
+  enable ordering, multi-pipe worst-case selection, and power-well timeout
+  behavior. Then validate with register traces and physical HD Graphics 4600
+  hardware.
+
+Authoritative Haswell references:
+
+- Volume 11a, Display, sections "Display Arbitration", "Display Watermarks",
+  "Display Power Well", "Sprite Plane", and "Mode Set Triggers":
+  https://cdrdv2-public.intel.com/690989/intel-gfx-prm-osrc-hsw-display.pdf
+- Volume 11b, Display Watermark Guide:
+  https://cdrdv2.intel.com/v1/dl/getcontent/690992
+
+This audit does not enable new hardware behavior. It tightens the completion
+criteria: native sprite support is not complete until watermark, arbitration,
+power-well, per-pipe completion, public API integration, and hardware
+validation are implemented together.

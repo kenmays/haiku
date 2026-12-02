@@ -99,6 +99,7 @@ haswell_calculate_watermark_state(
 	uint32 cursor[5] = {};
 	uint32 fbc[5] = {};
 	bool anyFBC = false;
+	bool fbcArithmeticValid = true;
 
 	for (uint32 pipeIndex = 0; pipeIndex < HASWELL_WATERMARK_MAX_PIPES;
 			pipeIndex++) {
@@ -200,14 +201,17 @@ haswell_calculate_watermark_state(
 					cursor[level] = cursorValue;
 			}
 
-			if (pipe.fbcEnabled) {
+			if (pipe.fbcEnabled && fbcArithmeticValid) {
 				uint32 fbcValue;
 				result = haswell_compute_fbc_watermark(primaryValue,
 					pipe.primaryWidth, pipe.primaryBytesPerPixel, fbcValue);
-				if (result != HASWELL_WATERMARK_OK)
-					return result;
-				if (fbcValue > fbc[level])
+				if (result != HASWELL_WATERMARK_OK) {
+					// FBC is optional. Arithmetic or representability failure
+					// disables FBC watermarking without discarding valid WM_LP.
+					fbcArithmeticValid = false;
+				} else if (fbcValue > fbc[level]) {
 					fbc[level] = fbcValue;
+				}
 			}
 		}
 	}
@@ -217,7 +221,7 @@ haswell_calculate_watermark_state(
 
 	bool fits12[5];
 	bool fits56[5];
-	bool fbcFits = anyFBC;
+	bool fbcFits = anyFBC && fbcArithmeticValid;
 	for (uint32 level = 0; level < 5; level++) {
 		haswell_watermark_maximums maximums12;
 		haswell_watermark_maximums maximums56;

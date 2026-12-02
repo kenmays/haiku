@@ -57,4 +57,27 @@ haswell_get_sprite_format_for_color_space(uint32 colorSpace,
 	}
 }
 
+
+/*
+ * End-to-end pure builder for callers that have a Haiku color_space. The
+ * descriptor's format member is deliberately overwritten from the verified
+ * mapping so a caller cannot accidentally pair a B_RGB32 buffer with YUV
+ * control bits (or vice versa).
+ */
+static inline haswell_sprite_validation_result
+haswell_build_sprite_program_for_color_space(pipe_index pipe,
+	haswell_sprite_descriptor descriptor, uint32 colorSpace,
+	haswell_sprite_program& program)
+{
+	haswell_sprite_format_mapping mapping;
+	if (!haswell_get_sprite_format_for_color_space(colorSpace, mapping)) {
+		program = {};
+		return HASWELL_SPRITE_INVALID_FORMAT;
+	}
+
+	descriptor.format = mapping.format;
+	return haswell_build_sprite_program(pipe, descriptor, mapping.yuv_order,
+		mapping.rgb_order_rgbx, program);
+}
+
 #endif // INTEL_HASWELL_SPRITE_FORMAT_H

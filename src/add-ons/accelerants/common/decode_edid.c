@@ -257,23 +257,28 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 		edid->cta_block.tag = raw->tag;
 	if (raw->revision > edid->cta_block.revision)
 		edid->cta_block.revision = raw->revision;
-	edid->cta_block.num_native_detailed += raw->num_native_detailed;
+	if (raw->num_native_detailed > 255
+		- edid->cta_block.num_native_detailed) {
+		edid->cta_block.num_native_detailed = 255;
+	} else {
+		edid->cta_block.num_native_detailed += raw->num_native_detailed;
+	}
 	edid->cta_block.ycbcr422_supported |= raw->ycbcr422;
 	edid->cta_block.ycbcr444_supported |= raw->ycbcr444;
 	edid->cta_block.audio_supported |= raw->audio;
 	edid->cta_block.underscan |= raw->underscan;
 
-	// CTA offset 0 means no detailed timing section. Values 1..3 and
-	// values beyond the checksum byte are malformed and must not be parsed.
-	if (raw->offset == 0)
+	// CTA offset 0 means no detailed timing section; its data-block
+	// collection still extends to the checksum byte. Values 1..3 and
+	// values beyond the checksum byte are malformed.
+	if (raw->offset != 0 && (raw->offset < 4 || raw->offset > 127))
 		return;
-	if (raw->offset < 4 || raw->offset > 127)
-		return;
+	uint32 dataBlockEnd = raw->offset == 0 ? 127 : raw->offset;
 
-	for (i = 4; i < raw->offset;) {
+	for (i = 4; i < dataBlockEnd;) {
 		cta_data_block* block = (cta_data_block*)&((uint8*)raw)[i];
 		uint32 blockSize = (uint32)block->length + 1;
-		if (blockSize > raw->offset - i)
+		if (blockSize > dataBlockEnd - i)
 			break;
 		if (edid->cta_block.num_data_blocks
 			>= sizeof(edid->cta_block.data_blocks)
@@ -286,6 +291,9 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 	}
 
 	j = edid->cta_block.num_detailed_timings;
+	if (raw->offset == 0)
+		return;
+
 	for (i = raw->offset;
 		j < sizeof(edid->cta_block.detailed_timing)
 			/ sizeof(edid->cta_block.detailed_timing[0])

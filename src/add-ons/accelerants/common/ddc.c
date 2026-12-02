@@ -173,15 +173,17 @@ ddc2_read_edid_extension(const i2c_bus *bus, uint32 block, uint8 *buffer)
 	if (block == 0 || block > EDID1_MAX_EXTENSION_BLOCKS)
 		return B_BAD_VALUE;
 
-	uint8 segment = block / 2;
 	uint8 offset = (block & 1) != 0 ? 0x80 : 0x00;
-	status_t status;
 
-	// The segment pointer is specified by E-EDID and also resets cleanly
-	// to segment zero for the first extension block.
-	status = call_send_receive(bus, 0x30, &segment, sizeof(segment), NULL, 0);
-	if (status != B_OK)
-		return status;
+	// Block 1 is directly addressable at offset 0x80. Only block 2 and
+	// later require the E-EDID segment pointer at slave address 0x30.
+	if (block >= 2) {
+		uint8 segment = block / 2;
+		status_t status = call_send_receive(bus, 0x30, &segment,
+			sizeof(segment), NULL, 0);
+		if (status != B_OK)
+			return status;
+	}
 
 	return ddc2_read(bus, offset, buffer, 128);
 }

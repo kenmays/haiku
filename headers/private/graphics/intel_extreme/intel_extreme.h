@@ -497,6 +497,8 @@ struct intel_shared_info {
 	bool			cursor_visible;
 	uint16			cursor_hot_x;
 	uint16			cursor_hot_y;
+	uint16			cursor_x;
+	uint16			cursor_y;
 
 	DeviceType		device_type;
 	char			device_identifier[32];

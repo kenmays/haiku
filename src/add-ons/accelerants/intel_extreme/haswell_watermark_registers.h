@@ -228,4 +228,127 @@ haswell_build_watermark_register_image(
 	return true;
 }
 
+
+#define HASWELL_WATERMARK_MAX_REGISTER_WRITES 20
+
+
+struct haswell_watermark_register_write {
+	uint32 offset;
+	uint32 value;
+};
+
+
+struct haswell_watermark_write_plan {
+	uint32 count;
+	haswell_watermark_register_write writes[
+		HASWELL_WATERMARK_MAX_REGISTER_WRITES];
+};
+
+
+static inline bool
+haswell_append_watermark_write(haswell_watermark_write_plan& plan,
+	uint32 offset, uint32 value)
+{
+	if (plan.count >= HASWELL_WATERMARK_MAX_REGISTER_WRITES)
+		return false;
+
+	plan.writes[plan.count].offset = offset;
+	plan.writes[plan.count].value = value;
+	plan.count++;
+	return true;
+}
+
+
+/*
+ * Build an ordered register-write plan. This is still a pure operation:
+ * callers must hold the display lock, validate power-well availability, and
+ * execute the writes through the platform's MMIO accessor.
+ *
+ * The sequence first disables LP3 -> LP2 -> LP1, changes the partition and
+ * per-pipe watermarks, writes all LP payloads with enable clear, updates the
+ * FBC watermark-disable bit, then enables LP1 -> LP2 -> LP3. This preserves
+ * the PRM's bottom-up LP enable dependency and avoids exposing partially
+ * updated LP payloads as enabled state.
+ */
+static inline bool
+haswell_build_watermark_write_plan(
+	const haswell_watermark_register_image& image,
+	haswell_watermark_write_plan& plan)
+{
+	static const uint32 kPipeRegisters[HASWELL_WATERMARK_MAX_PIPES] = {
+		HASWELL_WM_PIPE_A, HASWELL_WM_PIPE_B, HASWELL_WM_PIPE_C
+	};
+	static const uint32 kLineTimeRegisters[HASWELL_WATERMARK_MAX_PIPES] = {
+		HASWELL_WM_LINETIME_A, HASWELL_WM_LINETIME_B,
+		HASWELL_WM_LINETIME_C
+	};
+	static const uint32 kLowPowerRegisters[3] = {
+		HASWELL_WM_LP1, HASWELL_WM_LP2, HASWELL_WM_LP3
+	};
+	static const uint32 kLowPowerSpriteRegisters[3] = {
+		HASWELL_WM_LP1_SPR, HASWELL_WM_LP2_SPR,
+		HASWELL_WM_LP3_SPR
+	};
+
+	plan = {};
+
+	// Disable from the deepest LP state toward LP1.
+	for (int32 level = 2; level >= 0; level--) {
+		if (!haswell_append_watermark_write(plan,
+				kLowPowerRegisters[level], 0)) {
+			return false;
+		}
+	}
+
+	if (!haswell_append_watermark_write(plan, HASWELL_WM_MISC,
+			image.wmMisc)) {
+		return false;
+	}
+
+	for (uint32 pipe = 0; pipe < HASWELL_WATERMARK_MAX_PIPES; pipe++) {
+		if ((image.activePipeMask & (1U << pipe)) == 0)
+			continue;
+		if (!haswell_append_watermark_write(plan, kPipeRegisters[pipe],
+				image.pipe[pipe])
+			|| !haswell_append_watermark_write(plan,
+				kLineTimeRegisters[pipe], image.lineTime[pipe])) {
+			return false;
+		}
+	}
+
+	for (uint32 level = 0; level < 3; level++) {
+		if (!haswell_append_watermark_write(plan,
+				kLowPowerSpriteRegisters[level],
+				image.lowPowerSprite[level])) {
+			return false;
+		}
+	}
+
+	// Program the payload with enable clear. Enable bits are asserted only
+	// in the final bottom-up pass.
+	for (uint32 level = 0; level < 3; level++) {
+		if (!haswell_append_watermark_write(plan,
+				kLowPowerRegisters[level],
+				image.lowPower[level] & ~HASWELL_WM_LP_ENABLE)) {
+			return false;
+		}
+	}
+
+	if (!haswell_append_watermark_write(plan, HASWELL_ARB_CTL,
+			image.arbCtl)) {
+		return false;
+	}
+
+	for (uint32 level = 0; level < 3; level++) {
+		if ((image.lowPower[level] & HASWELL_WM_LP_ENABLE) == 0)
+			continue;
+		if (!haswell_append_watermark_write(plan,
+				kLowPowerRegisters[level], image.lowPower[level])) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
 #endif // INTEL_HASWELL_WATERMARK_REGISTERS_H

@@ -425,6 +425,14 @@ enum hpd_pin {
 };
 
 
+enum haswell_sprite_lifecycle_state {
+	HASWELL_SPRITE_DISABLED = 0,
+	HASWELL_SPRITE_ACTIVE,
+	HASWELL_SPRITE_DISABLING,
+	HASWELL_SPRITE_PINNED
+};
+
+
 struct intel_shared_info {
 	area_id			mode_list_area;		// area containing display mode list
 	uint32			mode_count;
@@ -465,6 +473,15 @@ struct intel_shared_info {
 	uintptr_t		overlay_token;
 	phys_addr_t		physical_overlay_registers;
 	uint32			overlay_offset;
+
+	// Haswell Gen7.5 sprite-plane ownership and deferred buffer retirement.
+	// These fields are part of the kernel/accelerant shared-info ABI.
+	uint32			haswell_sprite_state;
+	uint32			haswell_sprite_pipe;
+	addr_t			haswell_sprite_buffer_base;
+	uint32			haswell_sprite_buffer_offset;
+	uint32			haswell_sprite_buffer_size;
+	uint32			haswell_sprite_stride;
 
 	bool			hardware_cursor_enabled;
 	sem_id			vblank_sem;

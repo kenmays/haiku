@@ -1507,7 +1507,7 @@ struct intel_brightness_legacy {
 #define INTEL_PWR_WELL_CTL_1_BIOS		(0x5400 | REGS_NORTH_SHARED)
 #define INTEL_PWR_WELL_CTL_2_DRIVER		(0x5404 | REGS_NORTH_SHARED)
 
-#define	HSW_PWR_WELL_CTL_REQ(i)			(0x2 << ((2 * i)))
+#define	HSW_PWR_WELL_CTL_REQ(i)			(0x2UL << ((2 * i)))
 #define	HSW_PWR_WELL_CTL_STATE(i)		(0x1 << ((2 * i)))
 
 #define HSW_PWR_WELL_CTL1				INTEL_PWR_WELL_CTL_1_BIOS

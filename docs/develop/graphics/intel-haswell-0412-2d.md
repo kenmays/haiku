@@ -245,3 +245,17 @@ test base-only and multi-extension EDID fixtures (including bad checksums,
 bad CTA offsets, segment transitions, and AUX DEFER/NACK), then test actual
 Haswell analog, HDMI, DP, and eDP connectors. The current 32-extension cap
 and limited DisplayID payload parsing are deliberate bounded-scope limits.
+
+
+The segment pointer is reset best-effort before the base-block read, reset to
+zero before block 1 whenever a multi-segment chain is declared, and restored
+to zero after success or a failed extension read. This prevents an interrupted
+multi-segment read from making a later base/block-one read address the wrong
+128-byte page. The GPIO-I2C callback now supports a true write-only transaction
+and validates non-null buffers for nonzero transfer lengths.
+
+The DisplayPort AUX/I2C path now preserves MOT across the address and data
+phases, honors partial byte counts, retries I2C DEFER responses with a bounded
+attempt count, and returns explicit errors for NACK, invalid replies, zero
+progress, and exhausted retries. This also fixes prior transfer-loop behavior
+that could advance after a DEFER or fail to advance after a successful read.

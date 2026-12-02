@@ -14,7 +14,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -53,10 +53,10 @@ main()
 		!haswell_get_sprite_format_for_color_space(B_YUV422, mapping));
 
 	if (sFailures != 0) {
-		printf("%" B_PRId32 " test(s) failed\\n", sFailures);
+		printf("%" B_PRId32 " test(s) failed\n", sFailures);
 		return 1;
 	}
 
-	printf("All Haswell sprite format tests passed.\\n");
+	printf("All Haswell sprite format tests passed.\n");
 	return 0;
 }

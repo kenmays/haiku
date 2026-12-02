@@ -60,6 +60,7 @@ Required work:
 - Confirm pixel format, pitch, tiling mode, and surface base for Haswell.
 - Handle overlapping screen-to-screen copies with the correct direction or a safe fallback.
 - Ensure ring space waits have a bounded timeout and report a failure rather than submitting a partially formed packet.
+- Reject null parameter arrays and BLT rectangles whose 16-bit exclusive right/bottom coordinates would overflow. The current accelerant skips those malformed/unrepresentable operations rather than emitting wrapped packet coordinates.
 - Add a completion/fence mechanism for engine sync; an emitted flush alone is not proof that GPU work has completed.
 - Keep unsupported alpha compositing, pattern operations, and color expansion on the software path until explicitly implemented and tested.
 
@@ -74,6 +75,8 @@ Safety change: on `INTEL_GROUP_HAS`, the accelerant now reports zero overlay cha
 Intel's Haswell programmer reference describes display sprite planes as the video-overlay mechanism. The Intel 4th-generation developer guide and the Haswell PRM are the register-level authority for sprite plane programming; the HD Graphics 4600 product specification remains the authority for product-level output limits. Do not infer overlay format support, scaling ranges, or sprite-plane count from the product specification alone.
 
 Separate the old overlay engine path from Haswell display sprite-plane support.
+
+MMIO mapping inspection: the kernel maps the device's graphics MMIO BAR, initializes the six encoded register-block bases according to whether the detected platform has a PCH split, and publishes those bases through `intel_shared_info::register_blocks`. The accelerant's `read32()` / `write32()` helpers add the selected block base to the encoded register offset. This confirms the generic access mechanism, but it does not establish the correct Haswell sprite-plane register offsets, plane-to-pipe mapping, or whether each target register belongs in the north plane-control or another register block. Those details still require a register-by-register check against the Haswell PRM and the platform's actual PCH configuration before any sprite-plane MMIO is added.
 
 Before advertising overlay support on Haswell:
 - Identify the Haswell sprite plane registers and pipe association from the Haswell-specific PRM. Do not copy Ivy Bridge's three-plane A/B/C register table into Haswell code: Haswell's sprite register model must be selected by the Haswell platform path, and the upstream i915 implementation uses the Haswell sprite register mapping plus the Haswell-specific SPROFFSET register. Verify the exact plane/pipe mapping against the Haswell PRM before exposing a Haiku overlay count.

@@ -309,10 +309,31 @@ haswell_build_watermark_write_plan(
 		return false;
 	}
 	for (uint32 pipe = 0; pipe < HASWELL_WATERMARK_MAX_PIPES; pipe++) {
-		if ((image.activePipeMask & (1U << pipe)) != 0
-			&& (image.lineTime[pipe] & 0x1ff) == 0) {
+		if ((image.activePipeMask & (1U << pipe)) == 0)
+			continue;
+		uint32 pipeValue = image.pipe[pipe];
+		if ((image.lineTime[pipe] & 0x1ff) == 0
+			|| (pipeValue & 0xff0000c0U) != 0
+			|| ((pipeValue >> 16) & 0xff) > 127
+			|| ((pipeValue >> 8) & 0xff) > 127
+			|| (pipeValue & 0x3f) > 63) {
 			return false;
 		}
+	}
+
+	bool previousLevelEnabled = true;
+	for (uint32 level = 0; level < 3; level++) {
+		uint32 lowPower = image.lowPower[level];
+		bool enabled = (lowPower & HASWELL_WM_LP_ENABLE) != 0;
+		if ((enabled && (!previousLevelEnabled
+				|| ((lowPower >> HASWELL_WM_LP_LATENCY_SHIFT) & 0x7f) == 0
+				|| (lowPower & (1U << 19)) != 0))
+			|| (!enabled && (lowPower != 0
+				|| image.lowPowerSprite[level] != 0))
+			|| image.lowPowerSprite[level] > 0x3ff) {
+			return false;
+		}
+		previousLevelEnabled = enabled;
 	}
 
 	plan = {};

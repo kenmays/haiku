@@ -1,0 +1,94 @@
+/*
+ * Copyright 2026, Haiku, Inc. All Rights Reserved.
+ * Distributed under the terms of the MIT License.
+ */
+
+#ifndef HASWELL_CURSOR_H
+#define HASWELL_CURSOR_H
+
+#include <stdint.h>
+
+#define HASWELL_CURSOR_SIZE 64
+#define HASWELL_CURSOR_BYTES (HASWELL_CURSOR_SIZE * HASWELL_CURSOR_SIZE * 4)
+#define HASWELL_CURSOR_ALIGNMENT 4096
+
+#define HASWELL_CURSOR_MODE_MASK 0x00000027
+#define HASWELL_CURSOR_MODE_64_ARGB 0x00000027
+#define HASWELL_CURSOR_POS_MASK 0x000007ff
+#define HASWELL_CURSOR_POS_SIGN 0x00008000
+#define HASWELL_CURSOR_COORD_MAX 0x7ff
+
+enum haswell_cursor_pipe {
+	HASWELL_CURSOR_PIPE_A = 0,
+	HASWELL_CURSOR_PIPE_B = 1,
+	HASWELL_CURSOR_PIPE_C = 2
+};
+
+struct haswell_cursor_registers {
+	uint32_t control;
+	uint32_t base;
+	uint32_t position;
+};
+
+static inline bool
+haswell_cursor_get_registers(uint32_t pipe,
+	haswell_cursor_registers& registers)
+{
+	uint32_t offset;
+	switch (pipe) {
+		case HASWELL_CURSOR_PIPE_A:
+			offset = 0;
+			break;
+		case HASWELL_CURSOR_PIPE_B:
+			offset = 0x1000;
+			break;
+		case HASWELL_CURSOR_PIPE_C:
+			offset = 0x2000;
+			break;
+		default:
+			return false;
+	}
+
+	// Encoded REGS_NORTH_PLANE_CONTROL offsets; the register-block base
+	// contributes 0x70000 to the final MMIO address.
+	registers.control = 0x0080 + offset;
+	registers.base = 0x0084 + offset;
+	registers.position = 0x0088 + offset;
+	return true;
+}
+
+static inline bool
+haswell_cursor_encode_position(int32_t x, int32_t y, uint16_t hotX,
+	uint16_t hotY, uint32_t& encoded)
+{
+	x -= hotX;
+	y -= hotY;
+
+	if (x < -(int32_t)HASWELL_CURSOR_COORD_MAX
+		|| x > (int32_t)HASWELL_CURSOR_COORD_MAX
+		|| y < -(int32_t)HASWELL_CURSOR_COORD_MAX
+		|| y > (int32_t)HASWELL_CURSOR_COORD_MAX)
+		return false;
+
+	uint32_t posX = (uint32_t)(x < 0 ? -x : x);
+	uint32_t posY = (uint32_t)(y < 0 ? -y : y);
+	if (x < 0)
+		posX |= HASWELL_CURSOR_POS_SIGN;
+	if (y < 0)
+		posY |= HASWELL_CURSOR_POS_SIGN;
+
+	encoded = (posY << 16) | posX;
+	return true;
+}
+
+static inline bool
+haswell_cursor_validate_surface(uint64_t graphicsAddress,
+	uint64_t allocationSize)
+{
+	return graphicsAddress != 0
+		&& (graphicsAddress & (HASWELL_CURSOR_ALIGNMENT - 1)) == 0
+		&& allocationSize >= HASWELL_CURSOR_BYTES
+		&& graphicsAddress <= UINT32_MAX;
+}
+
+#endif // HASWELL_CURSOR_H

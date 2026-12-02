@@ -9,6 +9,8 @@
 
 #include <Debug.h>
 
+#define ERROR(x...) _sPrintf("intel_extreme: " x)
+
 
 /*
  * The caller must hold shared_info->accelerant_lock.  The vblank semaphore

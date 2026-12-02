@@ -66,14 +66,14 @@ intel_allocate_memory(size_t size, uint32 flags, addr_t &base,
 	// All accelerant allocations are addressed relative to the mapped GART
 	// aperture. Validate the returned range before exposing it to a caller.
 	addr_t apertureBase = (addr_t)gInfo->shared_info->graphics_memory;
-	if (base < apertureBase) {
+	uint32 apertureSize = gInfo->shared_info->graphics_memory_size;
+	if (apertureBase == 0 || apertureSize == 0 || base < apertureBase) {
 		intel_free_memory(base);
 		base = 0;
 		return B_BAD_DATA;
 	}
 
 	addr_t offset = base - apertureBase;
-	uint32 apertureSize = gInfo->shared_info->graphics_memory_size;
 	if (offset > apertureSize || size > apertureSize - offset
 		|| (alignment != 0 && (offset & (alignment - 1)) != 0)) {
 		intel_free_memory(base);

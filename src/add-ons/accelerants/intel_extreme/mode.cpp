@@ -272,10 +272,10 @@ create_mode_list(void)
 }
 
 
-void
+status_t
 wait_for_vblank(void)
 {
-	acquire_sem_etc(gInfo->shared_info->vblank_sem, 1, B_RELATIVE_TIMEOUT,
+	return acquire_sem_etc(gInfo->shared_info->vblank_sem, 1, B_RELATIVE_TIMEOUT,
 		21000);
 		// With the output turned off via DPMS, we might not get any interrupts
 		// anymore that's why we don't wait forever for it. At 50Hz, we're sure

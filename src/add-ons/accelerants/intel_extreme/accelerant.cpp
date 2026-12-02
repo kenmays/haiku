@@ -558,12 +558,20 @@ intel_init_accelerant(int device)
 		ERROR("Warning: zero active displays were found!\n");
 
 	status = assign_pipes();
-
-	if (status != B_OK)
-		ERROR("Warning: error while assigning pipes!\n");
+	if (status != B_OK) {
+		ERROR("Failed to assign display pipes: %" B_PRId32 "\n", status);
+		uninit_lock(&info.accelerant_lock);
+		uninit_lock(&info.engine_lock);
+		uninit_ring_buffer(info.primary_ring_buffer);
+		uninit_common();
+		return status;
+	}
 
 	status = create_mode_list();
 	if (status != B_OK) {
+		uninit_lock(&info.accelerant_lock);
+		uninit_lock(&info.engine_lock);
+		uninit_ring_buffer(info.primary_ring_buffer);
 		uninit_common();
 		return status;
 	}

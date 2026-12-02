@@ -103,25 +103,31 @@ intel_haswell_sprite_retire(void)
 
 	// Haswell sprite updates are double-buffered. Clear control, then write
 	// the surface register to arm the disable at the next vblank. The surface
-	// read is the posting read for both writes.
+	// read is the posting read for both writes. The active control state must
+	// not be checked until after the update has had a chance to latch.
 	sharedInfo.haswell_sprite_state = HASWELL_SPRITE_DISABLING;
 	write32(control, 0);
 	write32(surface, 0);
 	(void)read32(surface);
-
-	if ((read32(control) & HASWELL_SPRITE_ENABLE) != 0) {
-		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-		return B_ERROR;
-	}
 
 	status = wait_for_vblank();
 	if (status != B_OK) {
 		// The plane may still be fetching the old allocation. Keep it pinned;
 		// never free memory when the latch point cannot be confirmed.
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-		ERROR("%s: vblank not confirmed; sprite buffer remains pinned (%" B_PRId32 ")\n",
+		ERROR("%s: vblank not confirmed; sprite buffer remains pinned (%" B_PRId32 ")\\n",
 			__func__, status);
 		return status;
+	}
+
+	// A semaphore wake alone is not proof that the sprite disable latched.
+	// Confirm both the enable bit and the programmed surface before release.
+	if ((read32(control) & HASWELL_SPRITE_ENABLE) != 0
+		|| read32(surface) != 0) {
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		ERROR("%s: sprite disable did not latch; buffer remains pinned\\n",
+			__func__);
+		return B_ERROR;
 	}
 
 	addr_t bufferBase = sharedInfo.haswell_sprite_buffer_base;
@@ -130,12 +136,21 @@ intel_haswell_sprite_retire(void)
 	uint64 offset = bufferBase >= apertureBase
 		? (uint64)(bufferBase - apertureBase) : ~(uint64)0;
 
-	if (bufferBase != 0) {
+	if (bufferBase == 0) {
+		if (bufferSize != 0 || sharedInfo.haswell_sprite_buffer_offset != 0
+			|| sharedInfo.haswell_sprite_stride != 0) {
+			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+			return B_BAD_DATA;
+		}
+	} else {
 		if (bufferSize == 0 || sharedInfo.graphics_memory == NULL
 			|| offset != sharedInfo.haswell_sprite_buffer_offset
 			|| offset > sharedInfo.graphics_memory_size
 			|| bufferSize > sharedInfo.graphics_memory_size - offset
-			|| (offset & 0xfff) != 0) {
+			|| (offset & 0xfff) != 0
+			|| sharedInfo.haswell_sprite_stride == 0
+			|| (sharedInfo.haswell_sprite_stride
+				& (HASWELL_SPRITE_STRIDE_ALIGNMENT - 1)) != 0) {
 			// Hardware is disabled, but the allocation metadata is not safe
 			// enough to release. Preserve it for diagnosis/recovery.
 			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;

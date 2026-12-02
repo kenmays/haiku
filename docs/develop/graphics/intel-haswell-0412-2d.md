@@ -472,3 +472,22 @@ This audit does not enable new hardware behavior. It tightens the completion
 criteria: native sprite support is not complete until watermark, arbitration,
 power-well, per-pipe completion, public API integration, and hardware
 validation are implemented together.
+
+### Watermark formula and register-level implementation requirements
+
+The Haswell Volume 11b guide supplies two calculation methods, not a single constant. In 64-byte cache-line units:
+
+- Method 1: `ceil((pixel_rate_MHz * source_bytes_per_pixel * memory_latency_us / 64) + 2)`.
+- Method 2: `ceil(((floor(memory_latency_us / line_time_us) + 1) * source_width_pixels * source_bytes_per_pixel / 64) + 2)`.
+- Sprite planes use the lesser of Method 1 and Method 2 for both WM_PIPE and WM_LP* levels. Primary and cursor planes have different method selection.
+- Line time is `pipe_horizontal_total_pixels / pixel_rate_MHz`.
+- Pixel rate must be adjusted for progressive-fetch/interlace and panel-fitter downscaling exactly as described in the guide. Multiple refresh rates use the fastest pixel rate and smallest line time.
+- With multiple pipes, calculate each enabled plane and level separately, program each pipe's WM_PIPE, and consolidate LP results by selecting the maximum per plane across all enabled pipes.
+- WM_PIPE maximums are 127 entries for primary and sprite and 63 for cursor. Exceeding a WM_PIPE maximum means the display configuration is unsupported; it is not safe to clamp the result.
+- LP maximums depend on active pipe count, sprite enable, and WM_MISC data buffer partitioning. The guide's single-pipe and multi-pipe tables differ; the implementation must select the correct table and partition before deciding which LP levels can be enabled.
+- Memory latency values come from SSKPD at MCHBAR 0x5D10 (also GTTMMADR 0x145D10); the level-0 field has old/new encodings. Do not hard-code them.
+- Sprite low-power values have dedicated WM_LP*_SPR registers in addition to the packed primary/FBC/cursor WM_LP* registers.
+
+The guide warns that incorrect watermark programming can cause screen corruption, and that memory-controller configuration needed for low-power operation is outside the guide and is expected from BIOS MRC. A future implementation must therefore preserve firmware-established memory-controller configuration and validate the observed SSKPD/WM_MISC state before changing watermark registers.
+
+No watermark calculator or register writer has been added in this commit. These formulas are captured here to prevent a future implementation from substituting the older SNB/IVB sprite watermark algorithm or guessed latencies for Haswell's documented calculations.

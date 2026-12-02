@@ -308,6 +308,12 @@ haswell_build_watermark_write_plan(
 			& ~((1U << HASWELL_WATERMARK_MAX_PIPES) - 1)) != 0) {
 		return false;
 	}
+	for (uint32 pipe = 0; pipe < HASWELL_WATERMARK_MAX_PIPES; pipe++) {
+		if ((image.activePipeMask & (1U << pipe)) != 0
+			&& (image.lineTime[pipe] & 0x1ff) == 0) {
+			return false;
+		}
+	}
 
 	plan = {};
 

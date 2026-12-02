@@ -124,24 +124,24 @@ main()
 	partition12Fits[4] = false;
 	CHECK("choose partition with deepest enabled LP level",
 		haswell_choose_watermark_partition(partition12Fits, partition56Fits,
-			rawLatencies, false, false, false, selectedPartition, selectedLP)
+			rawLatencies, 1, true, false, false, false, selectedPartition, selectedLP)
 			&& selectedPartition == HASWELL_WATERMARK_PARTITION_5_6
 			&& haswell_low_power_highest_enabled_level(selectedLP) == 3);
 	partition12Fits[3] = true;
 	partition12Fits[4] = true;
 	CHECK("prefer FBC watermark when LP depth ties",
 		haswell_choose_watermark_partition(partition12Fits, partition56Fits,
-			rawLatencies, false, false, true, selectedPartition, selectedLP)
+			rawLatencies, 1, true, false, false, true, selectedPartition, selectedLP)
 			&& selectedPartition == HASWELL_WATERMARK_PARTITION_5_6);
 	CHECK("prefer 1:2 partition when LP depth and FBC tie",
 		haswell_choose_watermark_partition(partition12Fits, partition56Fits,
-			rawLatencies, false, false, false, selectedPartition, selectedLP)
+			rawLatencies, 1, true, false, false, false, selectedPartition, selectedLP)
 			&& selectedPartition == HASWELL_WATERMARK_PARTITION_1_2);
 	partition12Fits[0] = false;
 	partition56Fits[0] = false;
 	CHECK("reject partition candidates with unsupported WM_PIPE",
 		!haswell_choose_watermark_partition(partition12Fits, partition56Fits,
-			rawLatencies, false, false, false, selectedPartition, selectedLP));
+			rawLatencies, 1, true, false, false, false, selectedPartition, selectedLP));
 
 	haswell_watermark_maximums maximums = {};
 	CHECK("single pipe without sprite uses primary maximum 768",

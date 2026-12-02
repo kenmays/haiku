@@ -115,9 +115,9 @@ validate_sprite_route(pipe_index pipeIndex)
  */
 static status_t
 validate_sprite_allocation(const intel_shared_info& sharedInfo,
-	addr_t& bufferBase, uint32& bufferOffset)
+	uint32& bufferOffset)
 {
-	bufferBase = sharedInfo.haswell_sprite_buffer_base;
+	addr_t bufferBase = sharedInfo.haswell_sprite_buffer_base;
 	bufferOffset = sharedInfo.haswell_sprite_buffer_offset;
 
 	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
@@ -453,9 +453,8 @@ haswell_sprite_disable()
 	// before changing hardware. The shared lifecycle state is not sufficient
 	// ownership proof on its own: firmware or another display client may have
 	// changed the plane since the state was recorded.
-	addr_t bufferBase;
 	uint32 bufferOffset;
-	status = validate_sprite_allocation(sharedInfo, bufferBase, bufferOffset);
+	status = validate_sprite_allocation(sharedInfo, bufferOffset);
 	if (status != B_OK) {
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
 		ERROR("%s: invalid sprite allocation metadata; refusing MMIO disable\n",

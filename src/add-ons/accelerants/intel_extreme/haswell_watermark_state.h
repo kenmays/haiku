@@ -66,6 +66,26 @@ struct haswell_watermark_state_result {
 
 
 /*
+ * FBC watermark eligibility is a property of the LP levels that a candidate
+ * will actually enable. A value at an unavailable/deeper level must not
+ * disable FBC for a shallower, valid selection.
+ */
+static inline bool
+haswell_low_power_fbc_fits_selection(
+	const haswell_watermark_lp_selection& selection,
+	const uint32 fbcValues[5], uint32 maximum)
+{
+	for (uint32 lp = 0; lp < 3; lp++) {
+		if (selection.enabled[lp]
+			&& fbcValues[selection.memoryLevel[lp]] > maximum) {
+			return false;
+		}
+	}
+	return true;
+}
+
+
+/*
  * Calculate the complete scalar watermark state for a proposed display
  * configuration. This routine performs no MMIO and does not mutate input.
  *
@@ -233,19 +253,18 @@ haswell_calculate_watermark_state(
 
 	bool fits12[5];
 	bool fits56[5];
-	bool fbcFits = anyFBC && fbcArithmeticValid;
-	for (uint32 level = 0; level < 5; level++) {
-		haswell_watermark_maximums maximums12;
-		haswell_watermark_maximums maximums56;
-		if (!haswell_get_watermark_maximums(state.activePipeCount,
-				state.spriteEnabled, HASWELL_WATERMARK_PARTITION_1_2,
-				maximums12)
-			|| !haswell_get_watermark_maximums(state.activePipeCount,
-				state.spriteEnabled, HASWELL_WATERMARK_PARTITION_5_6,
-				maximums56)) {
-			return HASWELL_WATERMARK_INVALID_ARGUMENT;
-		}
+	haswell_watermark_maximums maximums12;
+	haswell_watermark_maximums maximums56;
+	if (!haswell_get_watermark_maximums(state.activePipeCount,
+			state.spriteEnabled, HASWELL_WATERMARK_PARTITION_1_2,
+			maximums12)
+		|| !haswell_get_watermark_maximums(state.activePipeCount,
+			state.spriteEnabled, HASWELL_WATERMARK_PARTITION_5_6,
+			maximums56)) {
+		return HASWELL_WATERMARK_INVALID_ARGUMENT;
+	}
 
+	for (uint32 level = 0; level < 5; level++) {
 		fits12[level] = latencies[level] != 0
 			&& primary[level] <= maximums12.primary
 			&& (!state.spriteEnabled || sprite[level] <= maximums12.sprite)
@@ -254,22 +273,40 @@ haswell_calculate_watermark_state(
 			&& primary[level] <= maximums56.primary
 			&& (!state.spriteEnabled || sprite[level] <= maximums56.sprite)
 			&& (!state.cursorEnabled || cursor[level] <= maximums56.cursor);
-
-		if (fbc[level] > maximums12.fbc
-			|| fbc[level] > maximums56.fbc) {
-			fbcFits = false;
-		}
 	}
+
+	haswell_watermark_lp_selection selection12 = {};
+	haswell_watermark_lp_selection selection56 = {};
+	bool valid12 = haswell_select_low_power_watermarks(fits12,
+		configuration.memoryLatencyRegisterValues,
+		configuration.haswellAStep, selection12);
+	bool valid56 = false;
+	if (state.activePipeCount == 1 && state.spriteEnabled) {
+		valid56 = haswell_select_low_power_watermarks(fits56,
+			configuration.memoryLatencyRegisterValues,
+			configuration.haswellAStep, selection56);
+	} else {
+		selection56 = selection12;
+	}
+
+	bool fbcFits12 = anyFBC && fbcArithmeticValid
+		&& haswell_low_power_fbc_fits_selection(selection12, fbc,
+			maximums12.fbc);
+	bool fbcFits56 = anyFBC && fbcArithmeticValid
+		&& haswell_low_power_fbc_fits_selection(selection56, fbc,
+			maximums56.fbc);
 
 	if (!haswell_choose_watermark_partition(fits12, fits56,
 			configuration.memoryLatencyRegisterValues,
 			state.activePipeCount, state.spriteEnabled,
-			configuration.haswellAStep, fbcFits, fbcFits,
+			configuration.haswellAStep, fbcFits12, fbcFits56,
 			state.partition, state.lowPowerSelection)) {
 		return HASWELL_WATERMARK_INVALID_ARGUMENT;
 	}
 
-	state.fbcEnabled = anyFBC && fbcFits
+	bool selectedFBCFits = state.partition
+		== HASWELL_WATERMARK_PARTITION_5_6 ? fbcFits56 : fbcFits12;
+	state.fbcEnabled = anyFBC && selectedFBCFits
 		&& haswell_low_power_highest_enabled_level(
 			state.lowPowerSelection) != 0;
 	for (uint32 lp = 0; lp < 3; lp++) {

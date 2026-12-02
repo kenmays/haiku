@@ -1,0 +1,138 @@
+/*
+ * Copyright 2026, Haiku, Inc. All Rights Reserved.
+ * Distributed under the terms of the MIT License.
+ *
+ * Haswell Gen7.5 display sprite-plane lifecycle.
+ */
+
+#include "accelerant.h"
+
+#include <Debug.h>
+
+
+/*
+ * The caller must hold shared_info->accelerant_lock.  The vblank semaphore
+ * is shared rather than per-pipe, so this implementation deliberately
+ * requires one unambiguous, active A/B display route.
+ */
+static status_t
+validate_sprite_route(pipe_index pipeIndex)
+{
+	if (pipeIndex != INTEL_PIPE_A && pipeIndex != INTEL_PIPE_B)
+		return B_NOT_SUPPORTED;
+
+	Pipe* pipe = NULL;
+	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
+		if (gInfo->pipes[i] != NULL
+			&& gInfo->pipes[i]->Index() == pipeIndex) {
+			if (pipe != NULL)
+				return B_BAD_DATA;
+			pipe = gInfo->pipes[i];
+		}
+	}
+	if (pipe == NULL || !pipe->IsEnabled())
+		return B_BUSY;
+
+	uint32 owners = 0;
+	for (uint32 i = 0; i < gInfo->port_count; i++) {
+		Port* port = gInfo->ports[i];
+		if (port == NULL || !port->IsConnected())
+			continue;
+		if (port->GetPipe() == pipe)
+			owners++;
+	}
+
+	// Multiple connectors may be mirrored from one pipe in the general
+	// display code. Until per-pipe vblank tracking exists, sprite retirement
+	// refuses that ambiguous route rather than assuming which retrace fired.
+	return owners == 1 ? B_OK : B_BUSY;
+}
+
+
+status_t
+intel_haswell_sprite_retire(void)
+{
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
+	uint32 state = sharedInfo.haswell_sprite_state;
+	if (state == HASWELL_SPRITE_DISABLED)
+		return B_OK;
+
+	if (state != HASWELL_SPRITE_ACTIVE
+		&& state != HASWELL_SPRITE_DISABLING
+		&& state != HASWELL_SPRITE_PINNED) {
+		return B_BAD_DATA;
+	}
+
+	pipe_index pipeIndex = (pipe_index)sharedInfo.haswell_sprite_pipe;
+	status_t status = validate_sprite_route(pipeIndex);
+	if (status != B_OK) {
+		ERROR("%s: refusing to retire sprite on unverified pipe %u: %" B_PRId32 "\n",
+			__func__, (uint32)pipeIndex, status);
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		return status;
+	}
+
+	uint32 control;
+	uint32 surface;
+	if (pipeIndex == INTEL_PIPE_A) {
+		control = HASWELL_SPRITE_A_CONTROL;
+		surface = HASWELL_SPRITE_A_SURFACE;
+	} else {
+		control = HASWELL_SPRITE_B_CONTROL;
+		surface = HASWELL_SPRITE_B_SURFACE;
+	}
+
+	// Haswell sprite updates are double-buffered. Clear control, then write
+	// the surface register to arm the disable at the next vblank. The surface
+	// read is the posting read for both writes.
+	sharedInfo.haswell_sprite_state = HASWELL_SPRITE_DISABLING;
+	write32(control, 0);
+	write32(surface, 0);
+	(void)read32(surface);
+
+	if ((read32(control) & HASWELL_SPRITE_ENABLE) != 0) {
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		return B_ERROR;
+	}
+
+	status = wait_for_vblank();
+	if (status != B_OK) {
+		// The plane may still be fetching the old allocation. Keep it pinned;
+		// never free memory when the latch point cannot be confirmed.
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		ERROR("%s: vblank not confirmed; sprite buffer remains pinned (%" B_PRId32 ")\n",
+			__func__, status);
+		return status;
+	}
+
+	addr_t bufferBase = sharedInfo.haswell_sprite_buffer_base;
+	uint32 bufferSize = sharedInfo.haswell_sprite_buffer_size;
+	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
+	uint64 offset = bufferBase >= apertureBase
+		? (uint64)(bufferBase - apertureBase) : ~(uint64)0;
+
+	if (bufferBase != 0) {
+		if (bufferSize == 0 || sharedInfo.graphics_memory == NULL
+			|| offset != sharedInfo.haswell_sprite_buffer_offset
+			|| offset > sharedInfo.graphics_memory_size
+			|| bufferSize > sharedInfo.graphics_memory_size - offset
+			|| (offset & 0xfff) != 0) {
+			// Hardware is disabled, but the allocation metadata is not safe
+			// enough to release. Preserve it for diagnosis/recovery.
+			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+			return B_BAD_DATA;
+		}
+		intel_free_memory(bufferBase);
+	}
+
+	sharedInfo.haswell_sprite_buffer_base = 0;
+	sharedInfo.haswell_sprite_buffer_offset = 0;
+	sharedInfo.haswell_sprite_buffer_size = 0;
+	sharedInfo.haswell_sprite_stride = 0;
+	sharedInfo.haswell_sprite_pipe = INTEL_PIPE_ANY;
+	sharedInfo.haswell_sprite_state = HASWELL_SPRITE_DISABLED;
+	return B_OK;
+}

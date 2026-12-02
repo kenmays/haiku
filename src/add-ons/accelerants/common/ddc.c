@@ -203,7 +203,7 @@ ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid,
 		0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00
 	};
 	if (memcmp(raw[0].header.pad, kEDIDHeader, sizeof(kEDIDHeader)) != 0) {
-		TRACE("%s: invalid EDID base-block header\\n", __func__);
+		TRACE("%s: invalid EDID base-block header\n", __func__);
 		return B_BAD_DATA;
 	}
 

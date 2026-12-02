@@ -147,3 +147,27 @@ The Haswell Gen7.5 sprite-plane control format field documents packed YUV 4:2:2,
 - Intel 4th Gen Core graphics developer guide: https://www.intel.com/content/dam/develop/external/us/en/documents/4th-gen-core-graphics-dev-guide-166010.pdf
 - Haiku kernel driver source: `src/add-ons/kernel/drivers/graphics/intel_extreme/`
 - Haiku accelerant source: `src/add-ons/accelerants/intel_extreme/`
+
+
+## Follow-up hardening: allocator alignment and vblank result
+
+The accelerant's graphics-memory ioctl already carries a 32-bit `alignment` field. The kernel ioctl handler forwards that field to the GART allocator, but the accelerant helper previously forced it to zero. The helper now accepts an optional explicit alignment and forwards it unchanged. It rejects zero-sized and greater-than-32-bit allocations rather than silently truncating the size field. Existing call sites retain the zero-alignment default; a future Haswell sprite allocation must explicitly request 4096-byte alignment and validate the returned aperture offset.
+
+The existing `wait_for_vblank()` helper previously discarded the result of `acquire_sem_etc()`. It now returns `status_t`, preserving the bounded 21 ms wait result so a Haswell plane path can distinguish a completed retrace from timeout/interruption. Existing callers may ignore the result, but sprite enable/disable and buffer retirement must check for `B_OK` and must not free a surface when the wait fails.
+
+### Verified integration constraints from the current source
+
+- `Port::GetPipe()` and `Pipe::Index()` are available. The accelerant assigns connected ports to pipes in its port-probing flow, including possible Pipe C assignment on generation 7.5. A Haswell sprite selector must enumerate connected ports, reject null/disabled pipes, accept only A or B, and reject duplicate/ambiguous ownership rather than assuming the first connected port is authoritative.
+- `Pipe::IsEnabled()` reads the pipe enable bit; it does not prove that a particular port/pipe route is unique. Route validation must use the port assignments as well.
+- The shared-info area is zeroed by the kernel before publication. The primary accelerant initializes and destroys `accelerant_lock`; clones share the same shared-info area but do not own lock teardown. Sprite state therefore belongs in `intel_shared_info`, protected by that existing shared lock, and must be retired by the primary before shared lock destruction.
+- The current `intel_set_display_mode()` acquires `accelerant_lock`, powers the display down, and frees the old framebuffer early in the transition. Haswell sprite disable/retirement must be inserted after acquiring this lock and before that framebuffer free. It must fail closed if disable cannot be confirmed.
+- The existing retrace semaphore is shared, but `wait_for_vblank()` does not identify which pipe generated the event. It is adequate only for a single, already validated active display route; multi-display sprite arbitration needs per-pipe retrace confirmation or a stricter restriction to a single active display.
+
+### Remaining blockers before advertising Haswell overlay
+
+1. Add a dedicated Haswell sprite implementation and shared lifecycle state; do not reuse legacy `overlay_registers` or overlay-flip ring commands.
+2. Add checked 4 KiB-aligned allocation for sprite surfaces and verify the returned aperture/GGTT offset is in range, aligned, and representable by the hardware surface register.
+3. Validate one connected, enabled A/B pipe and reject Pipe C, disabled pipes, multiple candidate pipes, or a sprite plane already owned by firmware/another client.
+4. Restrict initial operation to verified linear formats, no scaling, no rotation, and bounded source/destination rectangles. Do not advertise colorspaces until the Haiku byte-order mapping is confirmed.
+5. Implement checked enable/disable programming, posting reads, retrace result checks, deferred retirement on timeout, and mode-change/primary-teardown integration.
+6. Add arithmetic/lifecycle tests, build the accelerant and kernel driver, and run on physical 8086:0412 hardware. None of those validation stages is complete yet.

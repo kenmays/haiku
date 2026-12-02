@@ -238,7 +238,7 @@ Port::GetEDID(edid1_info* edid, bool forceRead)
 			fEDIDState = ddc2_read_edid1(&bus, &fEDIDInfo, NULL, NULL);
 
 		if (fEDIDState == B_OK) {
-			TRACE("%s: found EDID/E-EDID information!\\n", PortName());
+			TRACE("%s: found EDID/E-EDID information!\n", PortName());
 			edid_dump(&fEDIDInfo);
 		}
 	}
@@ -672,7 +672,7 @@ nextWrite:
 	if (readBuffer != NULL) {
 		message.address = slaveAddress;
 		message.buffer = NULL;
-		message.request = DP_AUX_I2C_READ;
+		message.request = DP_AUX_I2C_READ | DP_AUX_I2C_MOT;
 		message.size = 0;
 		ssize_t result = _DpAuxTransfer(&message);
 		if (result < 0)

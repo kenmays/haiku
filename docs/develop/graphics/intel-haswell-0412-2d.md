@@ -721,3 +721,20 @@ Regression tests cover the successful latch, a live-surface mismatch, a
 staged-surface mismatch, and a disabled staged control word. The helper is
 not yet wired into an enable/configure path; Haswell overlay allocation and
 configuration remain disabled, and this test has not been compiled or run.
+
+
+### Checked sprite backing-store layout
+
+Added `haswell_compute_sprite_allocation_layout()` to calculate the allocation
+that a future native configure path must request. It accepts only the already
+verified `B_RGB32` and `B_YCbCr422` mappings, enforces the 4096-pixel
+dimension limit and even packed-YUYV width, rounds row stride up to the
+hardware's 64-byte boundary, enforces the 16 KiB unscaled stride limit, and
+rejects allocation sizes that cannot fit the 32-bit graphics-memory ioctl.
+
+The helper returns stride and total allocation size; the caller must still
+request a 4 KiB-aligned graphics allocation, validate the returned aperture
+range, initialize/copy pixels, and build the descriptor from the actual
+allocator result. It does not allocate memory or program hardware. Tests
+cover 1080p RGB, padded RGB rows, packed YUYV, odd YUYV width, maximum stride,
+oversized width, and unsupported formats. They have not been compiled or run.

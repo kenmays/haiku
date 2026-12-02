@@ -14,7 +14,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -76,11 +76,11 @@ main()
 		!haswell_sprite_can_retire(HASWELL_SPRITE_DISABLED));
 
 	if (sFailures != 0) {
-		printf("%ld Haswell sprite lifecycle test(s) failed\\n",
+		printf("%ld Haswell sprite lifecycle test(s) failed\n",
 			(long)sFailures);
 		return 1;
 	}
 
-	printf("Haswell sprite lifecycle tests passed\\n");
+	printf("Haswell sprite lifecycle tests passed\n");
 	return 0;
 }

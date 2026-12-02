@@ -287,3 +287,18 @@ Reference implementation: Linux i915 intel_sprite.c, Haswell sprite control and 
 https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/3c730b1041aefa2a92b96fcba9db237d28585922/drivers/gpu/drm/i915/intel_sprite.c
 
 Current state: safe legacy-path isolation and conservative retirement are implemented; native sprite enable/configure, a public token/buffer API, reliable per-pipe vblank completion, format byte-order tests, and physical HD 4600 validation remain outstanding.
+
+## Haswell PRM source correction and Pipe C audit (2026-12-02)
+
+The register-level source list now points to the actual Haswell Volume 11a Display PRM, rather than relying on the older Ivy Bridge display-volume PDF as a Haswell authority:
+
+- Haswell PRM Volume 11a: Display (2013): https://kiwitree.net/~lina/intel-gfx-docs/prm/hsw/intel-gfx-prm-osrc-hsw-display.pdf
+- Intel's official Haswell PRM landing page and downloadable volumes: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-core-processor-2013.html
+
+Important architectural qualification: the Haswell PRM describes three display pipes (A, B, and C) and states that each display pipe contains a primary plane, a sprite plane, and a cursor. It also documents up to three simultaneous displays and four primary-or-sprite planes in its display-resolution capability examples. Therefore the earlier blanket statement that Haswell has only A/B sprite planes is not established by the PRM's architecture description and must not be repeated as a hardware fact.
+
+The current Haiku implementation still deliberately accepts only A/B. This is a conservative software restriction, not a claim that Pipe C lacks a sprite plane. The exact Pipe C sprite register addresses, their register-block mapping, and any stepping/product restrictions must be verified against the Haswell register-level PRM and corroborated against platform-specific upstream i915 definitions before Pipe C is enabled. Until that audit is complete, Pipe C remains unsupported and no C register address may be derived by extrapolating the A/B offsets.
+
+The same Haswell PRM also explicitly warns that transitions from one enabled pipe to multiple enabled pipes require a plane-enable workaround: when enabling planes after the second pipe is enabled, wait at least two vertical-blank starts on the first pipe before enabling planes on the second. This is additional evidence that the current single-enabled-pipe restriction is conservative and that multi-pipe sprite support cannot be enabled merely by adding a Pipe C register selector. The relevant sequencing and arbitration must be implemented and tested as a separate step.
+
+This source correction does not change runtime behavior, advertise an overlay, or authorize any new MMIO writes. The native sprite path remains disabled pending exact register mapping, format ABI proof, per-pipe vblank completion, watermark/bandwidth handling, and physical HD 4600 validation.

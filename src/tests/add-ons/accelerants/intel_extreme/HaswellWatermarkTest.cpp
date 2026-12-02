@@ -46,6 +46,34 @@ main()
 			0xffffffffU, 0xffffffffU, 0xffffffffU, watermark)
 			== HASWELL_WATERMARK_OVERFLOW);
 
+	uint32 adjustedRate = 0;
+	CHECK("apply panel fitter downscale adjustment",
+		haswell_adjust_watermark_pixel_rate(148500, 1920, 1080, 1700,
+			964, false, adjustedRate) == HASWELL_WATERMARK_OK
+			&& adjustedRate == 187900);
+	CHECK("apply progressive-fetch interlace adjustment",
+		haswell_adjust_watermark_pixel_rate(148500, 1920, 1080, 1920,
+			1080, true, adjustedRate) == HASWELL_WATERMARK_OK
+			&& adjustedRate == 297000);
+	CHECK("do not reduce rate for panel fitter upscaling",
+		haswell_adjust_watermark_pixel_rate(148500, 1920, 1080, 2000,
+			1200, false, adjustedRate) == HASWELL_WATERMARK_OK
+			&& adjustedRate == 148500);
+
+	uint32 latencies[5] = {};
+	uint64 sskpd = ((uint64)10 << 56) | ((uint64)5 << 32)
+		| ((uint64)4 << 20) | ((uint64)3 << 12) | ((uint64)2 << 4) | 7;
+	CHECK("decode SSKPD latency fields",
+		haswell_decode_watermark_latencies(sskpd, latencies)
+			&& latencies[0] == 10 && latencies[1] == 10
+			&& latencies[2] == 15 && latencies[3] == 20
+			&& latencies[4] == 25);
+	CHECK("fall back to old WM0 when new WM0 is zero",
+		haswell_decode_watermark_latencies((uint64)7, latencies)
+			&& latencies[0] == 7);
+	CHECK("reject null SSKPD output",
+		!haswell_decode_watermark_latencies((uint64)0, NULL));
+
 	// Intel Volume 11b Method 1 example: 108 MHz, 4 Bpp, 7.5 us.
 	CHECK("calculate Intel Method 1 example",
 		haswell_compute_sprite_watermark(108000, 2200, 1920, 4, 75,

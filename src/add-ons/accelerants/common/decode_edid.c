@@ -276,6 +276,9 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 	edid->cta_block.underscan |= raw->underscan;
 
 	for (i = 4; i < dataBlockEnd;) {
+		// A zero tag marks padding/end of the CTA data-block collection.
+		if (((const uint8*)raw)[i] == 0)
+			break;
 		cta_data_block* block = (cta_data_block*)&((uint8*)raw)[i];
 		uint32 blockSize = (uint32)block->length + 1;
 		if (blockSize > dataBlockEnd - i)

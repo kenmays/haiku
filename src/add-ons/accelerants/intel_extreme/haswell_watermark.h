@@ -65,6 +65,106 @@ haswell_watermark_ceil_divide(uint64 numerator, uint64 denominator)
 }
 
 
+
+static inline uint64
+haswell_watermark_gcd(uint64 left, uint64 right)
+{
+	while (right != 0) {
+		uint64 remainder = left % right;
+		left = right;
+		right = remainder;
+	}
+	return left;
+}
+
+
+/*
+ * Apply the Haswell Volume 11b pixel-rate adjustments without intermediate
+ * truncation. PF-ID doubles the rate. Panel-fitter downscale multiplies by
+ * max(pipe source, fitter window) / fitter window independently for each
+ * dimension; upscaling never reduces the rate below the base rate.
+ */
+static inline haswell_watermark_result
+haswell_adjust_watermark_pixel_rate(uint32 basePixelRateKHz,
+	uint32 pipeWidth, uint32 pipeHeight, uint32 fitterWidth,
+	uint32 fitterHeight, bool progressiveFetchInterlace,
+	uint32& adjustedPixelRateKHz)
+{
+	if (basePixelRateKHz == 0 || pipeWidth == 0 || pipeHeight == 0
+		|| fitterWidth == 0 || fitterHeight == 0) {
+		return HASWELL_WATERMARK_INVALID_ARGUMENT;
+	}
+
+	uint64 numerator[4] = {
+		basePixelRateKHz,
+		pipeWidth > fitterWidth ? pipeWidth : 1,
+		pipeHeight > fitterHeight ? pipeHeight : 1,
+		progressiveFetchInterlace ? 2 : 1
+	};
+	uint64 denominator[2] = {
+		pipeWidth > fitterWidth ? fitterWidth : 1,
+		pipeHeight > fitterHeight ? fitterHeight : 1
+	};
+
+	// Reduce the rational factors before multiplying so ordinary display
+	// timing values remain exact without requiring compiler-specific 128-bit
+	// integer support.
+	for (uint32 i = 0; i < 4; i++) {
+		for (uint32 j = 0; j < 2; j++) {
+			uint64 divisor = haswell_watermark_gcd(numerator[i],
+				denominator[j]);
+			numerator[i] /= divisor;
+			denominator[j] /= divisor;
+		}
+	}
+
+	uint64 rateNumerator = 1;
+	for (uint32 i = 0; i < 4; i++) {
+		if (!haswell_watermark_multiply(rateNumerator, numerator[i],
+				rateNumerator)) {
+			return HASWELL_WATERMARK_OVERFLOW;
+		}
+	}
+
+	uint64 rateDenominator;
+	if (!haswell_watermark_multiply(denominator[0], denominator[1],
+			rateDenominator) || rateDenominator == 0) {
+		return HASWELL_WATERMARK_OVERFLOW;
+	}
+
+	uint64 adjustedRate = haswell_watermark_ceil_divide(rateNumerator,
+		rateDenominator);
+	if (adjustedRate == 0 || adjustedRate > 0xffffffffULL)
+		return HASWELL_WATERMARK_OVERFLOW;
+
+	adjustedPixelRateKHz = (uint32)adjustedRate;
+	return HASWELL_WATERMARK_OK;
+}
+
+
+/*
+ * Decode SSKPD memory latencies into 0.1 microsecond units:
+ * WM0 uses New WM0 [63:56] when nonzero, otherwise Old WM0 [3:0].
+ * WM1 [11:4], WM2 [19:12], WM3 [28:20], and WM4 [40:32] are
+ * encoded in 0.5 microsecond units.
+ */
+static inline bool
+haswell_decode_watermark_latencies(uint64 sskpd, uint32 latencies[5])
+{
+	if (latencies == NULL)
+		return false;
+
+	uint32 newWM0 = (uint32)((sskpd >> 56) & 0xff);
+	uint32 oldWM0 = (uint32)(sskpd & 0xf);
+	latencies[0] = newWM0 != 0 ? newWM0 : oldWM0;
+	latencies[1] = (uint32)((sskpd >> 4) & 0xff) * 5;
+	latencies[2] = (uint32)((sskpd >> 12) & 0xff) * 5;
+	latencies[3] = (uint32)((sskpd >> 20) & 0x1ff) * 5;
+	latencies[4] = (uint32)((sskpd >> 32) & 0x1ff) * 5;
+	return true;
+}
+
+
 static inline haswell_watermark_result
 haswell_compute_sprite_watermark(uint32 pixelRateKHz, uint32 htotal,
 	uint32 sourceWidth, uint32 bytesPerPixel, uint32 memoryLatencyTenthUs,

@@ -53,6 +53,7 @@ main()
 	uint8* displayID = (uint8*)&raw[3];
 	displayID[0] = 0x70;
 	displayID[1] = 0x20;
+	displayID[2] = 2;
 	displayID[4] = 2;
 
 	edid1_info decoded;
@@ -67,7 +68,8 @@ main()
 		return fail("CTA detailed timing was not decoded");
 	if (decoded.displayid_block.tag != 0x70
 		|| decoded.displayid_block.version != 0x20
-		|| decoded.displayid_block.extension_count != 2) {
+		|| decoded.displayid_block.extension_count != 2
+		|| decoded.displayid_block.payload_length != 2) {
 		return fail("DisplayID extension metadata was not decoded");
 	}
 
@@ -119,6 +121,15 @@ main()
 	edid_decode_extended(&decoded, raw, 1);
 	if (decoded.cta_block.num_data_blocks != 8)
 		return fail("CTA data-block destination capacity was not enforced");
+
+	// DisplayID payload lengths that overlap the checksum byte are invalid.
+	memset(&raw[1], 0, sizeof(raw[1]));
+	uint8* malformedDisplayID = (uint8*)&raw[1];
+	malformedDisplayID[0] = 0x70;
+	malformedDisplayID[2] = 123;
+	edid_decode_extended(&decoded, raw, 1);
+	if (decoded.displayid_block.tag != 0)
+		return fail("out-of-bounds DisplayID payload length was accepted");
 
 	printf("E-EDID extension decoder tests passed\n");
 	return 0;

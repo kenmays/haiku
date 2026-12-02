@@ -48,13 +48,22 @@ static status_t
 get_haswell_cursor_surface(uint32& graphicsAddress)
 {
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
-	uint64 address = (uint64)sharedInfo.physical_cursor_memory;
-	if (sharedInfo.cursor_memory == NULL
-		|| !haswell_cursor_validate_surface(address,
+	addr_t base = (addr_t)sharedInfo.cursor_memory;
+	addr_t aperture = (addr_t)sharedInfo.graphics_memory;
+	uint32 apertureSize = sharedInfo.graphics_memory_size;
+	if (base == 0 || aperture == 0 || base < aperture)
+		return B_BAD_DATA;
+
+	uint64 offset = (uint64)(base - aperture);
+	if (offset > apertureSize
+		|| HASWELL_CURSOR_BYTES > apertureSize - offset
+		|| !haswell_cursor_validate_surface(offset,
 			HASWELL_CURSOR_BYTES))
 		return B_BAD_DATA;
 
-	graphicsAddress = (uint32)address;
+	// CUR_BASE takes a GGTT graphics address (the aperture offset), not the
+	// CPU physical address of the backing pages.
+	graphicsAddress = (uint32)offset;
 	return B_OK;
 }
 

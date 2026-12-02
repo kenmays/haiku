@@ -1,0 +1,106 @@
+# Intel Haswell 8086:0412 2D/display driver work plan
+
+Status: engineering baseline; not a claim of completed hardware acceleration.
+
+## Hardware identity
+
+- PCI vendor/device: `8086:0412`
+- Intel device-table name in this tree: `Haswell GT2 Desktop`
+- Graphics family: Haswell, Gen7.5 / GT2
+- The device is already present in `src/add-ons/kernel/drivers/graphics/intel_extreme/driver.cpp` and maps to `INTEL_MODEL_HAS`.
+- Do not add a duplicate PCI driver or replace the existing Intel driver. Extend `intel_extreme` and its accelerant.
+
+## Existing implementation found in this repository
+
+- Kernel driver: `src/add-ons/kernel/drivers/graphics/intel_extreme/`
+- Accelerant: `src/add-ons/accelerants/intel_extreme/`
+- Shared hardware definitions: `headers/private/graphics/intel_extreme/intel_extreme.h`
+- Haswell is generation 7 in `DeviceType::Generation()`; `DeviceType::HasDDI()` returns true for the Haswell group.
+- The accelerant already has a command-ring engine in `engine.cpp`, including screen-to-screen blit, solid rectangle fill, and invert rectangle commands.
+- The accelerant already has overlay allocation, capability, constraints, and show/hide code in `overlay.cpp`. That implementation uses the legacy overlay-flip command path for non-i965 devices. It must not be assumed to be the Haswell sprite-plane implementation without checking the Haswell display-plane register model.
+- Therefore this work is a Haswell-specific hardening/feature-completion effort, not a new blank driver.
+
+## Scope and compatibility rules
+
+1. Preserve all existing Intel device IDs and generation paths.
+2. Keep Haswell selection behind `INTEL_MODEL_HAS` / `INTEL_GROUP_HAS`; do not widen a Gen7.5 register path to unrelated generations.
+3. Do not advertise an overlay format or scaling ratio until the actual Haswell plane format/stride/offset restrictions have been verified.
+4. Retain software fallback for every unsupported 2D operation.
+5. Do not enable speculative MMIO writes, guessed register offsets, or unverified power/clock sequencing.
+6. Synchronize GPU writes, CPU mappings, display scanout, and overlay buffer lifetime. Do not free a buffer while a plane or ring command can still reference it.
+
+## Display output and resolution targets
+
+Intel's published HD Graphics 4600 specification lists up to three displays, with SKU/platform/board dependent outputs. Published maxima for the HD Graphics 4600 include:
+
+| Output | Published maximum |
+|---|---:|
+| DisplayPort | 3840 x 2160 @ 60 Hz |
+| eDP | 3840 x 2160 @ 60 Hz |
+| HDMI | 4096 x 2304 @ 24 Hz |
+| VGA | 1920 x 1200 @ 60 Hz |
+
+These are GPU/processor capability ceilings, not guaranteed modes for every motherboard. Actual modes must be filtered by detected connector, VBT routing, EDID, link rate, pixel clock, pipe/transcoder constraints, and simultaneous-display bandwidth. Do not hard-code a universal 4K mode list.
+
+Recommended mode-validation coverage: 640x480, 800x600, 1024x768, 1280x720, 1366x768, 1600x900, 1920x1080, 1920x1200, 2560x1440, 2560x1600, and 3840x2160 at only those refresh rates accepted by the connector/link/EDID validation. HDMI 4K at 24 Hz must not be represented as 4K60.
+
+Framebuffer storage targets:
+- Primary format: Haiku `B_RGB32` (validate byte order against the existing accelerant and display plane).
+- Also retain existing supported depths where the hardware path supports them.
+- Compute pitch and allocation with checked arithmetic and required hardware alignment; do not infer pitch from visible width.
+- Test 1-, 2-, and 3-buffer memory footprints, including alignment and reserved graphics memory.
+
+## 2D acceleration work
+
+The existing BLT ring path should be audited before new commands are introduced.
+
+Required work:
+- Validate source/destination rectangles and clip to the active virtual framebuffer.
+- Check arithmetic overflow in right/bottom calculations before forming BLT packet coordinates.
+- Confirm pixel format, pitch, tiling mode, and surface base for Haswell.
+- Handle overlapping screen-to-screen copies with the correct direction or a safe fallback.
+- Ensure ring space waits have a bounded timeout and report a failure rather than submitting a partially formed packet.
+- Add a completion/fence mechanism for engine sync; an emitted flush alone is not proof that GPU work has completed.
+- Keep unsupported alpha compositing, pattern operations, and color expansion on the software path until explicitly implemented and tested.
+
+## Overlay work
+
+Separate the old overlay engine path from Haswell display sprite-plane support.
+
+Before advertising overlay support on Haswell:
+- Identify the correct Haswell plane(s) and pipe association.
+- Read and document the plane control, stride, surface, offset, source-size, destination-position, and scaler register definitions from the Haswell programming reference.
+- Validate supported pixel formats and chroma ordering from the plane format field.
+- Validate even-width/chroma alignment for packed 4:2:2 and plane alignment for planar/semi-planar formats.
+- Implement clipping, scaling bounds, color conversion, and buffer lifetime rules.
+- Use vblank/flip completion and explicit GPU/CPU cache synchronization.
+- Expose only one overlay if the hardware/resource arbitration allows one; do not promise multiple independent overlays.
+
+Initial conservative overlay format candidates to validate against the Haswell plane format register: YUY2/UYVY and XRGB/ARGB formats. NV12 is not to be advertised until its plane support and UV plane addressing are confirmed. The existing legacy overlay code's `B_YCbCr422` support is not by itself proof of Haswell sprite-plane support.
+
+## Implementation sequence
+
+1. Baseline: build the current `intel_extreme` kernel driver and accelerant unchanged; record current behavior on 8086:0412.
+2. Instrumentation: capture PCI config, BAR sizes, VBT, PCH ID, register blocks, pipe/plane state, EDID, and current mode list.
+3. BLT hardening: add clipping/overflow validation, correct overlap handling, and reliable completion/error reporting.
+4. Haswell display validation: verify connector routing, pipe/transcoder/plane state, and mode filtering against EDID and link limits.
+5. Sprite-plane overlay: implement only after register/format restrictions are verified; keep legacy overlay code intact for older supported generations.
+6. Add tests and hardware logs; only then enable the feature flags for Haswell.
+
+## Acceptance tests
+
+- Driver binds to 8086:0412 and reports Haswell GT2 Desktop.
+- No regressions on existing Intel IDs/generations.
+- Modes rejected when EDID, connector, clock, or link bandwidth cannot support them.
+- Fill, invert, and screen blit pass boundary, clipping, overlap, and high-resolution tests.
+- Engine synchronization completes or returns a bounded error; no indefinite spin.
+- Overlay is not advertised until the correct Haswell plane implementation is active.
+- Overlay tests cover YUY2/UYVY ordering, alignment, clipping, scaling, vblank flips, teardown, and concurrent display mode changes.
+- Suspend/resume and mode changes leave no stale DMA, ring, or plane references.
+
+## References
+
+- Intel HD Graphics 4600 product specifications: https://www.intel.com/content/www/us/en/products/sku/77495/intel-core-i74770-processor-8m-cache-up-to-3-90-ghz/specifications.html
+- Intel 4th Gen Core graphics developer guide: https://www.intel.com/content/dam/develop/external/us/en/documents/4th-gen-core-graphics-dev-guide-166010.pdf
+- Haiku kernel driver source: `src/add-ons/kernel/drivers/graphics/intel_extreme/`
+- Haiku accelerant source: `src/add-ons/accelerants/intel_extreme/`

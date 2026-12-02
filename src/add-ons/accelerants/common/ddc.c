@@ -163,9 +163,9 @@ ddc2_init_timing(i2c_bus *bus)
 
 
 /*
- * Read one 128-byte E-EDID extension block. Block 1 uses segment 0,
- * offset 0x80; subsequent blocks use the DDC segment pointer (slave 0x30)
- * and offsets 0x00/0x80. The segment pointer is required for block 2+.
+ * Read one 128-byte E-EDID extension block. Block 1 is directly addressed
+ * with offset 0x80. Blocks 2+ use the DDC segment pointer (slave 0x30) and
+ * offsets 0x00/0x80 at EDID slave 0x50.
  */
 static status_t
 ddc2_read_edid_extension(const i2c_bus *bus, uint32 block, uint8 *buffer)

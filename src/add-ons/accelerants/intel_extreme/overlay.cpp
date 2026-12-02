@@ -13,6 +13,7 @@
 #include "accelerant.h"
 #include "accelerant_protos.h"
 #include "commands.h"
+#include "haswell_sprite_format.h"
 
 #include <Debug.h>
 #include <math.h>
@@ -310,6 +311,97 @@ hide_overlay(void)
 //	#pragma mark -
 
 
+static const uint32 kHaswellSpriteOverlayMagic = 0x48535753;
+
+
+static const overlay_buffer*
+allocate_haswell_sprite_overlay_buffer(color_space colorSpace, uint16 width,
+	uint16 height)
+{
+	haswell_sprite_allocation_layout layout;
+	if (haswell_compute_sprite_allocation_layout(colorSpace, width, height,
+			layout) != HASWELL_SPRITE_VALID) {
+		return NULL;
+	}
+
+	overlay* sprite = (overlay*)calloc(1, sizeof(overlay));
+	if (sprite == NULL)
+		return NULL;
+
+	Autolock locker(gInfo->shared_info->accelerant_lock);
+	if (!locker.IsLocked()) {
+		free(sprite);
+		return NULL;
+	}
+
+	status_t status = intel_allocate_memory(layout.allocation_size,
+		B_APERTURE_NON_RESERVED, sprite->buffer_base, 4096);
+	if (status != B_OK) {
+		free(sprite);
+		return NULL;
+	}
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	sprite->buffer_offset = (uint32)(sprite->buffer_base
+		- (addr_t)sharedInfo.graphics_memory);
+	sprite->allocation_size = layout.allocation_size;
+	sprite->haswell_magic = kHaswellSpriteOverlayMagic;
+
+	sprite->buffer.space = colorSpace;
+	sprite->buffer.width = width;
+	sprite->buffer.height = height;
+	sprite->buffer.bytes_per_row = layout.stride;
+	sprite->buffer.buffer = (void*)sprite->buffer_base;
+	sprite->buffer.buffer_dma = (void*)(sharedInfo.physical_graphics_memory
+		+ sprite->buffer_offset);
+
+	// Give clients deterministic initial contents. The buffer remains
+	// directly CPU-addressable through the accelerant's mapped GART aperture.
+	memset(sprite->buffer.buffer, 0, layout.allocation_size);
+	return &sprite->buffer;
+}
+
+
+static status_t
+release_haswell_sprite_overlay_buffer(const overlay_buffer* buffer)
+{
+	if (buffer == NULL)
+		return B_BAD_VALUE;
+
+	overlay* sprite = (overlay*)buffer;
+	if (&sprite->buffer != buffer
+		|| sprite->haswell_magic != kHaswellSpriteOverlayMagic
+		|| sprite->buffer_base == 0 || sprite->allocation_size == 0) {
+		return B_BAD_VALUE;
+	}
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	// If this is the currently scanned-out allocation, only the verified
+	// retirement path may release it. On uncertainty it deliberately keeps
+	// the allocation pinned and the caller must retain the object.
+	if (sharedInfo.haswell_sprite_buffer_base == sprite->buffer_base
+		&& sharedInfo.haswell_sprite_state != HASWELL_SPRITE_DISABLED) {
+		status_t status = intel_haswell_sprite_retire();
+		if (status != B_OK)
+			return status;
+		sprite->buffer_base = 0;
+	} else {
+		status_t status = intel_free_memory_checked(sprite->buffer_base);
+		if (status != B_OK)
+			return status;
+		sprite->buffer_base = 0;
+	}
+
+	sprite->haswell_magic = 0;
+	free(sprite);
+	return B_OK;
+}
+
+
 uint32
 intel_overlay_count(const display_mode* mode)
 {
@@ -363,9 +455,10 @@ const overlay_buffer*
 intel_allocate_overlay_buffer(color_space colorSpace, uint16 width,
 	uint16 height)
 {
-	// Haswell uses native Gen7.5 sprite planes, never legacy overlay regs.
+	// Haswell sprite allocations use checked native-plane layout rules.
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return NULL;
+		return allocate_haswell_sprite_overlay_buffer(colorSpace, width,
+			height);
 
 	TRACE("%s(width %u, height %u, colorSpace %lu)\n", __func__, width,
 		height, colorSpace);
@@ -446,9 +539,9 @@ intel_allocate_overlay_buffer(color_space colorSpace, uint16 width,
 status_t
 intel_release_overlay_buffer(const overlay_buffer* buffer)
 {
-	// Haswell uses native Gen7.5 sprite planes, never legacy overlay regs.
+	// Release through the native sprite owner, not the legacy overlay engine.
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return B_NOT_SUPPORTED;
+		return release_haswell_sprite_overlay_buffer(buffer);
 
 	CALLED();
 

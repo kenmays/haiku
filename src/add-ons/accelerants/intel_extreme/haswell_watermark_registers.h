@@ -182,6 +182,7 @@ haswell_build_watermark_register_image(
 	const uint32 currentLineTime[HASWELL_WATERMARK_MAX_PIPES],
 	haswell_watermark_register_image& image)
 {
+	image = {};
 	if (state.activePipeCount == 0
 		|| state.activePipeCount > HASWELL_WATERMARK_MAX_PIPES
 		|| currentLineTime == NULL
@@ -202,7 +203,6 @@ haswell_build_watermark_register_image(
 	if (activePipeCount != state.activePipeCount)
 		return false;
 
-	image = {};
 	for (uint32 pipe = 0; pipe < HASWELL_WATERMARK_MAX_PIPES; pipe++) {
 		if (state.pipes[pipe].lineTimeEighthUs != 0) {
 			image.activePipeMask |= 1U << pipe;
@@ -336,8 +336,6 @@ haswell_build_watermark_write_plan(
 		}
 		previousLevelEnabled = enabled;
 	}
-
-	plan = {};
 
 	// Disable from the deepest LP state toward LP1.
 	for (int32 level = 2; level >= 0; level--) {

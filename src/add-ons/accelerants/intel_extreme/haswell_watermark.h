@@ -166,7 +166,7 @@ haswell_compute_watermark_line_time(uint32 pixelRateKHz, uint32 htotal,
 
 	uint64 numerator = (uint64)htotal * 8000;
 	uint64 value = (numerator + pixelRateKHz / 2) / pixelRateKHz;
-	if (value > 0x1ff)
+	if (value == 0 || value > 0x1ff)
 		return false;
 
 	lineTimeEighthUs = (uint32)value;

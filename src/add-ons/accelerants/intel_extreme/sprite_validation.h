@@ -89,13 +89,6 @@ haswell_validate_sprite_descriptor(
 		return HASWELL_SPRITE_INVALID_ALLOCATION;
 	}
 
-	uint64 rowBytes = (uint64)descriptor.width * bytesPerPixel;
-	if (descriptor.stride < rowBytes
-		|| descriptor.stride > HASWELL_SPRITE_STRIDE_MAX
-		|| (descriptor.stride & (HASWELL_SPRITE_STRIDE_ALIGNMENT - 1)) != 0) {
-		return HASWELL_SPRITE_INVALID_STRIDE;
-	}
-
 	// The SPR_SIZE fields are 12-bit, zero-based dimensions.
 	if (descriptor.width > 4096 || descriptor.height > 4096
 		|| descriptor.position_x > 0xffff
@@ -105,6 +98,13 @@ haswell_validate_sprite_descriptor(
 		|| descriptor.position_y + (uint64)descriptor.height
 			> descriptor.pipe_height) {
 		return HASWELL_SPRITE_INVALID_GEOMETRY;
+	}
+
+	uint64 rowBytes = (uint64)descriptor.width * bytesPerPixel;
+	if (descriptor.stride < rowBytes
+		|| descriptor.stride > HASWELL_SPRITE_STRIDE_MAX
+		|| (descriptor.stride & (HASWELL_SPRITE_STRIDE_ALIGNMENT - 1)) != 0) {
+		return HASWELL_SPRITE_INVALID_STRIDE;
 	}
 
 	// Prove the final visible byte is inside the allocation without allowing

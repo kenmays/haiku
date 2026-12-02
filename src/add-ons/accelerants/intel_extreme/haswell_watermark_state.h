@@ -190,13 +190,14 @@ haswell_calculate_watermark_state(
 			}
 
 			if (pipe.cursorEnabled) {
+				uint32 cursorValue;
 				result = haswell_compute_cursor_watermark(adjustedRate,
 					pipe.htotal, pipe.cursorWidth,
-					pipe.cursorBytesPerPixel, latencies[level], value);
+					pipe.cursorBytesPerPixel, latencies[level], cursorValue);
 				if (result != HASWELL_WATERMARK_OK)
 					return result;
-				if (value > cursor[level])
-					cursor[level] = value;
+				if (cursorValue > cursor[level])
+					cursor[level] = cursorValue;
 			}
 
 			if (pipe.fbcEnabled) {

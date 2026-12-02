@@ -675,8 +675,13 @@ intel_release_overlay(overlay_token overlayToken)
 	if (overlayToken != (overlay_token)gInfo->shared_info->overlay_token)
 		return B_BAD_VALUE;
 
-	atomic_and(&gInfo->shared_info->overlay_channel_used, 0);
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		status_t status = intel_haswell_sprite_hide();
+		if (status != B_OK)
+			return status;
+	}
 
+	atomic_and(&gInfo->shared_info->overlay_channel_used, 0);
 	return B_OK;
 }
 

@@ -34,7 +34,7 @@ main()
 	cta1[0] = 0x02;
 	cta1[1] = 0x03;
 	cta1[2] = 8;
-	cta1[3] = 0x40; // One native detailed timing.
+	cta1[3] = 0x11; // One native DTD and YCbCr 4:2:2 support.
 	cta1[4] = 0x41; // Video data block, one byte payload.
 	cta1[5] = 16;
 	cta1[8] = 0x01; // Non-zero pixel clock: one DTD is present.
@@ -45,7 +45,7 @@ main()
 	cta2[0] = 0x02;
 	cta2[1] = 0x03;
 	cta2[2] = 0;
-	cta2[3] = 0x80; // YCbCr 4:2:2 supported.
+	cta2[3] = 0x10; // YCbCr 4:2:2 supported.
 	cta2[4] = 0x41;
 	cta2[5] = 31;
 

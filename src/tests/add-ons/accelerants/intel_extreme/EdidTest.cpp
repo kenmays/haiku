@@ -91,6 +91,35 @@ main()
 		return fail("malformed CTA offset was not rejected");
 	}
 
-	printf("E-EDID extension decoder tests passed\n");
+	// A data block whose declared payload crosses the collection boundary
+	// must not be copied into the decoded structure.
+	memset(&raw[1], 0, sizeof(raw[1]));
+	cta1 = (uint8*)&raw[1];
+	cta1[0] = 0x02;
+	cta1[1] = 0x03;
+	cta1[2] = 7;
+	cta1[4] = 0x43; // Video data block with three payload bytes.
+	cta1[5] = 16;
+	cta1[6] = 31;
+	edid_decode_extended(&decoded, raw, 1);
+	if (decoded.cta_block.num_data_blocks != 0)
+		return fail("truncated CTA data block was accepted");
+
+	// The public decoded structure has a fixed eight-record capacity. More
+	// source blocks must be bounded without overwriting adjacent fields.
+	memset(&raw[1], 0, sizeof(raw[1]));
+	cta1 = (uint8*)&raw[1];
+	cta1[0] = 0x02;
+	cta1[1] = 0x03;
+	cta1[2] = 24;
+	for (int i = 0; i < 9; i++) {
+		cta1[4 + i * 2] = 0x41;
+		cta1[5 + i * 2] = (uint8)i;
+	}
+	edid_decode_extended(&decoded, raw, 1);
+	if (decoded.cta_block.num_data_blocks != 8)
+		return fail("CTA data-block destination capacity was not enforced");
+
+	printf("E-EDID extension decoder tests passed\\n");
 	return 0;
 }

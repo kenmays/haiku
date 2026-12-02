@@ -622,3 +622,8 @@ This still does not enable sprite scanout. The runtime must connect the register
 Added `haswell_power_well.h` to decode the Haswell global display power-well state in `PWR_WELL_CTL2`. The global display well uses index 15: request bit 31 and state bit 30. `validate_sprite_route()` now checks the state bit before reading pipe or sprite registers. If the well is off, retirement fails closed and keeps the sprite allocation pinned; it does not assume that an enabled pipe proves register access is live.
 
 The helper is read-only. It does not acquire the driver's power-well request bit or implement power-well reference counting. The active display pipe/firmware must keep the well powered for the guarded operation; the driver still needs a proper request/release lifecycle before it can claim full power-well ownership. Added `HaswellPowerWellTest.cpp` for request/state bit decoding and wired it into the Jamfile.
+
+
+### FBC eligibility across selected LP levels
+
+The system-wide watermark calculator now evaluates FBC representability against the LP levels each partition candidate would actually enable. An overflow at an unavailable or unselected deeper latency level no longer disables FBC for a shallower valid selection. The 1:2 and 5:6 candidates receive independent FBC eligibility values for the partition tie-break; after selection, only the chosen candidate controls ARB_CTL's FBC watermark-disable state. A regression case covers a WM4 FBC overflow where WM4 itself is not eligible for LP3, while the selected LP1/LP2/LP3 levels remain FBC-representable. This remains pure calculation/test code and has not been built or run on Haiku.

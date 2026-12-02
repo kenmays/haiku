@@ -403,11 +403,9 @@ release_haswell_sprite_overlay_buffer(const overlay_buffer* buffer)
 uint32
 intel_overlay_count(const display_mode* mode)
 {
-	// Haswell uses Gen7.5 display sprite planes, not the legacy overlay
-	// engine implemented in this file. Do not advertise an overlay until
-	// the dedicated Haswell sprite-plane path is implemented.
+	// One conservative native sprite plane is exposed on Haswell.
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return 0;
+		return 1;
 
 	// TODO: make this depending on the amount of RAM and the screen mode
 	// (and we could even have more than one when using 3D as well)
@@ -422,12 +420,13 @@ intel_overlay_supported_spaces(const display_mode* mode)
 		B_YCbCr422, 0};
 	static const uint32 kSupportedi965Spaces[] = {B_YCbCr422, 0};
 	static const uint32 kNoSupportedSpaces[] = {0};
+	static const uint32 kHaswellSpriteSpaces[] = {B_RGB32, B_YCbCr422, 0};
 	intel_shared_info &sharedInfo = *gInfo->shared_info;
 
-	// The formats below belong to the legacy overlay engine. They are not
-	// a declaration of Haswell sprite-plane format support.
+	// Only formats with an explicit Haswell memory-layout mapping are
+	// advertised by the native sprite plane.
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
-		return kNoSupportedSpaces;
+		return kHaswellSpriteSpaces;
 
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_96x))
 		return kSupportedi965Spaces;
@@ -563,9 +562,37 @@ status_t
 intel_get_overlay_constraints(const display_mode* mode,
 	const overlay_buffer* buffer, overlay_constraints* constraints)
 {
-	// Haswell uses native Gen7.5 sprite planes, never legacy overlay regs.
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return B_NOT_SUPPORTED;
+	// The native Haswell sprite path supports only unscaled, unclipped,
+	// feature-free 1:1 presentation.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		if (buffer == NULL || constraints == NULL
+			|| (buffer->space != B_RGB32 && buffer->space != B_YCbCr422)) {
+			return B_BAD_VALUE;
+		}
+		constraints->view.h_alignment = 0;
+		constraints->view.v_alignment = 0;
+		constraints->view.width_alignment
+			= buffer->space == B_YCbCr422 ? 1 : 0;
+		constraints->view.height_alignment = 0;
+		constraints->view.width.min = 1;
+		constraints->view.width.max = buffer->width;
+		constraints->view.height.min = 1;
+		constraints->view.height.max = buffer->height;
+		constraints->window.h_alignment = 0;
+		constraints->window.v_alignment = 0;
+		constraints->window.width_alignment
+			= buffer->space == B_YCbCr422 ? 1 : 0;
+		constraints->window.height_alignment = 0;
+		constraints->window.width.min = 1;
+		constraints->window.width.max = mode->virtual_width;
+		constraints->window.height.min = 1;
+		constraints->window.height.max = mode->virtual_height;
+		constraints->h_scale.min = 1.0f;
+		constraints->h_scale.max = 1.0f;
+		constraints->v_scale.min = 1.0f;
+		constraints->v_scale.max = 1.0f;
+		return B_OK;
+	}
 
 	CALLED();
 
@@ -629,10 +656,6 @@ intel_get_overlay_constraints(const display_mode* mode,
 overlay_token
 intel_allocate_overlay(void)
 {
-	// Haswell uses native Gen7.5 sprite planes, never legacy overlay regs.
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return NULL;
-
 	CALLED();
 
 	// we only have a single overlay channel
@@ -646,10 +669,6 @@ intel_allocate_overlay(void)
 status_t
 intel_release_overlay(overlay_token overlayToken)
 {
-	// Haswell uses native Gen7.5 sprite planes, never legacy overlay regs.
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return B_NOT_SUPPORTED;
-
 	CALLED();
 
 	// we only have a single token, which simplifies this
@@ -667,9 +686,11 @@ intel_configure_overlay(overlay_token overlayToken,
 	const overlay_buffer* buffer, const overlay_window* window,
 	const overlay_view* view)
 {
-	// Haswell uses native Gen7.5 sprite planes, never legacy overlay regs.
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return B_NOT_SUPPORTED;
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		if (overlayToken != (overlay_token)gInfo->shared_info->overlay_token)
+			return B_BAD_VALUE;
+		return intel_haswell_sprite_configure(buffer, window, view);
+	}
 
 	CALLED();
 

@@ -14,7 +14,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -41,6 +41,11 @@ main()
 		haswell_compute_sprite_watermark(148500, 2200, 1920, 4, 0,
 			watermark) == HASWELL_WATERMARK_INVALID_ARGUMENT);
 
+	CHECK("reject overflowing intermediate arithmetic",
+		haswell_compute_sprite_watermark(0xffffffffU, 0xffffffffU,
+			0xffffffffU, 0xffffffffU, 0xffffffffU, watermark)
+			== HASWELL_WATERMARK_OVERFLOW);
+
 	// Intel Volume 11b Method 1 example: 108 MHz, 4 Bpp, 7.5 us.
 	CHECK("calculate Intel Method 1 example",
 		haswell_compute_sprite_watermark(108000, 2200, 1920, 4, 75,
@@ -65,10 +70,10 @@ main()
 			&& !haswell_sprite_watermark_fits_pipe(watermark));
 
 	if (sFailures != 0) {
-		printf("%ld Haswell watermark test(s) failed\\n", (long)sFailures);
+		printf("%ld Haswell watermark test(s) failed\n", (long)sFailures);
 		return 1;
 	}
 
-	printf("Haswell sprite watermark tests passed\\n");
+	printf("Haswell sprite watermark tests passed\n");
 	return 0;
 }

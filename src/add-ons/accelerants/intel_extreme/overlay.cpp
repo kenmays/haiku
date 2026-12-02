@@ -565,10 +565,10 @@ intel_get_overlay_constraints(const display_mode* mode,
 	// The native Haswell sprite path supports only unscaled, unclipped,
 	// feature-free 1:1 presentation.
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
-		if (buffer == NULL || constraints == NULL
-			|| (buffer->space != B_RGB32 && buffer->space != B_YCbCr422)) {
+		if (mode == NULL || buffer == NULL || constraints == NULL)
 			return B_BAD_VALUE;
-		}
+		if (buffer->space != B_RGB32 && buffer->space != B_YCbCr422)
+			return B_NOT_SUPPORTED;
 		constraints->view.h_alignment = 0;
 		constraints->view.v_alignment = 0;
 		constraints->view.width_alignment

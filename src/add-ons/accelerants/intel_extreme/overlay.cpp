@@ -584,9 +584,9 @@ intel_get_overlay_constraints(const display_mode* mode,
 			= buffer->space == B_YCbCr422 ? 1 : 0;
 		constraints->window.height_alignment = 0;
 		constraints->window.width.min = 1;
-		constraints->window.width.max = mode->virtual_width;
+		constraints->window.width.max = mode->timing.h_display;
 		constraints->window.height.min = 1;
-		constraints->window.height.max = mode->virtual_height;
+		constraints->window.height.max = mode->timing.v_display;
 		constraints->h_scale.min = 1.0f;
 		constraints->h_scale.max = 1.0f;
 		constraints->v_scale.min = 1.0f;

@@ -14,6 +14,7 @@
 #include <OS.h>
 
 #include <stdlib.h>
+#include <string.h>
 
 
 #define READ_RETRIES 4		// number of retries to read ddc data
@@ -219,7 +220,7 @@ ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid,
 		}
 	}
 
-	edid_decode(edid, raw);
+	edid_decode_extended(edid, raw, extensionCount);
 
 	if (vdif != NULL)
 		*vdif = NULL;

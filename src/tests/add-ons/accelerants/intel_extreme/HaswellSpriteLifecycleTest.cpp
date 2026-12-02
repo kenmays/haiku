@@ -63,7 +63,11 @@ main()
 	CHECK("pre-MMIO failure pins allocation if free is unconfirmed",
 		haswell_sprite_fail_programming(state, false, true, false)
 			&& state == HASWELL_SPRITE_PINNED);
+	CHECK("unreleased allocation remains retireable",
+		haswell_sprite_can_retire(state));
 
+	// Simulate a separate test case after successful retirement.
+	state = HASWELL_SPRITE_DISABLED;
 	CHECK("begin second activation",
 		haswell_sprite_begin_allocation(state)
 			&& haswell_sprite_begin_programming(state));

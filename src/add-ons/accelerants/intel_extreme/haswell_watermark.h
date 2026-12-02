@@ -18,6 +18,12 @@ enum haswell_watermark_result {
 };
 
 
+struct haswell_watermark_methods {
+	uint32 method1;
+	uint32 method2;
+};
+
+
 struct haswell_sprite_watermark {
 	uint32 method1;
 	uint32 method2;
@@ -213,9 +219,9 @@ haswell_decode_watermark_latencies(uint64 sskpd, uint32 latencies[5])
 
 
 static inline haswell_watermark_result
-haswell_compute_sprite_watermark(uint32 pixelRateKHz, uint32 htotal,
+haswell_compute_watermark_methods(uint32 pixelRateKHz, uint32 htotal,
 	uint32 sourceWidth, uint32 bytesPerPixel, uint32 memoryLatencyTenthUs,
-	haswell_sprite_watermark& watermark)
+	haswell_watermark_methods& methods)
 {
 	if (pixelRateKHz == 0 || htotal == 0 || sourceWidth == 0
 		|| bytesPerPixel == 0 || memoryLatencyTenthUs == 0) {
@@ -254,145 +260,90 @@ haswell_compute_sprite_watermark(uint32 pixelRateKHz, uint32 htotal,
 	if (method1 > 0xffffffffULL || method2 > 0xffffffffULL)
 		return HASWELL_WATERMARK_OVERFLOW;
 
-	watermark.method1 = (uint32)method1;
-	watermark.method2 = (uint32)method2;
-	watermark.selected = (uint32)(method1 < method2 ? method1 : method2);
+	methods.method1 = (uint32)method1;
+	methods.method2 = (uint32)method2;
 	return HASWELL_WATERMARK_OK;
 }
 
 
-struct haswell_watermark_lp_selection {
-	bool enabled[3];
-	uint8 memoryLevel[3];
-	uint8 latencyField[3];
-};
-
-
-/*
- * Apply the Haswell Volume 11b level-to-register mapping. levelFits[] must
- * already reflect the selected WM_MISC partition and the worst value across
- * all enabled pipes and all primary/sprite/cursor planes. Return false when
- * WM_PIPE level 0 cannot fit; LP levels are enabled strictly bottom-up.
- *
- * Haswell A-step stores the selected SSKPD latency value directly in the
- * WM_LP latency field. B-step and later store twice that value.
- */
-static inline bool
-haswell_select_low_power_watermarks(const bool levelFits[5],
-	const uint32 memoryLatencyRegisterValues[5], bool haswellAStep,
-	haswell_watermark_lp_selection& selection)
+static inline haswell_watermark_result
+haswell_compute_primary_watermark(uint32 pixelRateKHz, uint32 htotal,
+	uint32 sourceWidth, uint32 bytesPerPixel, uint32 memoryLatencyTenthUs,
+	bool lowPower, uint32& watermark)
 {
-	if (levelFits == NULL || memoryLatencyRegisterValues == NULL
-		|| !levelFits[0]) {
-		return false;
-	}
+	haswell_watermark_methods methods;
+	haswell_watermark_result result = haswell_compute_watermark_methods(
+		pixelRateKHz, htotal, sourceWidth, bytesPerPixel,
+		memoryLatencyTenthUs, methods);
+	if (result != HASWELL_WATERMARK_OK)
+		return result;
 
-	for (uint32 i = 0; i < 3; i++) {
-		selection.enabled[i] = false;
-		selection.memoryLevel[i] = 0;
-		selection.latencyField[i] = 0;
-	}
-
-	if (!levelFits[1] || memoryLatencyRegisterValues[1] == 0)
-		return true;
-
-	uint32 latencyField = memoryLatencyRegisterValues[1]
-		* (haswellAStep ? 1 : 2);
-	if (latencyField > 0x7f)
-		return true;
-
-	selection.enabled[0] = true;
-	selection.memoryLevel[0] = 1;
-	selection.latencyField[0] = (uint8)latencyField;
-
-	uint32 level2 = levelFits[4] ? 3 : 2;
-	if (!levelFits[level2] || memoryLatencyRegisterValues[level2] == 0)
-		return true;
-
-	latencyField = memoryLatencyRegisterValues[level2]
-		* (haswellAStep ? 1 : 2);
-	if (latencyField > 0x7f)
-		return true;
-
-	selection.enabled[1] = true;
-	selection.memoryLevel[1] = (uint8)level2;
-	selection.latencyField[1] = (uint8)latencyField;
-
-	uint32 level3 = levelFits[4] ? 4 : 3;
-	if (!levelFits[level3] || memoryLatencyRegisterValues[level3] == 0)
-		return true;
-
-	latencyField = memoryLatencyRegisterValues[level3]
-		* (haswellAStep ? 1 : 2);
-	if (latencyField > 0x7f)
-		return true;
-
-	selection.enabled[2] = true;
-	selection.memoryLevel[2] = (uint8)level3;
-	selection.latencyField[2] = (uint8)latencyField;
-	return true;
+	watermark = lowPower && methods.method2 < methods.method1
+		? methods.method2 : methods.method1;
+	return HASWELL_WATERMARK_OK;
 }
 
 
-enum haswell_watermark_partition {
-	HASWELL_WATERMARK_PARTITION_1_2 = 0,
-	HASWELL_WATERMARK_PARTITION_5_6 = 1
-};
-
-
-struct haswell_watermark_maximums {
-	uint32 primary;
-	uint32 sprite;
-	uint32 cursor;
-	uint32 fbc;
-};
-
-
-/*
- * Return the Haswell Volume 11b LP watermark maxima for the active-pipe
- * count, sprite enable state, and WM_MISC data-buffer partition. The
- * single-pipe sprite-enabled case has two distinct partition tables.
- */
-static inline bool
-haswell_get_watermark_maximums(uint32 activePipeCount, bool spriteEnabled,
-	uint32 partition, haswell_watermark_maximums& maximums)
+static inline haswell_watermark_result
+haswell_compute_cursor_watermark(uint32 pixelRateKHz, uint32 htotal,
+	uint32 sourceWidth, uint32 bytesPerPixel, uint32 memoryLatencyTenthUs,
+	uint32& watermark)
 {
-	if (activePipeCount == 0 || activePipeCount > 3
-		|| partition > HASWELL_WATERMARK_PARTITION_5_6) {
-		return false;
-	}
+	haswell_watermark_methods methods;
+	haswell_watermark_result result = haswell_compute_watermark_methods(
+		pixelRateKHz, htotal, sourceWidth, bytesPerPixel,
+		memoryLatencyTenthUs, methods);
+	if (result != HASWELL_WATERMARK_OK)
+		return result;
 
-	maximums.fbc = 15;
-	if (activePipeCount == 1) {
-		maximums.cursor = 255;
-		if (!spriteEnabled) {
-			maximums.primary = 768;
-			maximums.sprite = 0;
-		} else if (partition == HASWELL_WATERMARK_PARTITION_1_2) {
-			maximums.primary = 384;
-			maximums.sprite = 384;
-		} else {
-			maximums.primary = 128;
-			maximums.sprite = 640;
-		}
-	} else {
-		maximums.cursor = 64;
-		if (!spriteEnabled) {
-			maximums.primary = 256;
-			maximums.sprite = 0;
-		} else {
-			maximums.primary = 128;
-			maximums.sprite = 128;
-		}
-	}
-	return true;
+	watermark = methods.method2;
+	return HASWELL_WATERMARK_OK;
 }
 
 
-static inline bool
-haswell_watermark_fits_maximum(uint32 value, uint32 maximum)
+static inline haswell_watermark_result
+haswell_compute_fbc_watermark(uint32 primaryWatermark, uint32 sourceWidth,
+	uint32 bytesPerPixel, uint32& watermark)
 {
-	return value <= maximum;
+	if (sourceWidth == 0 || bytesPerPixel == 0)
+		return HASWELL_WATERMARK_INVALID_ARGUMENT;
+
+	uint64 numerator;
+	uint64 denominator;
+	if (!haswell_watermark_multiply(primaryWatermark, 64, numerator)
+		|| !haswell_watermark_multiply(sourceWidth, bytesPerPixel,
+			denominator)
+		|| denominator == 0) {
+		return HASWELL_WATERMARK_OVERFLOW;
+	}
+
+	uint64 value = haswell_watermark_ceil_divide(numerator, denominator)
+		+ 2;
+	if (value > 0xffffffffULL)
+		return HASWELL_WATERMARK_OVERFLOW;
+
+	watermark = (uint32)value;
+	return HASWELL_WATERMARK_OK;
+}
+
+
+static inline haswell_watermark_result
+haswell_compute_sprite_watermark(uint32 pixelRateKHz, uint32 htotal,
+	uint32 sourceWidth, uint32 bytesPerPixel, uint32 memoryLatencyTenthUs,
+	haswell_sprite_watermark& watermark)
+{
+	haswell_watermark_methods methods;
+	haswell_watermark_result result = haswell_compute_watermark_methods(
+		pixelRateKHz, htotal, sourceWidth, bytesPerPixel,
+		memoryLatencyTenthUs, methods);
+	if (result != HASWELL_WATERMARK_OK)
+		return result;
+
+	watermark.method1 = methods.method1;
+	watermark.method2 = methods.method2;
+	watermark.selected = methods.method1 < methods.method2
+		? methods.method1 : methods.method2;
+	return HASWELL_WATERMARK_OK;
 }
 
 

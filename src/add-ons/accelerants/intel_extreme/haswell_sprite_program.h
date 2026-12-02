@@ -150,6 +150,24 @@ haswell_build_sprite_program(pipe_index pipe,
 }
 
 
+
+/*
+ * Confirm that the first-stage programming has reached the active sprite
+ * plane. SPR_CTL and SPR_SURF reads alone are insufficient: Intel defines
+ * these plane registers as double-buffered, so SPR_SURFLIVE must also report
+ * the requested surface after the update point.
+ */
+static inline bool
+haswell_sprite_program_is_latched(const haswell_sprite_program& program,
+	uint32 stagedControl, uint32 stagedSurface, uint32 liveSurface)
+{
+	return program.writeCount == 6
+		&& (stagedControl & HASWELL_SPRITE_ENABLE) != 0
+		&& stagedSurface == program.surface
+		&& liveSurface == program.surface;
+}
+
+
 static inline bool
 haswell_build_sprite_disable_program(pipe_index pipe,
 	haswell_sprite_program& program)

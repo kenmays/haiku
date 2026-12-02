@@ -190,7 +190,7 @@ ddc2_read_edid_extension(const i2c_bus *bus, uint32 block, uint8 *buffer)
 	return ddc2_read(bus, offset, buffer, 128);
 }
 
-//! Read base EDID and its bounded E-EDID extension chain via DDC2/DDC-CI.
+//! Read base EDID and its bounded E-EDID extension chain via DDC2/E-EDID.
 status_t
 ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid,
 	void **vdif, size_t *vdifLength)

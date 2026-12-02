@@ -363,6 +363,10 @@ const overlay_buffer*
 intel_allocate_overlay_buffer(color_space colorSpace, uint16 width,
 	uint16 height)
 {
+	// Haswell uses native Gen7.5 sprite planes, never legacy overlay regs.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return NULL;
+
 	TRACE("%s(width %u, height %u, colorSpace %lu)\n", __func__, width,
 		height, colorSpace);
 
@@ -442,6 +446,10 @@ intel_allocate_overlay_buffer(color_space colorSpace, uint16 width,
 status_t
 intel_release_overlay_buffer(const overlay_buffer* buffer)
 {
+	// Haswell uses native Gen7.5 sprite planes, never legacy overlay regs.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
 	CALLED();
 
 	struct overlay* overlay = (struct overlay*)buffer;
@@ -464,6 +472,10 @@ status_t
 intel_get_overlay_constraints(const display_mode* mode,
 	const overlay_buffer* buffer, overlay_constraints* constraints)
 {
+	// Haswell uses native Gen7.5 sprite planes, never legacy overlay regs.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
 	CALLED();
 
 	// taken from the Radeon driver...
@@ -526,6 +538,10 @@ intel_get_overlay_constraints(const display_mode* mode,
 overlay_token
 intel_allocate_overlay(void)
 {
+	// Haswell uses native Gen7.5 sprite planes, never legacy overlay regs.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return NULL;
+
 	CALLED();
 
 	// we only have a single overlay channel
@@ -539,6 +555,10 @@ intel_allocate_overlay(void)
 status_t
 intel_release_overlay(overlay_token overlayToken)
 {
+	// Haswell uses native Gen7.5 sprite planes, never legacy overlay regs.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
 	CALLED();
 
 	// we only have a single token, which simplifies this
@@ -556,6 +576,10 @@ intel_configure_overlay(overlay_token overlayToken,
 	const overlay_buffer* buffer, const overlay_window* window,
 	const overlay_view* view)
 {
+	// Haswell uses native Gen7.5 sprite planes, never legacy overlay regs.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
 	CALLED();
 
 	if (overlayToken != (overlay_token)gInfo->shared_info->overlay_token)

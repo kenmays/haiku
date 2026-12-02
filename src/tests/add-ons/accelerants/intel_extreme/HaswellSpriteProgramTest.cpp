@@ -14,7 +14,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -91,7 +91,7 @@ main()
 			== HASWELL_SPRITE_INVALID_FORMAT);
 
 	CHECK("reject unsupported pipe",
-		haswell_build_sprite_program((pipe_index)3, descriptor,
+		haswell_build_sprite_program((pipe_index)0xffffffffU, descriptor,
 			HASWELL_SPRITE_YUV_ORDER_YUYV, false, program)
 			== HASWELL_SPRITE_INVALID_ARGUMENT);
 
@@ -105,11 +105,11 @@ main()
 			&& program.postingReadRegister == HASWELL_SPRITE_B_SURFACE);
 
 	if (sFailures != 0) {
-		printf("%ld Haswell sprite program test(s) failed\\n",
+		printf("%ld Haswell sprite program test(s) failed\n",
 			(long)sFailures);
 		return 1;
 	}
 
-	printf("Haswell sprite program tests passed\\n");
+	printf("Haswell sprite program tests passed\n");
 	return 0;
 }

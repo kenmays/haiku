@@ -137,6 +137,16 @@ main()
 		haswell_choose_watermark_partition(partition12Fits, partition56Fits,
 			rawLatencies, 1, true, false, false, false, selectedPartition, selectedLP)
 			&& selectedPartition == HASWELL_WATERMARK_PARTITION_1_2);
+	CHECK("do not evaluate 5:6 partition with multiple active pipes",
+		haswell_choose_watermark_partition(partition12Fits, partition56Fits,
+			rawLatencies, 2, true, false, false, false,
+			selectedPartition, selectedLP)
+			&& selectedPartition == HASWELL_WATERMARK_PARTITION_1_2);
+	CHECK("do not evaluate 5:6 partition without sprites",
+		haswell_choose_watermark_partition(partition12Fits, partition56Fits,
+			rawLatencies, 1, false, false, false, false,
+			selectedPartition, selectedLP)
+			&& selectedPartition == HASWELL_WATERMARK_PARTITION_1_2);
 	partition12Fits[0] = false;
 	partition56Fits[0] = false;
 	CHECK("reject partition candidates with unsupported WM_PIPE",

@@ -144,7 +144,7 @@ validate_sprite_allocation(const intel_shared_info& sharedInfo,
 }
 
 
-static status_t haswell_sprite_disable(bool releaseAllocation);
+static status_t haswell_sprite_disable();
 
 
 /*
@@ -228,7 +228,7 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 		// Switching buffers is a disable/latch/verify transaction first.
 		// Never overwrite shared ownership metadata while the old surface
 		// could still be fetched by scanout.
-		status_t retireStatus = haswell_sprite_disable(false);
+		status_t retireStatus = haswell_sprite_disable();
 		if (retireStatus != B_OK)
 			return retireStatus;
 	}
@@ -381,7 +381,7 @@ fail_before_mmio:
 
 
 status_t
-haswell_sprite_disable(bool releaseAllocation)
+haswell_sprite_disable()
 {
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
 	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
@@ -509,18 +509,6 @@ haswell_sprite_disable(bool releaseAllocation)
 		return B_ERROR;
 	}
 
-	if (releaseAllocation) {
-		status = intel_free_memory_checked(bufferBase);
-		if (status != B_OK) {
-			// The plane is confirmed disabled, but the kernel allocator did
-			// not confirm release. Keep ownership metadata for a later retry.
-			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-			ERROR("%s: failed to release retired sprite allocation (%" B_PRId32 ")\n",
-				__func__, status);
-			return status;
-		}
-	}
-
 	sharedInfo.haswell_sprite_buffer_base = 0;
 	sharedInfo.haswell_sprite_buffer_offset = 0;
 	sharedInfo.haswell_sprite_buffer_size = 0;
@@ -535,7 +523,7 @@ intel_haswell_sprite_retire(void)
 {
 	// The overlay object owns this allocation. Mode changes and accelerant
 	// teardown may stop scanout, but must not free a client-owned buffer.
-	return haswell_sprite_disable(false);
+	return haswell_sprite_disable();
 }
 
 
@@ -546,5 +534,5 @@ intel_haswell_sprite_hide(void)
 	Autolock locker(sharedInfo.accelerant_lock);
 	if (!locker.IsLocked())
 		return B_ERROR;
-	return haswell_sprite_disable(false);
+	return haswell_sprite_disable();
 }

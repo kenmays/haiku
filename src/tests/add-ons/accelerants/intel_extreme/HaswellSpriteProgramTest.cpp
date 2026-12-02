@@ -113,6 +113,11 @@ main()
 				program.control ^ (1 << 20),
 				program.surface, program.surface));
 
+	CHECK("live surface ownership accepts disabled or exact owner",
+		haswell_sprite_live_surface_matches_owner(0, 0x1000)
+			&& haswell_sprite_live_surface_matches_owner(0x1000, 0x1000)
+			&& !haswell_sprite_live_surface_matches_owner(0x2000, 0x1000));
+
 	CHECK("build ordered disable program",
 		haswell_build_sprite_disable_program(INTEL_PIPE_B, program)
 			&& program.writeCount == 2

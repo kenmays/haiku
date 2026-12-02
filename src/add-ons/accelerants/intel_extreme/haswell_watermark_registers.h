@@ -113,13 +113,18 @@ haswell_pack_low_power_sprite_watermark(uint32 sprite, uint32& value)
  * when clear. The caller remains responsible for applying this value only
  * inside the documented watermark/display transaction.
  */
-static inline uint32
-haswell_update_watermark_misc(uint32 current,
-	uint32 partition)
+static inline bool
+haswell_update_watermark_misc(uint32 current, uint32 partition,
+	uint32& value)
 {
+	if (partition > HASWELL_WATERMARK_PARTITION_5_6)
+		return false;
+
 	if (partition == HASWELL_WATERMARK_PARTITION_5_6)
-		return current | HASWELL_WM_MISC_PARTITION_MASK;
-	return current & ~HASWELL_WM_MISC_PARTITION_MASK;
+		value = current | HASWELL_WM_MISC_PARTITION_MASK;
+	else
+		value = current & ~HASWELL_WM_MISC_PARTITION_MASK;
+	return true;
 }
 
 
@@ -185,8 +190,10 @@ haswell_build_watermark_register_image(
 		}
 	}
 
-	image.wmMisc = haswell_update_watermark_misc(currentWMMisc,
-		state.partition);
+	if (!haswell_update_watermark_misc(currentWMMisc, state.partition,
+			image.wmMisc)) {
+		return false;
+	}
 	return true;
 }
 

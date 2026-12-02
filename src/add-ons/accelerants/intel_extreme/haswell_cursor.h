@@ -83,6 +83,31 @@ haswell_cursor_encode_position(int32_t x, int32_t y, uint16_t hotX,
 	return true;
 }
 
+static inline bool
+haswell_cursor_intersects_display(int32_t x, int32_t y, uint16_t hotX,
+	uint16_t hotY, uint32_t displayWidth, uint32_t displayHeight)
+{
+	int32_t left = x - hotX;
+	int32_t top = y - hotY;
+	int32_t right = left + HASWELL_CURSOR_SIZE;
+	int32_t bottom = top + HASWELL_CURSOR_SIZE;
+
+	if (displayWidth == 0 || displayHeight == 0)
+		return false;
+	if (right <= 0 || bottom <= 0
+		|| left >= (int32_t)displayWidth
+		|| top >= (int32_t)displayHeight)
+		return false;
+
+	// Haswell requires the cursor not to span both the left and right
+	// edges (or both vertical edges) of the pipe source image.
+	if ((left < 0 && right > (int32_t)displayWidth)
+		|| (top < 0 && bottom > (int32_t)displayHeight))
+		return false;
+	return true;
+}
+
+
 static inline uint32_t
 haswell_cursor_mask_to_argb(bool andBit, bool xorBit)
 {

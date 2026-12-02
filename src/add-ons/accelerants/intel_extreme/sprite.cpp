@@ -7,6 +7,7 @@
 
 #include "accelerant.h"
 #include "haswell_power_well.h"
+#include "haswell_sprite_format.h"
 #include "haswell_sprite_lifecycle.h"
 
 #include <Debug.h>
@@ -140,6 +141,191 @@ validate_sprite_allocation(const intel_shared_info& sharedInfo,
 	}
 
 	return B_OK;
+}
+
+
+/*
+ * Activate one caller-owned overlay buffer on the uniquely routed Haswell
+ * sprite plane. The caller's overlay_buffer memory is already allocated in
+ * the GART aperture; this routine takes temporary shared ownership only for
+ * the duration of scanout. The caller must hold no other accelerant lock.
+ */
+status_t
+intel_haswell_sprite_configure(const overlay_buffer* buffer,
+	const overlay_window* window, const overlay_view* view)
+{
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
+	// A null window/view is the public hide request. It is deliberately not
+	// mapped to retirement here: retirement frees the allocation, while the
+	// overlay API permits the client to show the same buffer again.
+	if (window == NULL || view == NULL)
+		return B_NOT_SUPPORTED;
+	if (buffer == NULL)
+		return B_BAD_VALUE;
+
+	overlay* sprite = (overlay*)buffer;
+	if (&sprite->buffer != buffer
+		|| sprite->haswell_magic != HASWELL_SPRITE_OVERLAY_MAGIC
+		|| sprite->buffer_base == 0
+		|| sprite->allocation_size == 0
+		|| sprite->buffer.buffer != (void*)sprite->buffer_base) {
+		return B_BAD_VALUE;
+	}
+
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	if (!haswell_sprite_begin_allocation(sharedInfo.haswell_sprite_state))
+		return B_BUSY;
+
+	// Any failure before the first sprite MMIO write can safely release the
+	// shared reservation. The buffer itself remains owned by the overlay
+	// object and is not freed by this configure operation.
+	status_t status = B_OK;
+	pipe_index selectedPipe = INTEL_PIPE_ANY;
+	Pipe* pipe = NULL;
+	uint32 connectedOwners = 0;
+	for (uint32 i = 0; i < gInfo->port_count; i++) {
+		Port* port = gInfo->ports[i];
+		if (port == NULL || !port->IsConnected())
+			continue;
+		Pipe* assigned = port->GetPipe();
+		if (assigned == NULL) {
+			status = B_BUSY;
+			goto fail_before_mmio;
+		}
+		connectedOwners++;
+		if (pipe == NULL)
+			pipe = assigned;
+		else if (pipe != assigned) {
+			status = B_BUSY;
+			goto fail_before_mmio;
+		}
+	}
+	if (connectedOwners != 1 || pipe == NULL) {
+		status = B_BUSY;
+		goto fail_before_mmio;
+	}
+	selectedPipe = pipe->Index();
+	status = validate_sprite_route(selectedPipe);
+	if (status != B_OK)
+		goto fail_before_mmio;
+
+	haswell_sprite_overlay_request request = {};
+	request.window_x = window->h_start;
+	request.window_y = window->v_start;
+	request.window_width = window->width;
+	request.window_height = window->height;
+	request.view_x = view->h_start;
+	request.view_y = view->v_start;
+	request.view_width = view->width;
+	request.view_height = view->height;
+	request.buffer_width = buffer->width;
+	request.buffer_height = buffer->height;
+	request.pipe_width = sharedInfo.current_mode.timing.h_display;
+	request.pipe_height = sharedInfo.current_mode.timing.v_display;
+	request.clipped_left = window->offset_left;
+	request.clipped_top = window->offset_top;
+	request.clipped_right = window->offset_right;
+	request.clipped_bottom = window->offset_bottom;
+	request.feature_flags = window->flags;
+
+	haswell_sprite_overlay_geometry geometry;
+	if (haswell_validate_sprite_overlay_request(request, geometry)
+			!= HASWELL_SPRITE_VALID) {
+		status = B_NOT_SUPPORTED;
+		goto fail_before_mmio;
+	}
+
+	haswell_sprite_allocation_layout layout;
+	if (haswell_compute_sprite_allocation_layout(buffer->space,
+			buffer->width, buffer->height, layout) != HASWELL_SPRITE_VALID
+		|| layout.stride != buffer->bytes_per_row
+		|| layout.stride != sharedInfo.haswell_sprite_stride
+			&& sharedInfo.haswell_sprite_state == HASWELL_SPRITE_ACTIVE
+		|| layout.allocation_size > sprite->allocation_size) {
+		status = B_BAD_VALUE;
+		goto fail_before_mmio;
+	}
+
+	status = acquire_sprite_display_power_well(sharedInfo);
+	if (status != B_OK)
+		goto fail_before_mmio;
+
+	haswell_sprite_descriptor descriptor = {};
+	descriptor.aperture_base = (addr_t)sharedInfo.graphics_memory;
+	descriptor.aperture_size = sharedInfo.graphics_memory_size;
+	descriptor.allocation_base = sprite->buffer_base;
+	descriptor.allocation_size = sprite->allocation_size;
+	descriptor.stride = layout.stride;
+	descriptor.width = geometry.width;
+	descriptor.height = geometry.height;
+	descriptor.position_x = geometry.destination_x;
+	descriptor.position_y = geometry.destination_y;
+	descriptor.pipe_width = request.pipe_width;
+	descriptor.pipe_height = request.pipe_height;
+
+	haswell_sprite_program program;
+	if (haswell_build_sprite_program_for_color_space(selectedPipe,
+			descriptor, buffer->space, program) != HASWELL_SPRITE_VALID) {
+		status = B_BAD_VALUE;
+		goto fail_before_mmio;
+	}
+
+	if (!haswell_sprite_begin_programming(sharedInfo.haswell_sprite_state)) {
+		status = B_BAD_DATA;
+		goto fail_before_mmio;
+	}
+
+	// Publish ownership metadata before programming the surface address.
+	// If anything fails after the MMIO sequence begins, retirement can still
+	// identify and pin the exact allocation that hardware may be fetching.
+	sharedInfo.haswell_sprite_pipe = selectedPipe;
+	sharedInfo.haswell_sprite_buffer_base = sprite->buffer_base;
+	sharedInfo.haswell_sprite_buffer_offset = sprite->buffer_offset;
+	sharedInfo.haswell_sprite_buffer_size = sprite->allocation_size;
+	sharedInfo.haswell_sprite_stride = layout.stride;
+
+	for (uint32 i = 0; i < program.writeCount; i++)
+		write32(program.writes[i].reg, program.writes[i].value);
+	(void)read32(program.postingReadRegister);
+
+	status = wait_for_vblank();
+	if (status != B_OK) {
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		return status;
+	}
+
+	uint32 stagedControl = read32(program.writes[4].reg);
+	uint32 stagedSurface = read32(program.writes[5].reg);
+	uint32 liveSurface = read32(
+		selectedPipe == INTEL_PIPE_A ? HASWELL_SPRITE_A_SURFACE_LIVE
+		: selectedPipe == INTEL_PIPE_B ? HASWELL_SPRITE_B_SURFACE_LIVE
+		: HASWELL_SPRITE_C_SURFACE_LIVE);
+	if (!haswell_sprite_program_is_latched(program, stagedControl,
+			stagedSurface, liveSurface)) {
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		return B_ERROR;
+	}
+
+	if (!haswell_sprite_publish_active(sharedInfo.haswell_sprite_state)) {
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		return B_BAD_DATA;
+	}
+	return B_OK;
+
+fail_before_mmio:
+	sharedInfo.haswell_sprite_state = HASWELL_SPRITE_DISABLED;
+	sharedInfo.haswell_sprite_pipe = INTEL_PIPE_ANY;
+	sharedInfo.haswell_sprite_buffer_base = 0;
+	sharedInfo.haswell_sprite_buffer_offset = 0;
+	sharedInfo.haswell_sprite_buffer_size = 0;
+	sharedInfo.haswell_sprite_stride = 0;
+	return status;
 }
 
 

@@ -34,7 +34,7 @@ main()
 			&& registers.control == 0x2080 && registers.base == 0x2084
 			&& registers.position == 0x2088);
 	CHECK("reject unsupported pipe D",
-		!haswell_cursor_get_registers(3, registers));
+		!haswell_cursor_get_registers(4, registers));
 
 	uint32_t position = 0;
 	CHECK("independent positive X and Y hotspot offsets",

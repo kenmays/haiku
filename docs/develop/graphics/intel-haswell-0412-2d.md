@@ -491,3 +491,19 @@ The Haswell Volume 11b guide supplies two calculation methods, not a single cons
 The guide warns that incorrect watermark programming can cause screen corruption, and that memory-controller configuration needed for low-power operation is outside the guide and is expected from BIOS MRC. A future implementation must therefore preserve firmware-established memory-controller configuration and validate the observed SSKPD/WM_MISC state before changing watermark registers.
 
 No watermark calculator or register writer has been added in this commit. These formulas are captured here to prevent a future implementation from substituting the older SNB/IVB sprite watermark algorithm or guessed latencies for Haswell's documented calculations.
+
+## Pure Haswell sprite watermark calculator (2026-12-02)
+
+Added `haswell_watermark.h` with side-effect-free Method 1 and Method 2 arithmetic for the Gen7.5 sprite plane. Inputs are the already-adjusted pipe pixel rate in kHz, pipe horizontal total, sprite source width, source bytes per pixel, and the selected SSKPD memory latency in 0.1 microsecond units. The helper returns both method results and their minimum, in 64-byte cache-line units. Multiplication is checked for 64-bit overflow. A separate predicate rejects a selected WM_PIPE sprite value above the documented maximum of 127; it never clamps an unsupported mode.
+
+The formulas are translated from Haswell Volume 11b:
+
+- Method 1: `ceil(pixel_rate_kHz * cpp * latency_0.1us / 640000) + 2`.
+- Method 2: `ceil((floor(latency_0.1us * pixel_rate_kHz / (10000 * htotal)) + 1) * source_width * cpp / 64) + 2`.
+- Sprite WM_PIPE and WM_LP* use `min(Method 1, Method 2)`.
+
+Added `HaswellWatermarkTest.cpp` and wired it into the accelerants test Jamfile. Tests include Intel's published Method 1 and Method 2 numerical examples, invalid zero inputs, checked arithmetic overflow, minimum-method selection, and rejection above the WM_PIPE sprite maximum.
+
+This is a calculation primitive, not a complete watermark subsystem. The caller must apply PF-ID and panel-fitter pixel-rate adjustments, decode the correct SSKPD memory latency (including the New WM0 versus Old WM0 selection), compute primary and cursor values, evaluate the WM_MISC data-buffer partition and active-pipe-dependent LP maxima, consolidate LP values across active pipes, select the correct LP memory-level mapping, and program the per-pipe WM_PIPE / WM_LINETIME plus WM_LP* and WM_LP*_SPR registers in the documented enable order. No watermark MMIO writes or runtime call sites are added. The tests are wired into the build graph but have not been compiled or executed in a Haiku build environment.
+
+Intel source: Haswell Volume 11b, sections Watermark Calculations (pages 6-8), Watermark Maximum Value (pages 10-11), Watermark Mappings (pages 12-13), Pixel Rate Adjustments (pages 14-15), Multiple Pipes (page 16), Memory Values (pages 17-18), and Display Low Power Configuration Requirements (pages 19-20): https://cdrdv2-public.intel.com/690992/intel-gfx-prm-osrc-hsw-displaywatermark_guide.pdf

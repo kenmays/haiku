@@ -34,4 +34,44 @@ haswell_display_power_well_is_requested_by_driver(uint32 powerWellCtl2)
 		& HSW_PWR_WELL_CTL_REQ(HASWELL_DISPLAY_POWER_WELL_INDEX)) != 0;
 }
 
+
+/*
+ * Build a driver request update without disturbing requests for other power
+ * wells. The request bit is writable; the adjacent state bit is read-only.
+ * Callers must poll haswell_display_power_well_is_enabled() after writing.
+ */
+static inline uint32
+haswell_display_power_well_request_value(uint32 currentValue)
+{
+	return currentValue
+		| HSW_PWR_WELL_CTL_REQ(HASWELL_DISPLAY_POWER_WELL_INDEX);
+}
+
+
+/*
+ * Clear only this driver's request. The well may remain powered by BIOS,
+ * KVMR, or DEBUG requests, so a cleared driver request does not imply that
+ * the state bit will become zero.
+ */
+static inline uint32
+haswell_display_power_well_release_value(uint32 currentValue)
+{
+	return currentValue
+		& ~HSW_PWR_WELL_CTL_REQ(HASWELL_DISPLAY_POWER_WELL_INDEX);
+}
+
+
+static inline bool
+haswell_display_power_well_driver_request_is_set(uint32 powerWellCtl2)
+{
+	return haswell_display_power_well_is_requested_by_driver(powerWellCtl2);
+}
+
+
+static inline bool
+haswell_display_power_well_can_access(uint32 powerWellCtl2)
+{
+	return haswell_display_power_well_is_enabled(powerWellCtl2);
+}
+
 #endif // INTEL_HASWELL_POWER_WELL_H

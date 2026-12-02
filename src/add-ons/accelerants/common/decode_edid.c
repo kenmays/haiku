@@ -316,9 +316,15 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 static void
 decode_displayid_block(edid1_info *edid, const displayid_raw *raw)
 {
+	// Bytes 5..126 are available for DisplayID payload data; byte 127 is
+	// the extension checksum. Reject lengths that cross that boundary.
+	if (raw->length > 122)
+		return;
+
 	edid->displayid_block.tag = raw->tag;
 	edid->displayid_block.version = raw->version;
 	edid->displayid_block.extension_count = raw->extension_count;
+	edid->displayid_block.payload_length = raw->length;
 }
 
 

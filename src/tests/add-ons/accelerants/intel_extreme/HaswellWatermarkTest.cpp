@@ -55,6 +55,58 @@ main()
 	CHECK("reject zero pixel rate for WM_LINETIME",
 		!haswell_compute_watermark_line_time(0, 2200, lineTime));
 
+	bool levelFits[5] = { true, true, true, true, true };
+	uint32 rawLatencies[5] = { 10, 5, 6, 7, 8 };
+	haswell_watermark_lp_selection lpSelection = {};
+	CHECK("select all LP levels when level 4 fits",
+		haswell_select_low_power_watermarks(levelFits, rawLatencies, false,
+			lpSelection)
+			&& lpSelection.enabled[0] && lpSelection.enabled[1]
+			&& lpSelection.enabled[2]
+			&& lpSelection.memoryLevel[0] == 1
+			&& lpSelection.memoryLevel[1] == 3
+			&& lpSelection.memoryLevel[2] == 4
+			&& lpSelection.latencyField[0] == 10
+			&& lpSelection.latencyField[1] == 14
+			&& lpSelection.latencyField[2] == 16);
+	CHECK("A-step uses raw SSKPD latency values",
+		haswell_select_low_power_watermarks(levelFits, rawLatencies, true,
+			lpSelection)
+			&& lpSelection.latencyField[0] == 5
+			&& lpSelection.latencyField[1] == 7
+			&& lpSelection.latencyField[2] == 8);
+	levelFits[4] = false;
+	CHECK("select levels 2 and 3 when level 4 exceeds maximum",
+		haswell_select_low_power_watermarks(levelFits, rawLatencies, false,
+			lpSelection)
+			&& lpSelection.enabled[0] && lpSelection.enabled[1]
+			&& lpSelection.enabled[2]
+			&& lpSelection.memoryLevel[1] == 2
+			&& lpSelection.memoryLevel[2] == 3);
+	levelFits[3] = false;
+	CHECK("disable LP3 when its selected level exceeds maximum",
+		haswell_select_low_power_watermarks(levelFits, rawLatencies, false,
+			lpSelection)
+			&& lpSelection.enabled[0] && lpSelection.enabled[1]
+			&& !lpSelection.enabled[2]);
+	levelFits[1] = false;
+	CHECK("disable all LP levels when LP1 exceeds maximum",
+		haswell_select_low_power_watermarks(levelFits, rawLatencies, false,
+			lpSelection)
+			&& !lpSelection.enabled[0] && !lpSelection.enabled[1]
+			&& !lpSelection.enabled[2]);
+	levelFits[1] = true;
+	levelFits[0] = false;
+	CHECK("reject unsupported WM_PIPE level",
+		!haswell_select_low_power_watermarks(levelFits, rawLatencies, false,
+			lpSelection));
+	levelFits[0] = true;
+	rawLatencies[1] = 64;
+	CHECK("disable LP chain when latency field cannot be encoded",
+		haswell_select_low_power_watermarks(levelFits, rawLatencies, false,
+			lpSelection) && !lpSelection.enabled[0]);
+	rawLatencies[1] = 5;
+
 	haswell_watermark_maximums maximums = {};
 	CHECK("single pipe without sprite uses primary maximum 768",
 		haswell_get_watermark_maximums(1, false,

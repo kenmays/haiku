@@ -53,10 +53,13 @@ main()
 		!haswell_pack_low_power_watermark(true, 1, 0, 0, 256, value));
 
 	CHECK("pack sprite LP value",
-		haswell_pack_low_power_sprite_watermark(640, value)
+		haswell_pack_low_power_sprite_watermark(true, 640, value)
 			&& value == 640);
 	CHECK("reject sprite LP field overflow",
-		!haswell_pack_low_power_sprite_watermark(1024, value));
+		!haswell_pack_low_power_sprite_watermark(true, 1024, value));
+	CHECK("clear disabled sprite LP register",
+		haswell_pack_low_power_sprite_watermark(false, 640, value)
+			&& value == 0);
 
 	uint32 updated = 0;
 	CHECK("preserve unrelated WM_MISC bits for 5:6",

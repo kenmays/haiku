@@ -90,10 +90,10 @@ main()
 	configuration.pipes[0].spriteWidth = 3200;
 	configuration.pipes[0].spriteBytesPerPixel = 4;
 	configuration.memoryLatencyRegisterValues[0] = 10;
-	configuration.memoryLatencyRegisterValues[1] = 80;
-	configuration.memoryLatencyRegisterValues[2] = 80;
-	configuration.memoryLatencyRegisterValues[3] = 80;
-	configuration.memoryLatencyRegisterValues[4] = 80;
+	configuration.memoryLatencyRegisterValues[1] = 83;
+	configuration.memoryLatencyRegisterValues[2] = 83;
+	configuration.memoryLatencyRegisterValues[3] = 83;
+	configuration.memoryLatencyRegisterValues[4] = 83;
 	CHECK("select 5:6 partition when sprite depth requires it",
 		haswell_calculate_watermark_state(configuration, state)
 			== HASWELL_WATERMARK_OK
@@ -103,7 +103,8 @@ main()
 	// FBC is optional. A watermark beyond the 4-bit FBC field must not
 	// suppress otherwise valid primary/sprite LP levels.
 	configuration = {};
-	set_pipe(configuration.pipes[0], 148500, 1920);
+	set_pipe(configuration.pipes[0], 148500, 640);
+	configuration.pipes[0].htotal = 1000;
 	configuration.pipes[0].fbcEnabled = true;
 	configuration.memoryLatencyRegisterValues[0] = 10;
 	configuration.memoryLatencyRegisterValues[1] = 255;

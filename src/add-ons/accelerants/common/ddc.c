@@ -161,35 +161,70 @@ ddc2_init_timing(i2c_bus *bus)
 }
 
 
-//! Read EDID and VDIF from monitor via ddc2
+/*
+ * Read one 128-byte E-EDID extension block. Block 1 uses segment 0,
+ * offset 0x80; subsequent blocks use the DDC segment pointer (slave 0x30)
+ * and offsets 0x00/0x80. The segment pointer is required for block 2+.
+ */
+static status_t
+ddc2_read_edid_extension(const i2c_bus *bus, uint32 block, uint8 *buffer)
+{
+	if (block == 0 || block > EDID1_MAX_EXTENSION_BLOCKS)
+		return B_BAD_VALUE;
+
+	uint8 segment = block / 2;
+	uint8 offset = (block & 1) != 0 ? 0x80 : 0x00;
+	status_t status;
+
+	// The segment pointer is specified by E-EDID and also resets cleanly
+	// to segment zero for the first extension block.
+	status = call_send_receive(bus, 0x30, &segment, sizeof(segment), NULL, 0);
+	if (status != B_OK)
+		return status;
+
+	return ddc2_read(bus, offset, buffer, 128);
+}
+
+
+//! Read base EDID and its bounded E-EDID extension chain via DDC2/DDC-CI.
 status_t
 ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid,
 	void **vdif, size_t *vdifLength)
 {
-	edid1_raw raw;
-	status_t status = ddc2_read(bus, 0, (uint8 *)&raw, sizeof(raw));
+	edid1_raw raw[EDID1_MAX_EXTENSION_BLOCKS + 1];
+	memset(raw, 0, sizeof(raw));
+
+	status_t status = ddc2_read(bus, 0, (uint8 *)&raw[0], sizeof(edid1_raw));
 	if (status != B_OK)
 		return status;
 
-	if (raw.version.version != 1 || raw.version.revision > 4) {
+	if (raw[0].version.version != 1 || raw[0].version.revision > 4) {
 		TRACE("%s: EDID version or revision out of range\n", __func__);
 		return B_ERROR;
 	}
 
-	edid_decode(edid, &raw);
+	uint32 extensionCount = raw[0].num_sections;
+	if (extensionCount > EDID1_MAX_EXTENSION_BLOCKS) {
+		TRACE("%s: EDID declares too many extension blocks (%" B_PRIu32 ")\n",
+			__func__, extensionCount);
+		return B_BUFFER_OVERFLOW;
+	}
+
+	for (uint32 block = 1; block <= extensionCount; block++) {
+		status = ddc2_read_edid_extension(bus, block, (uint8 *)&raw[block]);
+		if (status != B_OK) {
+			TRACE("%s: failed to read extension block %" B_PRIu32 "\n",
+				__func__, block);
+			return status;
+		}
+	}
+
+	edid_decode(edid, raw);
 
 	if (vdif != NULL)
 		*vdif = NULL;
 	if (vdifLength != NULL)
 		*vdifLength = 0;
-
-	// skip vdif as long as it's not tested	
-#if 0	
-	status = ddc2_read_vdif(bus, sizeof(raw) * (edid->num_sections + 1),
-		vdif, vdifLength);
-	if (status != B_OK)
-		return status;
-#endif
 
 	return B_OK;
 }

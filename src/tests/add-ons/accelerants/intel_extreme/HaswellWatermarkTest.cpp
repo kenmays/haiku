@@ -154,6 +154,12 @@ main()
 	uint32 latencies[5] = {};
 	uint64 sskpd = ((uint64)10 << 56) | ((uint64)5 << 32)
 		| ((uint64)4 << 20) | ((uint64)3 << 12) | ((uint64)2 << 4) | 7;
+	uint32 rawValues[5] = {};
+	CHECK("decode raw WM_LP latency register values",
+		haswell_decode_watermark_latency_register_values(sskpd, rawValues)
+			&& rawValues[0] == 10 && rawValues[1] == 2
+			&& rawValues[2] == 3 && rawValues[3] == 4
+			&& rawValues[4] == 5);
 	CHECK("decode SSKPD latency fields",
 		haswell_decode_watermark_latencies(sskpd, latencies)
 			&& latencies[0] == 10 && latencies[1] == 10

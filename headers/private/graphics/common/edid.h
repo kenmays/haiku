@@ -132,6 +132,7 @@ typedef struct cta_info {
 	uint8 tag;
 	uint8 revision;
 	uint8 num_native_detailed;
+	uint8 num_detailed_timings;
 	bool ycbcr422_supported;
 	bool ycbcr444_supported;
 	bool audio_supported;

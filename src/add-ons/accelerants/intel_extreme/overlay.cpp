@@ -385,13 +385,14 @@ release_haswell_sprite_overlay_buffer(const overlay_buffer* buffer)
 		status_t status = intel_haswell_sprite_retire();
 		if (status != B_OK)
 			return status;
-		sprite->buffer_base = 0;
-	} else {
-		status_t status = intel_free_memory_checked(sprite->buffer_base);
-		if (status != B_OK)
-			return status;
-		sprite->buffer_base = 0;
 	}
+
+	// Retirement only stops scanout. The overlay object remains the owner
+	// until this explicit release call confirms the allocator free.
+	status_t status = intel_free_memory_checked(sprite->buffer_base);
+	if (status != B_OK)
+		return status;
+	sprite->buffer_base = 0;
 
 	sprite->haswell_magic = 0;
 	free(sprite);

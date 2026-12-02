@@ -42,12 +42,18 @@ intel_free_memory(addr_t base)
 
 
 status_t
-intel_allocate_memory(size_t size, uint32 flags, addr_t &base)
+intel_allocate_memory(size_t size, uint32 flags, addr_t &base,
+	uint32 alignment)
 {
 	intel_allocate_graphics_memory allocMemory;
 	allocMemory.magic = INTEL_PRIVATE_DATA_MAGIC;
-	allocMemory.size = size;
-	allocMemory.alignment = 0;
+	// The ioctl ABI uses 32-bit size and alignment fields. Reject values that
+	// would otherwise be silently truncated before reaching the GART allocator.
+	if (size == 0 || size > 0xffffffffUL)
+		return B_BAD_VALUE;
+
+	allocMemory.size = (uint32)size;
+	allocMemory.alignment = alignment;
 	allocMemory.flags = flags;
 
 	if (ioctl(gInfo->device, INTEL_ALLOCATE_GRAPHICS_MEMORY, &allocMemory,

@@ -80,4 +80,51 @@ haswell_build_sprite_program_for_color_space(pipe_index pipe,
 		mapping.rgb_order_rgbx, program);
 }
 
+
+
+struct haswell_sprite_allocation_layout {
+	uint32 stride;
+	uint32 allocation_size;
+};
+
+
+/*
+ * Calculate the exact linear backing-store layout used by the conservative
+ * sprite path. The allocation ioctl accepts a 32-bit byte count, and the
+ * sprite stride register requires 64-byte alignment. Allocation base
+ * alignment is requested separately from the graphics-memory allocator.
+ */
+static inline haswell_sprite_validation_result
+haswell_compute_sprite_allocation_layout(uint32 colorSpace, uint32 width,
+	uint32 height, haswell_sprite_allocation_layout& layout)
+{
+	layout = {};
+	if (width == 0 || height == 0 || width > 4096 || height > 4096)
+		return HASWELL_SPRITE_INVALID_GEOMETRY;
+
+	haswell_sprite_format_mapping mapping;
+	if (!haswell_get_sprite_format_for_color_space(colorSpace, mapping))
+		return HASWELL_SPRITE_INVALID_FORMAT;
+
+	if (mapping.format == HASWELL_SPRITE_PIXEL_FORMAT_YUV422
+		&& (width & 1) != 0) {
+		return HASWELL_SPRITE_INVALID_FORMAT;
+	}
+
+	uint64 rowBytes = (uint64)width * mapping.bytes_per_pixel;
+	uint64 stride = (rowBytes + HASWELL_SPRITE_STRIDE_ALIGNMENT - 1)
+		& ~((uint64)HASWELL_SPRITE_STRIDE_ALIGNMENT - 1);
+	if (stride > HASWELL_SPRITE_STRIDE_MAX)
+		return HASWELL_SPRITE_INVALID_STRIDE;
+
+	uint64 allocationSize = stride * height;
+	if (allocationSize == 0 || allocationSize > 0xffffffffULL)
+		return HASWELL_SPRITE_INVALID_ALLOCATION;
+
+	layout.stride = (uint32)stride;
+	layout.allocation_size = (uint32)allocationSize;
+	return HASWELL_SPRITE_VALID;
+}
+
+
 #endif // INTEL_HASWELL_SPRITE_FORMAT_H

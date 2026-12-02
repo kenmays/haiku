@@ -259,3 +259,18 @@ phases, honors partial byte counts, retries I2C DEFER responses with a bounded
 attempt count, and returns explicit errors for NACK, invalid replies, zero
 progress, and exhausted retries. This also fixes prior transfer-loop behavior
 that could advance after a DEFER or fail to advance after a successful read.
+
+
+## E-EDID decoder regression coverage (2026-12-02)
+
+Added `src/tests/add-ons/accelerants/intel_extreme/EdidTest.cpp` and wired it
+into the accelerants test Jamfile. The fixture exercises merging CTA data
+blocks across two extensions, CTA offset-zero handling, native-DTD and
+YCbCr flag extraction, one CTA detailed timing, DisplayID header metadata,
+the base-block-only compatibility entry point, extension-count clamping to
+the base block's declared count, and rejection of an invalid CTA DTD offset.
+
+These are decoder-level tests: they do not exercise DDC electrical timing,
+I2C segment-pointer behavior, AUX DEFER handling, or checksum validation in
+the transport reader. The test target has been added to the build graph but
+has not been compiled or executed in this environment.

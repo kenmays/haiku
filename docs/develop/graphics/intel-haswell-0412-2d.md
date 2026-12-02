@@ -1,6 +1,6 @@
 # Intel Haswell 8086:0412 2D/display driver work plan
 
-Status: engineering baseline; not a claim of completed hardware acceleration.
+Status: initial hardening branch; not a claim of completed Haswell overlay support or a tested full driver.
 
 ## Hardware identity
 
@@ -77,6 +77,14 @@ Before advertising overlay support on Haswell:
 - Expose only one overlay if the hardware/resource arbitration allows one; do not promise multiple independent overlays.
 
 Initial conservative overlay format candidates to validate against the Haswell plane format register: YUY2/UYVY and XRGB/ARGB formats. NV12 is not to be advertised until its plane support and UV plane addressing are confirmed. The existing legacy overlay code's `B_YCbCr422` support is not by itself proof of Haswell sprite-plane support.
+
+## Work landed in this branch
+
+- Added an explicit failed state to the command queue.
+- Reject malformed/disabled ring configurations and reserve even-sized (8-byte aligned) packet slots.
+- Pad odd-dword packets with a NOOP so the next command remains aligned.
+- On a ring-space timeout, abandon the queued batch and do not publish a new tail pointer; this avoids continuing to write into a potentially full ring.
+- This change is not yet hardware-tested. The full Haiku build and 8086:0412 runtime tests remain required.
 
 ## Implementation sequence
 

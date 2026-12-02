@@ -304,6 +304,7 @@ haswell_build_watermark_write_plan(
 		HASWELL_WM_LP3_SPR
 	};
 
+	plan = {};
 	if ((image.activePipeMask
 			& ~((1U << HASWELL_WATERMARK_MAX_PIPES) - 1)) != 0) {
 		return false;

@@ -152,11 +152,15 @@ static status_t haswell_sprite_disable();
  * sprite update was armed. Drain queued notifications after the posting
  * read; waiting after that point guarantees at least one later retrace.
  */
-static void
+static status_t
 drain_pending_vblank_notifications(void)
 {
-	while (acquire_sem_etc(gInfo->shared_info->vblank_sem, 1,
-			B_RELATIVE_TIMEOUT, 0) == B_OK) {
+	while (true) {
+		status_t status = acquire_sem_etc(gInfo->shared_info->vblank_sem, 1,
+			B_RELATIVE_TIMEOUT, 0);
+		if (status == B_OK || status == B_INTERRUPTED)
+			continue;
+		return status == B_TIMED_OUT ? B_OK : status;
 	}
 }
 
@@ -344,7 +348,11 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	for (uint32 i = 0; i < program.writeCount; i++)
 		write32(program.writes[i].reg, program.writes[i].value);
 	(void)read32(program.postingReadRegister);
-	drain_pending_vblank_notifications();
+	status = drain_pending_vblank_notifications();
+	if (status != B_OK) {
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		return status;
+	}
 
 	status = wait_for_vblank();
 	if (status != B_OK) {
@@ -492,7 +500,11 @@ haswell_sprite_disable()
 		write32(control, 0);
 		write32(surface, 0);
 		(void)read32(surface);
-		drain_pending_vblank_notifications();
+		status = drain_pending_vblank_notifications();
+		if (status != B_OK) {
+			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+			return status;
+		}
 
 		status = wait_for_vblank();
 		if (status != B_OK) {

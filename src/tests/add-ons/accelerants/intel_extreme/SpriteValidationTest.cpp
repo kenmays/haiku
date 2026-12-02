@@ -41,6 +41,26 @@ valid_rgb_descriptor()
 }
 
 
+static haswell_sprite_overlay_request
+valid_overlay_request()
+{
+	haswell_sprite_overlay_request request = {};
+	request.window_x = 100;
+	request.window_y = 50;
+	request.window_width = 640;
+	request.window_height = 480;
+	request.view_x = 0;
+	request.view_y = 0;
+	request.view_width = 640;
+	request.view_height = 480;
+	request.buffer_width = 1280;
+	request.buffer_height = 720;
+	request.pipe_width = 1920;
+	request.pipe_height = 1080;
+	return request;
+}
+
+
 int
 main()
 {
@@ -125,6 +145,59 @@ main()
 	descriptor.height = 0;
 	CHECK("reject zero height",
 		haswell_validate_sprite_descriptor(descriptor) == HASWELL_SPRITE_INVALID_ARGUMENT);
+
+	haswell_sprite_overlay_request request = valid_overlay_request();
+	haswell_sprite_overlay_geometry geometry = {};
+	CHECK("accept conservative 1:1 overlay request",
+		haswell_validate_sprite_overlay_request(request, geometry)
+			== HASWELL_SPRITE_VALID);
+	CHECK("map source and destination rectangles",
+		geometry.source_x == 0 && geometry.source_y == 0
+			&& geometry.destination_x == 100
+			&& geometry.destination_y == 50
+			&& geometry.width == 640 && geometry.height == 480);
+
+	request = valid_overlay_request();
+	request.window_width = 320;
+	CHECK("reject scaled overlay request",
+		haswell_validate_sprite_overlay_request(request, geometry)
+			== HASWELL_SPRITE_INVALID_GEOMETRY);
+
+	request = valid_overlay_request();
+	request.window_x = -1;
+	CHECK("reject negative overlay placement",
+		haswell_validate_sprite_overlay_request(request, geometry)
+			== HASWELL_SPRITE_INVALID_GEOMETRY);
+
+	request = valid_overlay_request();
+	request.clipped_left = 1;
+	CHECK("reject clipped overlay request",
+		haswell_validate_sprite_overlay_request(request, geometry)
+			== HASWELL_SPRITE_INVALID_FORMAT);
+
+	request = valid_overlay_request();
+	request.feature_flags = 1;
+	CHECK("reject overlay feature flags",
+		haswell_validate_sprite_overlay_request(request, geometry)
+			== HASWELL_SPRITE_INVALID_FORMAT);
+
+	request = valid_overlay_request();
+	request.view_x = 700;
+	CHECK("reject source rectangle beyond buffer",
+		haswell_validate_sprite_overlay_request(request, geometry)
+			== HASWELL_SPRITE_INVALID_GEOMETRY);
+
+	request = valid_overlay_request();
+	request.window_x = 1500;
+	CHECK("reject destination rectangle beyond pipe",
+		haswell_validate_sprite_overlay_request(request, geometry)
+			== HASWELL_SPRITE_INVALID_GEOMETRY);
+
+	request = valid_overlay_request();
+	request.window_height = 0;
+	CHECK("reject zero-sized overlay window",
+		haswell_validate_sprite_overlay_request(request, geometry)
+			== HASWELL_SPRITE_INVALID_ARGUMENT);
 
 	if (sFailures != 0) {
 		printf("%ld sprite descriptor validation test(s) failed\n",

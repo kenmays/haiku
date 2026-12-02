@@ -53,6 +53,11 @@ SimpleTest HaswellSpriteProgramTest :
 	:
 	;
 
+SimpleTest HaswellSpriteFormatTest :
+	HaswellSpriteFormatTest.cpp
+	:
+	;
+
 SimpleTest HaswellPowerWellTest :
 	HaswellPowerWellTest.cpp
 	:

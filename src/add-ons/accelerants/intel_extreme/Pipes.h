@@ -68,7 +68,8 @@ public:
 										{ return fPanelFitter; }
 
 private:
-		void						_ConfigureTranscoder(display_mode* mode);
+		void						_ConfigureTranscoder(display_mode* mode,
+										addr_t transcoderOffset);
 
 		bool						fHasTranscoder;
 

@@ -898,9 +898,18 @@ and retire the active token before binding/configuring another allocation.
 The configure entry point is internal only; the extension version and public
 hook table remain disabled pending ABI review and hardware validation.
 
-Outstanding validation includes confirming the ``PIPE_SRC`` register block
-and field interpretation against the Haswell PRM for every supported stepping,
-compiling the latest commits, and exercising simultaneous independent A/B/C
-planes, per-pipe timing differences, latch timeouts, foreign-plane conflicts,
-mode changes, suspend, and teardown on physical 8086:0412 hardware. This
-implementation is not a declaration of full PRM compliance.
+The Haswell Volume 2c PRM trace confirms the PIPE_SRCSZ A/B/C register
+addresses (6001Ch/6101Ch/6201Ch), its double-buffered update point, and its
+13-bit horizontal [28:16] and 12-bit vertical [11:0] minus-one fields; reserved
+bits [31:29] and [15:12] are checked as zero. The implementation conservatively
+rejects source dimensions above 4096 until it can prove the applicable FBC and
+panel-fitter restrictions are satisfied. PIPE_SRCSZ is double-buffered, so
+runtime validation must still establish that a concurrent modeset cannot
+leave the readback representing a pending rather than active configuration.
+
+Outstanding validation includes compiling the latest commits and exercising
+simultaneous independent A/B/C planes, per-pipe timing differences, latch
+timeouts, foreign-plane conflicts, mode changes, suspend, and teardown on
+physical 8086:0412 hardware. The extension remains internal and disabled in
+the public hook table. This implementation is not a declaration of full PRM
+compliance.

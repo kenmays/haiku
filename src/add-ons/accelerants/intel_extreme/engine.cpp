@@ -503,15 +503,8 @@ intel_get_sync_token(engine_token* engineToken, sync_token* syncToken)
 	syncToken->counter = 0;
 
 	intel_shared_info& info = *gInfo->shared_info;
-	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
-		ring_buffer* ring = get_2d_ring_buffer();
-		if (ring == NULL)
-			return B_NOT_SUPPORTED;
-		if (acquire_lock(&ring->lock) != B_OK)
-			return B_ERROR;
-		syncToken->counter = info.blitter_sync_sequence;
-		release_lock(&ring->lock);
-	}
+	if (info.device_type.InGroup(INTEL_GROUP_HAS))
+		return submit_haswell_sync_fence(&syncToken->counter);
 
 	return B_OK;
 }

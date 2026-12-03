@@ -431,13 +431,16 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 			// value prevents a client from lowering or skipping the kernel fence
 			// high-water mark. A forged forward publication can only fail closed
 			// by waiting for a fence that hardware never writes.
+			mutex_lock(&gLock);
 			if (publish.sequence == 0
 				|| publish.sequence != info->bcs_submitted_sequence + 1) {
 				info->bcs_sequence_untrusted = true;
+				mutex_unlock(&gLock);
 				ERROR("rejecting non-monotonic BCS sequence publication\n");
 				return B_BAD_VALUE;
 			}
 			info->bcs_submitted_sequence = publish.sequence;
+			mutex_unlock(&gLock);
 			return B_OK;
 		}
 

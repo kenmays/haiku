@@ -172,7 +172,6 @@ haswell_overlay_pipe_publish_active(haswell_overlay_pipe_record& record,
 {
 	if (!haswell_overlay_validate_pipe_token(record, pipe, token)
 		|| record.state != HASWELL_OVERLAY_PIPE_PROGRAMMING
-		|| record.pending_surface == 0
 		|| stagedSurface != record.pending_surface
 		|| liveSurface != record.pending_surface)
 		return false;

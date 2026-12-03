@@ -443,9 +443,13 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 				ERROR("rejecting non-monotonic BCS sequence publication\n");
 				return B_BAD_VALUE;
 			}
+			publish_bcs_allocation_use(*info, publish.sequence);
+			if (info->bcs_sequence_untrusted) {
+				mutex_unlock(&gLock);
+				return B_NOT_ALLOWED;
+			}
 			info->bcs_submitted_sequence = publish.sequence;
 			mutex_unlock(&gLock);
-			publish_bcs_allocation_use(*info, publish.sequence);
 			return B_OK;
 		}
 

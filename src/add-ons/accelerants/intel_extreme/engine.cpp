@@ -614,16 +614,6 @@ current_haswell_blt_surface()
 }
 
 
-static bool
-haswell_blt_surface_valid()
-{
-	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return true;
-
-	return haswell_blt_surface_is_valid(current_haswell_blt_surface());
-}
-
-
 // BLT packet coordinates are 16-bit and use an exclusive right/bottom edge.
 // Haswell additionally validates the complete linear surface and virtual
 // framebuffer bounds using the pure helpers covered by unit tests.

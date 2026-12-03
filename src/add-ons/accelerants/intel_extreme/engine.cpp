@@ -281,6 +281,7 @@ get_2d_ring_buffer()
 		ring_buffer& blitter = info.blitter_ring_buffer;
 		if (blitter.base == NULL || blitter.size == 0
 			|| !info.blitter_sync_page_allocated
+			|| info.blitter_ring_failed
 			|| info.blitter_sync_page_offset == 0
 			|| info.graphics_memory_size < sizeof(uint64)
 			|| info.blitter_sync_page_offset > info.graphics_memory_size
@@ -375,6 +376,21 @@ submit_haswell_sync_fence(uint64* _sequence)
 }
 
 
+static void
+disable_haswell_blitter(ring_buffer& ring)
+{
+	intel_shared_info& info = *gInfo->shared_info;
+	if (acquire_lock(&ring.lock) != B_OK)
+		return;
+
+	// Fail closed instead of allowing later submissions to reuse a ring
+	// whose completion record did not advance.
+	write32(ring.register_base + RING_BUFFER_CONTROL, 0);
+	info.blitter_ring_failed = true;
+	release_lock(&ring.lock);
+}
+
+
 static status_t
 wait_for_haswell_sync_fence(uint64 sequence)
 {
@@ -400,6 +416,7 @@ wait_for_haswell_sync_fence(uint64 sequence)
 		if (system_time() > start + 1000000LL) {
 			ERROR("BCS sync fence timed out: wanted %" B_PRIu64
 				", completed %" B_PRIu64 "\n", sequence, *completed);
+			disable_haswell_blitter(*ring);
 			return B_TIMED_OUT;
 		}
 		spin(10);

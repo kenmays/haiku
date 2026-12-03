@@ -282,6 +282,7 @@ get_2d_ring_buffer()
 		if (blitter.base == NULL || blitter.size == 0
 			|| !info.blitter_sync_page_allocated
 			|| info.blitter_sync_page_offset == 0
+			|| info.graphics_memory_size < sizeof(uint64)
 			|| info.blitter_sync_page_offset > info.graphics_memory_size
 				- sizeof(uint64))
 			return NULL;
@@ -322,15 +323,85 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 
 	*_engineToken = &sEngineToken;
 
+	// Synchronize the caller's previous submission before taking ownership
+	// of the engine lock. The BCS fence is independent of this lock.
+	if (syncToken) {
+		status_t status = intel_sync_to_token(syncToken);
+		if (status < B_OK)
+			return status;
+	}
+
 	if (acquire_lock(&gInfo->shared_info->engine_lock) != B_OK)
 		return B_ERROR;
 
-	if (syncToken) {
-		status_t status = intel_sync_to_token(syncToken);
-		if (status < B_OK) {
-			release_lock(&gInfo->shared_info->engine_lock);
-			return status;
+	return B_OK;
+}
+
+
+// Submit a Haswell BCS post-sync QWord write. The QueueCommands lock
+// serializes sequence allocation with command publication.
+static status_t
+submit_haswell_sync_fence(uint64* _sequence)
+{
+	intel_shared_info& info = *gInfo->shared_info;
+	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
+	ring_buffer* ring = get_2d_ring_buffer();
+	if (ring == NULL)
+		return B_NOT_SUPPORTED;
+
+	uint64 sequence;
+	{
+		QueueCommands queue(*ring);
+		if (!queue.IsValid())
+			return B_ERROR;
+
+		sequence = info.blitter_sync_sequence + 1;
+		mi_flush_dw_command fence(info.blitter_sync_page_offset, sequence);
+		queue.Put(fence, sizeof(fence));
+		if (!queue.IsValid())
+			return B_ERROR;
+
+		// Publish the sequence while still holding the same lock that
+		// protects the BCS ring, so readers cannot observe it before TAIL.
+		info.blitter_sync_sequence = sequence;
+	}
+
+	if (_sequence != NULL)
+		*_sequence = sequence;
+	return B_OK;
+}
+
+
+static status_t
+wait_for_haswell_sync_fence(uint64 sequence)
+{
+	intel_shared_info& info = *gInfo->shared_info;
+	ring_buffer* ring = get_2d_ring_buffer();
+	if (ring == NULL)
+		return B_NOT_SUPPORTED;
+	if (sequence == 0)
+		return B_OK;
+
+	// Snapshot the highest sequence that has actually been queued.
+	if (acquire_lock(&ring->lock) != B_OK)
+		return B_ERROR;
+	uint64 submitted = info.blitter_sync_sequence;
+	release_lock(&ring->lock);
+	if (sequence > submitted)
+		return B_BAD_VALUE;
+
+	volatile uint64* completed = (volatile uint64*)(
+		info.graphics_memory + info.blitter_sync_page_offset);
+	bigtime_t start = system_time();
+	while (*completed < sequence) {
+		if (system_time() > start + 1000000LL) {
+			ERROR("BCS sync fence timed out: wanted %" B_PRIu64
+				", completed %" B_PRIu64 "\\n", sequence, *completed);
+			return B_TIMED_OUT;
 		}
+		spin(10);
 	}
 
 	return B_OK;
@@ -343,13 +414,19 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 	CALLED();
 	if (engineToken != &sEngineToken)
 		return B_BAD_VALUE;
-	if (syncToken != NULL) {
+
+	status_t status = B_OK;
+	uint64 sequence = 0;
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		status = submit_haswell_sync_fence(&sequence);
+
+	if (status == B_OK && syncToken != NULL) {
 		syncToken->engine_id = engineToken->engine_id;
-		syncToken->counter = 0;
+		syncToken->counter = sequence;
 	}
 
 	release_lock(&gInfo->shared_info->engine_lock);
-	return B_OK;
+	return status;
 }
 
 
@@ -369,7 +446,7 @@ wait_for_engine_idle(void)
 		flushQueued = queue.IsValid();
 	}
 	if (!flushQueued) {
-		ERROR("unable to queue BCS flush; engine idle state is unknown\n");
+		ERROR("unable to queue BCS flush; engine idle state is unknown\\n");
 		return B_ERROR;
 	}
 
@@ -386,7 +463,7 @@ wait_for_engine_idle(void)
 
 		if (system_time() > start + 1000000LL) {
 			ERROR("BLT engine timed out, head %" B_PRIx32
-				", tail %" B_PRIx32 "\n", head, tail);
+				", tail %" B_PRIx32 "\\n", head, tail);
 			return B_TIMED_OUT;
 		}
 
@@ -398,6 +475,14 @@ wait_for_engine_idle(void)
 void
 intel_wait_engine_idle(void)
 {
+	intel_shared_info& info = *gInfo->shared_info;
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
+		uint64 sequence;
+		if (submit_haswell_sync_fence(&sequence) == B_OK)
+			(void)wait_for_haswell_sync_fence(sequence);
+		return;
+	}
+
 	(void)wait_for_engine_idle();
 }
 
@@ -406,14 +491,23 @@ status_t
 intel_get_sync_token(engine_token* engineToken, sync_token* syncToken)
 {
 	CALLED();
-	if (engineToken == NULL || syncToken == NULL)
+	if (engineToken != &sEngineToken || syncToken == NULL)
 		return B_BAD_VALUE;
 
-	// This token identifies work submitted to this accelerant engine. The
-	// wait callback drains the engine conservatively; it does not claim a
-	// sequence-numbered hardware fence.
 	syncToken->engine_id = engineToken->engine_id;
 	syncToken->counter = 0;
+
+	intel_shared_info& info = *gInfo->shared_info;
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
+		ring_buffer* ring = get_2d_ring_buffer();
+		if (ring == NULL)
+			return B_NOT_SUPPORTED;
+		if (acquire_lock(&ring->lock) != B_OK)
+			return B_ERROR;
+		syncToken->counter = info.blitter_sync_sequence;
+		release_lock(&ring->lock);
+	}
+
 	return B_OK;
 }
 
@@ -428,6 +522,10 @@ intel_sync_to_token(sync_token* syncToken)
 	// Tokens from another engine do not refer to this command stream.
 	if (syncToken->engine_id != sEngineToken.engine_id)
 		return B_OK;
+
+	intel_shared_info& info = *gInfo->shared_info;
+	if (info.device_type.InGroup(INTEL_GROUP_HAS))
+		return wait_for_haswell_sync_fence(syncToken->counter);
 
 	return wait_for_engine_idle();
 }

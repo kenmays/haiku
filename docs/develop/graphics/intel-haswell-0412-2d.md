@@ -890,7 +890,8 @@ backing pages is not used as the cursor graphics address.
 The register banks are encoded as CUR_CTL/CUR_BASE/CUR_POS offsets 0x70080,
 0x70084, and 0x70088 for pipe A; 0x71080, 0x71084, and 0x71088 for pipe B;
 and 0x72080, 0x72084, and 0x72088 for pipe C. The cursor mode is the 64x64
-ARGB mode (0x27). CUR_BASE is written last to arm the staged cursor
+ARGB mode (0x27), with the Haswell cursor gamma-enable and pipe-CSC-enable
+bits set in CUR_CTL. CUR_BASE is written last to arm the staged cursor
 control/position update. The cursor image is stored as a linear 64x64 ARGB
 surface, and a write-combining store fence is issued before the base update.
 

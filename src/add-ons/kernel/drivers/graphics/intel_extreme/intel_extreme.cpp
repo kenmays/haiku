@@ -786,6 +786,8 @@ intel_extreme_init(intel_info &info)
 	if (mmioMapper.InitCheck() < B_OK) {
 		ERROR("error: could not map memory I/O!\n");
 		gGART->unmap_aperture(info.aperture);
+		delete_sem(info.bcs_allocation_lock);
+		info.bcs_allocation_lock = B_BAD_SEM_ID;
 		return info.registers_area;
 	}
 

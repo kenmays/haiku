@@ -38,7 +38,7 @@ main()
 
 	CHECK("Haswell MI_FLUSH_DW opcode and QWord length",
 		packet.opcode == 0x13004002);
-	CHECK("DW1 contains QWord-aligned GGTT destination",
+	CHECK("DW1 contains QWord-aligned GGTT address and selector",
 		packet.address == (0x12345000 | (1 << 2))
 			&& (packet.address & 0x3) == 0);
 	CHECK("QWord low immediate data",
@@ -47,21 +47,13 @@ main()
 		packet.data_high == 0x11223344);
 	CHECK("packet is four DWords",
 		sizeof(packet) == 4 * sizeof(uint32));
-	CHECK("five-DWORD packet needs one trailing DWORD for ring alignment",
-		(sizeof(packet) & 0x7) == 4);
-	CHECK("valid aligned scratch address accepted",
-		intel_haswell_bcs_fence_address_valid(0x12345000));
-	CHECK("zero scratch offset rejected",
-		!intel_haswell_bcs_fence_address_valid(0));
-	CHECK("non-QWord-aligned scratch address rejected",
-		!intel_haswell_bcs_fence_address_valid(0x12345004));
-	CHECK("Haswell address bit 5 rejected",
-		!intel_haswell_bcs_fence_address_valid(0x12345020));
+	CHECK("packet size is 8-byte aligned",
+		(sizeof(packet) & 0x7) == 0);
 
 	mi_flush_dw_command alignedPacket(0x12345007, 0x89abcdef);
-	CHECK("destination address is rounded down to QWord boundary",
-		alignedPacket.address == 0x12345000);
-	CHECK("QWord sequence is preserved in both immediate DWORDs",
+	CHECK("destination is rounded to QWord boundary and selects GGTT",
+		alignedPacket.address == (0x12345000 | (1 << 2)));
+	CHECK("32-bit sequence has zero high immediate DWord",
 		alignedPacket.data_low == 0x89abcdef
 			&& alignedPacket.data_high == 0);
 

@@ -849,14 +849,14 @@ intel_extreme_init(intel_info &info)
 		// TODO: set status page
 	}
 	if (hardwareCursor) {
-		// Haswell's native ARGB cursor is 64x64x32bpp (16KiB) and its
-		// graphics base must be page aligned. Preserve the legacy 4KiB
-		// allocation on earlier generations.
-		size_t cursorSize = info.device_type.InGroup(INTEL_GROUP_HAS)
-			? 4 * B_PAGE_SIZE : B_PAGE_SIZE;
-		uint32 cursorFlags = info.device_type.InGroup(INTEL_GROUP_HAS)
-			? 0 : B_APERTURE_NEED_PHYSICAL;
-		intel_allocate_memory(info, cursorSize, B_PAGE_SIZE, cursorFlags,
+		// Haswell's 64x64 ARGB cursor uses 16KiB, but the PRM's VT-d
+		// workaround requires a 64KiB-aligned base and two extra PTEs
+		// after the displayed surface (24KiB total allocation).
+		bool haswellCursor = info.device_type.InGroup(INTEL_GROUP_HAS);
+		size_t cursorSize = haswellCursor ? 6 * B_PAGE_SIZE : B_PAGE_SIZE;
+		size_t cursorAlignment = haswellCursor ? 64 * 1024 : B_PAGE_SIZE;
+		uint32 cursorFlags = haswellCursor ? 0 : B_APERTURE_NEED_PHYSICAL;
+		intel_allocate_memory(info, cursorSize, cursorAlignment, cursorFlags,
 			(addr_t*)&info.shared_info->cursor_memory,
 			&info.shared_info->physical_cursor_memory);
 	}

@@ -849,3 +849,22 @@ allocation.
 The hide entry point is implemented internally but is not installed in the
 extension hook table. There is not yet a per-pipe configure operation that
 can safely create ACTIVE records, nor is the extension version enabled.
+
+Pipe-disabled overlay retirement proof - 2026-12-03
+--------------------------------------------------
+
+The pipe-qualified retirement path now distinguishes a live routed pipe from
+one already disabled by modeset or teardown. A live pipe still requires the
+normal verified route and selected-pipe vblank sequence. A disabled pipe is
+never written and is never used for a vblank wait; its record can return to
+buffer-free ALLOCATED state only when readback proves all three conditions:
+
+* the sprite enable bit is clear;
+* the staged ``SPR_SURF`` address is zero; and
+* the read-only live surface address is zero.
+
+If any condition fails, or the pipe object cannot be identified uniquely, the
+record remains pinned and its buffer reference is retained. This is a
+conservative post-disable quiescence path, not evidence that the full
+modeset/teardown ordering has been validated. Hardware readback semantics and
+the complete mode-change race still require testing on 8086:0412.

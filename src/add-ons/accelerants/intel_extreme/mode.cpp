@@ -335,6 +335,20 @@ intel_propose_display_mode(display_mode* target, const display_mode* low,
 }
 
 
+static void
+restore_cursor_after_failed_modeset()
+{
+	if (gInfo != NULL && gInfo->shared_info != NULL
+		&& gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		status_t status = intel_haswell_cursor_restore();
+		if (status != B_OK) {
+			ERROR("%s: Unable to restore Haswell cursor after failed modeset (%"
+				B_PRId32 ")\n", __func__, status);
+		}
+	}
+}
+
+
 status_t
 intel_set_display_mode(display_mode* mode)
 {
@@ -368,8 +382,10 @@ intel_set_display_mode(display_mode* mode)
 			return cursorStatus;
 
 		status_t spriteStatus = intel_haswell_sprite_retire();
-		if (spriteStatus != B_OK)
+		if (spriteStatus != B_OK) {
+			restore_cursor_after_failed_modeset();
 			return spriteStatus;
+		}
 	}
 
 	// A mode change replaces the framebuffer allocation and its geometry.
@@ -383,13 +399,16 @@ intel_set_display_mode(display_mode* mode)
 		&& sharedInfo.blitter_ring_buffer.size != 0
 		&& sharedInfo.blitter_ring_buffer.register_base != 0) {
 		status_t lockStatus = acquire_lock(&sharedInfo.engine_lock);
-		if (lockStatus != B_OK)
+		if (lockStatus != B_OK) {
+			restore_cursor_after_failed_modeset();
 			return lockStatus;
+		}
 		engineLockHeld = true;
 
 		status_t idleStatus = intel_wait_engine_idle_status();
 		if (idleStatus != B_OK) {
 			release_lock(&sharedInfo.engine_lock);
+			restore_cursor_after_failed_modeset();
 			return idleStatus;
 		}
 	}
@@ -411,15 +430,22 @@ intel_set_display_mode(display_mode* mode)
 		ERROR("%s: Invalid framebuffer dimensions or aperture\n", __func__);
 		if (engineLockHeld)
 			release_lock(&sharedInfo.engine_lock);
+		restore_cursor_after_failed_modeset();
+		set_display_power_mode(sharedInfo.dpms_mode);
 		return B_BAD_VALUE;
 	}
 
 	addr_t base;
-	if (intel_allocate_memory((size_t)frameBufferSize, 0, base) < B_OK) {
-		ERROR("%s: Failed to allocate framebuffer !\n", __func__);
+	status_t allocationStatus = intel_allocate_memory(
+		(size_t)frameBufferSize, 0, base);
+	if (allocationStatus != B_OK) {
+		ERROR("%s: Failed to allocate framebuffer (%" B_PRId32 ")\n",
+			__func__, allocationStatus);
 		if (engineLockHeld)
 			release_lock(&sharedInfo.engine_lock);
-		return B_NO_MEMORY;
+		restore_cursor_after_failed_modeset();
+		set_display_power_mode(sharedInfo.dpms_mode);
+		return allocationStatus;
 	}
 
 	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
@@ -430,9 +456,14 @@ intel_set_display_mode(display_mode* mode)
 		|| apertureOffset > UINT32_MAX) {
 		if (engineLockHeld)
 			release_lock(&sharedInfo.engine_lock);
-		intel_free_memory(base);
+		status_t freeStatus = intel_free_memory_checked(base);
+		if (freeStatus != B_OK)
+			ERROR("%s: Failed to free invalid framebuffer allocation (%"
+				B_PRId32 ")\n", __func__, freeStatus);
 		ERROR("%s: Framebuffer allocation is outside the graphics aperture\n",
 			__func__);
+		restore_cursor_after_failed_modeset();
+		set_display_power_mode(sharedInfo.dpms_mode);
 		return B_BAD_DATA;
 	}
 

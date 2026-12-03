@@ -83,8 +83,8 @@ QueueCommands::~QueueCommands()
 		// is in write combining mode - releasing the lock does this, as the
 		// buffer is flushed on a locked memory operation (which is what this
 		// benaphore does), but it must happen before writing the new tail...
-		int32 flush;
-		atomic_add(&flush, 1);
+		int32 flush = 0;
+		atomic_add(&flush, 0);
 
 		write32(fRingBuffer.register_base + RING_BUFFER_TAIL,
 			fRingBuffer.position);

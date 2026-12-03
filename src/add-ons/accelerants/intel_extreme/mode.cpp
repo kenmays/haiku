@@ -391,6 +391,17 @@ intel_set_display_mode(display_mode* mode)
 	intel_shared_info &sharedInfo = *gInfo->shared_info;
 	Autolock locker(sharedInfo.accelerant_lock);
 
+	// A pipe-qualified extension plane is independently owned from the
+	// legacy sprite. Do not change pipe routing or disable a pipe while any
+	// such plane is active, transitional, or pinned. The check is under the
+	// same accelerant_lock as all per-pipe lifecycle operations.
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
+		status_t pipeOverlayStatus
+			= intel_haswell_sprite_check_pipe_modeset_locked();
+		if (pipeOverlayStatus != B_OK)
+			return pipeOverlayStatus;
+	}
+
 	// Retire the Haswell cursor and sprite before DPMS or framebuffer
 	// changes. Both surfaces are retained if a vblank latch cannot be
 	// confirmed, so the display engine never scans freed storage.

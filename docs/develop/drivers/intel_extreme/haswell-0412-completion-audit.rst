@@ -913,3 +913,26 @@ timeouts, foreign-plane conflicts, mode changes, suspend, and teardown on
 physical 8086:0412 hardware. The extension remains internal and disabled in
 the public hook table. This implementation is not a declaration of full PRM
 compliance.
+
+Per-pipe overlay modeset exclusion - 2026-12-03
+------------------------------------------------
+
+The modeset entry point now checks the independent A/B/C extension records
+under ``accelerant_lock`` before it retires the legacy cursor/sprite or changes
+DPMS, pipe routing, or framebuffer state. A record in FREE, ALLOCATED, or
+BUFFER_BOUND is safe to carry across a modeset because BUFFER_BOUND has never
+been written to ``SPR_SURF``. PROGRAMMING, ACTIVE, RETIRING, PINNED, and unknown
+states fail the modeset with ``B_BUSY``. The owner must hide/retire the plane
+and prove staged/live surface quiescence before retrying.
+
+This is intentionally a gate, not automatic retirement: the public extension
+remains disabled, and the current modeset routine holds ``accelerant_lock``.
+Calling the lock-taking per-pipe retirement entry point from that critical
+section would introduce recursive-lock ambiguity. The gate prevents the
+modeset from disabling a pipe underneath an extension-owned fetch while
+preserving the allocation reference on every uncertain path.
+
+The gate covers ``intel_set_display_mode`` only. DPMS transitions, suspend,
+accelerant clone teardown, kernel device teardown, and power-well shutdown still
+need a unified lifecycle protocol and hardware validation. No claim of complete
+shutdown ordering is made.

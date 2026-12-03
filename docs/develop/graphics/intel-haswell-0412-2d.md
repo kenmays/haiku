@@ -910,9 +910,9 @@ or would violate the documented edge-clipping restriction.
 
 Before cursor MMIO, the path requests and confirms the shared Haswell display
 power well, which is required for the B/C cursor register banks. Cursor disable
-is posted through CUR_BASE, stale shared-vblank notifications are drained, and
-retirement waits for a subsequent vblank before allowing the surface to be
-overwritten. Modesets retire the cursor before display or
+writes zero to CUR_BASE, stale shared-vblank notifications are drained, and
+retirement waits for a subsequent vblank. CUR_SURFLIVE is then checked for zero
+before the surface can be overwritten. Modesets retire the cursor before display or
 framebuffer changes and restore the requested visibility and position after
 the new pipe is active. Accelerant teardown also requests retirement before
 destroying the shared locks. If the kernel cursor allocation is unavailable,
@@ -928,3 +928,8 @@ the cursor format/position sequence, actual GTT scanout, cursor update latency,
 vblank interrupt attribution, multi-display behavior, and invert-mask
 compatibility must be checked on Haswell hardware before calling this
 production-ready.
+
+
+Primary register reference: Intel Haswell PRM, Volume 2c, CUR_CTL (pp. 704-707),
+CUR_BASE (pp. 708-709), and CUR_POS (pp. 710-711):
+https://cdrdv2-public.intel.com/690873/intel-gfx-prm-osrc-hsw-commandreference-registers_0.pdf

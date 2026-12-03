@@ -908,9 +908,11 @@ the Haswell register's distinct X/Y magnitude and sign fields, and the
 cursor is disabled when it is wholly outside the active pipe source bounds
 or would violate the documented edge-clipping restriction.
 
-Cursor disable is posted through CUR_BASE, stale shared-vblank notifications
-are drained, and retirement waits for a subsequent vblank before allowing the
-surface to be overwritten. Modesets retire the cursor before display or
+Before cursor MMIO, the path requests and confirms the shared Haswell display
+power well, which is required for the B/C cursor register banks. Cursor disable
+is posted through CUR_BASE, stale shared-vblank notifications are drained, and
+retirement waits for a subsequent vblank before allowing the surface to be
+overwritten. Modesets retire the cursor before display or
 framebuffer changes and restore the requested visibility and position after
 the new pipe is active. Accelerant teardown also requests retirement before
 destroying the shared locks. If the kernel cursor allocation is unavailable,

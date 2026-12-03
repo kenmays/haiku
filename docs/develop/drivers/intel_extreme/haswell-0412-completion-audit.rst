@@ -747,3 +747,32 @@ unimplemented. In particular, the legacy global overlay token and
 haswell_sprite_* owner tuple remain authoritative for the existing single
 overlay. Do not enable extension version 1 until all of those operations are
 implemented together and covered by tests.
+
+
+Pipe-qualified token registry scaffold (2026-12-03)
+--------------------------------------------------
+
+The shared-info ABI now contains three independent Haswell overlay pipe
+records, and ``haswell_overlay_pipe_state.h`` provides generation-safe,
+opaque token allocation, validation, and invalidation primitives. The token
+encodes a generation, a validated A/B/C pipe number, and a fixed tag; it is
+not a pointer and is therefore safe to pass between accelerant clones.
+
+This is scaffolding only. The helpers currently have no callers in the
+accelerant, and the extension version query remains zero. The records are
+not yet the source of truth for hardware ownership; the legacy global sprite
+lifecycle remains active. The new record fields are zero-initialized with the
+existing kernel shared-info initialization.
+
+Remaining before enabling the extension:
+
+* Wire allocation/release/configure/hide callbacks to the records while
+  holding ``accelerant_lock``.
+* Add independent per-pipe sprite lifecycle and buffer-reference accounting;
+  do not alias the legacy global sprite state.
+* Verify live-surface retirement per pipe before dropping a record's buffer
+  reference; pin allocations on uncertain fetch state.
+* Add tests for allocation uniqueness, stale-generation rejection, pipe
+  mismatch, generation wrap, and invalidation only after retirement.
+* Keep the extension version at NONE and all operation hooks unavailable
+  until the complete lifecycle, builds, and physical A/B/C tests pass.

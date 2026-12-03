@@ -277,6 +277,8 @@ wait_for_haswell_bcs_retirement(intel_info& info)
 	intel_shared_info& shared = *info.shared_info;
 	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
 		return B_OK;
+	if (info.bcs_sequence_untrusted)
+		return B_NOT_ALLOWED;
 
 	if (!shared.blitter_sync_page_allocated
 		|| shared.graphics_memory == NULL
@@ -415,10 +417,14 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 		case INTEL_PUBLISH_BCS_SEQUENCE:
 		{
 			intel_publish_bcs_sequence publish;
-			if (user_memcpy(&publish, buffer, sizeof(publish)) < B_OK)
+			if (user_memcpy(&publish, buffer, sizeof(publish)) < B_OK) {
+				info->bcs_sequence_untrusted = true;
 				return B_BAD_ADDRESS;
-			if (publish.magic != INTEL_PRIVATE_DATA_MAGIC)
+			}
+			if (publish.magic != INTEL_PRIVATE_DATA_MAGIC) {
+				info->bcs_sequence_untrusted = true;
 				return B_BAD_VALUE;
+			}
 			if (!info->device_type.InGroup(INTEL_GROUP_HAS))
 				return B_NOT_SUPPORTED;
 			// The BCS ring lock serializes publishers. Requiring the exact next
@@ -427,7 +433,8 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 			// by waiting for a fence that hardware never writes.
 			if (publish.sequence == 0
 				|| publish.sequence != info->bcs_submitted_sequence + 1) {
-				ERROR("rejecting non-monotonic BCS sequence publication\\n");
+				info->bcs_sequence_untrusted = true;
+				ERROR("rejecting non-monotonic BCS sequence publication\n");
 				return B_BAD_VALUE;
 			}
 			info->bcs_submitted_sequence = publish.sequence;

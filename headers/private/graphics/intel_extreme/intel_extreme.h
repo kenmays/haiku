@@ -11,6 +11,7 @@
 
 
 #include "lock.h"
+#include "haswell_overlay_pipe_state.h"
 
 #include <Accelerant.h>
 #include <Drivers.h>
@@ -505,6 +506,11 @@ struct intel_shared_info {
 	uintptr_t		overlay_token;
 	phys_addr_t		physical_overlay_registers;
 	uint32			overlay_offset;
+
+	// Additive pipe-qualified overlay token registry. These records are
+	// shared by kernel/accelerant clones; tokens are opaque values, never
+	// clone-local pointers. All mutations require accelerant_lock.
+	haswell_overlay_pipe_record haswell_overlay_pipes[3];
 
 	// Haswell Gen7.5 sprite-plane ownership and deferred buffer retirement.
 	// These fields are part of the kernel/accelerant shared-info ABI.

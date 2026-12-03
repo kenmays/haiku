@@ -795,3 +795,28 @@ allocate a graphics buffer, configure or hide a sprite, or establish
 hardware retirement. Active/retiring/pinned tokens cannot be released by
 this path. The next required work is the per-pipe buffer ownership/reference
 model and hardware-backed configure/hide/retire path.
+
+Per-pipe buffer reference binding (2026-12-03)
+----------------------------------------------
+
+The shared pipe record now has a BUFFER_BOUND state. Internal bind/unbind
+helpers associate a validated Haswell overlay allocation with exactly one
+reserved pipe token. Binding verifies the overlay object identity, aperture
+range, offset, DMA address, allocation size, and stride while holding
+``accelerant_lock``. A reservation cannot be released while it has a buffer
+reference; unbinding is permitted only in BUFFER_BOUND, before any configure
+operation can arm SPR_SURF.
+
+Haswell overlay-buffer release now scans all three shared pipe records under
+the same lock and returns ``B_BUSY`` while any record references the buffer.
+This is a derived reference count (one reference per matching pipe record),
+avoiding a separately maintained counter that could drift on partial failure.
+The existing legacy single-sprite owner is still retired through its verified
+live-surface/vblank path before its allocation is freed.
+
+The binding helpers are internal and are not exposed through the extension
+hook table. No pipe-qualified configure/hide path exists yet, so BUFFER_BOUND
+is the only new reference state currently reachable. The extension version
+remains NONE. Next work is per-pipe hardware configure/hide and retirement,
+including transition to ACTIVE/RETIRING/PINNED, followed by concurrent-pipe
+and shared-buffer lifecycle tests.

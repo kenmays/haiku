@@ -557,7 +557,9 @@ PRM requirements that the current path does not yet satisfy
   with known color bars on hardware.
 * **Pipe-qualified retrace:** the kernel now publishes A/B/C vblank events
   through separate shared semaphores in addition to the legacy global retrace
-  semaphore. Haswell sprite arm and retirement waits drain and consume only
+  semaphore. Semaphore IDs are initialized to invalid before any partial driver
+  initialization path, and all created semaphores are cleaned up on failure and
+  teardown. Haswell sprite arm and retirement waits drain and consume only
   the selected pipe's event. The Haswell legacy interrupt path now enables and
   acknowledges Pipe C as well as A/B. This removes the prior false assumption
   that any enabled pipe's retrace can prove a selected sprite update. Runtime

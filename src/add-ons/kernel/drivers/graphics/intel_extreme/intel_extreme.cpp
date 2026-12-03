@@ -86,6 +86,37 @@ release_vblank_sem(intel_info &info)
 }
 
 
+static int32
+release_pipe_vblank_sem(intel_info& info, pipe_index pipe)
+{
+	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
+		return B_HANDLED_INTERRUPT;
+
+	sem_id sem = info.shared_info->haswell_pipe_vblank_sem[pipe - INTEL_PIPE_A];
+	if (sem < B_OK)
+		return B_HANDLED_INTERRUPT;
+
+	int32 count;
+	if (get_sem_count(sem, &count) == B_OK && count < 0) {
+		release_sem_etc(sem, -count, B_DO_NOT_RESCHEDULE);
+		return B_INVOKE_SCHEDULER;
+	}
+
+	return B_HANDLED_INTERRUPT;
+}
+
+
+static int32
+release_pipe_and_global_vblank_sem(intel_info& info, pipe_index pipe)
+{
+	int32 globalStatus = release_vblank_sem(info);
+	int32 pipeStatus = release_pipe_vblank_sem(info, pipe);
+	return globalStatus == B_INVOKE_SCHEDULER
+		|| pipeStatus == B_INVOKE_SCHEDULER
+		? B_INVOKE_SCHEDULER : B_HANDLED_INTERRUPT;
+}
+
+
 static void
 gen8_enable_interrupts(intel_info& info, pipe_index pipe, bool enable)
 {
@@ -130,7 +161,7 @@ gen8_handle_interrupts(intel_info& info, uint32 interrupt)
 		const uint32 regIdentity = PCH_INTERRUPT_PIPE_IDENTITY_BDW(INTEL_PIPE_A);
 		uint32 identity = read32(info, regIdentity);
 		if ((identity & PCH_INTERRUPT_VBLANK_BDW) != 0) {
-			handled = release_vblank_sem(info);
+			handled = release_pipe_and_global_vblank_sem(info, INTEL_PIPE_A);
 			write32(info, regIdentity, identity | PCH_INTERRUPT_VBLANK_BDW);
 		} else {
 			dprintf("gen8_handle_interrupts unhandled interrupt on pipe A\n");
@@ -141,7 +172,7 @@ gen8_handle_interrupts(intel_info& info, uint32 interrupt)
 		const uint32 regIdentity = PCH_INTERRUPT_PIPE_IDENTITY_BDW(INTEL_PIPE_B);
 		uint32 identity = read32(info, regIdentity);
 		if ((identity & PCH_INTERRUPT_VBLANK_BDW) != 0) {
-			handled = release_vblank_sem(info);
+			handled = release_pipe_and_global_vblank_sem(info, INTEL_PIPE_B);
 			write32(info, regIdentity, identity | PCH_INTERRUPT_VBLANK_BDW);
 		} else {
 			dprintf("gen8_handle_interrupts unhandled interrupt on pipe B\n");
@@ -152,7 +183,7 @@ gen8_handle_interrupts(intel_info& info, uint32 interrupt)
 		const uint32 regIdentity = PCH_INTERRUPT_PIPE_IDENTITY_BDW(INTEL_PIPE_C);
 		uint32 identity = read32(info, regIdentity);
 		if ((identity & PCH_INTERRUPT_VBLANK_BDW) != 0) {
-			handled = release_vblank_sem(info);
+			handled = release_pipe_and_global_vblank_sem(info, INTEL_PIPE_C);
 			write32(info, regIdentity, identity | PCH_INTERRUPT_VBLANK_BDW);
 		} else {
 			dprintf("gen8_handle_interrupts unhandled interrupt on pipe C\n");
@@ -246,13 +277,11 @@ intel_get_interrupt_mask(intel_info& info, pipe_index pipe, bool enable)
 			mask |= INTERRUPT_VBLANK_PIPEB;
 	}
 
-#if 0 // FIXME enable when we support the 3rd pipe
-	if (pipe == INTEL_PIPE_C) {
-		// Older generations only had two pipes
+if (pipe == INTEL_PIPE_C) {
+		// The third pipe is present on Haswell and later PCH platforms.
 		if (hasPCH && info.device_type.Generation() > 6)
 			mask |= PCH_INTERRUPT_VBLANK_PIPEC;
 	}
-#endif
 
 	// On SandyBridge, there is an extra "global enable" flag, which must also
 	// be set when enabling the interrupts (but not when testing for them).
@@ -273,6 +302,8 @@ intel_enable_interrupts(intel_info& info, pipes which, bool enable)
 		finalMask |= pipeAMask;
 	if (which.HasPipe(INTEL_PIPE_B))
 		finalMask |= pipeBMask;
+	if (which.HasPipe(INTEL_PIPE_C))
+		finalMask |= intel_get_interrupt_mask(info, INTEL_PIPE_C, true);
 
 	const uint32 value = enable ? finalMask : 0;
 
@@ -291,12 +322,15 @@ intel_check_interrupt(intel_info& info, pipes& which)
 	which.ClearPipe(INTEL_PIPE_ANY);
 	const uint32 pipeAMask = intel_get_interrupt_mask(info, INTEL_PIPE_A, false);
 	const uint32 pipeBMask = intel_get_interrupt_mask(info, INTEL_PIPE_B, false);
+	const uint32 pipeCMask = intel_get_interrupt_mask(info, INTEL_PIPE_C, false);
 	const uint32 regIdentity = find_reg(info, INTEL_INTERRUPT_IDENTITY);
 	const uint32 interrupt = read32(info, regIdentity);
 	if ((interrupt & pipeAMask) != 0)
 		which.SetPipe(INTEL_PIPE_A);
 	if ((interrupt & pipeBMask) != 0)
 		which.SetPipe(INTEL_PIPE_B);
+	if ((interrupt & pipeCMask) != 0)
+		which.SetPipe(INTEL_PIPE_C);
 	return which.HasPipe(INTEL_PIPE_ANY);
 }
 
@@ -398,25 +432,22 @@ intel_interrupt_handler(void* data)
 
 	while (shouldHandle) {
 		if (which.HasPipe(INTEL_PIPE_A)) {
-			handled = release_vblank_sem(info);
+			handled = release_pipe_and_global_vblank_sem(info, INTEL_PIPE_A);
 
 			intel_clear_pipe_interrupt(info, INTEL_PIPE_A);
 		}
 
 		if (which.HasPipe(INTEL_PIPE_B)) {
-			handled = release_vblank_sem(info);
+			handled = release_pipe_and_global_vblank_sem(info, INTEL_PIPE_B);
 
 			intel_clear_pipe_interrupt(info, INTEL_PIPE_B);
 		}
 
-#if 0
-		// FIXME we don't have support for the 3rd pipe yet
 		if (which.HasPipe(INTEL_PIPE_C)) {
-			handled = release_vblank_sem(info);
-
+			handled = release_pipe_and_global_vblank_sem(info,
+				INTEL_PIPE_C);
 			intel_clear_pipe_interrupt(info, INTEL_PIPE_C);
 		}
-#endif
 
 		shouldHandle = intel_check_interrupt(info, which);
 	}
@@ -433,6 +464,16 @@ init_interrupt_handler(intel_info &info)
 		return;
 
 	status_t status = B_OK;
+	for (uint32 i = 0; i < 3; i++) {
+		info.shared_info->haswell_pipe_vblank_sem[i] = create_sem(0,
+			i == 0 ? "intel Haswell pipe A vblank"
+			: i == 1 ? "intel Haswell pipe B vblank"
+			: "intel Haswell pipe C vblank");
+		if (info.shared_info->haswell_pipe_vblank_sem[i] < B_OK) {
+			status = B_NO_MEMORY;
+			break;
+		}
+	}
 
 	// We need to change the owner of the sem to the calling team (usually the
 	// app_server), because userland apps cannot acquire kernel semaphores
@@ -442,6 +483,12 @@ init_interrupt_handler(intel_info &info)
 		|| set_sem_owner(info.shared_info->vblank_sem, threadInfo.team)
 			!= B_OK) {
 		status = B_ERROR;
+	}
+	for (uint32 i = 0; status == B_OK && i < 3; i++) {
+		if (set_sem_owner(info.shared_info->haswell_pipe_vblank_sem[i],
+				threadInfo.team) != B_OK) {
+			status = B_ERROR;
+		}
 	}
 
 	// Find the right interrupt vector, using MSIs if available.
@@ -574,6 +621,12 @@ init_interrupt_handler(intel_info &info)
 	}
 
 	if (status < B_OK) {
+		for (uint32 i = 0; i < 3; i++) {
+			if (info.shared_info->haswell_pipe_vblank_sem[i] >= B_OK) {
+				delete_sem(info.shared_info->haswell_pipe_vblank_sem[i]);
+				info.shared_info->haswell_pipe_vblank_sem[i] = B_BAD_SEM_ID;
+			}
+		}
 		delete_sem(info.shared_info->vblank_sem);
 		info.shared_info->vblank_sem = B_ERROR;
 	}

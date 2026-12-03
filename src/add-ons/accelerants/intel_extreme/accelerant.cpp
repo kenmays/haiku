@@ -686,11 +686,20 @@ intel_uninit_accelerant(void)
 		// operation before disabling the ring. The GGTT fence page remains
 		// allocated until the kernel tears down the aperture mapping.
 		if (acquire_lock(&info.engine_lock) == B_OK) {
-			intel_wait_engine_idle();
+			status_t idleStatus = intel_wait_engine_idle_status();
+			if (idleStatus != B_OK) {
+				// A failed fence is not permission to recycle any GPU-visible
+				// storage. The BCS failure path disables the ring; the kernel
+				// remains responsible for retaining its GGTT allocations until
+				// device teardown has established that the engine is stopped.
+				ERROR("%s: BCS did not reach confirmed idle (%" B_PRId32
+					"); GPU-visible storage must remain pinned\n",
+					__func__, idleStatus);
+			}
 			release_lock(&info.engine_lock);
 		} else {
-			ERROR("%s: unable to acquire engine lock for BCS teardown\n",
-				__func__);
+			ERROR("%s: unable to acquire engine lock for BCS teardown; "
+				"GPU-visible storage must remain pinned\n", __func__);
 		}
 
 		uninit_lock(&info.accelerant_lock);

@@ -30,6 +30,7 @@ class QueueCommands {
 
 		void MakeSpace(uint32 size);
 		void Write(uint32 data);
+		bool IsValid() const { return fLockAcquired && !fFailed; }
 
 	private:
 		ring_buffer	&fRingBuffer;

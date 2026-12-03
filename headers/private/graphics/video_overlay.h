@@ -57,18 +57,6 @@ typedef struct {
 
 typedef void* haswell_overlay_token;
 
-typedef uint32 (*haswell_overlay_extension_version)(void);
-typedef haswell_overlay_token (*allocate_haswell_pipe_overlay)(
-	haswell_overlay_pipe pipe);
-typedef status_t (*release_haswell_pipe_overlay)(
-	haswell_overlay_token token, haswell_overlay_pipe pipe);
-typedef status_t (*configure_haswell_pipe_overlay)(
-	haswell_overlay_token token, haswell_overlay_pipe pipe,
-	const overlay_buffer* buffer, const overlay_window* window,
-	const overlay_view* view);
-typedef status_t (*hide_haswell_pipe_overlay)(
-	haswell_overlay_token token, haswell_overlay_pipe pipe);
-
 typedef struct {
 	uint32	space;	/* color_space of buffer */
 	uint16	width;	/* width in pixels */
@@ -154,6 +142,19 @@ typedef status_t (*get_overlay_constraints)(const display_mode *dm, const overla
 typedef overlay_token (*allocate_overlay)(void);
 typedef status_t (*release_overlay)(overlay_token ot);
 typedef status_t (*configure_overlay)(overlay_token ot, const overlay_buffer *ob, const overlay_window *ow, const overlay_view *ov);
+
+typedef uint32 (*haswell_overlay_extension_version)(void);
+typedef haswell_overlay_token (*allocate_haswell_pipe_overlay)(
+	haswell_overlay_pipe pipe);
+typedef status_t (*release_haswell_pipe_overlay)(
+	haswell_overlay_token token, haswell_overlay_pipe pipe);
+typedef status_t (*configure_haswell_pipe_overlay)(
+	haswell_overlay_token token, haswell_overlay_pipe pipe,
+	const overlay_buffer* buffer, const overlay_window* window,
+	const overlay_view* view);
+typedef status_t (*hide_haswell_pipe_overlay)(
+	haswell_overlay_token token, haswell_overlay_pipe pipe);
+
 
 #if defined(__cplusplus)
 }

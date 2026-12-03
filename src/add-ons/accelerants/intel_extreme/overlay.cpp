@@ -362,20 +362,22 @@ allocate_haswell_sprite_overlay_buffer(color_space colorSpace, uint16 width,
 static status_t
 release_haswell_sprite_overlay_buffer(const overlay_buffer* buffer)
 {
-	if (buffer == NULL)
+	if (buffer == NULL || gInfo == NULL || gInfo->shared_info == NULL)
 		return B_BAD_VALUE;
 
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	// Validate the object under the shared lock, serializing this check with
+	// per-pipe binding and release operations in other accelerant clones.
 	overlay* sprite = (overlay*)buffer;
 	if (&sprite->buffer != buffer
 		|| sprite->haswell_magic != HASWELL_SPRITE_OVERLAY_MAGIC
 		|| sprite->buffer_base == 0 || sprite->allocation_size == 0) {
 		return B_BAD_VALUE;
 	}
-
-	intel_shared_info& sharedInfo = *gInfo->shared_info;
-	Autolock locker(sharedInfo.accelerant_lock);
-	if (!locker.IsLocked())
-		return B_ERROR;
 
 	// Pipe-qualified reservations hold independent shared references.
 	// Never free an allocation while any A/B/C record still names it.

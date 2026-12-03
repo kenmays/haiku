@@ -354,7 +354,7 @@ intel_wait_engine_idle(void)
 		flushQueued = queue.IsValid();
 	}
 	if (!flushQueued) {
-		ERROR("unable to queue BCS flush; engine idle state is unknown\\n");
+		ERROR("unable to queue BCS flush; engine idle state is unknown\n");
 		return;
 	}
 

@@ -28,6 +28,7 @@ struct intel_info {
 	bool			aperture_pinned;
 	// Monotonic kernel-owned high-water mark for published BCS fences.
 	uint64			bcs_submitted_sequence;
+	bool			bcs_sequence_untrusted;
 
 	addr_t			registers;
 

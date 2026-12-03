@@ -2980,16 +2980,8 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 			ERROR("%s: Haswell transcoder route changed during modeset\n", __func__);
 			return B_BAD_DATA;
 		}
-	}
-
-	// The DDI function and port buffer must already be enabled by a valid
-	// Haswell port bring-up sequence. This accelerant does not yet implement
-	// cold DDI buffer/link training, so fail explicitly rather than claiming
-	// that a merely selected but inactive route is a working display.
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
-		uint32 function = read32(functionRegister);
 		if ((function & PIPE_DDI_FUNC_CTL_ENABLE) == 0) {
-			ERROR("%s: Haswell transcoder function is not enabled for port %d\\n",
+			ERROR("%s: Haswell transcoder function is not enabled for port %d\n",
 				__func__, PortIndex());
 			return B_NOT_SUPPORTED;
 		}
@@ -2997,7 +2989,7 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 		if (portRegister == 0)
 			return B_BAD_DATA;
 		if ((read32(portRegister) & DDI_BUF_CTL_ENABLE) == 0) {
-			ERROR("%s: Haswell DDI buffer is not enabled for port %d\\n",
+			ERROR("%s: Haswell DDI buffer is not enabled for port %d\n",
 				__func__, PortIndex());
 			return B_NOT_SUPPORTED;
 		}

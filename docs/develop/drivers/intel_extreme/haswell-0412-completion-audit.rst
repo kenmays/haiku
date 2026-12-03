@@ -537,12 +537,15 @@ PRM requirements that the current path does not yet satisfy
   mapped without ambiguity, but every exposed format must have exact byte-order,
   bit-field, alignment, stride, and color-pipeline validation. Unsupported API
   formats must be rejected before any active plane is changed.
-* **Source key and gamma pipeline:** implement and validate the PRM-defined
-  source-key enable/match behavior and sprite gamma reference-point/table
-  programming where the Haiku overlay contract exposes them. If the public API
-  cannot express a control, program the documented neutral/bypass state and
-  prove that this does not alter output. Do not leave stale key or gamma state
-  from a prior owner.
+* **Source key and gamma pipeline:** the current Haswell path now clears
+  ``SPR_KEYVAL``, ``SPR_KEYMSK`` and ``SPR_KEYMAX`` before arming every new
+  surface and before arming disable; ``SPR_CTL`` source-key and destination-key
+  enables remain clear because the Haiku overlay contract exposes no keying.
+  Unit coverage checks the register addresses, zero values, and disabled
+  control bits. This is the neutral keying state, not implementation of the
+  optional keying API. Sprite gamma reference-point/table programming and
+  output validation remain open; pipe-gamma behavior must be checked against
+  the display color-management contract and hardware.
 * **YUV processing:** verify YUV range-correction enable/bypass and YUV-to-RGB
   CSC enable/bypass and matrix selection against the Haswell register
   definitions. Verify all supported byte orders and the expected sample range

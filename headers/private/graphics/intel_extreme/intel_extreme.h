@@ -292,6 +292,14 @@ struct ring_buffer {
 	uint8*			base;
 };
 
+// Haswell MI_FLUSH_DW QWord post-sync destination restrictions:
+// the address must be QWord aligned and address bit 5 must be clear.
+inline bool
+intel_haswell_bcs_fence_address_valid(uint32 apertureOffset)
+{
+	return apertureOffset != 0 && (apertureOffset & 0x27) == 0;
+}
+
 
 struct child_device_config {
 	uint16 handle;

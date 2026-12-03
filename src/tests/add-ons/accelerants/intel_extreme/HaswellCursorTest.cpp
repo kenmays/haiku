@@ -73,6 +73,7 @@ main()
 	const uint8_t bigRGBA[4] = {0x44, 0x11, 0x22, 0x33};
 	const uint8_t littleRGB[4] = {0x33, 0x22, 0x11, 0x00};
 	const uint8_t bigRGB[4] = {0x00, 0x11, 0x22, 0x33};
+	const uint8_t transparentRGBA[4] = {0x33, 0x22, 0x11, 0x00};
 	CHECK("convert little-endian B_RGBA32 to ARGB word",
 		haswell_cursor_convert_pixel(littleRGBA, false, true)
 			== 0x44112233);
@@ -86,9 +87,7 @@ main()
 		haswell_cursor_convert_pixel(bigRGB, true, false)
 			== 0xff112233);
 	CHECK("zero RGB when bitmap alpha is fully transparent",
-		haswell_cursor_convert_pixel(littleRGBA, false, true) == 0x44112233
-			&& haswell_cursor_convert_pixel(
-				(const uint8_t[]){0x33, 0x22, 0x11, 0x00}, false, true) == 0);
+		haswell_cursor_convert_pixel(transparentRGBA, false, true) == 0);
 
 	CHECK("transparent AND=1 XOR=0 pixel",
 		haswell_cursor_mask_to_argb(true, false) == 0x00000000);

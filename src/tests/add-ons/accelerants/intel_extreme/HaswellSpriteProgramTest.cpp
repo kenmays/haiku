@@ -61,10 +61,13 @@ main()
 			&& program.size == 0x001f003f
 			&& program.offset == 0
 			&& program.surface == 0x1000
-			&& program.writeCount == 6
+			&& program.writeCount == 9
 			&& program.writes[0].reg == HASWELL_SPRITE_A_STRIDE
-			&& program.writes[4].reg == HASWELL_SPRITE_A_CONTROL
-			&& program.writes[5].reg == HASWELL_SPRITE_A_SURFACE
+			&& program.writes[2].reg == HASWELL_SPRITE_A_KEYVAL
+			&& program.writes[3].reg == HASWELL_SPRITE_A_KEYMSK
+			&& program.writes[4].reg == HASWELL_SPRITE_A_KEYMAX
+			&& program.writes[7].reg == HASWELL_SPRITE_A_CONTROL
+			&& program.writes[8].reg == HASWELL_SPRITE_A_SURFACE
 			&& program.postingReadRegister == HASWELL_SPRITE_A_SURFACE);
 
 	CHECK("RGB byte-order selector is explicit",
@@ -73,7 +76,7 @@ main()
 			== HASWELL_SPRITE_VALID
 			&& (program.control & HASWELL_SPRITE_RGB_ORDER_RGBX) != 0
 			&& program.writes[0].reg == HASWELL_SPRITE_B_STRIDE
-			&& program.writes[5].reg == HASWELL_SPRITE_B_SURFACE);
+			&& program.writes[8].reg == HASWELL_SPRITE_B_SURFACE);
 
 	descriptor = make_descriptor(HASWELL_SPRITE_PIXEL_FORMAT_YUV422);
 	CHECK("build Pipe C YUV422 UYVY program",
@@ -83,7 +86,7 @@ main()
 			&& (program.control & HASWELL_SPRITE_FORMAT_MASK) == 0
 			&& (program.control & HASWELL_SPRITE_YUV_ORDER_MASK)
 				== HASWELL_SPRITE_YUV_ORDER_UYVY << 16
-			&& program.writes[5].reg == HASWELL_SPRITE_C_SURFACE);
+			&& program.writes[8].reg == HASWELL_SPRITE_C_SURFACE);
 
 	CHECK("reject invalid YUV order",
 		haswell_build_sprite_program(INTEL_PIPE_A, descriptor,
@@ -120,11 +123,14 @@ main()
 
 	CHECK("build ordered disable program",
 		haswell_build_sprite_disable_program(INTEL_PIPE_B, program)
-			&& program.writeCount == 2
-			&& program.writes[0].reg == HASWELL_SPRITE_B_CONTROL
-			&& program.writes[0].value == 0
-			&& program.writes[1].reg == HASWELL_SPRITE_B_SURFACE
-			&& program.writes[1].value == 0
+			&& program.writeCount == 5
+			&& program.writes[0].reg == HASWELL_SPRITE_B_KEYVAL
+			&& program.writes[1].reg == HASWELL_SPRITE_B_KEYMSK
+			&& program.writes[2].reg == HASWELL_SPRITE_B_KEYMAX
+			&& program.writes[3].reg == HASWELL_SPRITE_B_CONTROL
+			&& program.writes[3].value == 0
+			&& program.writes[4].reg == HASWELL_SPRITE_B_SURFACE
+			&& program.writes[4].value == 0
 			&& program.postingReadRegister == HASWELL_SPRITE_B_SURFACE);
 
 	if (sFailures != 0) {

@@ -1046,14 +1046,15 @@ intel_extreme_init(intel_info &info)
 }
 
 
-static bool haswell_bcs_completion_confirmed(const intel_info& info);
+static bool haswell_bcs_completion_confirmed(const intel_info& info,
+	uint64 target);
 
 
 // The final device_free() runs with gLock held after the last open cookie
 // is released. No new device opens can pass that lock, and the device lifetime
 // is ending, so the accelerant's engine_lock is deliberately not touched here.
-// Wait for the final submitted sequence while the GGTT completion page is
-// still mapped; timeout leaves the entire aperture pinned.
+// Snapshot once and wait for that exact submission boundary while the GGTT
+// completion page is still mapped; timeout leaves the entire aperture pinned.
 static bool
 wait_for_haswell_bcs_completion(const intel_info& info)
 {
@@ -1063,20 +1064,20 @@ wait_for_haswell_bcs_completion(const intel_info& info)
 
 	bigtime_t deadline = system_time() + 1000000;
 	while (system_time() < deadline) {
-		if (haswell_bcs_completion_confirmed(info))
+		if (haswell_bcs_completion_confirmed(info, target))
 			return true;
 		snooze(50);
 	}
 
-	return haswell_bcs_completion_confirmed(info);
+	return haswell_bcs_completion_confirmed(info, target);
 }
 
 
 // Only the hardware-written BCS post-sync record proves that all commands
-// before the last submitted fence have completed. Ring disable/HEAD==TAIL do
+// before the target sequence have completed. Ring disable/HEAD==TAIL do
 // not provide this guarantee.
 static bool
-haswell_bcs_completion_confirmed(const intel_info& info)
+haswell_bcs_completion_confirmed(const intel_info& info, uint64 target)
 {
 	const intel_shared_info& shared = *info.shared_info;
 	if (!shared.blitter_sync_page_allocated
@@ -1086,8 +1087,7 @@ haswell_bcs_completion_confirmed(const intel_info& info)
 		return false;
 	}
 
-	const uint64 submitted = shared.blitter_sync_sequence;
-	if (submitted == 0)
+	if (target == 0)
 		return true;
 
 	volatile const uint32* words = (volatile const uint32*)(
@@ -1100,7 +1100,7 @@ haswell_bcs_completion_confirmed(const intel_info& info)
 			continue;
 
 		uint64 completed = ((uint64)highAfter << 32) | low;
-		return completed >= submitted;
+		return completed >= target;
 	}
 
 	// An unstable/torn sample is uncertainty, never permission to free.

@@ -339,7 +339,7 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 
 	if (!haswell_sprite_begin_programming(sharedInfo.haswell_sprite_state)) {
 		status = B_BAD_DATA;
-		return status;
+		goto fail_before_mmio;
 	}
 
 	// Publish ownership metadata before programming the surface address.

@@ -106,7 +106,7 @@ QueueCommands::~QueueCommands()
 					+ RING_BUFFER_CONTROL;
 				write32(control, 0);
 				(void)read32(control);
-				ERROR("unable to publish BCS completion sequence to kernel\\n");
+				ERROR("unable to publish BCS completion sequence to kernel\n");
 			}
 		}
 	} else {
@@ -440,18 +440,9 @@ submit_haswell_sync_fence(uint64* _sequence)
 		return B_ERROR;
 	}
 
-	// The ring tail is visible before the kernel accepts this fence boundary.
-	// If publication fails, stop BCS: the kernel must never free against a
-	// sequence it has not independently recorded.
-	intel_publish_bcs_sequence publish;
-	publish.magic = INTEL_PRIVATE_DATA_MAGIC;
-	publish.sequence = sequence;
-	if (ioctl(gInfo->device, INTEL_PUBLISH_BCS_SEQUENCE, &publish,
-			sizeof(publish)) != B_OK) {
-		ERROR("unable to publish BCS completion sequence to kernel\n");
-		disable_haswell_blitter(*ring);
+	// QueueCommands publishes the sequence before releasing the ring lock.
+	if (info.blitter_ring_failed)
 		return B_ERROR;
-	}
 
 	if (_sequence != NULL)
 		*_sequence = sequence;

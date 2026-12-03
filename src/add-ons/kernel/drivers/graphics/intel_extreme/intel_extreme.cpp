@@ -277,7 +277,7 @@ intel_get_interrupt_mask(intel_info& info, pipe_index pipe, bool enable)
 			mask |= INTERRUPT_VBLANK_PIPEB;
 	}
 
-if (pipe == INTEL_PIPE_C) {
+	if (pipe == INTEL_PIPE_C) {
 		// The third pipe is present on Haswell and later PCH platforms.
 		if (hasPCH && info.device_type.Generation() > 6)
 			mask |= PCH_INTERRUPT_VBLANK_PIPEC;
@@ -459,13 +459,14 @@ intel_interrupt_handler(void* data)
 static void
 init_interrupt_handler(intel_info &info)
 {
+	for (uint32 i = 0; i < 3; i++)
+		info.shared_info->haswell_pipe_vblank_sem[i] = B_BAD_SEM_ID;
+
 	info.shared_info->vblank_sem = create_sem(0, "intel extreme vblank");
 	if (info.shared_info->vblank_sem < B_OK)
 		return;
 
 	status_t status = B_OK;
-	for (uint32 i = 0; i < 3; i++)
-		info.shared_info->haswell_pipe_vblank_sem[i] = B_BAD_SEM_ID;
 	for (uint32 i = 0; i < 3; i++) {
 		info.shared_info->haswell_pipe_vblank_sem[i] = create_sem(0,
 			i == 0 ? "intel Haswell pipe A vblank"

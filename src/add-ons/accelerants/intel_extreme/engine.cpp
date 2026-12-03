@@ -294,7 +294,8 @@ get_2d_ring_buffer()
 			|| info.blitter_sync_page_offset == 0
 			// Haswell MI_FLUSH_DW QWord stores also require address bit 5
 			// to be zero (PRM Vol. 2b, pp. 266-268).
-			|| (info.blitter_sync_page_offset & 0x27) != 0
+			|| !intel_haswell_bcs_fence_address_valid(
+				info.blitter_sync_page_offset)
 			|| info.graphics_memory_size < sizeof(uint64)
 			|| info.blitter_sync_page_offset > info.graphics_memory_size
 				- sizeof(uint64))

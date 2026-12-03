@@ -245,6 +245,7 @@ haswell_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
 	status = get_haswell_cursor_surface(graphicsAddress);
 	if (status != B_OK)
 		return status;
+	(void)graphicsAddress;
 
 	uint8* data = gInfo->shared_info->cursor_memory;
 	if (data == NULL)

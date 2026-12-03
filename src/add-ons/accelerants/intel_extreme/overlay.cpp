@@ -781,6 +781,16 @@ intel_haswell_bind_pipe_overlay_buffer(haswell_overlay_token token,
 
 
 status_t
+intel_haswell_hide_pipe_overlay(haswell_overlay_token token,
+	haswell_overlay_pipe pipe)
+{
+	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
+		return B_BAD_VALUE;
+	return intel_haswell_sprite_retire_pipe(token, (pipe_index)pipe);
+}
+
+
+status_t
 intel_haswell_unbind_pipe_overlay_buffer(haswell_overlay_token token,
 	haswell_overlay_pipe pipe)
 {

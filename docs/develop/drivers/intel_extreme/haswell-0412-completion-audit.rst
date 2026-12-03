@@ -368,3 +368,61 @@ Still outstanding:
 * No build, test binary, runtime, or physical 8086:0412 validation was performed
   for these changes. Register programming and rollback behavior still require
   build/test review and hardware testing.
+
+
+Modesetting follow-up audit - Haswell clock ownership and transport
+------------------------------------------------------------------
+
+A source review of DigitalDisplayInterface::SetDisplayMode() and
+_SetPortLinkGen8() identified additional cold-start blockers:
+
+* The Haswell branch calls hsw_ddi_calculate_wrpll() but discards r2, n2,
+  and p. No WRPLL1/WRPLL2 register programming, shared-PLL ownership,
+  or PORT_CLK_SEL update is performed by this path.
+* A live PORT_CLK_SEL source is only checked for an enable/lock indication.
+  This does not prove that its frequency is correct for the requested mode,
+  nor that changing it would be safe for another active port.
+* The DP M/N helper currently begins with a fixed 270 MHz link reference for
+  Haswell. The actual trained link rate and lane count must be part of the
+  modeset state; a hard-coded rate is not valid for every DP/eDP link.
+* The current DDI buffer check only verifies DDI_BUF_CTL_ENABLE. It does not
+  establish that the required buffer configuration, training pattern, idle
+  state, or link training sequence has completed.
+* The modeset path still assumes firmware has already enabled the DDI
+  function and buffer. This is a deliberate fail-closed limitation, not
+  complete modesetting.
+* PLL allocation must be shared across ports: WRPLL1/2 cannot be reprogrammed
+  while another active port consumes them. A clock change also has a modeset
+  trigger scope that can include every port/pipe using that source.
+* Do not infer HDMI/DP mode solely from the requested pixel clock. The active
+  PIPE_DDI_FUNC_CTL mode, VBT connector type, DP link configuration, and
+  port-clock source determine the required clock and transport programming.
+
+Required implementation sequence before claiming cold-start support:
+
+1. Introduce a Haswell DDI clock-state object containing connector protocol,
+   requested pixel clock, DP link rate/lanes when applicable, selected PLL,
+   reference source, and encoded divider state.
+2. Add shared WRPLL/SPLL/LCPLL allocation with explicit ownership/refcounts
+   across all active ports. Reuse an identical programmed PLL; reject or
+   coordinate reprogramming when another port depends on it.
+3. Program PLL divider/reference fields only while the source is unused or
+   after every dependent port has been safely quiesced. Poll the documented
+   lock/ready condition with a bounded timeout and read back the programmed
+   fields.
+4. Program PORT_CLK_SEL and the corresponding TRANS_CLK_SEL only in the
+   required modeset window; read back both and verify the source frequency
+   matches the requested protocol and mode.
+5. Implement DDI buffer preparation and protocol-specific sequencing:
+   DP/eDP training through AUX with bounded retries and voltage/pre-emphasis
+   updates; HDMI/DVI buffer/transmitter setup; and eDP panel power/backlight.
+6. Program transcoder timings, M/N/TU, function control, and pipe enable in
+   the documented order. On every failure, unwind in reverse order and
+   preserve any old scanout or clock resources that may still be in use.
+
+Until those steps exist, Haswell modesetting remains BIOS-assisted and cannot
+claim arbitrary cold-start support. In particular, no new WRPLL programming
+was added in this audit update. Source reference: Haswell Display PRM,
+DDI/PLL programming and modeset-trigger sections; Linux i915 Haswell DDI
+clock selection and shared-PLL handling are useful cross-checks, not a
+replacement for the Intel PRM.

@@ -272,6 +272,12 @@ uint32
 intel_accelerant_engine_count(void)
 {
 	CALLED();
+
+	// Do not advertise a Haswell 2D engine unless its independent BCS ring
+	// was allocated and successfully initialized.
+	if (get_2d_ring_buffer() == NULL)
+		return 0;
+
 	return 1;
 }
 
@@ -281,6 +287,9 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 	engine_token** _engineToken)
 {
 	CALLED();
+	if (get_2d_ring_buffer() == NULL)
+		return B_NOT_SUPPORTED;
+
 	*_engineToken = &sEngineToken;
 
 	if (acquire_lock(&gInfo->shared_info->engine_lock) != B_OK)

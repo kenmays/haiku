@@ -52,6 +52,24 @@ Framebuffer storage targets:
 
 ## 2D acceleration work
 
+The Haswell path now allocates a dedicated 64 KiB Blitter Command Streamer
+(BCS) ring in GGTT memory. Its ring registers are based at `0x22030`, while
+the existing render command streamer ring remains based at `0x02030`.
+Haswell 2D command submission, ring-space accounting, and idle polling select
+the BCS ring; older Intel generations continue to use the primary render ring.
+If the Haswell BCS allocation is unavailable, the accelerant does not advertise
+a 2D engine and refuses engine acquisition rather than silently submitting
+BLT packets to the render ring.
+
+This is the BCS submission foundation, not a declaration that all 2D
+acceleration is complete. The existing XY source-copy, color-fill, and invert
+packet builders are now routed to BCS on Haswell, but the remaining work below
+is still required: destination/source surface validation, clipping to the
+active framebuffer, correct overlap direction, reliable completion fences,
+and scanline-fill completion. The ring's head reaching its tail is not yet
+used as a substitute for a documented BLT completion fence.
+
+
 The existing BLT ring path should be audited before new commands are introduced.
 
 Required work:
@@ -109,6 +127,27 @@ Before advertising overlay support on Haswell:
 
 The Haswell Gen7.5 sprite-plane control format field documents packed YUV 4:2:2, RGB 32-bit 2:10:10:10, RGB 32-bit 8:8:8:8, RGB 64-bit 16:16:16:16 floating point, packed YUV 4:4:4, and extended-range RGB 10:10:10:10 formats. YUV 4:2:2 byte order is separately selected (YUYV, UYVY, YVYU, or VYUY); RGB channel order is also separately selected where applicable. For the initial Haiku implementation, restrict the exposed set to YUYV, UYVY, and XRGB8888 only after the Haiku colorspace mapping and the exact Haswell plane register encoding are verified. Do not advertise NV12: it is not among the sprite-plane packed formats documented here, and the plane's UV addressing model must not be guessed. The sprite plane's surface write arms a double-buffered update at vertical blank; use the documented flip/arming sequence rather than the old overlay-flip command. The existing legacy overlay code's `B_YCbCr422` support is not by itself proof of Haswell sprite-plane support.
 
+## Haswell BCS ring implementation
+
+- Added `intel_shared_info::blitter_ring_buffer` to the shared kernel/accelerant
+  ABI and `INTEL_BLITTER_RING_BUFFER = 0x22030`.
+- The kernel allocates a 64 KiB GGTT ring only for `INTEL_GROUP_HAS`.
+- The primary accelerant initializes and disables the BCS ring alongside the
+  existing render ring. Ring setup now rejects missing, non-power-of-two, and
+  undersized allocations before programming MMIO; teardown disables hardware
+  before destroying the ring lock.
+- Haswell 2D fill/copy/invert packet submission and idle polling use BCS.
+  Older devices retain the existing render-ring selection.
+- Haswell reports no 2D engine and rejects acquisition if the BCS ring is
+  unavailable.
+
+The code has not been built with Haiku Jam or run on an HD Graphics 4600.
+Command execution, overlap-safe copies, CPU/GPU cache coherency, actual BLT
+completion fences, and full sync-token semantics remain unverified. The
+Haswell PRM confirms that the BLT pipeline has its own independent command
+streamer and register space beginning at 0x20000; the BCS ring register base
+is the Haswell Gen7.5 BCS register definition used by the driver.
+
 ## Work landed in this branch
 
 - Added an explicit failed state to the command queue.
@@ -142,6 +181,7 @@ The Haswell Gen7.5 sprite-plane control format field documents packed YUV 4:2:2,
 
 - Intel Core i7-4770 / HD Graphics 4600 official specifications (device ID 0x412): https://www.intel.com/content/www/us/en/products/sku/75122/intel-core-i74770-processor-8m-cache-up-to-3-90-ghz/specifications.html
 - Intel 2013 Haswell Programmer's Reference Manual: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-core-processor-2013.html
+- Intel Haswell PRM, Volume 10: Blitter (2013-12-18): https://cdrdv2-public.intel.com/690983/intel-gfx-prm-osrc-hsw-blitter.pdf
 - Haswell/Gen7.5 sprite plane register reference (SPR_CTL): https://www.x.org/docs/intel/HD/IHD_OS_Vol_3_Part3_BJS.pdf
 - Intel 4th Generation Core Processor Graphics Developer Guide: https://www.intel.com/content/dam/develop/external/us/en/documents/4th-gen-core-graphics-dev-guide-166010.pdf
 - Intel 4th Gen Core graphics developer guide: https://www.intel.com/content/dam/develop/external/us/en/documents/4th-gen-core-graphics-dev-guide-166010.pdf

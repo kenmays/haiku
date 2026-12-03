@@ -337,10 +337,12 @@ status_t
 intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 {
 	CALLED();
-	if (engineToken == NULL)
+	if (engineToken != &sEngineToken)
 		return B_BAD_VALUE;
-	if (syncToken != NULL)
+	if (syncToken != NULL) {
 		syncToken->engine_id = engineToken->engine_id;
+		syncToken->counter = 0;
+	}
 
 	release_lock(&gInfo->shared_info->engine_lock);
 	return B_OK;
@@ -407,6 +409,7 @@ intel_get_sync_token(engine_token* engineToken, sync_token* syncToken)
 	// wait callback drains the engine conservatively; it does not claim a
 	// sequence-numbered hardware fence.
 	syncToken->engine_id = engineToken->engine_id;
+	syncToken->counter = 0;
 	return B_OK;
 }
 

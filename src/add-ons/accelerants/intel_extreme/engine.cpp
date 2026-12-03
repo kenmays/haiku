@@ -446,7 +446,7 @@ wait_for_engine_idle(void)
 		flushQueued = queue.IsValid();
 	}
 	if (!flushQueued) {
-		ERROR("unable to queue BCS flush; engine idle state is unknown\\n");
+		ERROR("unable to queue BCS flush; engine idle state is unknown\n");
 		return B_ERROR;
 	}
 
@@ -463,7 +463,7 @@ wait_for_engine_idle(void)
 
 		if (system_time() > start + 1000000LL) {
 			ERROR("BLT engine timed out, head %" B_PRIx32
-				", tail %" B_PRIx32 "\\n", head, tail);
+				", tail %" B_PRIx32 "\n", head, tail);
 			return B_TIMED_OUT;
 		}
 

@@ -88,6 +88,9 @@ find_reg(const intel_info& info, uint32 target)
 
 extern bool parse_vbt_from_bios(struct intel_shared_info* info);
 extern status_t intel_free_memory(intel_info& info, addr_t offset);
+extern void publish_bcs_allocation_use(intel_info& info, uint64 sequence);
+extern status_t get_bcs_allocation_retirement_sequence(intel_info& info,
+	addr_t base, uint64* _sequence);
 extern status_t intel_allocate_memory(intel_info& info, size_t size,
 	size_t alignment, uint32 flags, addr_t* _offset,
 	phys_addr_t* _physicalBase = NULL);

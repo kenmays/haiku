@@ -51,6 +51,13 @@ acquire_sprite_display_power_well(intel_shared_info& sharedInfo)
 }
 
 
+status_t
+intel_haswell_acquire_display_power_well(void)
+{
+	return acquire_sprite_display_power_well(*gInfo->shared_info);
+}
+
+
 /*
  * The caller must hold shared_info->accelerant_lock.  The vblank semaphore
  * is shared rather than per-pipe, so this implementation deliberately

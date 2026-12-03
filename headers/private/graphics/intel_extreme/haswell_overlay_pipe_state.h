@@ -20,7 +20,7 @@ enum haswell_overlay_pipe_state {
 
 struct haswell_overlay_pipe_record {
 	uint64 token;
-	uint32 generation;
+	uint64 generation;
 	uint32 pipe;
 	uint32 state;
 	uint32 reserved;
@@ -32,16 +32,18 @@ struct haswell_overlay_pipe_record {
 	uint32 retired_surface;
 };
 
-// Token layout: generation[63:32], pipe[31:24], fixed tag[23:0].
-// A nonzero generation and exact record match are required for validation.
-static const uint32 HASWELL_OVERLAY_TOKEN_TAG = 0x485357;
+// Token layout: generation[63:8], pipe[7:4], fixed tag[3:0].
+// The 56-bit generation makes accidental stale-token reuse impractical.
+static const uint64 HASWELL_OVERLAY_TOKEN_GENERATION_MASK
+	= 0x00ffffffffffffffULL;
+static const uint64 HASWELL_OVERLAY_TOKEN_TAG = 0x0d;
 
 inline uint64
 haswell_overlay_make_pipe_token(uint32 generation, uint32 pipe)
 {
 	if (generation == 0 || pipe < 1 || pipe > 3)
 		return 0;
-	return ((uint64)generation << 32) | ((uint64)pipe << 24)
+	return (generation << 8) | ((uint64)pipe << 4)
 		| HASWELL_OVERLAY_TOKEN_TAG;
 }
 
@@ -52,7 +54,8 @@ haswell_overlay_allocate_pipe_token(haswell_overlay_pipe_record& record,
 	if (pipe < 1 || pipe > 3 || record.state != HASWELL_OVERLAY_PIPE_FREE)
 		return false;
 
-	uint32 generation = record.generation + 1;
+	uint64 generation = (record.generation + 1)
+		& HASWELL_OVERLAY_TOKEN_GENERATION_MASK;
 	if (generation == 0)
 		generation = 1;
 	uint64 candidate = haswell_overlay_make_pipe_token(generation, pipe);
@@ -79,7 +82,9 @@ haswell_overlay_validate_pipe_token(const haswell_overlay_pipe_record& record,
 {
 	return token != 0 && pipe >= 1 && pipe <= 3
 		&& record.pipe == pipe && record.token == token
-		&& record.generation == (uint32)(token >> 32)
+		&& record.generation == (token >> 8)
+		&& ((token >> 4) & 0x0f) == pipe
+		&& (token & 0x0f) == HASWELL_OVERLAY_TOKEN_TAG
 		&& record.state != HASWELL_OVERLAY_PIPE_FREE;
 }
 

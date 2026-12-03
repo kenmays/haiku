@@ -550,6 +550,9 @@ reassemble_fragments(const ipv4_header &header, net_buffer** _buffer)
 
 	FragmentPacket* packet = sFragmentHash.Lookup(key);
 	if (packet == NULL) {
+		if (sFragmentHash.CountElements() >= MAX_HASH_FRAGMENTS)
+			return ENOBUFS;
+
 		// New fragment packet
 		packet = new (std::nothrow) FragmentPacket(key);
 		if (packet == NULL)
@@ -1781,7 +1784,8 @@ ipv4_receive_data(net_buffer* buffer)
 	uint16 packetLength = header.TotalLength();
 	headerLength = header.HeaderLength();
 	if (packetLength > buffer->size
-		|| headerLength < sizeof(ipv4_header))
+			|| headerLength < sizeof(ipv4_header)
+			|| packetLength < headerLength)
 		return B_BAD_DATA;
 
 	if ((buffer->buffer_flags & NET_BUFFER_L3_CHECKSUM_VALID) == 0) {

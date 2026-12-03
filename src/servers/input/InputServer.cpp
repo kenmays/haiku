@@ -947,6 +947,9 @@ InputServer::HandleGetSetMouseMap(BMessage* message, BMessage* reply)
 	mouse_map *map;
 	ssize_t size;
 	if (message->FindData("mousemap", B_RAW_TYPE, (const void**)&map, &size) == B_OK) {
+		if (size != sizeof(mouse_map))
+			return B_BAD_VALUE;
+
 		if (settings == NULL) {
 			BList allSettings;
 			_RunningMiceSettings(allSettings);
@@ -1174,7 +1177,7 @@ InputServer::EnqueueMethodMessage(BMessage* message)
 status_t
 InputServer::SetNextMethod(bool direction)
 {
-	gInputMethodListLocker.Lock();
+	BAutolock _(gInputMethodListLocker);
 
 	int32 index = gInputMethodList.IndexOf(fActiveMethod);
 	int32 oldIndex = index;
@@ -1195,8 +1198,6 @@ InputServer::SetNextMethod(bool direction)
 		method = (BInputServerMethod *)gInputMethodList.ItemAt(index);
 
 	SetActiveMethod(method);
-
-	gInputMethodListLocker.Unlock();
 	return B_OK;
 }
 
@@ -1593,7 +1594,7 @@ InputServer::_EventLoop()
 void
 InputServer::_UpdateMouseAndKeys(EventList& events)
 {
-	for (int32 index = 0;BMessage* event = (BMessage*)events.ItemAt(index);
+	for (int32 index = 0; BMessage* event = (BMessage*)events.ItemAt(index);
 			index++) {
 		switch (event->what) {
 			case B_MOUSE_DOWN:
@@ -1643,6 +1644,7 @@ InputServer::_UpdateMouseAndKeys(EventList& events)
 					// this event isn't sent to the user
 					events.RemoveItemAt(index);
 					delete event;
+					index--;
 					continue;
 				}
 				break;

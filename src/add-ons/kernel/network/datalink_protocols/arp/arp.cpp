@@ -324,7 +324,8 @@ arp_entry::MarkValid()
 
 		memcpy(buffer->destination, &hardware_address,
 			hardware_address.sdl_len);
-		protocol->next->module->send_data(protocol->next, buffer);
+		if (protocol->next->module->send_data(protocol->next, buffer) < B_OK)
+			gBufferModule->free(buffer);
 	}
 }
 
@@ -415,7 +416,7 @@ static net_buffer*
 arp_prepare_request(net_device* device, in_addr_t protocolSender, in_addr_t protocolTarget)
 {
 	TRACE(("%s(): sender " FMT_IPv4 " == " FMT_MAC "\n", __FUNCTION__,
-		PRINTF_IPv4(ntohl(protocolSender)), PRINTF_MAC(LLADDR(&protocol->hardware_address))));
+		PRINTF_IPv4(ntohl(protocolSender)), PRINTF_MAC(device->address.data)));
 
 	// prepare ARP request
 
@@ -500,7 +501,7 @@ arp_set_local_entry(arp_protocol* protocol, const sockaddr* local)
 		net_buffer* buffer = arp_prepare_request(protocol->interface->device,
 			inetAddress, inetAddress);
 		if (buffer != NULL) {
-			if (protocol->next->module->send_data(protocol->next, buffer) != B_OK)
+			if (protocol->next->module->send_data(protocol->next, buffer) < B_OK)
 				gBufferModule->free(buffer);
 		}
 	}

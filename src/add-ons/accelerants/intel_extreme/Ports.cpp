@@ -2897,10 +2897,14 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 		TRACE("PLL configuration after changes: %" B_PRIx32 "\n", config);
 	}
 
-	// Program target display mode. The M/N helper validates the active
-	// transcoder's color depth and link configuration; do not report success
-	// when it rejects the computed transport values.
-	fPipe->ConfigureTimings(target, !needsScaling);
+	// Program target display mode. eDP has a dedicated transcoder whose
+	// timing registers are not indexed by the input pipe.
+	addr_t transcoderOffset = PortIndex() == INTEL_PORT_A ? 0xf000 : 0;
+	fPipe->ConfigureTimings(target, !needsScaling, PortIndex(),
+		transcoderOffset);
+
+	// The M/N helper validates the active transcoder's color depth and link
+	// configuration; do not report success when it rejects transport values.
 	status_t linkStatus = _SetPortLinkGen8(hardwareTarget, pllSel);
 	if (linkStatus != B_OK) {
 		ERROR("%s: Failed to program DDI M/N values for port %d (%" B_PRId32 ")\n",

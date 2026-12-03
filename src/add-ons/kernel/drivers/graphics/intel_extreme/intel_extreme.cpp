@@ -855,7 +855,8 @@ intel_extreme_init(intel_info &info)
 		// even when the aperture's virtual base has a nonzero 64KiB phase.
 		size_t cursorSize = haswellCursor
 			? 64 * 1024 + 6 * B_PAGE_SIZE : B_PAGE_SIZE;
-		uint32 cursorFlags = haswellCursor ? 0 : B_APERTURE_NEED_PHYSICAL;
+		uint32 cursorFlags = haswellCursor
+			? B_APERTURE_NON_RESERVED : B_APERTURE_NEED_PHYSICAL;
 		addr_t cursorAllocationBase = 0;
 		status_t cursorStatus = intel_allocate_memory(info, cursorSize,
 			B_PAGE_SIZE, cursorFlags, &cursorAllocationBase,

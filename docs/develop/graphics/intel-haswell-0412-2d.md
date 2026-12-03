@@ -1008,9 +1008,9 @@ These are software-side safety corrections; they do not establish that the BCS c
 
 ### Remaining completion gates
 
-The current intel_wait_engine_idle() still uses ring HEAD/TAIL equality after a flush as a conservative drain check. That is not a sequence-numbered completion fence, and the current intel_get_sync_token() / intel_sync_to_token() implementations do not provide a real monotonic token protocol. Do not use those callbacks as proof of per-submission retirement.
+The current wait_for_engine_idle() queues a BCS flush and waits for ring HEAD/TAIL equality. The sync-token callbacks now identify this engine, drain its queue, and propagate queueing/time-out errors instead of always returning success. This is a conservative whole-engine drain, not a sequence-numbered hardware completion fence; the token counter is not used to prove per-submission retirement.
 
-A proper token requires a Haswell-verified BCS post-sync write to a GGTT-visible scratch location, lifetime management for that scratch allocation, monotonic sequence publication, CPU-visible ordering, and timeout/error handling. The Haswell PRM command-stream documentation must be used to verify the exact MI_FLUSH_DW packet and privilege mode before enabling it. A later-generation PRM table is not a substitute for the Haswell PRM.
+A true per-submission token still requires a Haswell-verified BCS post-sync write to a GGTT-visible scratch location, lifetime management for that scratch allocation, monotonic sequence publication, CPU-visible ordering, and timeout/error handling. The Haswell PRM command-stream documentation must be used to verify the exact MI_FLUSH_DW packet and privilege mode before enabling it. A later-generation PRM table is not a substitute for the Haswell PRM.
 
 intel_fill_span() now encodes each Haiku inclusive one-row span as a validated one-row XY_COLOR_BLT. This avoids the additional mono-pattern setup and XY_SCANLINES_BLT payload rules. The B_FILL_SPAN hook is now exposed. Runtime endpoint semantics, color correctness, and rendering still require Haiku and physical-device validation.
 

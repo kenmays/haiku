@@ -14,7 +14,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -56,11 +56,11 @@ main()
 			&& (sizeof(highFence) & 0x7) == 0);
 
 	if (sFailures != 0) {
-		printf("%" B_PRId32 " Haswell BCS fence test(s) failed\\n",
+		printf("%" B_PRId32 " Haswell BCS fence test(s) failed\n",
 			sFailures);
 		return 1;
 	}
 
-	printf("Haswell BCS fence packet tests passed\\n");
+	printf("Haswell BCS fence packet tests passed\n");
 	return 0;
 }

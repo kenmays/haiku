@@ -12,6 +12,7 @@
 #include "accelerant.h"
 #include "accelerant_protos.h"
 #include "commands.h"
+#include "haswell_blt_validation.h"
 
 
 #undef TRACE
@@ -597,47 +598,38 @@ intel_sync_to_token(sync_token* syncToken)
 //	#pragma mark - engine acceleration
 
 
-// Haswell's classical BLT engine supports 8, 16, and 32 bpp. Validate
-// the complete linear framebuffer surface before encoding aperture accesses.
+// Build the pure validator's description from the active Haswell surface.
+static haswell_blt_surface
+current_haswell_blt_surface()
+{
+	intel_shared_info& info = *gInfo->shared_info;
+	haswell_blt_surface surface;
+	surface.bits_per_pixel = info.bits_per_pixel;
+	surface.virtual_width = info.current_mode.virtual_width;
+	surface.virtual_height = info.current_mode.virtual_height;
+	surface.pitch = info.bytes_per_row;
+	surface.frame_buffer_offset = info.frame_buffer_offset;
+	surface.graphics_memory_size = info.graphics_memory_size;
+	return surface;
+}
+
+
 static bool
 haswell_blt_surface_valid()
 {
-	intel_shared_info& info = *gInfo->shared_info;
-	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
+	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
 		return true;
 
-	uint32 bytesPerPixel;
-	switch (info.bits_per_pixel) {
-		case 8: bytesPerPixel = 1; break;
-		case 16: bytesPerPixel = 2; break;
-		case 32: bytesPerPixel = 4; break;
-		default: return false;
-	}
-
-	uint32 width = info.current_mode.virtual_width;
-	uint32 height = info.current_mode.virtual_height;
-	uint32 pitch = info.bytes_per_row;
-	if (width == 0 || height == 0 || pitch == 0 || pitch > 32768
-		|| (pitch & 3) != 0 || (uint64)width * bytesPerPixel > pitch) {
-		return false;
-	}
-
-	uint64 surfaceSize = (uint64)pitch * height;
-	uint64 surfaceEnd = (uint64)info.frame_buffer_offset + surfaceSize;
-	return surfaceEnd <= info.graphics_memory_size;
+	return haswell_blt_surface_is_valid(current_haswell_blt_surface());
 }
 
 
 // BLT packet coordinates are 16-bit and use an exclusive right/bottom edge.
-// Reject out-of-surface rectangles rather than addressing beyond the active
-// virtual framebuffer.
+// Haswell additionally validates the complete linear surface and virtual
+// framebuffer bounds using the pure helpers covered by unit tests.
 static bool
 can_encode_blit(const blit_params& params)
 {
-	if (!haswell_blt_surface_valid())
-		return false;
-
-	intel_shared_info& info = *gInfo->shared_info;
 	uint32 width = (uint32)params.width + 1;
 	uint32 height = (uint32)params.height + 1;
 	uint32 destRight = (uint32)params.dest_left + width;
@@ -646,54 +638,36 @@ can_encode_blit(const blit_params& params)
 	uint32 sourceBottom = (uint32)params.src_top + height;
 
 	if (destRight > 0xffff || destBottom > 0xffff
-		|| sourceRight > 0xffff || sourceBottom > 0xffff)
-		return false;
-
-	if (info.device_type.InGroup(INTEL_GROUP_HAS)
-		&& (destRight > info.current_mode.virtual_width
-			|| destBottom > info.current_mode.virtual_height
-			|| sourceRight > info.current_mode.virtual_width
-			|| sourceBottom > info.current_mode.virtual_height)) {
+		|| sourceRight > 0xffff || sourceBottom > 0xffff) {
 		return false;
 	}
 
-	// Haswell PRM Volume 10 requires same source/destination base and
-	// 64-byte-multiple pitches for coherent overlapping linear BLTs.
-	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
-		bool overlaps = params.src_left < destRight
-			&& params.dest_left < sourceRight
-			&& params.src_top < destBottom
-			&& params.dest_top < sourceBottom;
-		if (overlaps && (info.bytes_per_row & 63) != 0)
-			return false;
-	}
+	intel_shared_info& info = *gInfo->shared_info;
+	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
+		return true;
 
-	return true;
+	return haswell_blt_copy_is_valid(current_haswell_blt_surface(),
+		params.src_left, params.src_top, params.dest_left, params.dest_top,
+		params.width, params.height);
 }
 
 
 static bool
 can_encode_fill(const fill_rect_params& params)
 {
-	if (!haswell_blt_surface_valid())
-		return false;
-
-	intel_shared_info& info = *gInfo->shared_info;
 	if (params.left > params.right || params.top > params.bottom
 		|| (uint32)params.right + 1 > 0xffff
 		|| (uint32)params.bottom + 1 > 0xffff) {
 		return false;
 	}
 
-	if (info.device_type.InGroup(INTEL_GROUP_HAS)
-		&& ((uint32)params.right + 1 > info.current_mode.virtual_width
-			|| (uint32)params.bottom + 1 > info.current_mode.virtual_height)) {
-		return false;
-	}
+	intel_shared_info& info = *gInfo->shared_info;
+	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
+		return true;
 
-	return true;
+	return haswell_blt_rectangle_is_valid(current_haswell_blt_surface(),
+		params.left, params.top, params.right, params.bottom);
 }
-
 
 void
 intel_screen_to_screen_blit(engine_token* token, blit_params* params,

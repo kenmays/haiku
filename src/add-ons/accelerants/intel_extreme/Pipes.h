@@ -48,7 +48,8 @@ public:
 		void						ConfigureScalePos(display_mode* mode);
 		void						ConfigureTimings(display_mode* mode,
 										bool hardware = true,
-										port_index portIndex = INTEL_PORT_ANY);
+										port_index portIndex = INTEL_PORT_ANY,
+										addr_t transcoderOffset = 0);
 		void						ConfigureClocks(
 										const pll_divisors& divisors,
 										uint32 pixelClock,

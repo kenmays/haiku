@@ -426,3 +426,61 @@ was added in this audit update. Source reference: Haswell Display PRM,
 DDI/PLL programming and modeset-trigger sections; Linux i915 Haswell DDI
 clock selection and shared-PLL handling are useful cross-checks, not a
 replacement for the Intel PRM.
+
+
+Overlay and sprite color-format audit - Haswell
+------------------------------------------------
+
+Source review of the native overlay path confirms the following implementation
+scope:
+
+* Haswell is routed away from the legacy overlay engine and into the native
+  A/B/C sprite-plane implementation. The legacy overlay's locking TODOs apply
+  to older generations, not to the Haswell dispatch path.
+* The Haswell API advertises one conservative overlay and only B_RGB32 and
+  B_YCbCr422. Allocation uses a 4 KiB-aligned graphics allocation, a 64-byte
+  aligned stride, checked 32-bit allocation sizing, deterministic zero-fill,
+  and checked free.
+* B_RGB32 is little-endian B,G,R,X memory. It maps to the Haswell RGBX888
+  format field with RGB_ORDER clear, i.e. the hardware BGRX interpretation.
+  The high byte is ignored; this is not an alpha-blended RGBA overlay.
+* Haiku GraphicsDefs.h defines B_YCbCr422 as Y0,Cb0,Y1,Cr0 and specifies
+  video-range sample values. This matches the Haswell YUYV byte-order field.
+  The sprite's default YUV range correction and BT.601 CSC are retained.
+  The overlay API does not provide per-buffer BT.709 or full-range selection.
+* Format tests now explicitly check BGRX ordering, YUYV byte order, and the
+  default limited-range BT.601 control state. RGB15, RGB16, RGBA32,
+  big-endian RGB32, and B_YUV422 remain rejected rather than inferred from
+  bit depth or a superficially similar name.
+* The native path constrains scaling to 1:1 and rejects clipping, nonzero
+  source offsets, and feature flags. This is intentionally a restricted
+  subset, not full legacy overlay feature parity.
+
+Remaining overlay/color-format work:
+
+* The active sprite is retired before the candidate request is fully validated
+  in intel_haswell_sprite_configure(). A rejected reconfiguration can therefore
+  remove the previously working overlay. Reorder validation so invalid
+  candidate requests leave the active overlay untouched, then perform the
+  disable/latch transaction immediately before programming the validated
+  candidate.
+* Add an end-to-end format test with known BGRX and YUYV test patterns and
+  capture the resulting scanout on Haswell hardware. Confirm color bars,
+  chroma pairing, BT.601 limited-range black/white levels, and byte order.
+* Verify stride and source rectangle behavior for non-full-buffer 1:1 views,
+  and verify all documented constraint alignments against the Haiku overlay
+  caller.
+* Exercise active-buffer replacement, failed replacement, release, hide,
+  modeset, and teardown. Preserve the old surface allocation whenever
+  SPR_SURFLIVE cannot be proven retired.
+* Do not advertise additional formats (RGB15/16, RGBA, YVYU/UYVY/VYUY,
+  YUV444, 10-bit, tiled, or scaled formats) until their API byte layout,
+  register encoding, CSC/range behavior, and hardware output are separately
+  verified.
+
+Completion status:
+* Format-to-register mapping and arithmetic/layout validation are implemented
+  and have pure-source tests.
+* Actual color fidelity, chroma ordering on a live plane, replacement failure
+  behavior, and complete overlay lifecycle remain unvalidated on physical
+  8086:0412 hardware. No build or test binary was run for this audit update.

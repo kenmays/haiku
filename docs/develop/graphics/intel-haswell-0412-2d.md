@@ -1014,9 +1014,9 @@ Ring-space accounting now preserves an eight-byte guard gap at initialization an
 
 These are software-side safety corrections; they do not establish that the BCS command packets have executed correctly on a Haswell device.
 
-### Remaining completion gates
+### BCS completion fence and shared-page lifetime
 
-Haswell BCS completion uses a dedicated GGTT-visible scratch page allocated by the kernel driver. Each release/get-sync-token operation appends a five-DWORD MI_FLUSH_DW packet with Post-Sync Operation set to Write Immediate Data, QWord length, a QWord-aligned destination address, GGTT destination-address type in DW2, and the full 64-bit monotonic sequence in DW3/DW4. The packet layout is compile-time checked to be exactly five DWORDs. The address is validated for QWord alignment and Haswell's requirement that address bit 5 be zero.
+Haswell BCS completion uses a dedicated GGTT-visible scratch page allocated by the kernel driver. Each release/get-sync-token operation appends a five-DWORD MI_FLUSH_DW packet with Post-Sync Operation set to Write Immediate Data, QWord length, a QWord-aligned destination address, GGTT destination-address type in DW2, and the full 64-bit monotonic sequence in DW3/DW4. The packet layout is compile-time checked to be exactly five DWORDs. Because that is an odd number of DWORDs, QueueCommands appends a NOOP before publishing the ring tail so the next ring head remains QWord aligned. The address is validated for QWord alignment and Haswell's requirement that address bit 5 be zero.
 
 The sequence is allocated while holding the BCS ring lock and published with the command tail. This lock ordering prevents a token reader from observing a sequence before its fence command is visible to the command streamer. sync_to_token() validates the engine ID and that the requested sequence has actually been submitted, then polls the hardware-written QWord until the requested sequence or a later sequence is visible, or the one-second timeout expires. Polling uses high/low/high DWORD sampling so the 32-bit accelerant does not depend on a compiler-generated non-atomic 64-bit load; the retry handles a sample crossing the low-DWORD rollover.
 

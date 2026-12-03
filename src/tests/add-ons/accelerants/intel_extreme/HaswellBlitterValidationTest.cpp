@@ -56,6 +56,26 @@ main()
 	CHECK("valid overlapping copy with 64-byte pitch",
 		haswell_blt_copy_is_valid(surface, 0, 0, 1, 1, 49, 49));
 
+	// Haswell XY_SRC_COPY_BLT selects the safe access corner in hardware.
+	// Exercise all eight relative overlap directions accepted by the
+	// validator; physical direction behavior is covered by the IGP test.
+	CHECK("overlap destination right",
+		haswell_blt_copy_is_valid(surface, 100, 100, 101, 100, 49, 49));
+	CHECK("overlap destination left",
+		haswell_blt_copy_is_valid(surface, 100, 100, 99, 100, 49, 49));
+	CHECK("overlap destination below",
+		haswell_blt_copy_is_valid(surface, 100, 100, 100, 101, 49, 49));
+	CHECK("overlap destination above",
+		haswell_blt_copy_is_valid(surface, 100, 100, 100, 99, 49, 49));
+	CHECK("overlap destination below-right",
+		haswell_blt_copy_is_valid(surface, 100, 100, 101, 101, 49, 49));
+	CHECK("overlap destination below-left",
+		haswell_blt_copy_is_valid(surface, 100, 100, 99, 101, 49, 49));
+	CHECK("overlap destination above-right",
+		haswell_blt_copy_is_valid(surface, 100, 100, 101, 99, 49, 49));
+	CHECK("overlap destination above-left",
+		haswell_blt_copy_is_valid(surface, 100, 100, 99, 99, 49, 49));
+
 	surface.pitch = 7684;
 	surface.graphics_memory_size = surface.frame_buffer_offset
 		+ surface.pitch * surface.virtual_height;

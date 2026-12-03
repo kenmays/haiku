@@ -40,6 +40,7 @@ struct haswell_cursor_registers {
 	uint32_t control;
 	uint32_t base;
 	uint32_t position;
+	uint32_t live;
 };
 
 static inline bool
@@ -66,6 +67,7 @@ haswell_cursor_get_registers(uint32_t pipe,
 	registers.control = 0x0080 + offset;
 	registers.base = 0x0084 + offset;
 	registers.position = 0x0088 + offset;
+	registers.live = 0x00ac + offset;
 	return true;
 }
 

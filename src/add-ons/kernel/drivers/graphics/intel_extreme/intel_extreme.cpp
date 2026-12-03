@@ -759,9 +759,9 @@ intel_extreme_init(intel_info &info)
 			blitter.size = 16 * B_PAGE_SIZE;
 			blitter.offset = (addr_t)blitter.base - info.aperture_base;
 
-			// MI_FLUSH_DW writes its completion QWord to a GGTT-visible,
-			// QWord-aligned scratch location. Keep this allocation for the
-			// lifetime of the aperture mapping.
+			// Two ordered MI_FLUSH_DW DWord post-sync writes publish the
+			// 64-bit sequence to QWord-aligned GGTT slots. Keep this page
+			// for the lifetime of the aperture mapping.
 			addr_t syncPageBase = 0;
 			status_t syncStatus = intel_allocate_memory(info, B_PAGE_SIZE,
 				B_PAGE_SIZE, 0, &syncPageBase);
@@ -782,8 +782,8 @@ intel_extreme_init(intel_info &info)
 				info.shared_info->blitter_sync_page_offset = syncPageOffset;
 				info.shared_info->blitter_sync_page_allocated = true;
 				info.shared_info->blitter_sync_sequence = 0;
-				// The allocation is page-aligned, so the QWord is aligned
-				// and its Haswell address bit 5 is clear.
+				// The page base and the second slot at +8 are QWord-aligned
+				// and have Haswell address bit 5 clear.
 				volatile uint32* syncWords
 					= (volatile uint32*)syncPageBase;
 				syncWords[0] = 0;

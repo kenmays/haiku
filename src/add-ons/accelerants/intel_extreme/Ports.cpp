@@ -2502,7 +2502,8 @@ DigitalDisplayInterface::SetPipe(Pipe* pipe)
 				(uint32)PortIndex() - (uint32)INTEL_PORT_A);
 			uint32 clockState = read32(transcoderClockRegister);
 			if ((clockState & TRANS_CLK_SEL_MASK) != expectedClock) {
-				if (pipe->IsEnabled()) {
+				if ((function & PIPE_DDI_FUNC_CTL_ENABLE) != 0
+					|| pipe->IsEnabled()) {
 					ERROR("%s: Refusing to reroute active transcoder clock for pipe %d\n",
 						__func__, pipe->Index());
 					return B_BUSY;

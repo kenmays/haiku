@@ -725,3 +725,25 @@ No extension hook or concurrent-plane capability is advertised by this
 documentation-only contract. The current implementation remains one global
 Haswell sprite owner; the existing standard hooks are reachable but cannot
 select a pipe explicitly. This is a design checkpoint, not a completion claim.
+
+Pipe-qualified extension ABI scaffold - 2026-12-03
+--------------------------------------------------
+
+The private overlay header now reserves a separate, non-overlapping hook-ID
+range for a versioned Haswell pipe-qualified extension. It defines the
+version query and fixed-width pipe/token callback signatures for allocate,
+configure, hide, and release. The legacy overlay hook IDs and callback
+signatures are unchanged.
+
+The current implementation intentionally exposes only the extension-version
+query on Haswell. That query returns version 0 (unavailable); all pipe
+operation hooks return NULL. This is a fail-closed ABI scaffold, not an
+advertisement of pipe-qualified operation. It prevents a client from treating
+reserved identifiers as a functioning implementation.
+
+The shared per-pipe token registry, generation/cookie validation, independent
+sprite lifecycle records, and pipe-specific buffer retirement are still
+unimplemented. In particular, the legacy global overlay token and
+haswell_sprite_* owner tuple remain authoritative for the existing single
+overlay. Do not enable extension version 1 until all of those operations are
+implemented together and covered by tests.

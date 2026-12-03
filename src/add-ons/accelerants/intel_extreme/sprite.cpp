@@ -478,10 +478,12 @@ intel_haswell_sprite_configure_pipe(haswell_overlay_token token,
 	uint32 pipeSource = read32(pipeSourceRegister);
 	if (pipeSource == 0 || pipeSource == 0xffffffff)
 		return B_BAD_DATA;
-	uint32 pipeWidth = ((pipeSource >> 16) & 0x1fff) + 1;
-	uint32 pipeHeight = (pipeSource & 0x1fff) + 1;
+	// PIPE_SRC uses 12-bit minus-one fields at [27:16] and [11:0];
+	// bits [31:28] and [15:12] are reserved.
+	uint32 pipeWidth = ((pipeSource >> 16) & 0x0fff) + 1;
+	uint32 pipeHeight = (pipeSource & 0x0fff) + 1;
 	if (pipeWidth < 2 || pipeHeight < 2
-		|| pipeWidth > 8192 || pipeHeight > 8192) {
+		|| pipeWidth > 4096 || pipeHeight > 4096) {
 		return B_BAD_DATA;
 	}
 

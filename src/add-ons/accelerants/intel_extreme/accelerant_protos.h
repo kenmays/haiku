@@ -103,6 +103,10 @@ haswell_overlay_token intel_haswell_allocate_pipe_overlay(
 	haswell_overlay_pipe pipe);
 status_t intel_haswell_release_pipe_overlay(haswell_overlay_token token,
 	haswell_overlay_pipe pipe);
+status_t intel_haswell_bind_pipe_overlay_buffer(haswell_overlay_token token,
+	haswell_overlay_pipe pipe, const overlay_buffer* buffer);
+status_t intel_haswell_unbind_pipe_overlay_buffer(haswell_overlay_token token,
+	haswell_overlay_pipe pipe);
 
 #ifdef __cplusplus
 }

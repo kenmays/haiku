@@ -301,6 +301,19 @@ intel_haswell_bcs_fence_address_valid(uint32 apertureOffset)
 	return apertureOffset != 0 && (apertureOffset & 0x27) == 0;
 }
 
+// A high/low/high sample is valid only when the epoch DWORD did not change
+// around the low-DWORD read. This makes the 64-bit token read safe on x86-32.
+inline bool
+intel_haswell_bcs_sync_value_sample(uint32 highBefore, uint32 low,
+	uint32 highAfter, uint64* value)
+{
+	if (highBefore != highAfter)
+		return false;
+
+	*value = ((uint64)highAfter << 32) | low;
+	return true;
+}
+
 
 struct child_device_config {
 	uint16 handle;

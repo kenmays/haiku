@@ -169,8 +169,10 @@ behavior, and actual BLT completion remain unverified on hardware. A timed-out
 BCS ring is disabled until driver reinitialization; a full hardware reset and
 recovery sequence is not implemented. The new
 `HaswellBlitterFenceTest` target checks the MI_FLUSH_DW header, GGTT address
-encoding, immediate QWord payload, packet size, and alignment. It has not yet
-been run in a Haiku build environment.
+encoding, immediate QWord payload, packet size, and alignment. The new
+`HaswellBlitterValidationTest` target checks supported surface formats,
+pitch/aperture bounds, rectangle edges, copy bounds, and overlap pitch rules.
+Neither test target has yet been run in a Haiku build environment.
 
 ## Work landed in this branch
 
@@ -1029,4 +1031,4 @@ intel_fill_span() now encodes each Haiku inclusive one-row span as a validated o
 Haswell Volume 2b, MI_FLUSH_DW command reference (BlitterCS, pp. 266-268):
 https://cdrdv2-public.intel.com/690808/intel-gfx-prm-osrc-hsw-commandreference-instructions_0.pdf
 
-The remaining release gates are: span BLT endpoint/color verification; a real BCS reset/recovery path after fail-stop; run the BCS fence packet test and add BLT rectangle-validation tests; a successful Haiku build; and physical HD Graphics 4600 tests covering fill, invert, overlap-safe copies, MI_FLUSH_DW token retirement, CPU/GPU visibility, repeated wraparound, timeout containment, and engine teardown.
+The remaining release gates are: span BLT endpoint/color verification; a real BCS reset/recovery path after fail-stop; run the BCS fence and BLT validation test targets; a successful Haiku build; and physical HD Graphics 4600 tests covering fill, invert, overlap-safe copies, MI_FLUSH_DW token retirement, CPU/GPU visibility, repeated wraparound, timeout containment, and engine teardown.

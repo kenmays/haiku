@@ -130,6 +130,23 @@ haswell_cursor_mask_to_argb(bool andBit, bool xorBit)
 
 
 static inline bool
+haswell_cursor_align_surface_offset(uint64_t allocationOffset,
+	uint64_t allocationSize, uint32_t& surfaceOffset)
+{
+	uint64_t alignedOffset = (allocationOffset + HASWELL_CURSOR_ALIGNMENT - 1)
+		& ~((uint64_t)HASWELL_CURSOR_ALIGNMENT - 1);
+	uint64_t padding = alignedOffset - allocationOffset;
+	if (padding > allocationSize
+		|| HASWELL_CURSOR_ALLOCATION_BYTES > allocationSize - padding
+		|| alignedOffset > UINT32_MAX)
+		return false;
+
+	surfaceOffset = (uint32_t)alignedOffset;
+	return true;
+}
+
+
+static inline bool
 haswell_cursor_validate_surface(uint64_t graphicsAddress,
 	uint64_t allocationSize)
 {

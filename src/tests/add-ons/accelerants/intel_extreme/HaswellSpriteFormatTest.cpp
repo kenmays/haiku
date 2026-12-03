@@ -75,7 +75,7 @@ main()
 		haswell_get_sprite_format_for_color_space(B_RGB32, mapping)
 			&& mapping.bytes_per_pixel == 4 && !mapping.rgb_order_rgbx);
 
-	CHECK("RGB input leaves YUV CSC controls at bypass defaults",
+	CHECK("RGB source is interpreted as BGRX, not RGBX",
 		(program.control & HASWELL_SPRITE_YUV_TO_RGB_CSC_DISABLE) == 0
 			&& (program.control & HASWELL_SPRITE_YUV_TO_RGB_CSC_FORMAT_BT709)
 				== 0);

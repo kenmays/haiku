@@ -1388,6 +1388,8 @@ struct intel_brightness_legacy {
 #define HASWELL_SPRITE_FORMAT_YUV422		(0UL << 25)
 #define HASWELL_SPRITE_FORMAT_RGBX8888	(2UL << 25)
 #define HASWELL_SPRITE_PIPE_CSC_ENABLE	(1UL << 24)
+#define HASWELL_SPRITE_SOURCE_KEY		(1UL << 22)
+#define HASWELL_SPRITE_DEST_KEY		(1UL << 2)
 
 // YUV defaults: range correction enabled (limited range), BT.601 CSC.
 #define HASWELL_SPRITE_YUV_RANGE_CORRECTION_DISABLE	(1UL << 28)

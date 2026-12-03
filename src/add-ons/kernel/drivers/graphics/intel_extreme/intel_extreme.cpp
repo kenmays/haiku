@@ -679,8 +679,13 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 	// so this snapshot cannot race a framebuffer base change.
 	intel_shared_info& shared = *info.shared_info;
 	addr_t ringBase = (addr_t)shared.blitter_ring_buffer.base;
-	addr_t syncBase = info.aperture_base
-		+ shared.blitter_sync_page_offset;
+	uint32 syncOffset = shared.blitter_sync_page_offset;
+	bool syncOffsetValid = shared.graphics_memory != NULL
+		&& shared.graphics_memory_size >= 16
+		&& syncOffset <= shared.graphics_memory_size - 16
+		&& (addr_t)syncOffset <= (addr_t)-1 - info.aperture_base;
+	addr_t syncBase = syncOffsetValid
+		? info.aperture_base + syncOffset : 0;
 	addr_t frameBufferBase = (addr_t)shared.frame_buffer;
 
 	intel_bcs_allocation* ringAllocation
@@ -693,7 +698,7 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 	// Missing registry entries mean the kernel cannot prove the lifetime of
 	// a resource the BCS stream may access. Fail publication closed instead
 	// of silently reverting to incomplete accounting.
-	if (ringBase == 0 || syncBase == info.aperture_base
+	if (ringBase == 0 || !syncOffsetValid || syncBase == 0
 		|| ringAllocation == NULL || syncAllocation == NULL
 		|| (frameBufferBase != 0 && frameBufferAllocation == NULL)) {
 		release_sem(info.bcs_allocation_lock);

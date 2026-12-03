@@ -665,7 +665,7 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 }
 
 
-static void
+void
 publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 {
 	if (acquire_sem(info.bcs_allocation_lock) != B_OK) {
@@ -686,7 +686,7 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 }
 
 
-static status_t
+status_t
 get_bcs_allocation_retirement_sequence(intel_info& info, addr_t base,
 	uint64* _sequence)
 {
@@ -718,12 +718,7 @@ intel_extreme_init(intel_info &info)
 	info.bcs_submitted_sequence = 0;
 	info.bcs_sequence_untrusted = false;
 	info.bcs_allocations = NULL;
-	info.bcs_allocation_lock = create_sem(1,
-		"intel extreme BCS allocation registry");
-	if (info.bcs_allocation_lock < B_OK) {
-		gGART->unmap_aperture(info.aperture);
-		return info.bcs_allocation_lock;
-	}
+	info.bcs_allocation_lock = B_BAD_SEM_ID;
 
 	info.aperture = gGART->map_aperture(info.pci->bus, info.pci->device,
 		info.pci->function, 0, &info.aperture_base);
@@ -731,6 +726,13 @@ intel_extreme_init(intel_info &info)
 		ERROR("error: could not map GART aperture! (%s)\n",
 			strerror(info.aperture));
 		return info.aperture;
+	}
+
+	info.bcs_allocation_lock = create_sem(1,
+		"intel extreme BCS allocation registry");
+	if (info.bcs_allocation_lock < B_OK) {
+		gGART->unmap_aperture(info.aperture);
+		return info.bcs_allocation_lock;
 	}
 
 	AreaKeeper sharedCreator;
@@ -742,6 +744,8 @@ intel_extreme_init(intel_info &info)
 	if (info.shared_area < B_OK) {
 		ERROR("error: could not create shared area!\n");
 		gGART->unmap_aperture(info.aperture);
+		delete_sem(info.bcs_allocation_lock);
+		info.bcs_allocation_lock = B_BAD_SEM_ID;
 		return info.shared_area;
 	}
 

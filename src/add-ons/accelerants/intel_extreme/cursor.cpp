@@ -230,7 +230,7 @@ intel_haswell_cursor_restore(void)
 
 static status_t
 haswell_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
-	uint16 hotY, uint8* andMask, uint8* xorMask)
+	uint16 hotY, const uint8* andMask, const uint8* xorMask)
 {
 	if (width == 0 || height == 0 || width > HASWELL_CURSOR_SIZE
 		|| height > HASWELL_CURSOR_SIZE || hotX >= width || hotY >= height

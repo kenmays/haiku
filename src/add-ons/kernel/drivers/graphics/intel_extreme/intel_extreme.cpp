@@ -757,8 +757,9 @@ intel_extreme_init(intel_info &info)
 			uint32 syncPageOffset = 0;
 			if (syncStatus == B_OK && syncPageBase >= info.aperture_base) {
 				addr_t offset = syncPageBase - info.aperture_base;
-				syncPageValid = offset != 0 && offset <= UINT32_MAX
-					&& (offset & 0x27) == 0;
+				syncPageValid = offset <= UINT32_MAX
+					&& intel_haswell_bcs_fence_address_valid(
+						(uint32)offset);
 				if (syncPageValid)
 					syncPageOffset = (uint32)offset;
 			}

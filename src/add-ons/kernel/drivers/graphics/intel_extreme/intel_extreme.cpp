@@ -719,6 +719,12 @@ intel_extreme_init(intel_info &info)
 		PCI_command, 2) | PCI_command_io | PCI_command_memory
 		| PCI_command_master);
 
+	// Initialize the shared BCS completion state before allocating its
+	// backing page below.
+	info.shared_info->blitter_sync_page_offset = 0;
+	info.shared_info->blitter_sync_page_allocated = false;
+	info.shared_info->blitter_sync_sequence = 0;
+
 	// reserve ring buffer memory (currently, this memory is placed in
 	// the graphics memory), but this could bring us problems with
 	// write combining...
@@ -773,9 +779,6 @@ intel_extreme_init(intel_info &info)
 	info.shared_info->physical_graphics_memory = apertureInfo.physical_base;
 	info.shared_info->graphics_memory_size = apertureInfo.size;
 	info.shared_info->frame_buffer = 0;
-	info.shared_info->blitter_sync_page_offset = 0;
-	info.shared_info->blitter_sync_page_allocated = false;
-	info.shared_info->blitter_sync_sequence = 0;
 	info.shared_info->dpms_mode = B_DPMS_ON;
 	info.shared_info->min_brightness = 2;
 	info.shared_info->internal_crt_support = true;

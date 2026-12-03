@@ -619,7 +619,7 @@ intel_fill_span(engine_token* token, uint32 color, uint16* _params,
 		rect.bottom = params[i].top;
 
 		if (!can_encode_fill(rect)) {
-			ERROR("skipping span with unrepresentable coordinates\\n");
+			ERROR("skipping span with unrepresentable coordinates\n");
 			continue;
 		}
 

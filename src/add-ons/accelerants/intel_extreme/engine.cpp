@@ -34,9 +34,22 @@ QueueCommands::QueueCommands(ring_buffer &ring)
 	fRingBuffer(ring),
 	fOriginalPosition(0),
 	fOriginalSpaceLeft(0),
-	fFailed(false)
+	fFailed(false),
+	fLockAcquired(false)
 {
-	acquire_lock(&fRingBuffer.lock);
+	if (fRingBuffer.base == NULL || fRingBuffer.register_base == 0
+		|| fRingBuffer.size < 8
+		|| (fRingBuffer.size & (fRingBuffer.size - 1)) != 0) {
+		fFailed = true;
+		return;
+	}
+
+	if (acquire_lock(&fRingBuffer.lock) != B_OK) {
+		fFailed = true;
+		return;
+	}
+
+	fLockAcquired = true;
 	fOriginalPosition = fRingBuffer.position;
 	fOriginalSpaceLeft = fRingBuffer.space_left;
 }
@@ -44,6 +57,9 @@ QueueCommands::QueueCommands(ring_buffer &ring)
 
 QueueCommands::~QueueCommands()
 {
+	if (!fLockAcquired)
+		return;
+
 	if (!fFailed) {
 		if (fRingBuffer.position & 0x07) {
 			// make sure the command is properly aligned
@@ -67,6 +83,7 @@ QueueCommands::~QueueCommands()
 	}
 
 	release_lock(&fRingBuffer.lock);
+	fLockAcquired = false;
 }
 
 
@@ -168,7 +185,10 @@ QueueCommands::MakeSpace(uint32 size)
 		if (head <= fRingBuffer.position)
 			head += fRingBuffer.size;
 
-		fRingBuffer.space_left = head - fRingBuffer.position;
+		uint32 available = head - fRingBuffer.position;
+		// Keep the same guard gap used by setup_ring_buffer(). Without it,
+		// a full ring can wrap TAIL onto HEAD and look empty to hardware.
+		fRingBuffer.space_left = available > 8 ? available - 8 : 0;
 
 		if (fRingBuffer.space_left < size) {
 			if (system_time() > start + 1000000LL) {
@@ -224,6 +244,8 @@ setup_ring_buffer(ring_buffer &ringBuffer, const char* name)
 	if (ringBuffer.base == NULL || ringBuffer.register_base == 0
 		|| ringBuffer.size < 2 * B_PAGE_SIZE
 		|| (ringBuffer.size & (ringBuffer.size - 1)) != 0) {
+		if (ringBuffer.register_base != 0)
+			write32(ringBuffer.register_base + RING_BUFFER_CONTROL, 0);
 		ringBuffer.size = 0;
 		return;
 	}
@@ -236,7 +258,9 @@ setup_ring_buffer(ring_buffer &ringBuffer, const char* name)
 
 	uint32 ring = ringBuffer.register_base;
 	ringBuffer.position = 0;
-	ringBuffer.space_left = ringBuffer.size;
+	// Keep one cache-line-sized guard gap so HEAD == TAIL cannot mean
+	// both empty and completely full after wraparound.
+	ringBuffer.space_left = ringBuffer.size - 8;
 
 	write32(ring + RING_BUFFER_CONTROL, 0);
 	write32(ring + RING_BUFFER_HEAD, 0);

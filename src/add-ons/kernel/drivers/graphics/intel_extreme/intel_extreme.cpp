@@ -757,6 +757,13 @@ intel_extreme_init(intel_info &info)
 				info.shared_info->blitter_sync_page_allocated = true;
 				info.shared_info->blitter_sync_sequence = 0;
 				*(volatile uint64*)syncPageBase = 0;
+			} else {
+				// Do not leave an allocated-looking ring for which the
+				// accelerant cannot initialize the matching lock.
+				blitter.base = NULL;
+				blitter.register_base = 0;
+				blitter.size = 0;
+				blitter.offset = 0;
 			}
 		}
 	}

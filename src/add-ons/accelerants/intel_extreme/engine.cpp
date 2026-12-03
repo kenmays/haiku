@@ -8,6 +8,7 @@
 
 
 #include <Debug.h>
+#include <unistd.h>
 
 #include "accelerant.h"
 #include "accelerant_protos.h"
@@ -413,6 +414,19 @@ submit_haswell_sync_fence(uint64* _sequence)
 	}
 
 	if (!queued) {
+		disable_haswell_blitter(*ring);
+		return B_ERROR;
+	}
+
+	// The ring tail is visible before the kernel accepts this fence boundary.
+	// If publication fails, stop BCS: the kernel must never free against a
+	// sequence it has not independently recorded.
+	intel_publish_bcs_sequence publish;
+	publish.magic = INTEL_PRIVATE_DATA_MAGIC;
+	publish.sequence = sequence;
+	if (ioctl(gInfo->device, INTEL_PUBLISH_BCS_SEQUENCE, &publish,
+			sizeof(publish)) != B_OK) {
+		ERROR("unable to publish BCS completion sequence to kernel\\n");
 		disable_haswell_blitter(*ring);
 		return B_ERROR;
 	}

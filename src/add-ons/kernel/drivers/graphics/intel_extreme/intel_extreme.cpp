@@ -1111,18 +1111,31 @@ intel_extreme_uninit(intel_info &info)
 		}
 	}
 
-	// Disabling BCS is not proof that already-issued commands completed.
-	// If the post-sync record cannot prove completion, pin the entire GGTT
-	// aperture and its mappings. Do not recycle any allocation it contains.
+	// Serialize the final completion sample and ring disable against BCS
+	// submissions. Without this lock, a submitter could publish a newer
+	// sequence after the sample but before the ring is stopped.
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)
 		&& info.shared_info->blitter_ring_buffer.register_base != 0) {
+		status_t lockStatus = acquire_lock(&info.shared_info->engine_lock);
+		if (lockStatus != B_OK) {
+			ERROR("Unable to acquire Haswell BCS engine lock during teardown; "
+				"pinning GGTT aperture and shared/register areas\\n");
+			info.aperture_pinned = true;
+			return;
+		}
+
 		bool completed = haswell_bcs_completion_confirmed(info);
 		uint32 control = INTEL_BLITTER_RING_BUFFER + RING_BUFFER_CONTROL;
 		write32(info, control, 0);
 		(void)read32(info, control);
+		release_lock(&info.shared_info->engine_lock);
+
+		// Disabling BCS is not proof that already-issued commands completed.
+		// If the post-sync record cannot prove completion, pin the entire GGTT
+		// aperture and its mappings. Do not recycle any allocation it contains.
 		if (!completed) {
 			ERROR("Haswell BCS completion unconfirmed; pinning GGTT aperture "
-				"and shared/register areas until reset or power-cycle\n");
+				"and shared/register areas until reset or power-cycle\\n");
 			info.aperture_pinned = true;
 			return;
 		}

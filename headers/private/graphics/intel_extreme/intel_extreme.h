@@ -499,6 +499,8 @@ struct intel_shared_info {
 	uint16			cursor_hot_y;
 	uint16			cursor_x;
 	uint16			cursor_y;
+	addr_t			cursor_allocation_base;
+	uint32			cursor_allocation_size;
 
 	DeviceType		device_type;
 	char			device_identifier[32];

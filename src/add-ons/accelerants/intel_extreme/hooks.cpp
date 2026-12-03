@@ -128,19 +128,18 @@ get_accelerant_hook(uint32 feature, void* data)
 		case B_OVERLAY_SUPPORTED_FEATURES:
 			return (void*)intel_overlay_supported_features;
 		case B_ALLOCATE_OVERLAY_BUFFER:
-			// Haswell (8086:0412) uses Gen7.5 display sprite planes. The
-			// legacy overlay-register/flip implementation below is not the
-			// Haswell sprite-plane implementation; keep it disabled until the
-			// dedicated Haswell plane path is implemented and validated.
-			// TODO: overlay doesn't seem to work on these chips
-			if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_91x)
-				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_94x)
-				|| gInfo->shared_info->device_type.IsModel(INTEL_MODEL_965M)
-				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x)
-				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_PIN)
-				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_ILK)
-				|| gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_SER5)
-				|| gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_SOC0))
+			// Haswell uses the native Gen7.5 sprite-plane implementation.
+			// Keep the older unsupported-generation exclusions, but do not
+			// classify Haswell as a legacy-overlay-only unsupported device.
+			if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+				&& (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_91x)
+					|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_94x)
+					|| gInfo->shared_info->device_type.IsModel(INTEL_MODEL_965M)
+					|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x)
+					|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_PIN)
+					|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_ILK)
+					|| gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_SER5)
+					|| gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_SOC0)))
 				return NULL;
 
 			return (void*)intel_allocate_overlay_buffer;
@@ -149,10 +148,23 @@ get_accelerant_hook(uint32 feature, void* data)
 		case B_ALLOCATE_OVERLAY:
 		case B_RELEASE_OVERLAY:
 		case B_CONFIGURE_OVERLAY:
-			// These callbacks program the legacy overlay engine. Haswell
-			// requires a separate Gen7.5 sprite-plane implementation.
-			if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+			// Haswell callbacks dispatch to the native sprite-plane path in
+			// overlay.cpp; other generations retain the legacy implementation.
+			if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+				switch (feature) {
+					case B_RELEASE_OVERLAY_BUFFER:
+						return (void*)intel_release_overlay_buffer;
+					case B_GET_OVERLAY_CONSTRAINTS:
+						return (void*)intel_get_overlay_constraints;
+					case B_ALLOCATE_OVERLAY:
+						return (void*)intel_allocate_overlay;
+					case B_RELEASE_OVERLAY:
+						return (void*)intel_release_overlay;
+					case B_CONFIGURE_OVERLAY:
+						return (void*)intel_configure_overlay;
+				}
 				return NULL;
+			}
 
 			switch (feature) {
 				case B_RELEASE_OVERLAY_BUFFER:

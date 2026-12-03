@@ -37,7 +37,9 @@ QueueCommands::QueueCommands(ring_buffer &ring)
 	fOriginalPosition(0),
 	fOriginalSpaceLeft(0),
 	fFailed(false),
-	fLockAcquired(false)
+	fLockAcquired(false),
+	fFenceSequence(0),
+	fFencePublished(false)
 {
 	if (fRingBuffer.base == NULL || fRingBuffer.register_base == 0
 		|| fRingBuffer.size < 8
@@ -89,6 +91,24 @@ QueueCommands::~QueueCommands()
 
 		write32(fRingBuffer.register_base + RING_BUFFER_TAIL,
 			fRingBuffer.position);
+
+		// Publish while still holding the ring lock. This preserves the exact
+		// same order as tail publication when multiple clients submit fences.
+		if (isBlitterRing && fFenceSequence != 0) {
+			intel_publish_bcs_sequence publish;
+			publish.magic = INTEL_PRIVATE_DATA_MAGIC;
+			publish.sequence = fFenceSequence;
+			fFencePublished = ioctl(gInfo->device, INTEL_PUBLISH_BCS_SEQUENCE,
+				&publish, sizeof(publish)) == B_OK;
+			if (!fFencePublished) {
+				gInfo->shared_info->blitter_ring_failed = true;
+				uint32 control = fRingBuffer.register_base
+					+ RING_BUFFER_CONTROL;
+				write32(control, 0);
+				(void)read32(control);
+				ERROR("unable to publish BCS completion sequence to kernel\\n");
+			}
+		}
 	} else {
 		// No tail was published, so none of this batch is visible to the GPU.
 		// Restore the software-side ring accounting for the next queue owner.
@@ -403,6 +423,8 @@ submit_haswell_sync_fence(uint64* _sequence)
 				queue.Put(lowFence, sizeof(lowFence));
 				queue.Put(highFence, sizeof(highFence));
 				queued = queue.IsValid();
+				if (queued)
+					queue.SetHaswellFenceSequence(sequence);
 			}
 
 			if (queued) {

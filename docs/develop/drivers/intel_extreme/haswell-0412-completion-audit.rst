@@ -1,0 +1,332 @@
+Haswell 8086:0412 Driver and Accelerant Completion Audit
+=========================================================
+
+Scope
+-----
+
+Target: Intel Haswell integrated graphics, PCI ID 8086:0412 (HD Graphics 4600).
+Branch reviewed: work/haswell-0412-2d-foundation.
+Review basis: source inspection of the branch at 6efa9e3335b895bfdba0a313998e2815e4d4a074.
+This is a source-level completion audit, not a build, runtime, or hardware-validation report.
+
+Status vocabulary
+-----------------
+
+* Implemented (source): a code path exists; it is not thereby proven correct.
+* Partial: a code path exists but important functionality or error handling remains.
+* Outstanding: implementation or validation is still required.
+* Hardware gate: cannot be closed without testing on a real Haswell device.
+
+P0 - Display mode-setting must report real success/failure
+-----------------------------------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/mode.cpp
+* src/add-ons/accelerants/intel_extreme/Ports.cpp
+* src/add-ons/accelerants/intel_extreme/Pipes.cpp
+
+Findings:
+* intel_set_display_mode() logs a failed Port::SetDisplayMode() but continues and
+  eventually returns B_OK. This can report a successful mode change when a
+  connected output failed to program.
+* DigitalDisplayInterface::SetPipe() explicitly assumes the BIOS has already
+  routed the port and does not program or verify the DDI/transcoder selection.
+* DisplayPort::SetPipe() also documents an unimplemented route-selection path.
+* Pipe::ConfigureClocks() contains a FIXME that assumes pipe A uses transcoder A
+  and pipe B uses transcoder B.
+* Port::SetPipe() rejects reassignment after its first assignment.
+
+Required work:
+* Define transactional modeset behavior: collect per-output errors, do not report
+  success when the selected output failed, and restore or retain a known-good
+  display state on failure.
+* Implement or explicitly constrain Haswell DDI/transcoder routing. Read back
+  and validate the selected DDI port, transcoder, pipe, and PLL mapping.
+* Remove assumptions that only hold for a BIOS-preconfigured single display.
+* Add tests for failed port programming, route mismatch, and rollback.
+
+Acceptance:
+* Every advertised output mode returns success only when the relevant pipe,
+  transcoder, port, PLL, and plane are programmed and verified.
+* Failed modesets return an error and leave a known-good mode or a safely disabled
+  output; they do not silently return B_OK.
+
+P1 - BCS 2D engine and memory lifetime
+--------------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/engine.cpp
+* src/add-ons/accelerants/intel_extreme/mode.cpp
+* src/add-ons/accelerants/intel_extreme/memory.cpp
+* src/add-ons/kernel/drivers/graphics/intel_extreme/device.cpp
+* src/add-ons/kernel/drivers/graphics/intel_extreme/intel_extreme.cpp
+* headers/private/graphics/intel_extreme/haswell_blt_validation.h
+* src/tests/add-ons/accelerants/intel_extreme/HaswellBlitterFenceTest.cpp
+* src/tests/add-ons/accelerants/intel_extreme/HaswellBlitterValidationTest.cpp
+
+Implemented in source:
+* Dedicated Haswell BCS ring selection and BCS post-sync completion sequence.
+* Kernel publication of monotonic submission sequence numbers.
+* Exact allocation retirement sequence tracking for the BCS ring, completion page,
+  and active framebuffer.
+* Kernel-side wait before freeing tracked allocations.
+* Haswell BLT validation for linear surfaces and overlap coherency requirements.
+* Mode changes serialize framebuffer replacement against BCS submissions.
+* Unit tests cover fence-address/sample validation and BLT bounds, pitch, bpp,
+  and eight overlap directions.
+
+Outstanding:
+* Audit ring setup and teardown against every partial-init and failure path.
+* Verify command queue wraparound, guard space, batch termination, and ring
+  disable/recovery after failed publication or timeout.
+* Verify that the registered allocation base for the ring, completion page, and
+  framebuffer exactly matches the addresses used by command submission.
+* Review CPU/GPU cache visibility for command data, completion writes, and CPU
+  framebuffer accesses.
+* Add a deterministic hardware exerciser that performs fills, invert, spans,
+  copies, overlap cases, and compares framebuffer pixels against a CPU reference.
+* Add stress tests for concurrent submissions, allocation churn, mode switches,
+  timeout injection, and teardown.
+
+Acceptance:
+* Unit tests and clean builds pass.
+* On 8086:0412, completion sequence advances for every submission; no allocation
+  is reused before completion; pixel comparisons match; stress tests produce no
+  timeout, hang, corruption, or leak.
+
+P1 - Display pipe, plane, PLL, and watermark correctness
+--------------------------------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/Pipes.cpp
+* src/add-ons/accelerants/intel_extreme/Ports.cpp
+* src/add-ons/accelerants/intel_extreme/mode.cpp
+* src/add-ons/accelerants/intel_extreme/haswell_watermark.h
+* src/add-ons/accelerants/intel_extreme/haswell_watermark_state.h
+* src/add-ons/accelerants/intel_extreme/haswell_watermark_registers.h
+* src/tests/add-ons/accelerants/intel_extreme/HaswellWatermarkTest.cpp
+* src/tests/add-ons/accelerants/intel_extreme/HaswellWatermarkStateTest.cpp
+* src/tests/add-ons/accelerants/intel_extreme/HaswellWatermarkRegisterTest.cpp
+
+Implemented in source:
+* Haswell watermark calculation/state/register helpers and unit tests exist.
+* Haswell is excluded from legacy CPT watermark programming in Pipe::Enable().
+
+Outstanding:
+* Verify that the Haswell watermark state is actually calculated and programmed
+  on every modeset path before enabling the plane.
+* Audit primary-plane control, stride, surface, tiling, format, pipe routing, and
+  posting-read/latch sequence against Haswell display documentation.
+* Verify pixel clock/PLL limits and lock status; handle failed PLL lock as a
+  modeset failure.
+* Verify timing, bandwidth, plane allocation, and mode validation at all
+  supported resolutions and refresh rates.
+* Exercise single display and supported multi-display combinations.
+
+Acceptance:
+* Register readback and visible output match the selected mode; no plane underrun,
+  blank screen, tearing, or invalid advertised mode.
+
+P1 - DDI, DisplayPort, HDMI, VGA, EDID and DDC
+---------------------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/Ports.cpp
+* src/add-ons/accelerants/intel_extreme/FlexibleDisplayInterface.cpp
+* src/add-ons/accelerants/intel_extreme/PanelFitter.cpp
+* src/add-ons/accelerants/intel_extreme/Pipes.cpp
+* src/tests/add-ons/accelerants/intel_extreme/EdidTest.cpp
+
+Implemented in source:
+* EDID read path uses ddc2_read_edid1().
+* DDI code has AUX-I2C setup and a GPIO/DDC fallback for selected VBT cases.
+* An EDID parser test target is present.
+
+Outstanding:
+* Validate AUX transactions, retries, timeout cleanup, GPIO fallback, and DDC
+  pin selection on Haswell ports.
+* Validate hot-plug detection and re-probe behavior.
+* Validate EDID extension handling and malformed/missing EDID fallback modes.
+* Verify Haswell DDI buffer enable, link training, lane count, link rate, transcoder
+  selection, and panel power sequencing. Do not rely solely on BIOS-initialized
+  links if cold initialization is claimed.
+* Verify internal eDP and external DP/HDMI/VGA separately on actual hardware.
+
+Acceptance:
+* Each claimed connector detects, reads EDID when available, selects a valid mode,
+  trains/enables the link, and recovers from disconnect/reconnect.
+
+P1 - Cursor
+-----------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/cursor.cpp
+* src/add-ons/accelerants/intel_extreme/haswell_cursor.h
+* src/tests/add-ons/accelerants/intel_extreme/HaswellCursorTest.cpp
+
+Implemented in source:
+* Haswell cursor register mapping, allocation alignment/range validation,
+  position encoding, clipping checks, ARGB conversion, and retire/restore paths.
+* A cursor unit-test target exists.
+
+Outstanding:
+* Validate cursor base address alignment and allocation mapping on hardware.
+* Exercise all edges/corners, negative coordinates, hotspot handling, rapid moves,
+  shape replacement, hide/show, mode changes, and shutdown.
+* Confirm cursor MMIO programming and latch/readback behavior for pipes A/B/C.
+* Verify failure paths keep the cursor allocation pinned if disable cannot be
+  confirmed.
+
+Acceptance:
+* Cursor operations are visually correct and repeated shape/mode/lifecycle changes
+  do not leak or prematurely free cursor storage.
+
+P1 - Sprite planes and overlay API
+-----------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/sprite.cpp
+* src/add-ons/accelerants/intel_extreme/overlay.cpp
+* src/add-ons/accelerants/intel_extreme/haswell_sprite_format.h
+* src/add-ons/accelerants/intel_extreme/haswell_sprite_lifecycle.h
+* src/add-ons/accelerants/intel_extreme/haswell_sprite_program.h
+* src/add-ons/accelerants/intel_extreme/sprite_validation.h
+* src/tests/add-ons/accelerants/intel_extreme/HaswellSpriteFormatTest.cpp
+* src/tests/add-ons/accelerants/intel_extreme/HaswellSpriteLifecycleTest.cpp
+* src/tests/add-ons/accelerants/intel_extreme/HaswellSpriteProgramTest.cpp
+* src/tests/add-ons/accelerants/intel_extreme/SpriteValidationTest.cpp
+
+Implemented in source:
+* Haswell native sprite allocation/layout, lifecycle states, A/B/C register
+  program construction, route validation, vblank latch checks, and pinned-state
+  behavior exist.
+* Haswell exposes one conservative sprite overlay and advertises RGB32 and YCbCr422.
+* The native path rejects unsupported scaling/clipping/features.
+
+Outstanding:
+* Verify actual A/B/C surface/control register programming and live-surface readback
+  on hardware; pure register-image tests do not prove hardware routing.
+* Verify exact supported YCbCr byte order, chroma alignment, stride, and color
+  conversion against visible output.
+* Test activation, hide, buffer switch, caller release, mode change, vblank timeout,
+  and teardown with a live plane.
+* Audit lock ordering between overlay allocation/release, sprite configure/hide,
+  modeset, and accelerant teardown.
+* Ensure overlay API constraints exactly match what the hardware path accepts.
+
+Acceptance:
+* Advertised overlay operations work on hardware; unsupported operations fail
+  predictably; no client buffer is freed while SPR_SURFLIVE can still fetch it.
+
+P2 - Legacy overlay compatibility
+---------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/overlay.cpp
+
+Findings:
+* Non-Haswell legacy overlay allocation and release paths still contain explicit
+  "TODO: locking!" comments.
+* Haswell uses the separate native sprite path, so the legacy path should not be
+  enabled for Haswell.
+
+Required work:
+* Either harden legacy overlay locking/lifetime for the generations that use it,
+  or explicitly scope this completion target to Haswell and ensure the legacy path
+  cannot be selected on Haswell.
+* Validate legacy overlay state-buffer and flip sequencing on its supported GPUs.
+
+P2 - Power management and recovery
+----------------------------------
+
+Files:
+* src/add-ons/kernel/drivers/graphics/intel_extreme/power.cpp
+* src/add-ons/kernel/drivers/graphics/intel_extreme/device.cpp
+* src/add-ons/kernel/drivers/graphics/intel_extreme/intel_extreme.cpp
+* src/add-ons/accelerants/intel_extreme/accelerant.cpp
+
+Findings:
+* intel_en_downclock() is limited to Sandy/Ivy groups, so Haswell does not receive
+  this downclock path.
+* The power code contains TODOs for idling each ring and waiting for PCODE mailbox
+  readiness. It also reads gtPerfStatus but the broader power sequence has not
+  been demonstrated on Haswell.
+* A dedicated Haswell suspend/resume and engine-recovery acceptance path is not
+  present in the inspected tests.
+
+Required work:
+* Define supported Haswell RC6/RPS policy; keep unsupported power controls disabled.
+* Add bounded PCODE readiness checks before and after mailbox commands if that
+  control path is enabled.
+* Quiesce all active engines before entering low-power states and restore ring,
+  display, cursor, sprite, and fence state after resume.
+* Add suspend/resume, repeated sleep/wake, and GPU-hang recovery tests.
+
+Acceptance:
+* Power transitions never strand BCS, lose display state, or release active buffers.
+
+P2 - Kernel/accelerant lifecycle and failure paths
+---------------------------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/accelerant.cpp
+* src/add-ons/accelerants/intel_extreme/memory.cpp
+* src/add-ons/accelerants/intel_extreme/engine.cpp
+* src/add-ons/kernel/drivers/graphics/intel_extreme/device.cpp
+* src/add-ons/kernel/drivers/graphics/intel_extreme/intel_extreme.cpp
+
+Outstanding:
+* Exercise every partial initialization failure after lock, ring, area, aperture,
+  and allocation-registry creation.
+* Verify clone accelerant behavior while primary accelerant is changing modes or
+  shutting down.
+* Verify kernel device teardown waits for BCS retirement before unmapping/releasing
+  GGTT resources on both successful and timed-out shutdown.
+* Audit ioctl structure sizes, magic values, user-copy failures, arithmetic
+  overflow, and invalid/double frees.
+* Add fault injection for allocation failure, semaphore/lock failure, user copy
+  failure, fence timeout, and failed MMIO readback.
+
+Acceptance:
+* No deadlocks, use-after-free, resource leaks, or unsafe GGTT reuse across primary,
+  clone, device removal, or partial initialization.
+
+Build, test and hardware release gates
+--------------------------------------
+
+The test Jamfile includes these Haswell targets:
+* HaswellBlitterFenceTest
+* HaswellBlitterValidationTest
+* HaswellCursorTest
+* HaswellPowerWellTest
+* HaswellSpriteFormatTest
+* HaswellSpriteLifecycleTest
+* HaswellSpriteProgramTest
+* HaswellWatermarkTest
+* HaswellWatermarkStateTest
+* HaswellWatermarkRegisterTest
+
+The presence of a test target is not evidence that it has been built or run.
+
+Release gates:
+1. Build the kernel driver, accelerant, and all Intel accelerant tests from a clean
+   Haiku tree.
+2. Run all test binaries and record exact output.
+3. Boot on the target PCI device and verify the detected device is 8086:0412.
+4. Capture initialization, connector, modeset, BCS submission/completion, cursor,
+   sprite, and teardown logs.
+5. Run deterministic framebuffer pixel tests for every supported BLT operation.
+6. Run display, EDID/DDC, cursor, sprite, vblank, mode-switch, allocation-churn,
+   suspend/resume, and teardown stress tests.
+7. Repeat with BCS disabled to verify safe fallback and truthful capability reporting.
+
+Current conclusion
+------------------
+
+The branch contains significant Haswell-specific implementation and pure unit
+tests, but it is not complete or release-validated. The immediate code-level
+blockers are modeset error propagation and BIOS-assumed DDI/transcoder routing.
+The highest-risk validation blockers are real BCS pixel/fence/lifetime testing,
+display link and plane validation, and cursor/sprite retirement under mode changes.
+No build, test binary, or physical 8086:0412 hardware test was performed as part
+of this source audit.

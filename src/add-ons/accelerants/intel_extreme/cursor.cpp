@@ -212,8 +212,7 @@ intel_haswell_cursor_restore(void)
 			sharedInfo.cursor_hot_y, position)) {
 		// The hardware position fields cannot represent this location.
 		// Keep the requested visibility state; a later move can restore it.
-		return haswell_cursor_disable_on_pipe(registers, graphicsAddress,
-			false);
+		return haswell_cursor_disable_on_pipe(registers, false);
 	}
 
 	uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;

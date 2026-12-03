@@ -55,7 +55,7 @@ typedef struct {
 	uint32 reserved[3];
 } haswell_overlay_pipe_request;
 
-typedef void* haswell_overlay_token;
+typedef uint64 haswell_overlay_token;
 
 typedef struct {
 	uint32	space;	/* color_space of buffer */

@@ -321,7 +321,7 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 	if (_engineToken == NULL)
 		return B_BAD_VALUE;
 
-	*_engineToken = &sEngineToken;
+	*_engineToken = NULL;
 
 	// Synchronize the caller's previous submission before taking ownership
 	// of the engine lock. The BCS fence is independent of this lock.
@@ -334,6 +334,7 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 	if (acquire_lock(&gInfo->shared_info->engine_lock) != B_OK)
 		return B_ERROR;
 
+	*_engineToken = &sEngineToken;
 	return B_OK;
 }
 
@@ -398,7 +399,7 @@ wait_for_haswell_sync_fence(uint64 sequence)
 	while (*completed < sequence) {
 		if (system_time() > start + 1000000LL) {
 			ERROR("BCS sync fence timed out: wanted %" B_PRIu64
-				", completed %" B_PRIu64 "\\n", sequence, *completed);
+				", completed %" B_PRIu64 "\n", sequence, *completed);
 			return B_TIMED_OUT;
 		}
 		spin(10);
@@ -478,8 +479,12 @@ intel_wait_engine_idle(void)
 	intel_shared_info& info = *gInfo->shared_info;
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
 		uint64 sequence;
-		if (submit_haswell_sync_fence(&sequence) == B_OK)
-			(void)wait_for_haswell_sync_fence(sequence);
+		status_t status = submit_haswell_sync_fence(&sequence);
+		if (status == B_OK)
+			status = wait_for_haswell_sync_fence(sequence);
+		if (status < B_OK)
+			ERROR("unable to complete BCS idle fence: %" B_PRId32 "\n",
+				status);
 		return;
 	}
 

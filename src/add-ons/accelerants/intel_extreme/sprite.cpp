@@ -476,9 +476,11 @@ intel_haswell_sprite_configure_pipe(haswell_overlay_token token,
 		= (0x001c | REGS_NORTH_PIPE_AND_PORT)
 			+ ((uint32)(pipeIndex - INTEL_PIPE_A) * 0x1000);
 	uint32 pipeSource = read32(pipeSourceRegister);
+	if (pipeSource == 0 || pipeSource == 0xffffffff)
+		return B_BAD_DATA;
 	uint32 pipeWidth = ((pipeSource >> 16) & 0x1fff) + 1;
 	uint32 pipeHeight = (pipeSource & 0x1fff) + 1;
-	if (pipeWidth == 0 || pipeHeight == 0
+	if (pipeWidth < 2 || pipeHeight < 2
 		|| pipeWidth > 8192 || pipeHeight > 8192) {
 		return B_BAD_DATA;
 	}

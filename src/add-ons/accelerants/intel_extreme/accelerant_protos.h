@@ -99,6 +99,10 @@ status_t i965_configure_overlay(overlay_token overlayToken,
 	const overlay_buffer* buffer, const overlay_window* window,
 	const overlay_view* view);
 uint32 intel_haswell_overlay_extension_version(void);
+haswell_overlay_token intel_haswell_allocate_pipe_overlay(
+	haswell_overlay_pipe pipe);
+status_t intel_haswell_release_pipe_overlay(haswell_overlay_token token,
+	haswell_overlay_pipe pipe);
 
 #ifdef __cplusplus
 }

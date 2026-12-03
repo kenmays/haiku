@@ -135,6 +135,10 @@ intel_haswell_cursor_retire(void)
 	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
 		return B_NOT_SUPPORTED;
 
+	status_t powerStatus = intel_haswell_acquire_display_power_well();
+	if (powerStatus != B_OK)
+		return powerStatus;
+
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
 	uint32 graphicsAddress = 0;
 	if (sharedInfo.cursor_memory != NULL) {

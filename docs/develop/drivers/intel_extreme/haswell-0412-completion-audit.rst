@@ -676,3 +676,52 @@ does not add pipe selection to the public overlay ABI and does not establish
 simultaneous A/B/C ownership. The existing route inference therefore remains
 fail-closed when connected displays make the target ambiguous. Build, API
 consumer, and physical 8086:0412 tests remain outstanding.
+
+Pipe-qualified overlay extension contract - 2026-12-03
+------------------------------------------------------
+
+The hook audit confirms that the standard Haiku overlay ABI cannot express a
+pipe target. The next API layer must therefore be opt-in and additive; the
+existing callback IDs, function signatures, token behavior, and one-overlay
+semantics must remain unchanged for existing clients.
+
+The extension contract is:
+
+* A version/capability query is required before a client uses any extension
+  callback. Version 1 identifies the target by the Intel pipe enum values
+  A=1, B=2, and C=3; ANY and D are invalid for Haswell sprite allocation.
+* Allocation takes the requested pipe and returns an opaque token permanently
+  bound to that pipe. The token must not be a pointer to clone-local storage.
+  Its identity and generation must be validated against kernel/accelerant
+  shared state on every operation, so stale tokens cannot become valid after
+  reuse or clone teardown.
+* Configure, hide, and release are pipe-qualified operations. A caller cannot
+  change a token's pipe after allocation. A mismatched pipe/token pair returns
+  B_BAD_VALUE without touching MMIO or another pipe's state.
+* Buffer allocation remains separate from plane allocation. A buffer can only
+  be freed after every pipe record which references it has completed verified
+  retirement. A timeout or uncertain live-surface read pins the allocation;
+  it must not be made reusable by invalidating the token.
+* Per-pipe records must own independent lifecycle state, token generation,
+  active buffer base/size/stride, pending surface latch, and retirement state.
+  Register programming remains serialized by accelerant_lock, while waits
+  use the selected pipe's vblank semaphore.
+* The legacy API remains one-overlay and must not alias an extension-owned
+  per-pipe token. Extension clients must not receive simultaneous-plane
+  capability until A/B/C records and register/lifecycle paths are implemented
+  and tested together.
+
+Implementation sequencing is deliberately constrained:
+
+1. Add versioned extension hook IDs and fixed-width public callback types.
+2. Implement shared per-pipe token records and token-generation validation.
+3. Refactor sprite configure/hide/retire to operate on one selected pipe record,
+   without changing the legacy single-owner path.
+4. Add tests for invalid pipe IDs, stale and cross-pipe tokens, simultaneous
+   A/B/C ownership, isolated hide/release, failed latch, and buffer retirement.
+5. Only then advertise concurrent per-pipe capability.
+
+No extension hook or concurrent-plane capability is advertised by this
+documentation-only contract. The current implementation remains one global
+Haswell sprite owner; the existing standard hooks are reachable but cannot
+select a pipe explicitly. This is a design checkpoint, not a completion claim.

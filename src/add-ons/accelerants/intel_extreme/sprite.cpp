@@ -236,21 +236,9 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 		return B_BAD_DATA;
 	}
 
-	// The CPU and DMA views were checked against the aperture above.
-	if (sharedInfo.haswell_sprite_state == HASWELL_SPRITE_ACTIVE) {
-		// Switching buffers is a disable/latch/verify transaction first.
-		// Never overwrite shared ownership metadata while the old surface
-		// could still be fetched by scanout.
-		status_t retireStatus = haswell_sprite_disable();
-		if (retireStatus != B_OK)
-			return retireStatus;
-	}
-	if (!haswell_sprite_begin_allocation(sharedInfo.haswell_sprite_state))
-		return B_BUSY;
-
-	// Any failure before the first sprite MMIO write can safely release the
-	// shared reservation. The buffer itself remains owned by the overlay
-	// object and is not freed by this configure operation.
+	// Validate the candidate completely before retiring the currently
+	// active sprite. A rejected reconfiguration must not blank a working
+	// overlay or disturb its shared ownership metadata.
 	pipe_index selectedPipe = INTEL_PIPE_ANY;
 	Pipe* pipe = NULL;
 	uint32 connectedOwners = 0;
@@ -269,24 +257,24 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 		Pipe* assigned = port->GetPipe();
 		if (assigned == NULL) {
 			status = B_BUSY;
-			goto fail_before_mmio;
+			return status;
 		}
 		connectedOwners++;
 		if (pipe == NULL)
 			pipe = assigned;
 		else if (pipe != assigned) {
 			status = B_BUSY;
-			goto fail_before_mmio;
+			return status;
 		}
 	}
 	if (connectedOwners != 1 || pipe == NULL) {
 		status = B_BUSY;
-		goto fail_before_mmio;
+		return status;
 	}
 	selectedPipe = pipe->Index();
 	status = validate_sprite_route(selectedPipe);
 	if (status != B_OK)
-		goto fail_before_mmio;
+		return status;
 
 	request.window_x = window->h_start;
 	request.window_y = window->v_start;
@@ -309,7 +297,7 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	if (haswell_validate_sprite_overlay_request(request, geometry)
 			!= HASWELL_SPRITE_VALID) {
 		status = B_NOT_SUPPORTED;
-		goto fail_before_mmio;
+		return status;
 	}
 
 	if (haswell_compute_sprite_allocation_layout(buffer->space,
@@ -317,7 +305,7 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 		|| layout.stride != buffer->bytes_per_row
 		|| layout.allocation_size > sprite->allocation_size) {
 		status = B_BAD_VALUE;
-		goto fail_before_mmio;
+		return status;
 	}
 
 	descriptor.aperture_base = (addr_t)sharedInfo.graphics_memory;
@@ -335,12 +323,23 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	if (haswell_build_sprite_program_for_color_space(selectedPipe,
 			descriptor, buffer->space, program) != HASWELL_SPRITE_VALID) {
 		status = B_BAD_VALUE;
-		goto fail_before_mmio;
+		return status;
 	}
+
+	// Candidate geometry, allocation layout, color format and register image
+	// are now validated. Only now retire the old buffer and reserve the shared
+	// sprite lifecycle slot for the new allocation.
+	if (sharedInfo.haswell_sprite_state == HASWELL_SPRITE_ACTIVE) {
+		status_t retireStatus = haswell_sprite_disable();
+		if (retireStatus != B_OK)
+			return retireStatus;
+	}
+	if (!haswell_sprite_begin_allocation(sharedInfo.haswell_sprite_state))
+		return B_BUSY;
 
 	if (!haswell_sprite_begin_programming(sharedInfo.haswell_sprite_state)) {
 		status = B_BAD_DATA;
-		goto fail_before_mmio;
+		return status;
 	}
 
 	// Publish ownership metadata before programming the surface address.
@@ -386,6 +385,8 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	return B_OK;
 
 fail_before_mmio:
+	// Reservation was acquired only after candidate validation and old-surface
+	// retirement, so no prior live allocation is being discarded here.
 	sharedInfo.haswell_sprite_state = HASWELL_SPRITE_DISABLED;
 	sharedInfo.haswell_sprite_pipe = INTEL_PIPE_ANY;
 	sharedInfo.haswell_sprite_buffer_base = 0;

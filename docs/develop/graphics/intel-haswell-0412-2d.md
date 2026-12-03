@@ -1008,7 +1008,7 @@ These are software-side safety corrections; they do not establish that the BCS c
 
 ### Remaining completion gates
 
-The current wait_for_engine_idle() queues a BCS flush and waits for ring HEAD/TAIL equality. The sync-token callbacks now identify this engine, drain its queue, and propagate queueing/time-out errors instead of always returning success. This is a conservative whole-engine drain, not a sequence-numbered hardware completion fence; the token counter is not used to prove per-submission retirement.
+The current wait_for_engine_idle() queues a BCS flush and waits for ring HEAD/TAIL equality. The sync-token callbacks now validate their arguments, identify this engine, initialize the token counter, drain its queue, and propagate queueing/time-out errors instead of always returning success. The counter is deliberately zero because no verified monotonic completion sequence exists yet. This is a conservative whole-engine drain, not a sequence-numbered hardware completion fence.
 
 A true per-submission token still requires a Haswell-verified BCS post-sync write to a GGTT-visible scratch location, lifetime management for that scratch allocation, monotonic sequence publication, CPU-visible ordering, and timeout/error handling. The Haswell PRM command-stream documentation must be used to verify the exact MI_FLUSH_DW packet and privilege mode before enabling it. A later-generation PRM table is not a substitute for the Haswell PRM.
 

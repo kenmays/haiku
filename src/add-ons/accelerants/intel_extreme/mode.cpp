@@ -428,11 +428,11 @@ intel_set_display_mode(display_mode* mode)
 	if (apertureOffset > sharedInfo.graphics_memory_size
 		|| frameBufferSize > sharedInfo.graphics_memory_size - apertureOffset
 		|| apertureOffset > UINT32_MAX) {
+		if (engineLockHeld)
+			release_lock(&sharedInfo.engine_lock);
 		intel_free_memory(base);
 		ERROR("%s: Framebuffer allocation is outside the graphics aperture\n",
 			__func__);
-		if (engineLockHeld)
-			release_lock(&sharedInfo.engine_lock);
 		return B_BAD_DATA;
 	}
 

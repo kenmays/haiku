@@ -296,9 +296,10 @@ get_2d_ring_buffer()
 			// to be zero (PRM Vol. 2b, pp. 266-268).
 			|| !intel_haswell_bcs_fence_address_valid(
 				info.blitter_sync_page_offset)
-			|| info.graphics_memory_size < sizeof(uint64)
-			|| info.blitter_sync_page_offset > info.graphics_memory_size
-				- sizeof(uint64))
+			|| info.graphics_memory_size < 16
+			|| info.blitter_sync_page_offset > info.graphics_memory_size - 16
+			|| !intel_haswell_bcs_fence_address_valid(
+				info.blitter_sync_page_offset + 8))
 			return NULL;
 		return &blitter;
 	}
@@ -376,9 +377,15 @@ submit_haswell_sync_fence(uint64* _sequence)
 		if (queue.IsValid()) {
 			sequence = info.blitter_sync_sequence + 1;
 			if (sequence != 0) {
-				mi_flush_dw_command fence(info.blitter_sync_page_offset,
-					sequence);
-				queue.Put(fence, sizeof(fence));
+				// Publish low first, then high. Each MI_FLUSH_DW writes one
+				// naturally atomic DWORD to a separate QWord-aligned slot.
+				mi_flush_dw_dword_command lowFence(
+					info.blitter_sync_page_offset, (uint32)sequence);
+				mi_flush_dw_dword_command highFence(
+					info.blitter_sync_page_offset + 8,
+					(uint32)(sequence >> 32));
+				queue.Put(lowFence, sizeof(lowFence));
+				queue.Put(highFence, sizeof(highFence));
 				queued = queue.IsValid();
 			}
 
@@ -433,9 +440,9 @@ read_haswell_sync_value(const intel_shared_info& info)
 	uint32 low;
 	uint32 highAfter;
 	do {
-		highBefore = words[1];
+		highBefore = words[2];
 		low = words[0];
-		highAfter = words[1];
+		highAfter = words[2];
 	} while (highBefore != highAfter);
 
 	return ((uint64)highAfter << 32) | low;

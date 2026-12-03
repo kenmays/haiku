@@ -874,7 +874,11 @@ program.
 
 The Haswell accelerant now has a separate native cursor path for the dedicated
 per-pipe cursor plane. It does not use the sprite plane or the legacy
-two-colour cursor register bank. The implementation supports cursor pipes A,
+two-colour cursor register bank. The accelerant exports Haiku's
+`B_SET_CURSOR_BITMAP` hook for full-color cursors and retains
+`B_SET_CURSOR_SHAPE` as a compatibility path for legacy monochrome cursors.
+The bitmap path accepts `B_RGBA32`, `B_RGBA32_BIG`, `B_RGB32`, and
+`B_RGB32_BIG`, converting each to the hardware's ARGB byte order. The implementation supports cursor pipes A,
 B, and C and selects the currently enabled pipe from the accelerant's pipe
 objects. It deliberately refuses an ambiguous multi-pipe route because the
 shared vblank semaphore does not identify which pipe generated a notification.
@@ -899,10 +903,10 @@ bits set in CUR_CTL. CUR_BASE is written last to arm the staged cursor
 control/position update. The cursor image is stored as a linear 64x64 ARGB
 surface, and a write-combining store fence is issued before the base update.
 
-Haiku's AND/XOR cursor masks are converted to transparent, opaque black, and
-opaque white pixels. The legacy destination-invert operation cannot be
-represented by the ARGB cursor plane and currently maps to opaque white.
-This is an explicit compatibility limitation, not a bit-exact conversion.
+The legacy `B_SET_CURSOR_SHAPE` AND/XOR masks are converted to transparent,
+opaque black, and opaque white pixels. The legacy destination-invert operation
+cannot be represented by the ARGB cursor plane and currently maps to opaque
+white. This limitation does not affect full-color `B_SET_CURSOR_BITMAP` images.
 Hotspot handling uses independent X and Y offsets. Position encoding uses
 the Haswell register's distinct X/Y magnitude and sign fields, and the
 cursor is disabled when it is wholly outside the active pipe source bounds

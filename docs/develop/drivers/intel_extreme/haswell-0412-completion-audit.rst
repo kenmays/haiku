@@ -495,3 +495,93 @@ without disabling the existing overlay or clearing its lifecycle ownership.
 Only a fully validated replacement proceeds to the old-surface disable/latch
 transaction and new programming reservation. This is a source-level change;
 the replacement/failure sequence still requires runtime and hardware testing.
+
+Haswell sprite-plane strict Intel PRM compliance gate
+=======================================================
+
+Authority
+---------
+
+The normative source for this target is Intel, *2013 Intel Core Processor
+Family (Haswell) Open Source Graphics PRM, Volume 11a: Display*, especially
+section ``Sprite Plane`` (printed pages 231-233; PDF pages 231-233), together
+with the register definitions and applicable Haswell errata. The Intel-hosted
+manual is available at:
+
+https://cdrdv2-public.intel.com/690989/intel-gfx-prm-osrc-hsw-display.pdf
+
+This gate supersedes any informal claim that the current restricted sprite path
+is fully compliant. The current source is **not fully compliant** and must not
+be described as such until every mandatory requirement below is implemented,
+covered by tests, and validated on Haswell hardware.
+
+PRM requirements that the current path does not yet satisfy
+-----------------------------------------------------------
+
+* **Per-pipe sprite instances:** the PRM states that each display pipe has a
+  sprite plane. The current accelerant exposes one device-global overlay slot
+  and requires exactly one enabled pipe/connected owner. Implement independent
+  A, B, and C sprite ownership, register programming, and retirement, subject
+  to the actual device configuration and shared resource constraints.
+* **Complete sprite register set:** audit and implement the applicable
+  ``SPR_CTL``, ``SPR_STRIDE``, ``SPR_POS``, ``SPR_SIZE``, ``SPR_SURF``,
+  ``SPR_LEFT_SURF``, ``SPR_OFFSET``, ``SPR_KEYVAL``, ``SPR_KEYMSK``,
+  ``SPR_KEYMAX``, ``SPR_GAMC`` reference-point format, ``SPR_GAMC`` entries,
+  ``SPR_GAMC16``, ``SPR_GAMC17``, and ``PLANE_SURFLIVE`` semantics. Registers
+  not needed by a supported mode must be explicitly initialized to safe,
+  documented values; reserved/MBZ/PBC fields must follow the PRM exactly.
+* **Pixel-format coverage:** the PRM lists four YUV 4:2:2 byte orders
+  (YUYV/UYVY/YVYU/VYUY), YUV 32-bit 4:4:4, RGB 32-bit 2:10:10:10 BGRX/RGBX,
+  RGB 32-bit 2:8:8:8 BGRX/RGBX, RGB 64-bit 16:16:16:16 BGRX/RGBX, and RGB
+  32-bit XR_BIAS 10:10:10. The Haiku API may expose only formats that can be
+  mapped without ambiguity, but every exposed format must have exact byte-order,
+  bit-field, alignment, stride, and color-pipeline validation. Unsupported API
+  formats must be rejected before any active plane is changed.
+* **Source key and gamma pipeline:** implement and validate the PRM-defined
+  source-key enable/match behavior and sprite gamma reference-point/table
+  programming where the Haiku overlay contract exposes them. If the public API
+  cannot express a control, program the documented neutral/bypass state and
+  prove that this does not alter output. Do not leave stale key or gamma state
+  from a prior owner.
+* **YUV processing:** verify YUV range-correction enable/bypass and YUV-to-RGB
+  CSC enable/bypass and matrix selection against the Haswell register
+  definitions. Verify all supported byte orders and the expected sample range
+  with known color bars on hardware.
+* **Atomic update and fetch retirement:** every update must follow the PRM
+  double-buffer arming rule: program all dependent state, arm with the surface
+  register as specified, wait for the correct pipe's update point, and verify
+  the active state using the correct live-surface register. Never infer active
+  scanout solely from first-stage register readback. Keep the old allocation
+  pinned until the live plane demonstrably stops fetching it.
+* **Addressing and geometry:** verify base-address alignment, stride encoding
+  and limits, even-pixel constraints for YUV 4:2:2, source offsets, surface
+  bounds, and any left-surface/stereo semantics that the implementation
+  supports. Reject overflow and out-of-range values before MMIO.
+* **Lifecycle and concurrency:** support independent simultaneous pipes and
+  serialize modeset, overlay configure/hide, buffer release, power transitions,
+  and teardown without lock inversion, stale ownership, or premature frees.
+  A failure after MMIO begins must retain enough metadata to retire or pin every
+  potentially scanned allocation.
+
+Strict acceptance criteria
+---------------------------
+
+1. Every Haswell sprite register and field used by the implementation is
+   traced to the Haswell PRM and has a documented reset/programming value.
+2. Every advertised Haiku overlay operation and format has positive tests;
+   every unsupported operation/format has negative tests proving rejection is
+   side-effect-free.
+3. Independent A/B/C planes work concurrently where the device/pipe routing
+   permits, with verified routing and per-pipe vblank/latch tracking.
+4. RGB and YUV test patterns match a CPU reference for all advertised formats;
+   color key and gamma behavior match the API contract.
+5. Reconfigure, replace, hide, release, modeset, timeout, pipe disable, suspend,
+   and teardown tests show no tearing, stale fetch, use-after-free, corruption,
+   deadlock, or leaked pinned allocation.
+6. Clean Haiku builds and all relevant unit/integration tests pass.
+7. On the actual 8086:0412 device, capture before/after register state and run
+   visible-output tests for each pipe, format, and lifecycle transition. Hardware
+   validation is a release requirement, not an optional exception.
+
+Until all seven criteria pass, retain the status **PARTIAL / NOT FULLY
+COMPLIANT**. Do not weaken this gate to accommodate an unimplemented feature.

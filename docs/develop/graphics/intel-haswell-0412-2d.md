@@ -913,18 +913,20 @@ cursor is disabled when it is wholly outside the active pipe source bounds
 or would violate the documented edge-clipping restriction.
 
 Before cursor MMIO, the path requests and confirms the shared Haswell display
-power well, which is required for the B/C cursor register banks. Cursor disable
-writes zero to CUR_BASE, stale shared-vblank notifications are drained, and
-retirement waits for a subsequent vblank. CUR_SURFLIVE is then checked for zero
-before the surface can be overwritten. Modesets retire the cursor before display or
+power well, which is required for the B/C cursor register banks. For a visible
+cursor, retirement writes zero to CUR_BASE, drains stale shared-vblank
+notifications, waits for a subsequent vblank, and checks CUR_SURFLIVE for zero
+before the surface can be overwritten. An already-hidden cursor is disabled on
+all active pipes without waiting, because its surface is not being retired. Modesets retire the cursor before display or
 framebuffer changes and restore the requested visibility and position after
 the new pipe is active. Accelerant teardown also requests retirement before
 destroying the shared locks. If the kernel cursor allocation is unavailable,
 the modeset path still explicitly disables the Haswell cursor plane.
 
-The pure helper test covers A/B/C register selection, independent hotspot
-coordinates and sign bits, clipping/off-screen behavior, mask conversion,
-surface alignment, allocation size, and the 32-bit graphics-address limit.
+The pure helper test covers A/B/C register and live-surface selection,
+independent hotspot coordinates and sign bits, clipping/off-screen behavior,
+legacy mask conversion, full-color RGBA channel conversion, suballocation
+alignment, guard-PTE allocation size, and the 32-bit graphics-address limit.
 The test is registered in the accelerant test Jamfile. Neither the Haiku
 accelerant test nor a full Haiku build has been run in this environment, and
 physical Intel HD Graphics 4600 validation is still required. In particular,

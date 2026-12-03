@@ -998,3 +998,20 @@ production-ready.
 Primary register reference: Intel Haswell PRM, Volume 2c, CUR_CTL (pp. 704-707),
 CUR_BASE (pp. 708-709), and CUR_POS (pp. 710-711):
 https://cdrdv2-public.intel.com/690873/intel-gfx-prm-osrc-hsw-commandreference-registers_0.pdf
+### BCS ring safety follow-up
+
+The queue wrapper now records whether it actually acquired the ring benaphore. A failed acquisition leaves the queue inert and the destructor does not publish a tail or release a lock it does not own. Queue construction also rejects a disabled or malformed ring before touching its lock.
+
+Ring-space accounting now preserves an eight-byte guard gap at initialization and after reading HEAD. This avoids the ambiguous full-versus-empty condition in which software could advance TAIL onto HEAD after consuming every byte in the ring. Invalid ring setup explicitly disables the hardware ring when its MMIO register base is available.
+
+These are software-side safety corrections; they do not establish that the BCS command packets have executed correctly on a Haswell device.
+
+### Remaining completion gates
+
+The current intel_wait_engine_idle() still uses ring HEAD/TAIL equality after a flush as a conservative drain check. That is not a sequence-numbered completion fence, and the current intel_get_sync_token() / intel_sync_to_token() implementations do not provide a real monotonic token protocol. Do not use those callbacks as proof of per-submission retirement.
+
+A proper token requires a Haswell-verified BCS post-sync write to a GGTT-visible scratch location, lifetime management for that scratch allocation, monotonic sequence publication, CPU-visible ordering, and timeout/error handling. The Haswell PRM command-stream documentation must be used to verify the exact MI_FLUSH_DW packet and privilege mode before enabling it. A later-generation PRM table is not a substitute for the Haswell PRM.
+
+intel_fill_span() also remains incomplete: its current implementation prepares the setup and scanline packets but does not submit scanline packets. Keep B_FILL_SPAN unadvertised until the exact XY_SCANLINE_BLT payload, span endpoint convention, and packet alignment are implemented and tested.
+
+The remaining release gates are: verified BCS completion tokens; correct span packet submission or explicit permanent non-support; ring reset/recovery after timeout; packet and rectangle unit tests; a successful Haiku build; and physical HD Graphics 4600 tests covering fill, invert, overlap-safe copies, CPU/GPU visibility, repeated wraparound, timeout recovery, and engine teardown.

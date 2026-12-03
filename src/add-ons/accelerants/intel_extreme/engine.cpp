@@ -371,29 +371,101 @@ intel_sync_to_token(sync_token* syncToken)
 //	#pragma mark - engine acceleration
 
 
+// Haswell's classical BLT engine supports 8, 16, and 32 bpp. Validate
+// the complete linear framebuffer surface before encoding aperture accesses.
+static bool
+haswell_blt_surface_valid()
+{
+	intel_shared_info& info = *gInfo->shared_info;
+	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
+		return true;
+
+	uint32 bytesPerPixel;
+	switch (info.bits_per_pixel) {
+		case 8: bytesPerPixel = 1; break;
+		case 16: bytesPerPixel = 2; break;
+		case 32: bytesPerPixel = 4; break;
+		default: return false;
+	}
+
+	uint32 width = info.current_mode.virtual_width;
+	uint32 height = info.current_mode.virtual_height;
+	uint32 pitch = info.bytes_per_row;
+	if (width == 0 || height == 0 || pitch == 0 || pitch > 32768
+		|| (pitch & 3) != 0 || (uint64)width * bytesPerPixel > pitch) {
+		return false;
+	}
+
+	uint64 surfaceSize = (uint64)pitch * height;
+	uint64 surfaceEnd = (uint64)info.frame_buffer_offset + surfaceSize;
+	return surfaceEnd <= info.graphics_memory_size;
+}
+
+
 // BLT packet coordinates are 16-bit and use an exclusive right/bottom edge.
-// Reject rectangles whose exclusive edge cannot be represented instead of
-// allowing the packet fields to wrap around to the opposite side of the
-// framebuffer.
+// Reject out-of-surface rectangles rather than addressing beyond the active
+// virtual framebuffer.
 static bool
 can_encode_blit(const blit_params& params)
 {
+	if (!haswell_blt_surface_valid())
+		return false;
+
+	intel_shared_info& info = *gInfo->shared_info;
 	uint32 width = (uint32)params.width + 1;
 	uint32 height = (uint32)params.height + 1;
+	uint32 destRight = (uint32)params.dest_left + width;
+	uint32 destBottom = (uint32)params.dest_top + height;
+	uint32 sourceRight = (uint32)params.src_left + width;
+	uint32 sourceBottom = (uint32)params.src_top + height;
 
-	return (uint32)params.dest_left + width <= 0xffff
-		&& (uint32)params.dest_top + height <= 0xffff
-		&& (uint32)params.src_left + width <= 0xffff
-		&& (uint32)params.src_top + height <= 0xffff;
+	if (destRight > 0xffff || destBottom > 0xffff
+		|| sourceRight > 0xffff || sourceBottom > 0xffff)
+		return false;
+
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)
+		&& (destRight > info.current_mode.virtual_width
+			|| destBottom > info.current_mode.virtual_height
+			|| sourceRight > info.current_mode.virtual_width
+			|| sourceBottom > info.current_mode.virtual_height)) {
+		return false;
+	}
+
+	// Haswell PRM Volume 10 requires same source/destination base and
+	// 64-byte-multiple pitches for coherent overlapping linear BLTs.
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
+		bool overlaps = params.src_left < destRight
+			&& params.dest_left < sourceRight
+			&& params.src_top < destBottom
+			&& params.dest_top < sourceBottom;
+		if (overlaps && (info.bytes_per_row & 63) != 0)
+			return false;
+	}
+
+	return true;
 }
 
 
 static bool
 can_encode_fill(const fill_rect_params& params)
 {
-	return params.left <= params.right && params.top <= params.bottom
-		&& (uint32)params.right + 1 <= 0xffff
-		&& (uint32)params.bottom + 1 <= 0xffff;
+	if (!haswell_blt_surface_valid())
+		return false;
+
+	intel_shared_info& info = *gInfo->shared_info;
+	if (params.left > params.right || params.top > params.bottom
+		|| (uint32)params.right + 1 > 0xffff
+		|| (uint32)params.bottom + 1 > 0xffff) {
+		return false;
+	}
+
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)
+		&& ((uint32)params.right + 1 > info.current_mode.virtual_width
+			|| (uint32)params.bottom + 1 > info.current_mode.virtual_height)) {
+		return false;
+	}
+
+	return true;
 }
 
 

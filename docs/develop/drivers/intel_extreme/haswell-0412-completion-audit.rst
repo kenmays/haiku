@@ -868,3 +868,39 @@ record remains pinned and its buffer reference is retained. This is a
 conservative post-disable quiescence path, not evidence that the full
 modeset/teardown ordering has been validated. Hardware readback semantics and
 the complete mode-change race still require testing on 8086:0412.
+
+Pipe-qualified sprite activation - 2026-12-03
+---------------------------------------------
+
+An internal configure entry point now activates a caller-selected A/B/C
+sprite plane from a token that has already been bound to an overlay allocation.
+The operation is serialized by ``accelerant_lock`` and performs the following
+checks before arming the plane:
+
+* confirms the Haswell display power well and the selected pipe's connected
+  route;
+* validates the exact token, ``BUFFER_BOUND`` state, overlay object identity,
+  aperture address, DMA address, allocation size, and stride;
+* reads the selected pipe's ``PIPE_SRC`` register for its own active source
+  width and height, rather than using the legacy global ``current_mode``;
+* validates the requested geometry, format, allocation layout, and complete
+  sprite register image before any plane write;
+* refuses to replace a non-disabled or nonzero staged/live plane that is not
+  owned by this transaction;
+* transitions to ``PROGRAMMING``, writes only the selected pipe's sprite
+  registers with ``SPR_SURF`` last, drains stale retrace notifications, waits
+  for that pipe's vblank, and requires staged control/surface and live surface
+  readback before publishing ``ACTIVE``.
+
+Any failure after the first plane write pins the record and retains its buffer
+reference. Reconfiguration is deliberately not implicit: clients must hide
+and retire the active token before binding/configuring another allocation.
+The configure entry point is internal only; the extension version and public
+hook table remain disabled pending ABI review and hardware validation.
+
+Outstanding validation includes confirming the ``PIPE_SRC`` register block
+and field interpretation against the Haswell PRM for every supported stepping,
+compiling the latest commits, and exercising simultaneous independent A/B/C
+planes, per-pipe timing differences, latch timeouts, foreign-plane conflicts,
+mode changes, suspend, and teardown on physical 8086:0412 hardware. This
+implementation is not a declaration of full PRM compliance.

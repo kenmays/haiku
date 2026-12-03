@@ -555,6 +555,14 @@ PRM requirements that the current path does not yet satisfy
   CSC enable/bypass and matrix selection against the Haswell register
   definitions. Verify all supported byte orders and the expected sample range
   with known color bars on hardware.
+* **Pipe-qualified retrace:** the kernel now publishes A/B/C vblank events
+  through separate shared semaphores in addition to the legacy global retrace
+  semaphore. Haswell sprite arm and retirement waits drain and consume only
+  the selected pipe's event. The Haswell legacy interrupt path now enables and
+  acknowledges Pipe C as well as A/B. This removes the prior false assumption
+  that any enabled pipe's retrace can prove a selected sprite update. Runtime
+  interrupt delivery, missed-event behavior, and multi-pipe stress remain
+  unverified on hardware.
 * **Atomic update and fetch retirement:** every update must follow the PRM
   double-buffer arming rule: program all dependent state, arm with the surface
   register as specified, wait for the correct pipe's update point, and verify

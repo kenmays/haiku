@@ -1014,4 +1014,4 @@ A proper token requires a Haswell-verified BCS post-sync write to a GGTT-visible
 
 intel_fill_span() now encodes each Haiku inclusive one-row span as a validated one-row XY_COLOR_BLT. This avoids the additional mono-pattern setup and XY_SCANLINES_BLT payload rules. The B_FILL_SPAN hook is now exposed. Runtime endpoint semantics, color correctness, and rendering still require Haiku and physical-device validation.
 
-The remaining release gates are: verified BCS completion tokens; correct span packet submission or explicit permanent non-support; ring reset/recovery after timeout; packet and rectangle unit tests; a successful Haiku build; and physical HD Graphics 4600 tests covering fill, invert, overlap-safe copies, CPU/GPU visibility, repeated wraparound, timeout recovery, and engine teardown.
+The remaining release gates are: verified BCS completion tokens; span BLT endpoint/color verification; ring reset/recovery after timeout; packet and rectangle unit tests; a successful Haiku build; and physical HD Graphics 4600 tests covering fill, invert, overlap-safe copies, CPU/GPU visibility, repeated wraparound, timeout recovery, and engine teardown.

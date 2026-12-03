@@ -319,8 +319,13 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 	if (acquire_lock(&gInfo->shared_info->engine_lock) != B_OK)
 		return B_ERROR;
 
-	if (syncToken)
-		intel_sync_to_token(syncToken);
+	if (syncToken) {
+		status_t status = intel_sync_to_token(syncToken);
+		if (status < B_OK) {
+			release_lock(&gInfo->shared_info->engine_lock);
+			return status;
+		}
+	}
 
 	return B_OK;
 }

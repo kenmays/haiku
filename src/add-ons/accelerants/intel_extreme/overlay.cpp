@@ -377,9 +377,16 @@ release_haswell_sprite_overlay_buffer(const overlay_buffer* buffer)
 	if (!locker.IsLocked())
 		return B_ERROR;
 
-	// If this is the currently scanned-out allocation, only the verified
-	// retirement path may release it. On uncertainty it deliberately keeps
-	// the allocation pinned and the caller must retain the object.
+	// Pipe-qualified reservations hold independent shared references.
+	// Never free an allocation while any A/B/C record still names it.
+	if (haswell_overlay_buffer_has_pipe_references(
+			sharedInfo.haswell_overlay_pipes, sprite->buffer_base)) {
+		return B_BUSY;
+	}
+
+	// If this is the currently scanned-out legacy allocation, only the
+	// verified retirement path may release it. On uncertainty it deliberately
+	// keeps the allocation pinned and the caller must retain the object.
 	if (sharedInfo.haswell_sprite_buffer_base == sprite->buffer_base) {
 		status_t status = intel_haswell_sprite_retire();
 		if (status != B_OK)
@@ -713,6 +720,85 @@ intel_haswell_release_pipe_overlay(haswell_overlay_token token,
 	if (!haswell_overlay_invalidate_pipe_token(record, pipe, token))
 		return B_BAD_VALUE;
 
+	return B_OK;
+}
+
+
+status_t
+intel_haswell_bind_pipe_overlay_buffer(haswell_overlay_token token,
+	haswell_overlay_pipe pipe, const overlay_buffer* buffer)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL || buffer == NULL
+		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+		|| pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C || token == 0) {
+		return B_BAD_VALUE;
+	}
+
+	overlay* sprite = (overlay*)buffer;
+	if (&sprite->buffer != buffer
+		|| sprite->haswell_magic != HASWELL_SPRITE_OVERLAY_MAGIC
+		|| sprite->buffer_base == 0 || sprite->allocation_size == 0
+		|| sprite->buffer.buffer != (void*)sprite->buffer_base) {
+		return B_BAD_VALUE;
+	}
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
+	if (sharedInfo.graphics_memory == NULL
+		|| sprite->buffer_base < apertureBase)
+		return B_BAD_DATA;
+
+	uint64 offset = sprite->buffer_base - apertureBase;
+	if (offset != sprite->buffer_offset
+		|| offset > sharedInfo.graphics_memory_size
+		|| sprite->allocation_size > sharedInfo.graphics_memory_size - offset
+		|| sprite->buffer.buffer_dma
+			!= (void*)(sharedInfo.physical_graphics_memory
+				+ sprite->buffer_offset)) {
+		return B_BAD_DATA;
+	}
+
+	haswell_overlay_pipe_record& record
+		= sharedInfo.haswell_overlay_pipes[pipe - INTEL_PIPE_A];
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token))
+		return B_BAD_VALUE;
+
+	if (!haswell_overlay_pipe_bind_buffer(record, pipe, token,
+			sprite->buffer_base, sprite->buffer_offset,
+			sprite->allocation_size, sprite->buffer.bytes_per_row)) {
+		return B_BUSY;
+	}
+	return B_OK;
+}
+
+
+status_t
+intel_haswell_unbind_pipe_overlay_buffer(haswell_overlay_token token,
+	haswell_overlay_pipe pipe)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL
+		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+		|| pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C || token == 0) {
+		return B_BAD_VALUE;
+	}
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	haswell_overlay_pipe_record& record
+		= sharedInfo.haswell_overlay_pipes[pipe - INTEL_PIPE_A];
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token))
+		return B_BAD_VALUE;
+
+	// This succeeds only before configure has armed hardware scanout.
+	if (!haswell_overlay_pipe_unbind_buffer(record, pipe, token))
+		return B_BUSY;
 	return B_OK;
 }
 

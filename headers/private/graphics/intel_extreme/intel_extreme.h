@@ -476,7 +476,7 @@ struct intel_shared_info {
 	uint32			blitter_sync_page_offset;
 	bool			blitter_sync_page_allocated;
 	bool			blitter_ring_failed;
-	uint32			blitter_sync_sequence;
+	uint64			blitter_sync_sequence;
 
 	int32			overlay_channel_used;
 	bool			overlay_active;

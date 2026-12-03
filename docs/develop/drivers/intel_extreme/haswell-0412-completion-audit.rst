@@ -936,3 +936,16 @@ The gate covers ``intel_set_display_mode`` only. DPMS transitions, suspend,
 accelerant clone teardown, kernel device teardown, and power-well shutdown still
 need a unified lifecycle protocol and hardware validation. No claim of complete
 shutdown ordering is made.
+
+DPMS-off exclusion for pipe-qualified sprites - 2026-12-03
+----------------------------------------------------------
+
+The Haswell DPMS-off path now applies the same per-pipe lifecycle guard before
+retiring the legacy cursor or changing display power. Any PROGRAMMING, ACTIVE,
+RETIRING, PINNED, or unknown extension record causes ``B_BUSY``; FREE,
+ALLOCATED, and never-programmed BUFFER_BOUND records are permitted. DPMS-on is
+not blocked because it does not intentionally stop the display fetch path.
+
+This closes the direct DPMS-off path in addition to ``intel_set_display_mode``.
+System suspend/resume, clone teardown, kernel device teardown, and explicit
+power-well ownership still require separate audit and hardware validation.

@@ -454,13 +454,15 @@ read_haswell_sync_value(const intel_shared_info& info)
 	uint32 highBefore;
 	uint32 low;
 	uint32 highAfter;
+	uint64 value;
 	do {
 		highBefore = words[2];
 		low = words[0];
 		highAfter = words[2];
-	} while (highBefore != highAfter);
+	} while (!intel_haswell_bcs_sync_value_sample(highBefore, low,
+		highAfter, &value));
 
-	return ((uint64)highAfter << 32) | low;
+	return value;
 }
 
 

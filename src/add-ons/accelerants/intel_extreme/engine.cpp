@@ -338,14 +338,14 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 }
 
 
-void
-intel_wait_engine_idle(void)
+static status_t
+wait_for_engine_idle(void)
 {
 	CALLED();
 
 	ring_buffer* ring = get_2d_ring_buffer();
 	if (ring == NULL)
-		return;
+		return B_NOT_SUPPORTED;
 
 	bool flushQueued;
 	{
@@ -355,7 +355,7 @@ intel_wait_engine_idle(void)
 	}
 	if (!flushQueued) {
 		ERROR("unable to queue BCS flush; engine idle state is unknown\n");
-		return;
+		return B_ERROR;
 	}
 
 	bigtime_t start = system_time();
@@ -367,12 +367,12 @@ intel_wait_engine_idle(void)
 			& INTEL_RING_BUFFER_HEAD_MASK;
 
 		if (head == tail)
-			break;
+			return B_OK;
 
 		if (system_time() > start + 1000000LL) {
-			ERROR("BLT engine locked up, head %" B_PRIx32
-				", tail %" B_PRIx32 "\\n", head, tail);
-			break;
+			ERROR("BLT engine timed out, head %" B_PRIx32
+				", tail %" B_PRIx32 "\n", head, tail);
+			return B_TIMED_OUT;
 		}
 
 		spin(10);
@@ -380,11 +380,24 @@ intel_wait_engine_idle(void)
 }
 
 
+void
+intel_wait_engine_idle(void)
+{
+	(void)wait_for_engine_idle();
+}
+
 
 status_t
 intel_get_sync_token(engine_token* engineToken, sync_token* syncToken)
 {
 	CALLED();
+	if (engineToken == NULL || syncToken == NULL)
+		return B_BAD_VALUE;
+
+	// This token identifies work submitted to this accelerant engine. The
+	// wait callback drains the engine conservatively; it does not claim a
+	// sequence-numbered hardware fence.
+	syncToken->engine_id = engineToken->engine_id;
 	return B_OK;
 }
 
@@ -393,8 +406,14 @@ status_t
 intel_sync_to_token(sync_token* syncToken)
 {
 	CALLED();
-	intel_wait_engine_idle();
-	return B_OK;
+	if (syncToken == NULL)
+		return B_BAD_VALUE;
+
+	// Tokens from another engine do not refer to this command stream.
+	if (syncToken->engine_id != sEngineToken.engine_id)
+		return B_OK;
+
+	return wait_for_engine_idle();
 }
 
 

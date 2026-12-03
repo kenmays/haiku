@@ -463,13 +463,15 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 
 	status_t status = B_OK;
 	uint64 sequence = 0;
+	if (syncToken != NULL) {
+		syncToken->engine_id = engineToken->engine_id;
+		syncToken->counter = 0;
+	}
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
 		status = submit_haswell_sync_fence(&sequence);
 
-	if (status == B_OK && syncToken != NULL) {
-		syncToken->engine_id = engineToken->engine_id;
+	if (status == B_OK && syncToken != NULL)
 		syncToken->counter = sequence;
-	}
 
 	release_lock(&gInfo->shared_info->engine_lock);
 	return status;

@@ -204,8 +204,7 @@ intel_haswell_cursor_restore(void)
 			sharedInfo.cursor_hot_y,
 			sharedInfo.current_mode.timing.h_display,
 			sharedInfo.current_mode.timing.v_display)) {
-		return haswell_cursor_disable_on_pipe(registers, graphicsAddress,
-			false);
+		return haswell_cursor_disable_on_pipe(registers, false);
 	}
 
 	if (!haswell_cursor_encode_position(sharedInfo.cursor_x,

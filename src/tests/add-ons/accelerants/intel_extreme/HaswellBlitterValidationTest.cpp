@@ -14,7 +14,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -95,11 +95,11 @@ main()
 		!haswell_blt_copy_is_valid(surface, 0, 0, 1919, 0, 1, 0));
 
 	if (sFailures != 0) {
-		printf("%" B_PRId32 " Haswell BLT validation test(s) failed\\n",
+		printf("%" B_PRId32 " Haswell BLT validation test(s) failed\n",
 			sFailures);
 		return 1;
 	}
 
-	printf("Haswell BLT validation tests passed\\n");
+	printf("Haswell BLT validation tests passed\n");
 	return 0;
 }

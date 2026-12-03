@@ -606,6 +606,8 @@ intel_extreme_init(intel_info &info)
 	if (info.aperture_pinned)
 		return B_BUSY;
 
+	info.bcs_submitted_sequence = 0;
+
 	info.aperture = gGART->map_aperture(info.pci->bus, info.pci->device,
 		info.pci->function, 0, &info.aperture_base);
 	if (info.aperture < B_OK) {
@@ -1058,7 +1060,7 @@ static bool haswell_bcs_completion_confirmed(const intel_info& info,
 static bool
 wait_for_haswell_bcs_completion(const intel_info& info)
 {
-	const uint64 target = info.shared_info->blitter_sync_sequence;
+	const uint64 target = info.bcs_submitted_sequence;
 	if (target == 0)
 		return true;
 

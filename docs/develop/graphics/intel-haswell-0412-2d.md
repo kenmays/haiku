@@ -879,9 +879,11 @@ B, and C and selects the currently enabled pipe from the accelerant's pipe
 objects. It deliberately refuses an ambiguous multi-pipe route because the
 shared vblank semaphore does not identify which pipe generated a notification.
 
-The kernel allocates a 64 KiB-aligned 24 KiB cursor allocation for Haswell:
-16 KiB for the 64x64x32bpp ARGB surface plus two additional 4 KiB PTEs after
-the displayed surface, following the Haswell PRM VT-d workaround. Unlike the
+The kernel reserves an 88 KiB GART allocation and selects a 64 KiB-aligned
+24 KiB subrange within it for Haswell: 16 KiB for the 64x64x32bpp ARGB surface
+plus two additional 4 KiB PTEs after the displayed surface, following the
+Haswell PRM VT-d workaround. The subrange is aligned relative to the GGTT
+aperture base, not merely by aligning the CPU virtual pointer. Unlike the
 legacy cursor allocation, this allocation does not require physically
 contiguous pages: the GART binds its pages into the GGTT. The accelerant
 computes the graphics address as the surface's offset from the mapped aperture

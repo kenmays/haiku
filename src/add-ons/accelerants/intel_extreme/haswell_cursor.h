@@ -133,6 +133,9 @@ static inline bool
 haswell_cursor_align_surface_offset(uint64_t allocationOffset,
 	uint64_t allocationSize, uint32_t& surfaceOffset)
 {
+	if (allocationOffset > UINT64_MAX - (HASWELL_CURSOR_ALIGNMENT - 1))
+		return false;
+
 	uint64_t alignedOffset = (allocationOffset + HASWELL_CURSOR_ALIGNMENT - 1)
 		& ~((uint64_t)HASWELL_CURSOR_ALIGNMENT - 1);
 	uint64_t padding = alignedOffset - allocationOffset;
@@ -153,7 +156,9 @@ haswell_cursor_validate_surface(uint64_t graphicsAddress,
 	return graphicsAddress != 0
 		&& (graphicsAddress & (HASWELL_CURSOR_ALIGNMENT - 1)) == 0
 		&& allocationSize >= HASWELL_CURSOR_ALLOCATION_BYTES
-		&& graphicsAddress <= UINT32_MAX;
+		&& graphicsAddress <= UINT32_MAX
+		&& graphicsAddress + HASWELL_CURSOR_ALLOCATION_BYTES
+			<= (uint64_t)UINT32_MAX + 1;
 }
 
 #endif // HASWELL_CURSOR_H

@@ -174,7 +174,7 @@ intel_haswell_cursor_restore(void)
 
 	write32(positionRegister, position);
 	write32(control, sharedInfo.cursor_visible
-		? HASWELL_CURSOR_MODE_64_ARGB : 0);
+		? HASWELL_CURSOR_CONTROL_ARGB : 0);
 	write32(base, graphicsAddress);
 	(void)read32(base);
 	return B_OK;

@@ -2922,21 +2922,6 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 		TRACE("PLL configuration after changes: %" B_PRIx32 "\n", config);
 	}
 
-	// Program target display mode. eDP has a dedicated transcoder whose
-	// timing registers are not indexed by the input pipe.
-	addr_t transcoderOffset = PortIndex() == INTEL_PORT_A ? 0xf000 : 0;
-	fPipe->ConfigureTimings(target, !needsScaling, PortIndex(),
-		transcoderOffset);
-
-	// The M/N helper validates the active transcoder's color depth and link
-	// configuration; do not report success when it rejects transport values.
-	status_t linkStatus = _SetPortLinkGen8(hardwareTarget, pllSel);
-	if (linkStatus != B_OK) {
-		ERROR("%s: Failed to program DDI M/N values for port %d (%" B_PRId32 ")\n",
-			__func__, PortIndex(), linkStatus);
-		return linkStatus;
-	}
-
 	// Verify that the selected Haswell transcoder still points at this port.
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
 		addr_t functionRegister = PortIndex() == INTEL_PORT_A
@@ -2996,6 +2981,43 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 			return B_BAD_DATA;
 		}
 	}
+
+	// The DDI function and port buffer must already be enabled by a valid
+	// Haswell port bring-up sequence. This accelerant does not yet implement
+	// cold DDI buffer/link training, so fail explicitly rather than claiming
+	// that a merely selected but inactive route is a working display.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		uint32 function = read32(functionRegister);
+		if ((function & PIPE_DDI_FUNC_CTL_ENABLE) == 0) {
+			ERROR("%s: Haswell transcoder function is not enabled for port %d\\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
+		addr_t portRegister = _PortRegister();
+		if (portRegister == 0)
+			return B_BAD_DATA;
+		if ((read32(portRegister) & DDI_BUF_CTL_ENABLE) == 0) {
+			ERROR("%s: Haswell DDI buffer is not enabled for port %d\\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
+	}
+
+	// Program target display mode. eDP has a dedicated transcoder whose
+	// timing registers are not indexed by the input pipe.
+	addr_t transcoderOffset = PortIndex() == INTEL_PORT_A ? 0xf000 : 0;
+	fPipe->ConfigureTimings(target, !needsScaling, PortIndex(),
+		transcoderOffset);
+
+	// The M/N helper validates the active transcoder's color depth and link
+	// configuration; do not report success when it rejects transport values.
+	status_t linkStatus = _SetPortLinkGen8(hardwareTarget, pllSel);
+	if (linkStatus != B_OK) {
+		ERROR("%s: Failed to program DDI M/N values for port %d (%" B_PRId32 ")\n",
+			__func__, PortIndex(), linkStatus);
+		return linkStatus;
+	}
+
 
 	// Set fCurrentMode to our set display mode
 	memcpy(&fCurrentMode, target, sizeof(display_mode));

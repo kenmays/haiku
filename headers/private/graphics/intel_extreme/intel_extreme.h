@@ -993,6 +993,7 @@ struct intel_brightness_legacy {
 #define ICL_DSSM_38400					2
 
 #define LCPLL_CTL						0x130040
+#define LCPLL_PLL_LOCK					(1 << 30)
 #define LCPLL_CLK_FREQ_MASK				(3 << 26)
 #define LCPLL_CLK_FREQ_450				(0 << 26)
 #define LCPLL_CLK_FREQ_54O_BDW			(1 << 26)
@@ -1579,6 +1580,29 @@ struct intel_brightness_legacy {
 #define INTEL_WRPLL_CTL_1_DPLL2			(0x6040 | REGS_NORTH_SHARED)
 #define INTEL_WRPLL_CTL_2_DPLL3			(0x6060 | REGS_NORTH_SHARED)
 #define WRPLL_PLL_ENABLE				(1 << 31)
+
+// Haswell DDI clock and transcoder clock routing.
+#define INTEL_SPLL_CTL					(0x6020 | REGS_NORTH_SHARED)
+#define SPLL_PLL_ENABLE					(1 << 31)
+#define PORT_CLK_SEL_A					(0x6100 | REGS_NORTH_SHARED)
+#define PORT_CLK_SEL_B					(0x6104 | REGS_NORTH_SHARED)
+#define PORT_CLK_SEL_C					(0x6108 | REGS_NORTH_SHARED)
+#define PORT_CLK_SEL_D					(0x610c | REGS_NORTH_SHARED)
+#define PORT_CLK_SEL_E					(0x6110 | REGS_NORTH_SHARED)
+#define PORT_CLK_SEL_MASK				(7 << 29)
+#define PORT_CLK_SEL_LCPLL_2700			(0 << 29)
+#define PORT_CLK_SEL_LCPLL_1350			(1 << 29)
+#define PORT_CLK_SEL_LCPLL_810			(2 << 29)
+#define PORT_CLK_SEL_SPLL				(3 << 29)
+#define PORT_CLK_SEL_WRPLL1				(4 << 29)
+#define PORT_CLK_SEL_WRPLL2				(5 << 29)
+#define PORT_CLK_SEL_NONE				(7 << 29)
+#define TRANS_CLK_SEL_A					(0x6140 | REGS_NORTH_SHARED)
+#define TRANS_CLK_SEL_B					(0x6144 | REGS_NORTH_SHARED)
+#define TRANS_CLK_SEL_C					(0x6148 | REGS_NORTH_SHARED)
+#define TRANS_CLK_SEL_MASK				(7 << 29)
+#define TRANS_CLK_SEL_DISABLED			(0 << 29)
+#define TRANS_CLK_SEL_PORT(x)			(((x) + 1) << 29)
 
 // TODO: on IronLake this is in the north shared block at 0x41000
 #define INTEL_VGA_DISPLAY_CONTROL		(0x1400 | REGS_NORTH_PLANE_CONTROL)

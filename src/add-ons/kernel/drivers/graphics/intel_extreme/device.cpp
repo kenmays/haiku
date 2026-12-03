@@ -361,10 +361,21 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 				allocMemory.alignment, allocMemory.flags,
 				&allocMemory.buffer_base);
 			if (status == B_OK) {
-				// copy result
+				// Copying the allocated base back to userspace can fail after
+				// the GART allocation has succeeded. Since the address has not
+				// been exposed, it cannot have been submitted to BCS; roll it
+				// back immediately instead of leaking an unreachable range.
 				if (user_memcpy(buffer, &allocMemory,
-						sizeof(intel_allocate_graphics_memory)) < B_OK)
+						sizeof(intel_allocate_graphics_memory)) < B_OK) {
+					status_t freeStatus = intel_free_memory(*info,
+						allocMemory.buffer_base);
+					if (freeStatus != B_OK) {
+						ERROR("Unable to roll back unreported graphics allocation "
+							"at %#" B_PRIxADDR "; retaining it\n",
+							allocMemory.buffer_base);
+					}
 					return B_BAD_ADDRESS;
+				}
 			}
 			return status;
 		}

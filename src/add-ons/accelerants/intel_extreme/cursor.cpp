@@ -54,10 +54,11 @@ get_haswell_cursor_surface(uint32& graphicsAddress)
 		|| base != aperture + offset || base < allocationBase)
 		return B_BAD_DATA;
 
-	uint64 allocationPadding = (uint64)(base - allocationBase);
-	if (allocationPadding > allocationSize
-		|| HASWELL_CURSOR_ALLOCATION_BYTES
-			> allocationSize - allocationPadding
+	uint32 expectedOffset = 0;
+	if (!haswell_cursor_align_surface_offset(
+			(uint64)(allocationBase - aperture), allocationSize,
+			expectedOffset)
+		|| expectedOffset != offset
 		|| offset > apertureSize
 		|| HASWELL_CURSOR_ALLOCATION_BYTES > apertureSize - offset
 		|| !haswell_cursor_validate_surface(offset,

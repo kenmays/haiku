@@ -99,6 +99,9 @@ main()
 		haswell_cursor_mask_to_argb(true, true) == 0xffffffff);
 
 	uint32_t surfaceOffset = 0;
+	CHECK("avoid zero cursor base when aperture allocation starts at zero",
+		haswell_cursor_align_surface_offset(0, 88 * 1024, surfaceOffset)
+			&& surfaceOffset == 0x10000);
 	CHECK("align aperture-relative cursor surface",
 		haswell_cursor_align_surface_offset(0x1234, 88 * 1024, surfaceOffset)
 			&& surfaceOffset == 0x10000);

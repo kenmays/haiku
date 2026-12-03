@@ -26,6 +26,8 @@ struct intel_info {
 	aperture_id		aperture;
 	// Keep GGTT backing pinned if Haswell BCS completion cannot be proven.
 	bool			aperture_pinned;
+	// Monotonic kernel-owned high-water mark for published BCS fences.
+	uint64			bcs_submitted_sequence;
 
 	addr_t			registers;
 

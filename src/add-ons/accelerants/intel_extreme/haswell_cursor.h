@@ -109,7 +109,7 @@ haswell_cursor_intersects_display(int32_t x, int32_t y, uint16_t hotX,
 		return false;
 
 	// Haswell requires the cursor not to span both the left and right
-	// edges (or both vertical edges) of the pipe source image.
+	// edges of the pipe source image.
 	if (left < 0 && right > (int32_t)displayWidth)
 		return false;
 	return true;

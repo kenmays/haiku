@@ -38,7 +38,7 @@ main()
 		packet.data_high == 0x11223344);
 	CHECK("packet is five DWords",
 		sizeof(packet) == 5 * sizeof(uint32));
-	CHECK("packet size is 8-byte aligned",
+	CHECK("five-DWORD packet needs one trailing DWORD for ring alignment",
 		(sizeof(packet) & 0x7) == 4);
 	CHECK("valid aligned scratch address accepted",
 		intel_haswell_bcs_fence_address_valid(0x12345000));

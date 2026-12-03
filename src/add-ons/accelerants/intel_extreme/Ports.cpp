@@ -322,9 +322,34 @@ Port::PipePreference()
 	}
 
 	if (gInfo->shared_info->device_type.HasDDI()) {
-		// scan all our pipes to find the one connected to the current port
+		// Haswell's eDP transcoder is shared by pipes A/B/C. Its input
+		// selection is not the DDI port-select field used by A/B/C.
+		if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+			&& PortIndex() == INTEL_PORT_A) {
+			uint32 edpState = read32(PIPE_DDI_FUNC_CTL_EDP);
+			if ((edpState & PIPE_DDI_FUNC_CTL_ENABLE) != 0) {
+				switch (edpState & PIPE_DDI_EDP_INPUT_MASK) {
+					case PIPE_DDI_EDP_INPUT_A_ON:
+					case PIPE_DDI_EDP_INPUT_A_ONOFF:
+						return INTEL_PIPE_A;
+					case PIPE_DDI_EDP_INPUT_B_ONOFF:
+						return INTEL_PIPE_B;
+					case PIPE_DDI_EDP_INPUT_C_ONOFF:
+						return INTEL_PIPE_C;
+					default:
+						ERROR("%s: Unknown Haswell eDP input selection 0x%" B_PRIx32 "\\n",
+							__func__, edpState & PIPE_DDI_EDP_INPUT_MASK);
+						return INTEL_PIPE_ANY;
+				}
+			}
+		}
+
+		// EDP ignores the normal DDI port-select field, so never inspect
+		// its function-control register while finding a B/C/D/E route.
 		uint32 pipeState = 0;
-		for (uint32 pipeCnt = 0; pipeCnt < 4; pipeCnt++) {
+		uint32 pipeLimit = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+			? 3 : 4;
+		for (uint32 pipeCnt = 0; pipeCnt < pipeLimit; pipeCnt++) {
 			switch (pipeCnt) {
 				case 0:
 					pipeState = read32(PIPE_DDI_FUNC_CTL_A);

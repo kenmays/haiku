@@ -38,17 +38,15 @@ main()
 
 	CHECK("Haswell MI_FLUSH_DW opcode and QWord length",
 		packet.opcode == 0x13004002);
-	CHECK("destination address is QWord aligned",
-		packet.address == 0x12345000
-			&& (packet.address & 0x7) == 0);
-	CHECK("destination address type selects GGTT",
-		packet.destination_address_type == 1);
+	CHECK("DW1 contains QWord-aligned GGTT destination",
+		packet.address == (0x12345000 | (1 << 2))
+			&& (packet.address & 0x3) == 0);
 	CHECK("QWord low immediate data",
 		packet.data_low == 0x55667788);
 	CHECK("QWord high immediate data",
 		packet.data_high == 0x11223344);
-	CHECK("packet is five DWords",
-		sizeof(packet) == 5 * sizeof(uint32));
+	CHECK("packet is four DWords",
+		sizeof(packet) == 4 * sizeof(uint32));
 	CHECK("five-DWORD packet needs one trailing DWORD for ring alignment",
 		(sizeof(packet) & 0x7) == 4);
 	CHECK("valid aligned scratch address accepted",

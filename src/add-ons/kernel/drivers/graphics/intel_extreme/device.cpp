@@ -267,6 +267,50 @@ device_free(void* data)
 }
 
 
+// Called with the shared engine lock held. Snapshotting the sequence and
+// waiting while holding that lock prevents a new BCS submission from racing
+// the free operation. The hardware-written post-sync page, not ring pointers,
+// is the completion authority.
+static status_t
+wait_for_haswell_bcs_retirement(intel_info& info)
+{
+	intel_shared_info& shared = *info.shared_info;
+	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
+		return B_OK;
+
+	if (!shared.blitter_sync_page_allocated
+		|| shared.graphics_memory == NULL
+		|| shared.graphics_memory_size < 16
+		|| shared.blitter_sync_page_offset > shared.graphics_memory_size - 16) {
+		return B_NOT_SUPPORTED;
+	}
+
+	const uint64 target = shared.blitter_sync_sequence;
+	if (target == 0)
+		return B_OK;
+
+	volatile const uint32* words = (volatile const uint32*)(
+		shared.graphics_memory + shared.blitter_sync_page_offset);
+	bigtime_t deadline = system_time() + 1000000;
+
+	while (system_time() < deadline) {
+		uint32 highBefore = words[2];
+		uint32 low = words[0];
+		uint32 highAfter = words[2];
+		if (highBefore == highAfter) {
+			uint64 completed = ((uint64)highAfter << 32) | low;
+			if (completed >= target)
+				return B_OK;
+		}
+		 snooze(50);
+	}
+
+	ERROR("Haswell BCS fence did not retire before graphics-memory free; "
+		"allocation remains pinned\\n");
+	return B_TIMED_OUT;
+}
+
+
 static status_t
 device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 {
@@ -332,9 +376,29 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 					sizeof(intel_free_graphics_memory)) < B_OK)
 				return B_BAD_ADDRESS;
 
-			if (freeMemory.magic == INTEL_PRIVATE_DATA_MAGIC)
-				return intel_free_memory(*info, freeMemory.buffer_base);
-			break;
+			if (freeMemory.magic != INTEL_PRIVATE_DATA_MAGIC)
+				return B_BAD_VALUE;
+
+			// Serialize retirement against every BCS submitter. The sequence
+			// sampled by the fence wait is therefore the last possible use of
+			// this allocation before the allocator can recycle its GGTT range.
+			if (info->device_type.InGroup(INTEL_GROUP_HAS)) {
+				status_t lockStatus = acquire_lock(
+					&info->shared_info->engine_lock);
+				if (lockStatus != B_OK)
+					return lockStatus;
+
+				status_t fenceStatus
+					= wait_for_haswell_bcs_retirement(*info);
+				if (fenceStatus == B_OK)
+					fenceStatus = intel_free_memory(*info,
+						freeMemory.buffer_base);
+
+				release_lock(&info->shared_info->engine_lock);
+				return fenceStatus;
+			}
+
+			return intel_free_memory(*info, freeMemory.buffer_base);
 		}
 
 		case INTEL_GET_BRIGHTNESS_LEGACY:

@@ -12,6 +12,7 @@
 #include "intel_extreme.h"
 
 #include <unistd.h>
+#include <OS.h>
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
@@ -1045,6 +1046,29 @@ intel_extreme_init(intel_info &info)
 }
 
 
+// The final device_free() runs with gLock held after the last open cookie
+// is released. No new device opens can pass that lock, and the device lifetime
+// is ending, so the accelerant's engine_lock is deliberately not touched here.
+// Wait for the final submitted sequence while the GGTT completion page is
+// still mapped; timeout leaves the entire aperture pinned.
+static bool
+wait_for_haswell_bcs_completion(const intel_info& info)
+{
+	const uint64 target = info.shared_info->blitter_sync_sequence;
+	if (target == 0)
+		return true;
+
+	bigtime_t deadline = system_time() + 1000000;
+	while (system_time() < deadline) {
+		if (haswell_bcs_completion_confirmed(info))
+			return true;
+		snooze(50);
+	}
+
+	return haswell_bcs_completion_confirmed(info);
+}
+
+
 // Only the hardware-written BCS post-sync record proves that all commands
 // before the last submitted fence have completed. Ring disable/HEAD==TAIL do
 // not provide this guarantee.
@@ -1116,7 +1140,7 @@ intel_extreme_uninit(intel_info &info)
 	// aperture and its mappings. Do not recycle any allocation it contains.
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)
 		&& info.shared_info->blitter_ring_buffer.register_base != 0) {
-		bool completed = haswell_bcs_completion_confirmed(info);
+		bool completed = wait_for_haswell_bcs_completion(info);
 		uint32 control = INTEL_BLITTER_RING_BUFFER + RING_BUFFER_CONTROL;
 		write32(info, control, 0);
 		(void)read32(info, control);

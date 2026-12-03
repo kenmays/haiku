@@ -131,6 +131,34 @@ haswell_cursor_mask_to_argb(bool andBit, bool xorBit)
 }
 
 
+static inline uint32_t
+haswell_cursor_convert_pixel(const uint8_t* source, bool sourceBigEndian,
+	bool sourceHasAlpha)
+{
+	uint8_t blue;
+	uint8_t green;
+	uint8_t red;
+	uint8_t alpha;
+
+	if (sourceBigEndian) {
+		alpha = sourceHasAlpha ? source[0] : 0xff;
+		red = source[1];
+		green = source[2];
+		blue = source[3];
+	} else {
+		blue = source[0];
+		green = source[1];
+		red = source[2];
+		alpha = sourceHasAlpha ? source[3] : 0xff;
+	}
+
+	if (alpha == 0)
+		return 0;
+	return ((uint32_t)alpha << 24) | ((uint32_t)red << 16)
+		| ((uint32_t)green << 8) | blue;
+}
+
+
 static inline bool
 haswell_cursor_align_surface_offset(uint64_t allocationOffset,
 	uint64_t allocationSize, uint32_t& surfaceOffset)

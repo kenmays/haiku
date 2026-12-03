@@ -33,7 +33,7 @@ struct haswell_sprite_program {
 	uint32 offset;
 	uint32 surface;
 	uint32 postingReadRegister;
-	haswell_sprite_register_write writes[6];
+	haswell_sprite_register_write writes[9];
 	uint32 writeCount;
 };
 
@@ -41,7 +41,7 @@ struct haswell_sprite_program {
 static inline bool
 haswell_get_sprite_registers(pipe_index pipe, uint32& control,
 	uint32& stride, uint32& position, uint32& size, uint32& offset,
-	uint32& surface)
+	uint32& keyValue, uint32& keyMask, uint32& keyMax, uint32& surface)
 {
 	switch (pipe) {
 		case INTEL_PIPE_A:
@@ -50,6 +50,9 @@ haswell_get_sprite_registers(pipe_index pipe, uint32& control,
 			position = HASWELL_SPRITE_A_POSITION;
 			size = HASWELL_SPRITE_A_SIZE;
 			offset = HASWELL_SPRITE_A_OFFSET;
+			keyValue = HASWELL_SPRITE_A_KEYVAL;
+			keyMask = HASWELL_SPRITE_A_KEYMSK;
+			keyMax = HASWELL_SPRITE_A_KEYMAX;
 			surface = HASWELL_SPRITE_A_SURFACE;
 			return true;
 		case INTEL_PIPE_B:
@@ -58,6 +61,9 @@ haswell_get_sprite_registers(pipe_index pipe, uint32& control,
 			position = HASWELL_SPRITE_B_POSITION;
 			size = HASWELL_SPRITE_B_SIZE;
 			offset = HASWELL_SPRITE_B_OFFSET;
+			keyValue = HASWELL_SPRITE_B_KEYVAL;
+			keyMask = HASWELL_SPRITE_B_KEYMSK;
+			keyMax = HASWELL_SPRITE_B_KEYMAX;
 			surface = HASWELL_SPRITE_B_SURFACE;
 			return true;
 		case INTEL_PIPE_C:
@@ -66,6 +72,9 @@ haswell_get_sprite_registers(pipe_index pipe, uint32& control,
 			position = HASWELL_SPRITE_C_POSITION;
 			size = HASWELL_SPRITE_C_SIZE;
 			offset = HASWELL_SPRITE_C_OFFSET;
+			keyValue = HASWELL_SPRITE_C_KEYVAL;
+			keyMask = HASWELL_SPRITE_C_KEYMSK;
+			keyMax = HASWELL_SPRITE_C_KEYMAX;
 			surface = HASWELL_SPRITE_C_SURFACE;
 			return true;
 		default:
@@ -97,10 +106,13 @@ haswell_build_sprite_program(pipe_index pipe,
 	uint32 positionRegister;
 	uint32 sizeRegister;
 	uint32 offsetRegister;
+	uint32 keyValueRegister;
+	uint32 keyMaskRegister;
+	uint32 keyMaxRegister;
 	uint32 surfaceRegister;
 	if (!haswell_get_sprite_registers(pipe, controlRegister,
 			strideRegister, positionRegister, sizeRegister, offsetRegister,
-			surfaceRegister)) {
+			keyValueRegister, keyMaskRegister, keyMaxRegister, surfaceRegister)) {
 		return HASWELL_SPRITE_INVALID_ARGUMENT;
 	}
 
@@ -138,14 +150,20 @@ haswell_build_sprite_program(pipe_index pipe,
 	program.surface = (uint32)surfaceOffset;
 	program.postingReadRegister = surfaceRegister;
 
-	// Program all static fields before SPR_CTL and arm with SPR_SURF last.
+	// Source-key comparison is not part of the Haiku overlay contract. Clear
+	// all three key registers on every transaction so stale firmware or a
+	// previous owner cannot leave keying enabled or retain a prior range.
+	// Program every static field before SPR_CTL; SPR_SURF arms the update.
 	program.writes[0] = { strideRegister, program.stride };
 	program.writes[1] = { positionRegister, program.position };
-	program.writes[2] = { offsetRegister, program.offset };
-	program.writes[3] = { sizeRegister, program.size };
-	program.writes[4] = { controlRegister, program.control };
-	program.writes[5] = { surfaceRegister, program.surface };
-	program.writeCount = 6;
+	program.writes[2] = { keyValueRegister, 0 };
+	program.writes[3] = { keyMaskRegister, 0 };
+	program.writes[4] = { keyMaxRegister, 0 };
+	program.writes[5] = { offsetRegister, program.offset };
+	program.writes[6] = { sizeRegister, program.size };
+	program.writes[7] = { controlRegister, program.control };
+	program.writes[8] = { surfaceRegister, program.surface };
+	program.writeCount = 9;
 	return HASWELL_SPRITE_VALID;
 }
 
@@ -161,7 +179,7 @@ static inline bool
 haswell_sprite_program_is_latched(const haswell_sprite_program& program,
 	uint32 stagedControl, uint32 stagedSurface, uint32 liveSurface)
 {
-	return program.writeCount == 6
+	return program.writeCount == 9
 		&& stagedControl == program.control
 		&& (stagedControl & HASWELL_SPRITE_ENABLE) != 0
 		&& stagedSurface == program.surface
@@ -189,17 +207,23 @@ haswell_build_sprite_disable_program(pipe_index pipe,
 	uint32 positionRegister;
 	uint32 sizeRegister;
 	uint32 offsetRegister;
+	uint32 keyValueRegister;
+	uint32 keyMaskRegister;
+	uint32 keyMaxRegister;
 	uint32 surfaceRegister;
 	if (!haswell_get_sprite_registers(pipe, controlRegister,
 			strideRegister, positionRegister, sizeRegister, offsetRegister,
-			surfaceRegister)) {
+			keyValueRegister, keyMaskRegister, keyMaxRegister, surfaceRegister)) {
 		return false;
 	}
 
 	program.postingReadRegister = surfaceRegister;
-	program.writes[0] = { controlRegister, 0 };
-	program.writes[1] = { surfaceRegister, 0 };
-	program.writeCount = 2;
+	program.writes[0] = { keyValueRegister, 0 };
+	program.writes[1] = { keyMaskRegister, 0 };
+	program.writes[2] = { keyMaxRegister, 0 };
+	program.writes[3] = { controlRegister, 0 };
+	program.writes[4] = { surfaceRegister, 0 };
+	program.writeCount = 5;
 	return true;
 }
 

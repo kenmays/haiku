@@ -458,12 +458,11 @@ scope:
 
 Remaining overlay/color-format work:
 
-* The active sprite is retired before the candidate request is fully validated
-  in intel_haswell_sprite_configure(). A rejected reconfiguration can therefore
-  remove the previously working overlay. Reorder validation so invalid
-  candidate requests leave the active overlay untouched, then perform the
-  disable/latch transaction immediately before programming the validated
-  candidate.
+* Candidate route, geometry, allocation layout, color-space mapping, and
+  register image are now validated before the active sprite is retired. A
+  rejected candidate therefore leaves the current overlay and its ownership
+  metadata untouched. The old surface is disabled/latch-verified only after
+  the replacement has passed validation.
 * Add an end-to-end format test with known BGRX and YUYV test patterns and
   capture the resulting scanout on Haswell hardware. Confirm color bars,
   chroma pairing, BT.601 limited-range black/white levels, and byte order.
@@ -484,3 +483,15 @@ Completion status:
 * Actual color fidelity, chroma ordering on a live plane, replacement failure
   behavior, and complete overlay lifecycle remain unvalidated on physical
   8086:0412 hardware. No build or test binary was run for this audit update.
+
+
+Overlay replacement transaction follow-up
+------------------------------------------
+
+Commit f110ae86 moves Haswell sprite candidate validation ahead of retirement
+of the currently active sprite. Invalid geometry, unsupported format, bad
+stride/layout, route ambiguity, or register-image construction now returns
+without disabling the existing overlay or clearing its lifecycle ownership.
+Only a fully validated replacement proceeds to the old-surface disable/latch
+transaction and new programming reservation. This is a source-level change;
+the replacement/failure sequence still requires runtime and hardware testing.

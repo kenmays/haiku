@@ -461,7 +461,7 @@ wait_for_haswell_sync_fence(uint64 sequence)
 	while ((completed = read_haswell_sync_value(info)) < sequence) {
 		if (system_time() > start + 1000000LL) {
 			ERROR("BCS sync fence timed out: wanted %" B_PRIu64
-				", completed %" B_PRIu64 "\\n", sequence, completed);
+				", completed %" B_PRIu64 "\n", sequence, completed);
 			disable_haswell_blitter(*ring);
 			return B_TIMED_OUT;
 		}

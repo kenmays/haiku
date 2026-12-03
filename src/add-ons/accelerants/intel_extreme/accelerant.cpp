@@ -702,6 +702,21 @@ intel_uninit_accelerant(void)
 				"GPU-visible storage must remain pinned\n", __func__);
 		}
 
+		// Free the primary accelerant's 3D context while the shared engine
+		// lock is still alive. The Haswell kernel free ioctl acquires this
+		// lock itself, so do not call it while holding the lock above.
+		// If retirement cannot be confirmed, intentionally abandon the
+		// allocation rather than retrying after the lock/shared area is gone.
+		if (gInfo->context_base != 0) {
+			status_t freeStatus
+				= intel_free_memory_checked(gInfo->context_base);
+			if (freeStatus != B_OK) {
+				ERROR("%s: context allocation retained after failed retirement "
+					"(%" B_PRId32 ")\\n", __func__, freeStatus);
+			}
+			gInfo->context_base = 0;
+		}
+
 		uninit_lock(&info.accelerant_lock);
 		uninit_lock(&info.engine_lock);
 		uninit_ring_buffer(info.primary_ring_buffer);

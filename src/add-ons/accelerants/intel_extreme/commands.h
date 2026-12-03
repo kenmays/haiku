@@ -107,6 +107,25 @@ struct xy_color_blit_command : xy_command {
 	}
 };
 
+
+// Haswell BCS completion fence. The command writes an immediate QWord to a
+// QWord-aligned GGTT address after all preceding BCS drawing work has drained.
+struct mi_flush_dw_command : command {
+	uint32	address;
+	uint32	data_low;
+	uint32	data_high;
+
+	mi_flush_dw_command(uint32 destination, uint64 value)
+	{
+		// MI_FLUSH_DW, Post-Sync Operation = Write Immediate Data,
+		// DWord Length = 2 (QWord payload).
+		opcode = 0x13004002;
+		address = (destination & 0xfffffff8) | (1 << 2);
+		data_low = (uint32)value;
+		data_high = (uint32)(value >> 32);
+	}
+};
+
 struct xy_setup_mono_pattern_command : xy_command {
 	uint32	background_color;
 	uint32	foreground_color;

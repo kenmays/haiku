@@ -739,6 +739,19 @@ intel_extreme_init(intel_info &info)
 			blitter.register_base = INTEL_BLITTER_RING_BUFFER;
 			blitter.size = 16 * B_PAGE_SIZE;
 			blitter.offset = (addr_t)blitter.base - info.aperture_base;
+
+			// MI_FLUSH_DW writes its completion QWord to a GGTT-visible,
+			// QWord-aligned scratch location. Keep this allocation for the
+			// lifetime of the aperture mapping.
+			addr_t syncPageBase = 0;
+			if (intel_allocate_memory(info, B_PAGE_SIZE, B_PAGE_SIZE, 0,
+					&syncPageBase) == B_OK) {
+				info.shared_info->blitter_sync_page_offset
+					= syncPageBase - info.aperture_base;
+				info.shared_info->blitter_sync_page_allocated = true;
+				info.shared_info->blitter_sync_sequence = 0;
+				*(volatile uint64*)syncPageBase = 0;
+			}
 		}
 	}
 
@@ -760,6 +773,9 @@ intel_extreme_init(intel_info &info)
 	info.shared_info->physical_graphics_memory = apertureInfo.physical_base;
 	info.shared_info->graphics_memory_size = apertureInfo.size;
 	info.shared_info->frame_buffer = 0;
+	info.shared_info->blitter_sync_page_offset = 0;
+	info.shared_info->blitter_sync_page_allocated = false;
+	info.shared_info->blitter_sync_sequence = 0;
 	info.shared_info->dpms_mode = B_DPMS_ON;
 	info.shared_info->min_brightness = 2;
 	info.shared_info->internal_crt_support = true;

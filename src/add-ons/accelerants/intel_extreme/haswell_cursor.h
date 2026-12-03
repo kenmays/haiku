@@ -10,7 +10,11 @@
 
 #define HASWELL_CURSOR_SIZE 64
 #define HASWELL_CURSOR_BYTES (HASWELL_CURSOR_SIZE * HASWELL_CURSOR_SIZE * 4)
-#define HASWELL_CURSOR_ALIGNMENT 4096
+#define HASWELL_CURSOR_ALIGNMENT 65536
+#define HASWELL_CURSOR_PAGE_SIZE 4096
+#define HASWELL_CURSOR_EXTRA_PTES 2
+#define HASWELL_CURSOR_ALLOCATION_BYTES (HASWELL_CURSOR_BYTES \
+	+ HASWELL_CURSOR_EXTRA_PTES * HASWELL_CURSOR_PAGE_SIZE)
 
 #define HASWELL_CURSOR_MODE_MASK 0x00000027
 #define HASWELL_CURSOR_MODE_64_ARGB 0x00000027
@@ -106,8 +110,7 @@ haswell_cursor_intersects_display(int32_t x, int32_t y, uint16_t hotX,
 
 	// Haswell requires the cursor not to span both the left and right
 	// edges (or both vertical edges) of the pipe source image.
-	if ((left < 0 && right > (int32_t)displayWidth)
-		|| (top < 0 && bottom > (int32_t)displayHeight))
+	if (left < 0 && right > (int32_t)displayWidth)
 		return false;
 	return true;
 }
@@ -132,7 +135,7 @@ haswell_cursor_validate_surface(uint64_t graphicsAddress,
 {
 	return graphicsAddress != 0
 		&& (graphicsAddress & (HASWELL_CURSOR_ALIGNMENT - 1)) == 0
-		&& allocationSize >= HASWELL_CURSOR_BYTES
+		&& allocationSize >= HASWELL_CURSOR_ALLOCATION_BYTES
 		&& graphicsAddress <= UINT32_MAX;
 }
 

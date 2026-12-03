@@ -277,7 +277,10 @@ wait_for_haswell_bcs_retirement(intel_info& info, addr_t base)
 	intel_shared_info& shared = *info.shared_info;
 	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
 		return B_OK;
-	if (info.bcs_sequence_untrusted)
+	mutex_lock(&gLock);
+	bool sequenceUntrusted = info.bcs_sequence_untrusted;
+	mutex_unlock(&gLock);
+	if (sequenceUntrusted)
 		return B_NOT_ALLOWED;
 
 	if (!shared.blitter_sync_page_allocated
@@ -422,11 +425,15 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 		{
 			intel_publish_bcs_sequence publish;
 			if (user_memcpy(&publish, buffer, sizeof(publish)) < B_OK) {
+				mutex_lock(&gLock);
 				info->bcs_sequence_untrusted = true;
+				mutex_unlock(&gLock);
 				return B_BAD_ADDRESS;
 			}
 			if (publish.magic != INTEL_PRIVATE_DATA_MAGIC) {
+				mutex_lock(&gLock);
 				info->bcs_sequence_untrusted = true;
+				mutex_unlock(&gLock);
 				return B_BAD_VALUE;
 			}
 			if (!info->device_type.InGroup(INTEL_GROUP_HAS))

@@ -712,7 +712,7 @@ intel_uninit_accelerant(void)
 				= intel_free_memory_checked(gInfo->context_base);
 			if (freeStatus != B_OK) {
 				ERROR("%s: context allocation retained after failed retirement "
-					"(%" B_PRId32 ")\\n", __func__, freeStatus);
+					"(%" B_PRId32 ")\n", __func__, freeStatus);
 			}
 			gInfo->context_base = 0;
 		}

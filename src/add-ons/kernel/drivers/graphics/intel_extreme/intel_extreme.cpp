@@ -731,6 +731,17 @@ intel_extreme_init(intel_info &info)
 		primary.offset = (addr_t)primary.base - info.aperture_base;
 	}
 
+	// Haswell's BCS is independent of the render command streamer.
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
+		ring_buffer &blitter = info.shared_info->blitter_ring_buffer;
+		if (intel_allocate_memory(info, 16 * B_PAGE_SIZE, 0, 0,
+				(addr_t*)&blitter.base) == B_OK) {
+			blitter.register_base = INTEL_BLITTER_RING_BUFFER;
+			blitter.size = 16 * B_PAGE_SIZE;
+			blitter.offset = (addr_t)blitter.base - info.aperture_base;
+		}
+	}
+
 	// Enable clock gating
 	intel_en_gating(info);
 

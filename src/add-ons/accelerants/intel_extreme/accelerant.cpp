@@ -547,6 +547,11 @@ intel_init_accelerant(int device)
 	init_lock(&info.engine_lock, "intel extreme engine");
 
 	setup_ring_buffer(info.primary_ring_buffer, "intel primary ring buffer");
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)
+		&& info.blitter_ring_buffer.base != NULL) {
+		setup_ring_buffer(info.blitter_ring_buffer,
+			"intel Haswell blitter ring buffer");
+	}
 
 	// Probe all ports
 	status = probe_ports();
@@ -563,6 +568,10 @@ intel_init_accelerant(int device)
 		uninit_lock(&info.accelerant_lock);
 		uninit_lock(&info.engine_lock);
 		uninit_ring_buffer(info.primary_ring_buffer);
+		if (info.device_type.InGroup(INTEL_GROUP_HAS)
+			&& info.blitter_ring_buffer.size != 0) {
+			uninit_ring_buffer(info.blitter_ring_buffer);
+		}
 		uninit_common();
 		return status;
 	}
@@ -572,6 +581,10 @@ intel_init_accelerant(int device)
 		uninit_lock(&info.accelerant_lock);
 		uninit_lock(&info.engine_lock);
 		uninit_ring_buffer(info.primary_ring_buffer);
+		if (info.device_type.InGroup(INTEL_GROUP_HAS)
+			&& info.blitter_ring_buffer.size != 0) {
+			uninit_ring_buffer(info.blitter_ring_buffer);
+		}
 		uninit_common();
 		return status;
 	}
@@ -670,6 +683,10 @@ intel_uninit_accelerant(void)
 		uninit_lock(&info.accelerant_lock);
 		uninit_lock(&info.engine_lock);
 		uninit_ring_buffer(info.primary_ring_buffer);
+		if (info.device_type.InGroup(INTEL_GROUP_HAS)
+			&& info.blitter_ring_buffer.size != 0) {
+			uninit_ring_buffer(info.blitter_ring_buffer);
+		}
 	}
 	uninit_common();
 }

@@ -204,19 +204,32 @@ QueueCommands::Write(uint32 data)
 void
 uninit_ring_buffer(ring_buffer &ringBuffer)
 {
-	uninit_lock(&ringBuffer.lock);
+	if (ringBuffer.size == 0 || ringBuffer.register_base == 0)
+		return;
+
+	// Stop hardware before destroying the software lock.
 	write32(ringBuffer.register_base + RING_BUFFER_CONTROL, 0);
+	uninit_lock(&ringBuffer.lock);
 }
 
 
 void
 setup_ring_buffer(ring_buffer &ringBuffer, const char* name)
 {
-	TRACE("Setup ring buffer %s, offset %lx, size %lx\n", name,
+	TRACE("Setup ring buffer %s, offset %lx, size %lx\\n", name,
 		ringBuffer.offset, ringBuffer.size);
 
+	// Refuse missing/malformed allocations before touching MMIO or
+	// underflowing the encoded ring-size field.
+	if (ringBuffer.base == NULL || ringBuffer.register_base == 0
+		|| ringBuffer.size < 2 * B_PAGE_SIZE
+		|| (ringBuffer.size & (ringBuffer.size - 1)) != 0) {
+		ringBuffer.size = 0;
+		return;
+	}
+
 	if (init_lock(&ringBuffer.lock, name) < B_OK) {
-		// disable ring buffer
+		write32(ringBuffer.register_base + RING_BUFFER_CONTROL, 0);
 		ringBuffer.size = 0;
 		return;
 	}
@@ -225,11 +238,29 @@ setup_ring_buffer(ring_buffer &ringBuffer, const char* name)
 	ringBuffer.position = 0;
 	ringBuffer.space_left = ringBuffer.size;
 
+	write32(ring + RING_BUFFER_CONTROL, 0);
+	write32(ring + RING_BUFFER_HEAD, 0);
 	write32(ring + RING_BUFFER_TAIL, 0);
 	write32(ring + RING_BUFFER_START, ringBuffer.offset);
 	write32(ring + RING_BUFFER_CONTROL,
 		((ringBuffer.size - B_PAGE_SIZE) & INTEL_RING_BUFFER_SIZE_MASK)
 		| INTEL_RING_BUFFER_ENABLED);
+}
+
+
+// Haswell BLT packets must use BCS, never the render command streamer.
+static ring_buffer*
+get_2d_ring_buffer()
+{
+	intel_shared_info& info = *gInfo->shared_info;
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
+		ring_buffer& blitter = info.blitter_ring_buffer;
+		if (blitter.base == NULL || blitter.size == 0)
+			return NULL;
+		return &blitter;
+	}
+
+	return &info.primary_ring_buffer;
 }
 
 
@@ -279,43 +310,36 @@ intel_wait_engine_idle(void)
 {
 	CALLED();
 
-	// Skylake acc engine not yet functional (stalls)
-	if (gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE)
-			|| gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_SOC0)) {
+	ring_buffer* ring = get_2d_ring_buffer();
+	if (ring == NULL)
 		return;
-	}
 
 	{
-		QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
+		QueueCommands queue(*ring);
 		queue.PutFlush();
 	}
 
-	// TODO: this should only be a temporary solution!
-	// a better way to do this would be to acquire the engine's lock and
-	// sync to the latest token
-
 	bigtime_t start = system_time();
-
-	ring_buffer &ring = gInfo->shared_info->primary_ring_buffer;
 	uint32 head, tail;
 	while (true) {
-		head = read32(ring.register_base + RING_BUFFER_HEAD)
+		head = read32(ring->register_base + RING_BUFFER_HEAD)
 			& INTEL_RING_BUFFER_HEAD_MASK;
-		tail = read32(ring.register_base + RING_BUFFER_TAIL)
+		tail = read32(ring->register_base + RING_BUFFER_TAIL)
 			& INTEL_RING_BUFFER_HEAD_MASK;
 
 		if (head == tail)
 			break;
 
 		if (system_time() > start + 1000000LL) {
-			// the engine seems to be locked up!
-			ERROR("engine locked up, head %" B_PRIx32 "!\n", head);
+			ERROR("BLT engine locked up, head %" B_PRIx32
+				", tail %" B_PRIx32 "\\n", head, tail);
 			break;
 		}
 
 		spin(10);
 	}
 }
+
 
 
 status_t
@@ -371,7 +395,10 @@ intel_screen_to_screen_blit(engine_token* token, blit_params* params,
 	if (params == NULL || count == 0)
 		return;
 
-	QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
+	ring_buffer* ring = get_2d_ring_buffer();
+	if (ring == NULL)
+		return;
+	QueueCommands queue(*ring);
 
 	for (uint32 i = 0; i < count; i++) {
 		if (!can_encode_blit(params[i])) {
@@ -399,7 +426,10 @@ intel_fill_rectangle(engine_token* token, uint32 color,
 	if (params == NULL || count == 0)
 		return;
 
-	QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
+	ring_buffer* ring = get_2d_ring_buffer();
+	if (ring == NULL)
+		return;
+	QueueCommands queue(*ring);
 
 	for (uint32 i = 0; i < count; i++) {
 		if (!can_encode_fill(params[i])) {
@@ -426,7 +456,10 @@ intel_invert_rectangle(engine_token* token, fill_rect_params* params,
 	if (params == NULL || count == 0)
 		return;
 
-	QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
+	ring_buffer* ring = get_2d_ring_buffer();
+	if (ring == NULL)
+		return;
+	QueueCommands queue(*ring);
 
 	for (uint32 i = 0; i < count; i++) {
 		if (!can_encode_fill(params[i])) {
@@ -456,7 +489,10 @@ intel_fill_span(engine_token* token, uint32 color, uint16* _params,
 		uint16	right;
 	} *params = (struct params*)_params;
 
-	QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
+	ring_buffer* ring = get_2d_ring_buffer();
+	if (ring == NULL)
+		return;
+	QueueCommands queue(*ring);
 
 	xy_setup_mono_pattern_command setup;
 	setup.background_color = color;

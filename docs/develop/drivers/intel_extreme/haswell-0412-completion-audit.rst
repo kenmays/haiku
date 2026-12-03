@@ -776,3 +776,22 @@ Remaining before enabling the extension:
   mismatch, generation wrap, and invalidation only after retirement.
 * Keep the extension version at NONE and all operation hooks unavailable
   until the complete lifecycle, builds, and physical A/B/C tests pass.
+
+Locked reservation operations (2026-12-03)
+------------------------------------------
+
+The token scaffold now has internal accelerant-side reserve/release helpers.
+Reservation accepts only the actual A/B/C pipe identifiers (``INTEL_PIPE_A``
+through ``INTEL_PIPE_C``), indexes the shared record by ``pipe -
+INTEL_PIPE_A``, and mutates it under ``accelerant_lock``. Release validates
+the exact token and pipe and refuses to invalidate a record unless it is still
+in the allocation-only state with no buffer or pending-surface reference.
+The extension token type is fixed-width ``uint64`` rather than a pointer, so
+it is not truncated on 32-bit builds.
+
+These helpers are intentionally not installed in the hook table, and the
+extension version remains zero. They reserve identity only; they do not
+allocate a graphics buffer, configure or hide a sprite, or establish
+hardware retirement. Active/retiring/pinned tokens cannot be released by
+this path. The next required work is the per-pipe buffer ownership/reference
+model and hardware-backed configure/hide/retire path.

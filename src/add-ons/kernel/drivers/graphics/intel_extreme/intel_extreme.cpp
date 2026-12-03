@@ -870,6 +870,8 @@ intel_extreme_init(intel_info &info)
 						- info.aperture_base;
 					addr_t cursorOffset = (allocationOffset + 0xffff)
 						& ~(addr_t)0xffff;
+					if (cursorOffset == 0)
+						cursorOffset = 64 * 1024;
 					addr_t padding = cursorOffset - allocationOffset;
 					if (padding + 6 * B_PAGE_SIZE <= cursorSize
 						&& cursorOffset <= UINT32_MAX

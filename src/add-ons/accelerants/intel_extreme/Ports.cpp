@@ -2319,6 +2319,51 @@ DigitalDisplayInterface::Power(bool enabled)
 }
 
 
+static addr_t
+haswell_port_clock_register(port_index port)
+{
+	switch (port) {
+		case INTEL_PORT_A:
+			return PORT_CLK_SEL_A;
+		case INTEL_PORT_B:
+			return PORT_CLK_SEL_B;
+		case INTEL_PORT_C:
+			return PORT_CLK_SEL_C;
+		case INTEL_PORT_D:
+			return PORT_CLK_SEL_D;
+		case INTEL_PORT_E:
+			return PORT_CLK_SEL_E;
+		default:
+			return 0;
+	}
+}
+
+
+static bool
+haswell_port_clock_is_ready(port_index port)
+{
+	addr_t registerAddress = haswell_port_clock_register(port);
+	if (registerAddress == 0)
+		return false;
+
+	uint32 selection = read32(registerAddress) & PORT_CLK_SEL_MASK;
+	switch (selection) {
+		case PORT_CLK_SEL_LCPLL_2700:
+		case PORT_CLK_SEL_LCPLL_1350:
+		case PORT_CLK_SEL_LCPLL_810:
+			return (read32(LCPLL_CTL) & LCPLL_PLL_LOCK) != 0;
+		case PORT_CLK_SEL_SPLL:
+			return (read32(INTEL_SPLL_CTL) & SPLL_PLL_ENABLE) != 0;
+		case PORT_CLK_SEL_WRPLL1:
+			return (read32(INTEL_WRPLL_CTL_1_DPLL2) & WRPLL_PLL_ENABLE) != 0;
+		case PORT_CLK_SEL_WRPLL2:
+			return (read32(INTEL_WRPLL_CTL_2_DPLL3) & WRPLL_PLL_ENABLE) != 0;
+		default:
+			return false;
+	}
+}
+
+
 status_t
 DigitalDisplayInterface::SetPipe(Pipe* pipe)
 {
@@ -2358,6 +2403,12 @@ DigitalDisplayInterface::SetPipe(Pipe* pipe)
 				ERROR("%s: Haswell DDI cannot route pipe %d\n", __func__,
 					pipe->Index());
 				return B_NOT_SUPPORTED;
+		}
+
+		if (!haswell_port_clock_is_ready(PortIndex())) {
+			ERROR("%s: Haswell DDI %d has no enabled port clock source\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
 		}
 
 		if (edp) {
@@ -2439,6 +2490,31 @@ DigitalDisplayInterface::SetPipe(Pipe* pipe)
 					", value 0x%" B_PRIx32 ")\n", __func__, functionRegister,
 					readback);
 				return B_ERROR;
+			}
+		}
+
+		// The transcoder clock must select the same DDI port clock. Haswell
+		// eDP is a special always-on path and has no programmable A/B/C
+		// TRANS_CLK_SEL route.
+		if (!edp) {
+			addr_t transcoderClockRegister = TRANS_CLK_SEL_A + pipeOffset;
+			uint32 expectedClock = TRANS_CLK_SEL_PORT(
+				(uint32)PortIndex() - (uint32)INTEL_PORT_A);
+			uint32 clockState = read32(transcoderClockRegister);
+			if ((clockState & TRANS_CLK_SEL_MASK) != expectedClock) {
+				if (pipe->IsEnabled()) {
+					ERROR("%s: Refusing to reroute active transcoder clock for pipe %d\n",
+						__func__, pipe->Index());
+					return B_BUSY;
+				}
+				write32(transcoderClockRegister,
+					(clockState & ~TRANS_CLK_SEL_MASK) | expectedClock);
+				uint32 readback = read32(transcoderClockRegister);
+				if ((readback & TRANS_CLK_SEL_MASK) != expectedClock) {
+					ERROR("%s: Haswell transcoder clock route readback failed\n",
+						__func__);
+					return B_ERROR;
+				}
 			}
 		}
 	}
@@ -2849,6 +2925,34 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 			ERROR("%s: Haswell transcoder function is not enabled for port %d\n",
 				__func__, PortIndex());
 			return B_NOT_SUPPORTED;
+		}
+		if (!haswell_port_clock_is_ready(PortIndex())) {
+			ERROR("%s: Haswell DDI %d port clock is not ready\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
+		if (PortIndex() != INTEL_PORT_A) {
+			addr_t transcoderClockRegister = TRANS_CLK_SEL_A;
+			switch (fPipe->Index()) {
+				case INTEL_PIPE_B:
+					transcoderClockRegister += 0x1000;
+					break;
+				case INTEL_PIPE_C:
+					transcoderClockRegister += 0x2000;
+					break;
+				case INTEL_PIPE_A:
+					break;
+				default:
+					return B_NOT_SUPPORTED;
+			}
+			uint32 expectedClock = TRANS_CLK_SEL_PORT(
+				(uint32)PortIndex() - (uint32)INTEL_PORT_A);
+			if ((read32(transcoderClockRegister) & TRANS_CLK_SEL_MASK)
+				!= expectedClock) {
+				ERROR("%s: Haswell transcoder clock is routed to another port\n",
+					__func__);
+				return B_BAD_DATA;
+			}
 		}
 		addr_t portRegister = _PortRegister();
 		if (portRegister == 0)

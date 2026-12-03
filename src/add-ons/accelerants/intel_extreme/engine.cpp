@@ -367,7 +367,7 @@ submit_haswell_sync_fence(uint64* _sequence)
 	if (ring == NULL)
 		return B_NOT_SUPPORTED;
 
-	uint32 sequence = 0;
+	uint64 sequence = 0;
 	bool queued = false;
 	{
 		QueueCommands queue(*ring);
@@ -416,6 +416,28 @@ disable_haswell_blitter(ring_buffer& ring)
 }
 
 
+// Read the hardware-written QWord without relying on a compiler-generated
+// 64-bit load (the accelerant is also built for 32-bit x86). Haswell's
+// MI_FLUSH_DW performs an aligned QWord store. The high/low/high sampling
+// retries if the sample straddles a low-DWORD rollover.
+static uint64
+read_haswell_sync_value(const intel_shared_info& info)
+{
+	volatile const uint32* words = (volatile const uint32*)(
+		info.graphics_memory + info.blitter_sync_page_offset);
+	uint32 highBefore;
+	uint32 low;
+	uint32 highAfter;
+	do {
+		highBefore = words[1];
+		low = words[0];
+		highAfter = words[1];
+	} while (highBefore != highAfter);
+
+	return ((uint64)highAfter << 32) | low;
+}
+
+
 static status_t
 wait_for_haswell_sync_fence(uint64 sequence)
 {
@@ -431,19 +453,15 @@ wait_for_haswell_sync_fence(uint64 sequence)
 		return B_ERROR;
 	uint64 submitted = info.blitter_sync_sequence;
 	release_lock(&ring->lock);
-	if (sequence > 0xffffffffULL || sequence > submitted)
+	if (sequence > submitted)
 		return B_BAD_VALUE;
 
-	// The fence stores a QWord, but the sequence is deliberately kept in its
-	// low DWord. This makes polling safe on 32-bit Haiku as well as x86_64.
-	volatile uint32* completed = (volatile uint32*)(
-		info.graphics_memory + info.blitter_sync_page_offset);
-	uint32 target = (uint32)sequence;
 	bigtime_t start = system_time();
-	while (*completed < target) {
+	uint64 completed;
+	while ((completed = read_haswell_sync_value(info)) < sequence) {
 		if (system_time() > start + 1000000LL) {
-			ERROR("BCS sync fence timed out: wanted %" B_PRIu32
-				", completed %" B_PRIu32 "\n", target, *completed);
+			ERROR("BCS sync fence timed out: wanted %" B_PRIu64
+				", completed %" B_PRIu64 "\\n", sequence, completed);
 			disable_haswell_blitter(*ring);
 			return B_TIMED_OUT;
 		}

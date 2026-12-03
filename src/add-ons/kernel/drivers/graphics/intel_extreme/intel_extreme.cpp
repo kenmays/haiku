@@ -1416,7 +1416,7 @@ intel_extreme_uninit(intel_info &info)
 	// If sprite ownership required pinning, retain the aperture and areas too.
 	if (info.aperture_pinned) {
 		ERROR("Haswell GGTT aperture remains pinned; retaining mappings and "
-			"register/shared areas until reset or power-cycle\\n");
+			"register/shared areas until reset or power-cycle\n");
 		return;
 	}
 

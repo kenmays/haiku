@@ -412,7 +412,9 @@ disable_haswell_blitter(ring_buffer& ring)
 
 	// Fail closed instead of allowing later submissions to reuse a ring
 	// whose completion record did not advance.
-	write32(ring.register_base + RING_BUFFER_CONTROL, 0);
+	uint32 control = ring.register_base + RING_BUFFER_CONTROL;
+	write32(control, 0);
+	(void)read32(control);
 	release_lock(&ring.lock);
 }
 

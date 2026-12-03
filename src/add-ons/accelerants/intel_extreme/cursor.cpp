@@ -78,6 +78,29 @@ drain_pending_cursor_vblank_notifications(void)
 
 
 static status_t
+haswell_cursor_disable_all_active_pipes(uint32 graphicsAddress)
+{
+	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
+		Pipe* pipe = gInfo->pipes[i];
+		if (pipe == NULL || !pipe->IsEnabled())
+			continue;
+
+		haswell_cursor_registers registers;
+		if (!haswell_cursor_get_registers((uint32)pipe->Index(),
+				registers))
+			return B_NOT_SUPPORTED;
+
+		uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;
+		uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
+		write32(control, 0);
+		write32(base, graphicsAddress);
+		(void)read32(base);
+	}
+	return B_OK;
+}
+
+
+static status_t
 haswell_cursor_disable_on_pipe(const haswell_cursor_registers& registers,
 	uint32 graphicsAddress, bool waitForLatch)
 {
@@ -105,6 +128,20 @@ intel_haswell_cursor_retire(void)
 	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
 		return B_NOT_SUPPORTED;
 
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	uint32 graphicsAddress = 0;
+	if (sharedInfo.cursor_memory != NULL) {
+		status_t surfaceStatus = get_haswell_cursor_surface(graphicsAddress);
+		if (surfaceStatus != B_OK)
+			return surfaceStatus;
+	}
+
+	// With no requested visible cursor, disable every active cursor plane.
+	// No buffer is being retired or overwritten in this case, so this does
+	// not depend on identifying which pipe signalled the shared vblank.
+	if (!sharedInfo.cursor_visible || sharedInfo.cursor_memory == NULL)
+		return haswell_cursor_disable_all_active_pipes(graphicsAddress);
+
 	haswell_cursor_registers registers;
 	status_t status = get_haswell_cursor_pipe(registers);
 	if (status == B_ENTRY_NOT_FOUND)
@@ -112,16 +149,6 @@ intel_haswell_cursor_retire(void)
 	if (status != B_OK)
 		return status;
 
-	uint32 graphicsAddress = 0;
-	if (gInfo->shared_info->cursor_memory != NULL) {
-		status = get_haswell_cursor_surface(graphicsAddress);
-		if (status != B_OK)
-			return status;
-	}
-
-	// Even without an allocated cursor buffer, explicitly disable the pipe's
-	// cursor plane. This keeps modesets safe when hardware_cursor is disabled
-	// or the kernel allocation failed.
 	return haswell_cursor_disable_on_pipe(registers, graphicsAddress, true);
 }
 
@@ -133,21 +160,26 @@ intel_haswell_cursor_restore(void)
 	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
 		return B_NOT_SUPPORTED;
 
+	uint32 graphicsAddress = 0;
+	if (sharedInfo.cursor_memory != NULL) {
+		status_t surfaceStatus = get_haswell_cursor_surface(graphicsAddress);
+		if (surfaceStatus != B_OK)
+			return surfaceStatus;
+	} else if (sharedInfo.cursor_visible) {
+		return B_BAD_DATA;
+	}
+
+	// A hidden cursor has no active fetch. Clear all enabled pipe cursor
+	// controls so a modeset cannot inherit firmware cursor state.
+	if (!sharedInfo.cursor_visible)
+		return haswell_cursor_disable_all_active_pipes(graphicsAddress);
+
 	haswell_cursor_registers registers;
 	status_t status = get_haswell_cursor_pipe(registers);
 	if (status == B_ENTRY_NOT_FOUND)
 		return B_OK;
 	if (status != B_OK)
 		return status;
-
-	uint32 graphicsAddress = 0;
-	if (sharedInfo.cursor_memory != NULL) {
-		status = get_haswell_cursor_surface(graphicsAddress);
-		if (status != B_OK)
-			return status;
-	} else if (sharedInfo.cursor_visible) {
-		return B_BAD_DATA;
-	}
 
 	uint32 position;
 	if (!haswell_cursor_intersects_display(sharedInfo.cursor_x,

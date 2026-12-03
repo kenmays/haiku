@@ -59,9 +59,9 @@ intel_haswell_acquire_display_power_well(void)
 
 
 /*
- * The caller must hold shared_info->accelerant_lock.  The vblank semaphore
- * is shared rather than per-pipe, so this implementation deliberately
- * requires one unambiguous, active A/B/C display route.
+ * The caller must hold shared_info->accelerant_lock. The selected pipe has
+ * its own retrace semaphore, so unrelated active pipes do not satisfy this
+ * plane's update/retirement wait.
  */
 static status_t
 validate_sprite_route(pipe_index pipeIndex)

@@ -366,8 +366,8 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 		return status;
 	}
 
-	stagedControl = read32(program.writes[4].reg);
-	stagedSurface = read32(program.writes[5].reg);
+	stagedControl = read32(program.writes[7].reg);
+	stagedSurface = read32(program.writes[8].reg);
 	liveSurface = read32(
 		selectedPipe == INTEL_PIPE_A ? HASWELL_SPRITE_A_SURFACE_LIVE
 		: selectedPipe == INTEL_PIPE_B ? HASWELL_SPRITE_B_SURFACE_LIVE
@@ -444,16 +444,25 @@ haswell_sprite_disable()
 	}
 
 	uint32 control;
+	uint32 keyValue;
+	uint32 keyMask;
+	uint32 keyMax;
 	uint32 surface;
 	uint32 liveSurface;
 	switch (pipeIndex) {
 		case INTEL_PIPE_A:
 			control = HASWELL_SPRITE_A_CONTROL;
+			keyValue = HASWELL_SPRITE_A_KEYVAL;
+			keyMask = HASWELL_SPRITE_A_KEYMSK;
+			keyMax = HASWELL_SPRITE_A_KEYMAX;
 			surface = HASWELL_SPRITE_A_SURFACE;
 			liveSurface = HASWELL_SPRITE_A_SURFACE_LIVE;
 			break;
 		case INTEL_PIPE_B:
 			control = HASWELL_SPRITE_B_CONTROL;
+			keyValue = HASWELL_SPRITE_B_KEYVAL;
+			keyMask = HASWELL_SPRITE_B_KEYMSK;
+			keyMax = HASWELL_SPRITE_B_KEYMAX;
 			surface = HASWELL_SPRITE_B_SURFACE;
 			liveSurface = HASWELL_SPRITE_B_SURFACE_LIVE;
 			break;
@@ -461,6 +470,9 @@ haswell_sprite_disable()
 			// validate_sprite_route() has confirmed the global Haswell
 			// display power well is on before any sprite register access.
 			control = HASWELL_SPRITE_C_CONTROL;
+			keyValue = HASWELL_SPRITE_C_KEYVAL;
+			keyMask = HASWELL_SPRITE_C_KEYMSK;
+			keyMax = HASWELL_SPRITE_C_KEYMAX;
 			surface = HASWELL_SPRITE_C_SURFACE;
 			liveSurface = HASWELL_SPRITE_C_SURFACE_LIVE;
 			break;
@@ -506,6 +518,12 @@ haswell_sprite_disable()
 		// write the surface register to arm the disable at the next vblank.
 		// The surface read is the posting read for both writes.
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_DISABLING;
+		// The public Haiku overlay contract exposes no source or destination
+		// keying on Haswell. Clear key state before arming disable so stale
+		// firmware or previous-owner values cannot affect later scanout.
+		write32(keyValue, 0);
+		write32(keyMask, 0);
+		write32(keyMax, 0);
 		write32(control, 0);
 		write32(surface, 0);
 		(void)read32(surface);

@@ -1046,6 +1046,9 @@ intel_extreme_init(intel_info &info)
 }
 
 
+static bool haswell_bcs_completion_confirmed(const intel_info& info);
+
+
 // The final device_free() runs with gLock held after the last open cookie
 // is released. No new device opens can pass that lock, and the device lifetime
 // is ending, so the accelerant's engine_lock is deliberately not touched here.

@@ -674,7 +674,8 @@ intel_haswell_sprite_retire_pipe(haswell_overlay_token token,
 		record.state = HASWELL_OVERLAY_PIPE_RETIRING;
 	}
 
-	if (read32(control) != 0 || stagedBefore != 0 || liveBefore != 0) {
+	if ((read32(control) & HASWELL_SPRITE_ENABLE) != 0
+		|| stagedBefore != 0 || liveBefore != 0) {
 		write32(keyValue, 0);
 		write32(keyMask, 0);
 		write32(keyMax, 0);

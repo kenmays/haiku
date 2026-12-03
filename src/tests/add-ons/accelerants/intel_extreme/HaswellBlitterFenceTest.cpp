@@ -34,6 +34,17 @@ main()
 	CHECK("second DWord slot remains QWord aligned",
 		intel_haswell_bcs_fence_address_valid(0x1008));
 
+	uint64 sampledValue = 0;
+	CHECK("stable high/low/high sample is accepted",
+		intel_haswell_bcs_sync_value_sample(3, 0x12345678, 3,
+			&sampledValue)
+			&& sampledValue == 0x0000000312345678ULL);
+	CHECK("sample crossing high-DWORD update is retried",
+		!intel_haswell_bcs_sync_value_sample(3, 0, 4, &sampledValue));
+	CHECK("old high plus wrapped low remains below the new epoch",
+		intel_haswell_bcs_sync_value_sample(3, 0, 3, &sampledValue)
+			&& sampledValue < 0x0000000400000000ULL);
+
 	mi_flush_dw_dword_command lowFence(0x12345000, 0x55667788);
 	mi_flush_dw_dword_command highFence(0x12345008, 0x11223344);
 

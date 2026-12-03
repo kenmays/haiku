@@ -586,10 +586,6 @@ intel_haswell_sprite_retire_pipe(haswell_overlay_token token,
 	if (status != B_OK)
 		return status;
 
-	status = validate_sprite_route(pipeIndex);
-	if (status != B_OK)
-		return status;
-
 	haswell_overlay_pipe_record& record
 		= sharedInfo.haswell_overlay_pipes[pipeIndex - INTEL_PIPE_A];
 	if (!haswell_overlay_validate_pipe_token(record, pipeIndex, token))
@@ -598,6 +594,30 @@ intel_haswell_sprite_retire_pipe(haswell_overlay_token token,
 		&& record.state != HASWELL_OVERLAY_PIPE_RETIRING
 		&& record.state != HASWELL_OVERLAY_PIPE_PINNED) {
 		return B_BUSY;
+	}
+
+	// A normal active pipe must still have an unambiguous route. During
+	// modeset/teardown, however, the pipe may already be disabled. In that
+	// case do not attempt a vblank wait or write its plane registers: later
+	// readback below may release the reference only if hardware proves that
+	// the plane is disabled and neither staged nor live surface names a
+	// buffer. Otherwise preserve the reference as PINNED.
+	Pipe* selectedPipe = NULL;
+	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
+		if (gInfo->pipes[i] != NULL
+			&& gInfo->pipes[i]->Index() == pipeIndex) {
+			if (selectedPipe != NULL)
+				return B_BAD_DATA;
+			selectedPipe = gInfo->pipes[i];
+		}
+	}
+	if (selectedPipe == NULL)
+		return B_NO_INIT;
+	bool pipeEnabled = selectedPipe->IsEnabled();
+	if (pipeEnabled) {
+		status = validate_sprite_route(pipeIndex);
+		if (status != B_OK)
+			return status;
 	}
 
 	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
@@ -655,12 +675,39 @@ intel_haswell_sprite_retire_pipe(haswell_overlay_token token,
 
 	uint32 stagedBefore = read32(surface);
 	uint32 liveBefore = read32(liveSurface);
+	uint32 controlBefore = read32(control);
 	if (!haswell_sprite_live_surface_matches_owner(stagedBefore,
 			record.buffer_offset)
 		|| !haswell_sprite_live_surface_matches_owner(liveBefore,
 			record.buffer_offset)) {
 		haswell_overlay_pipe_pin(record, pipeIndex, token);
 		return B_BUSY;
+	}
+
+	if (!pipeEnabled) {
+		// The pipe is already shut down, so no further latch point can be
+		// relied upon. Release only on the stronger quiescence proof: plane
+		// enable clear and both first-stage and live surface addresses zero.
+		if ((controlBefore & HASWELL_SPRITE_ENABLE) != 0
+			|| stagedBefore != 0 || liveBefore != 0) {
+			haswell_overlay_pipe_pin(record, pipeIndex, token);
+			return B_BUSY;
+		}
+		if (record.state == HASWELL_OVERLAY_PIPE_ACTIVE) {
+			if (!haswell_overlay_pipe_begin_retirement(record,
+					pipeIndex, token))
+				return B_BAD_DATA;
+		} else {
+			record.retired_surface = record.buffer_offset;
+			record.pending_surface = 0;
+			record.state = HASWELL_OVERLAY_PIPE_RETIRING;
+		}
+		if (!haswell_overlay_pipe_complete_retirement(record, pipeIndex,
+				token, stagedBefore, liveBefore)) {
+			haswell_overlay_pipe_pin(record, pipeIndex, token);
+			return B_BAD_DATA;
+		}
+		return B_OK;
 	}
 
 	if (record.state == HASWELL_OVERLAY_PIPE_ACTIVE) {

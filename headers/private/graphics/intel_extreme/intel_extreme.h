@@ -518,6 +518,9 @@ struct intel_shared_info {
 
 	bool			hardware_cursor_enabled;
 	sem_id			vblank_sem;
+	// Pipe-qualified retrace events for Haswell sprite latch/retirement.
+	// Index is pipe_index - INTEL_PIPE_A (A, B, C).
+	sem_id			haswell_pipe_vblank_sem[3];
 
 	uint8*			cursor_memory;
 	phys_addr_t		physical_cursor_memory;

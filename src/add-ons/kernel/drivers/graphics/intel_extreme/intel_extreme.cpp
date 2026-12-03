@@ -464,6 +464,8 @@ init_interrupt_handler(intel_info &info)
 		return;
 
 	status_t status = B_OK;
+	for (uint32 i = 0; i < 3; i++)
+		info.shared_info->haswell_pipe_vblank_sem[i] = B_BAD_SEM_ID;
 	for (uint32 i = 0; i < 3; i++) {
 		info.shared_info->haswell_pipe_vblank_sem[i] = create_sem(0,
 			i == 0 ? "intel Haswell pipe A vblank"
@@ -605,6 +607,8 @@ init_interrupt_handler(intel_info &info)
 				pipes which;
 				which.SetPipe(INTEL_PIPE_A);
 				which.SetPipe(INTEL_PIPE_B);
+				if (info.device_type.InGroup(INTEL_GROUP_HAS))
+					which.SetPipe(INTEL_PIPE_C);
 				intel_enable_interrupts(info, which, true);
 			}
 		}
@@ -1346,6 +1350,17 @@ intel_extreme_uninit(intel_info &info)
 			gPCI->unconfigure_msi(info.pci->bus,
 				info.pci->device, info.pci->function);
 		}
+	}
+
+	for (uint32 i = 0; i < 3; i++) {
+		if (info.shared_info->haswell_pipe_vblank_sem[i] >= B_OK) {
+			delete_sem(info.shared_info->haswell_pipe_vblank_sem[i]);
+			info.shared_info->haswell_pipe_vblank_sem[i] = B_BAD_SEM_ID;
+		}
+	}
+	if (info.shared_info->vblank_sem >= B_OK) {
+		delete_sem(info.shared_info->vblank_sem);
+		info.shared_info->vblank_sem = B_BAD_SEM_ID;
 	}
 
 	// Disabling BCS is not proof that already-issued commands completed.

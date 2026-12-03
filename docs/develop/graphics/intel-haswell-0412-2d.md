@@ -65,9 +65,10 @@ linear pitch and the complete framebuffer aperture extent, and rejects
 rectangles outside the virtual framebuffer. Overlapping same-surface copies
 are rejected unless pitch is 64-byte aligned, matching the Haswell PRM's
 coherency restriction for overlapping linear BLTs. Requests are rejected
-rather than clipped at this stage. This is not full 2D completion: reliable
-completion fences, sync-token semantics, scanline fills, CPU/GPU cache
-coherency, and hardware validation remain outstanding.
+rather than clipped at this stage. The Haswell path now has a source-level
+MI_FLUSH_DW completion fence and sequence-bearing sync tokens, plus span fill
+through one-row XY_COLOR_BLT packets. CPU/GPU visibility and actual command
+execution still require build and physical-device validation.
 
 
 The Haswell path now allocates a dedicated 64 KiB Blitter Command Streamer
@@ -80,12 +81,12 @@ a 2D engine and refuses engine acquisition rather than silently submitting
 BLT packets to the render ring.
 
 This is the BCS submission foundation, not a declaration that all 2D
-acceleration is complete. The existing XY source-copy, color-fill, and invert
-packet builders are now routed to BCS on Haswell, but the remaining work below
-is still required: destination/source surface validation, clipping to the
-active framebuffer, correct overlap direction, reliable completion fences,
-and scanline-fill completion. The ring's head reaching its tail is not yet
-used as a substitute for a documented BLT completion fence.
+acceleration is complete. The XY source-copy, color-fill, and invert packet
+builders are routed to BCS on Haswell, with surface and rectangle validation.
+Unsafe overlapping copies are rejected when the Haswell PRM's coherent-copy
+pitch condition is not met. A documented MI_FLUSH_DW post-sync write now
+provides the completion record; ring HEAD/TAIL equality is not used as its
+completion proof. Span fills use validated one-row XY_COLOR_BLT packets.
 
 
 The existing BLT ring path should be audited before new commands are introduced.
@@ -97,7 +98,7 @@ Required work:
 - Handle overlapping screen-to-screen copies with the correct direction or a safe fallback.
 - Ensure ring space waits have a bounded timeout and report a failure rather than submitting a partially formed packet.
 - Reject null parameter arrays and BLT rectangles whose 16-bit exclusive right/bottom coordinates would overflow. The current accelerant skips those malformed/unrepresentable operations rather than emitting wrapped packet coordinates.
-- Add a completion/fence mechanism for engine sync; an emitted flush alone is not proof that GPU work has completed.
+- Keep the Haswell MI_FLUSH_DW completion fence and token path covered by packet tests and physical hardware validation; do not replace it with ring HEAD/TAIL polling.
 - Keep unsupported alpha compositing, pattern operations, and color expansion on the software path until explicitly implemented and tested.
 
 ## Legacy overlay compliance finding
@@ -160,11 +161,13 @@ The Haswell Gen7.5 sprite-plane control format field documents packed YUV 4:2:2,
   unavailable.
 
 The code has not been built with Haiku Jam or run on an HD Graphics 4600.
-Command execution, overlap-safe copies, CPU/GPU cache coherency, actual BLT
-completion fences, and full sync-token semantics remain unverified. The
-Haswell PRM confirms that the BLT pipeline has its own independent command
-streamer and register space beginning at 0x20000; the BCS ring register base
-is the Haswell Gen7.5 BCS register definition used by the driver.
+The Haswell MI_FLUSH_DW packet and GGTT post-sync destination now follow the
+Haswell Volume 2b command-reference definition (BlitterCS, immediate QWord
+write). The scratch-page token protocol and fail-stop timeout path are
+implemented in source, but command acceptance, CPU visibility, overlap
+behavior, and actual BLT completion remain unverified on hardware. A timed-out
+BCS ring is disabled until driver reinitialization; a full hardware reset and
+recovery sequence is not implemented.
 
 ## Work landed in this branch
 
@@ -1015,5 +1018,8 @@ This packet format is based on the Haswell Volume 2b command-reference entry for
 A completion timeout or failure to queue the fence disables the BCS ring and marks it failed so later BLT submissions are rejected. This is fail-stop containment, not a hardware reset/recovery sequence. The scratch allocation remains valid for the aperture lifetime. Physical-device validation is still required to confirm command acceptance, GGTT addressing, CPU visibility, and timeout behavior.
 
 intel_fill_span() now encodes each Haiku inclusive one-row span as a validated one-row XY_COLOR_BLT. This avoids the additional mono-pattern setup and XY_SCANLINES_BLT payload rules. The B_FILL_SPAN hook is now exposed. Runtime endpoint semantics, color correctness, and rendering still require Haiku and physical-device validation.
+
+Haswell Volume 2b, MI_FLUSH_DW command reference (BlitterCS, pp. 266-268):
+https://cdrdv2-public.intel.com/690808/intel-gfx-prm-osrc-hsw-commandreference-instructions_0.pdf
 
 The remaining release gates are: span BLT endpoint/color verification; a real BCS reset/recovery path after fail-stop; packet and rectangle unit tests; a successful Haiku build; and physical HD Graphics 4600 tests covering fill, invert, overlap-safe copies, MI_FLUSH_DW token retirement, CPU/GPU visibility, repeated wraparound, timeout containment, and engine teardown.

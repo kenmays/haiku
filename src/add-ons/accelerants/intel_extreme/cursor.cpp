@@ -52,9 +52,9 @@ get_haswell_cursor_surface(uint32& graphicsAddress)
 
 	uint64 offset = (uint64)(base - aperture);
 	if (offset > apertureSize
-		|| HASWELL_CURSOR_BYTES > apertureSize - offset
+		|| HASWELL_CURSOR_ALLOCATION_BYTES > apertureSize - offset
 		|| !haswell_cursor_validate_surface(offset,
-			HASWELL_CURSOR_BYTES))
+			HASWELL_CURSOR_ALLOCATION_BYTES))
 		return B_BAD_DATA;
 
 	// CUR_BASE takes a GGTT graphics address (the aperture offset), not the

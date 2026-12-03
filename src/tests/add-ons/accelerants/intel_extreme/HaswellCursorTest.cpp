@@ -95,6 +95,8 @@ main()
 		!haswell_cursor_validate_surface(0x12341000, 24576));
 	CHECK("reject surface without two guard PTEs",
 		!haswell_cursor_validate_surface(0x12340000, 24575));
+	CHECK("reject cursor allocation crossing 32-bit graphics address limit",
+		!haswell_cursor_validate_surface(0xffff0000ULL, 24576));
 	CHECK("reject address above 32-bit graphics address space",
 		!haswell_cursor_validate_surface(0x100000000ULL, 24576));
 

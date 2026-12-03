@@ -130,8 +130,8 @@ struct mi_flush_dw_command : command {
 	}
 };
 
-static_assert(sizeof(mi_flush_dw_command) == 4 * sizeof(uint32),
-	"Haswell MI_FLUSH_DW QWord fence must be exactly four DWords");
+static_assert(sizeof(mi_flush_dw_command) == 5 * sizeof(uint32),
+	"Haswell MI_FLUSH_DW QWord fence must be exactly five DWords");
 
 struct xy_setup_mono_pattern_command : xy_command {
 	uint32	background_color;

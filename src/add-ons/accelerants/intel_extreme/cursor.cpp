@@ -241,6 +241,11 @@ haswell_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
 	if (status != B_OK)
 		return status;
 
+	uint32 graphicsAddress;
+	status = get_haswell_cursor_surface(graphicsAddress);
+	if (status != B_OK)
+		return status;
+
 	uint8* data = gInfo->shared_info->cursor_memory;
 	if (data == NULL)
 		return B_BAD_DATA;
@@ -308,6 +313,11 @@ haswell_set_cursor_bitmap(uint16 width, uint16 height, uint16 hotX,
 	}
 
 	status_t status = intel_haswell_cursor_retire();
+	if (status != B_OK)
+		return status;
+
+	uint32 graphicsAddress;
+	status = get_haswell_cursor_surface(graphicsAddress);
 	if (status != B_OK)
 		return status;
 

@@ -87,7 +87,7 @@ drain_pending_cursor_vblank_notifications(void)
 
 
 static status_t
-haswell_cursor_disable_all_active_pipes(uint32 graphicsAddress)
+haswell_cursor_disable_all_active_pipes(void)
 {
 	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
 		Pipe* pipe = gInfo->pipes[i];
@@ -102,7 +102,7 @@ haswell_cursor_disable_all_active_pipes(uint32 graphicsAddress)
 		uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;
 		uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
 		write32(control, 0);
-		write32(base, graphicsAddress);
+		write32(base, 0);
 		(void)read32(base);
 	}
 	return B_OK;
@@ -111,21 +111,27 @@ haswell_cursor_disable_all_active_pipes(uint32 graphicsAddress)
 
 static status_t
 haswell_cursor_disable_on_pipe(const haswell_cursor_registers& registers,
-	uint32 graphicsAddress, bool waitForLatch)
+	bool waitForLatch)
 {
 	uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;
 	uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
+	uint32 live = REGS_NORTH_PLANE_CONTROL | registers.live;
 
-	// CUR_BASE is the update trigger for the staged cursor control/position.
+	// Zero CUR_BASE with CUR_CTL disabled. CUR_SURFLIVE must become zero
+	// after the armed double-buffer update before the image can be overwritten.
 	write32(control, 0);
-	write32(base, graphicsAddress);
+	write32(base, 0);
 	(void)read32(base);
 
 	if (waitForLatch) {
 		status_t status = drain_pending_cursor_vblank_notifications();
 		if (status != B_OK)
 			return status;
-		return wait_for_vblank();
+		status = wait_for_vblank();
+		if (status != B_OK)
+			return status;
+		if (read32(live) != 0)
+			return B_BUSY;
 	}
 	return B_OK;
 }
@@ -142,18 +148,12 @@ intel_haswell_cursor_retire(void)
 		return powerStatus;
 
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
-	uint32 graphicsAddress = 0;
-	if (sharedInfo.cursor_memory != NULL) {
-		status_t surfaceStatus = get_haswell_cursor_surface(graphicsAddress);
-		if (surfaceStatus != B_OK)
-			return surfaceStatus;
-	}
 
 	// With no requested visible cursor, disable every active cursor plane.
 	// No buffer is being retired or overwritten in this case, so this does
 	// not depend on identifying which pipe signalled the shared vblank.
 	if (!sharedInfo.cursor_visible || sharedInfo.cursor_memory == NULL)
-		return haswell_cursor_disable_all_active_pipes(graphicsAddress);
+		return haswell_cursor_disable_all_active_pipes();
 
 	haswell_cursor_registers registers;
 	status_t status = get_haswell_cursor_pipe(registers);
@@ -162,7 +162,7 @@ intel_haswell_cursor_retire(void)
 	if (status != B_OK)
 		return status;
 
-	return haswell_cursor_disable_on_pipe(registers, graphicsAddress, true);
+	return haswell_cursor_disable_on_pipe(registers, true);
 }
 
 
@@ -189,7 +189,7 @@ intel_haswell_cursor_restore(void)
 	// A hidden cursor has no active fetch. Clear all enabled pipe cursor
 	// controls so a modeset cannot inherit firmware cursor state.
 	if (!sharedInfo.cursor_visible)
-		return haswell_cursor_disable_all_active_pipes(graphicsAddress);
+		return haswell_cursor_disable_all_active_pipes();
 
 	haswell_cursor_registers registers;
 	status_t status = get_haswell_cursor_pipe(registers);

@@ -354,7 +354,7 @@ intel_set_cursor_bitmap(uint16 width, uint16 height, uint16 hotX,
 
 status_t
 intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
-	uint8* andMask, uint8* xorMask)
+	const uint8* andMask, const uint8* xorMask)
 {
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
 		Autolock locker(gInfo->shared_info->accelerant_lock);

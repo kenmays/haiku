@@ -293,7 +293,8 @@ struct ring_buffer {
 };
 
 // Haswell MI_FLUSH_DW post-sync destination restrictions:
-// even DWord stores require QWord alignment and address bit 5 clear.
+// all stores require QWord alignment. This allocator also keeps address
+// bit 5 clear, retaining the stricter QWord-store restriction for safety.
 inline bool
 intel_haswell_bcs_fence_address_valid(uint32 apertureOffset)
 {

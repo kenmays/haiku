@@ -1378,11 +1378,11 @@ intel_extreme_uninit(intel_info &info)
 		for (uint32 i = 0; i < 3; i++) {
 			const haswell_overlay_pipe_record& record
 				= info.shared_info->haswell_overlay_pipes[i];
-			if (record.state != HASWELL_OVERLAY_PIPE_FREE
-				&& (record.state != HASWELL_OVERLAY_PIPE_ALLOCATED
-					|| record.buffer_base != 0
-					|| record.pending_surface != 0
-					|| record.retired_surface != 0)) {
+			if ((record.state != HASWELL_OVERLAY_PIPE_FREE
+					&& record.state != HASWELL_OVERLAY_PIPE_ALLOCATED)
+				|| record.buffer_base != 0
+				|| record.pending_surface != 0
+				|| record.retired_surface != 0) {
 				spriteMemoryReferenced = true;
 				break;
 			}
@@ -1390,7 +1390,7 @@ intel_extreme_uninit(intel_info &info)
 		if (spriteMemoryReferenced) {
 			ERROR("Haswell sprite ownership remains at device teardown; "
 				"pinning GGTT aperture and register/shared areas until "
-				"reset or power-cycle\\n");
+				"reset or power-cycle\n");
 			info.aperture_pinned = true;
 			return;
 		}

@@ -340,6 +340,9 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 }
 
 
+static void disable_haswell_blitter(ring_buffer& ring);
+
+
 // Submit a Haswell BCS post-sync QWord write. The QueueCommands lock
 // serializes sequence allocation with command publication.
 static status_t
@@ -353,21 +356,28 @@ submit_haswell_sync_fence(uint64* _sequence)
 	if (ring == NULL)
 		return B_NOT_SUPPORTED;
 
-	uint64 sequence;
+	uint64 sequence = 0;
+	bool queued = false;
 	{
 		QueueCommands queue(*ring);
-		if (!queue.IsValid())
-			return B_ERROR;
+		if (queue.IsValid()) {
+			sequence = info.blitter_sync_sequence + 1;
+			mi_flush_dw_command fence(info.blitter_sync_page_offset,
+				sequence);
+			queue.Put(fence, sizeof(fence));
+			queued = queue.IsValid();
 
-		sequence = info.blitter_sync_sequence + 1;
-		mi_flush_dw_command fence(info.blitter_sync_page_offset, sequence);
-		queue.Put(fence, sizeof(fence));
-		if (!queue.IsValid())
-			return B_ERROR;
+			if (queued) {
+				// Publish the sequence while still holding the same lock
+				// that protects the BCS ring, before readers can snapshot it.
+				info.blitter_sync_sequence = sequence;
+			}
+		}
+	}
 
-		// Publish the sequence while still holding the same lock that
-		// protects the BCS ring, so readers cannot observe it before TAIL.
-		info.blitter_sync_sequence = sequence;
+	if (!queued) {
+		disable_haswell_blitter(*ring);
+		return B_ERROR;
 	}
 
 	if (_sequence != NULL)

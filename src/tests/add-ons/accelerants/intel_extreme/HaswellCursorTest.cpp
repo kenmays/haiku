@@ -73,12 +73,14 @@ main()
 	CHECK("invert fallback AND=1 XOR=1 pixel",
 		haswell_cursor_mask_to_argb(true, true) == 0xffffffff);
 
-	CHECK("accept aligned 16KiB cursor surface",
-		haswell_cursor_validate_surface(0x12340000, 16384));
-	CHECK("reject unaligned cursor surface",
-		!haswell_cursor_validate_surface(0x12340100, 16384));
-	CHECK("reject undersized cursor surface",
-		!haswell_cursor_validate_surface(0x12340000, 4096));
+	CHECK("accept 64KiB-aligned cursor plus two guard PTEs",
+		haswell_cursor_validate_surface(0x12340000, 24576));
+	CHECK("reject cursor surface not 64KiB aligned",
+		!haswell_cursor_validate_surface(0x12341000, 24576));
+	CHECK("reject surface without two guard PTEs",
+		!haswell_cursor_validate_surface(0x12340000, 16384));
+	CHECK("reject 4KiB-only aligned cursor base",
+		!haswell_cursor_validate_surface(0x12341000, 24576));
 	CHECK("reject address above 32-bit graphics address space",
 		!haswell_cursor_validate_surface(0x100000000ULL, 16384));
 

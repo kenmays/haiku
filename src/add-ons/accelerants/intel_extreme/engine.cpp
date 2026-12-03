@@ -566,8 +566,8 @@ wait_for_engine_idle(void)
 }
 
 
-void
-intel_wait_engine_idle(void)
+status_t
+intel_wait_engine_idle_status(void)
 {
 	intel_shared_info& info = *gInfo->shared_info;
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
@@ -575,13 +575,21 @@ intel_wait_engine_idle(void)
 		status_t status = submit_haswell_sync_fence(&sequence);
 		if (status == B_OK)
 			status = wait_for_haswell_sync_fence(sequence);
-		if (status < B_OK)
+		if (status < B_OK) {
 			ERROR("unable to complete BCS idle fence: %" B_PRId32 "\n",
 				status);
-		return;
+		}
+		return status;
 	}
 
-	(void)wait_for_engine_idle();
+	return wait_for_engine_idle();
+}
+
+
+void
+intel_wait_engine_idle(void)
+{
+	(void)intel_wait_engine_idle_status();
 }
 
 

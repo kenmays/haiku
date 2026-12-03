@@ -108,11 +108,11 @@ struct xy_color_blit_command : xy_command {
 };
 
 
-// Haswell BCS completion fence. DW1 carries GraphicsAddress[31:3]
-// and the GGTT destination-address selector in bit 2; DW2/DW3 carry the
-// immediate data QWord.
+// Haswell BCS completion fence. DW1 carries GraphicsAddress[31:3],
+// DW2 bit 0 selects GGTT, and DW3/DW4 carry the immediate data QWord.
 struct mi_flush_dw_command : command {
 	uint32	address;
+	uint32	destination_address_type;
 	uint32	data_low;
 	uint32	data_high;
 
@@ -121,14 +121,15 @@ struct mi_flush_dw_command : command {
 		// Haswell PRM Vol. 2b, MI_FLUSH_DW (BlitterCS), pp. 266-268:
 		// Post-Sync Operation = Write Immediate Data; DWord Length = 2.
 		opcode = 0x13004002;
-		address = (destination & 0xfffffff8) | (1 << 2);
+		address = destination & 0xfffffff8;
+		destination_address_type = 1; // GGTT
 		data_low = (uint32)value;
 		data_high = (uint32)(value >> 32);
 	}
 };
 
-static_assert(sizeof(mi_flush_dw_command) == 4 * sizeof(uint32),
-	"Haswell MI_FLUSH_DW QWord fence must be exactly four DWords");
+static_assert(sizeof(mi_flush_dw_command) == 5 * sizeof(uint32),
+	"Haswell MI_FLUSH_DW QWord fence must be exactly five DWords");
 
 struct xy_setup_mono_pattern_command : xy_command {
 	uint32	background_color;

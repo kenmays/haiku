@@ -78,6 +78,17 @@ main()
 	CHECK("invert fallback AND=1 XOR=1 pixel",
 		haswell_cursor_mask_to_argb(true, true) == 0xffffffff);
 
+	uint32_t surfaceOffset = 0;
+	CHECK("align aperture-relative cursor surface",
+		haswell_cursor_align_surface_offset(0x1234, 88 * 1024, surfaceOffset)
+			&& surfaceOffset == 0x10000);
+	CHECK("align page-offset cursor surface",
+		haswell_cursor_align_surface_offset(0xf000, 88 * 1024, surfaceOffset)
+			&& surfaceOffset == 0x10000);
+	CHECK("reject insufficient suballocation padding",
+		!haswell_cursor_align_surface_offset(0x1234, 80 * 1024,
+			surfaceOffset));
+
 	CHECK("accept 64KiB-aligned cursor plus two guard PTEs",
 		haswell_cursor_validate_surface(0x12340000, 24576));
 	CHECK("reject cursor surface not 64KiB aligned",

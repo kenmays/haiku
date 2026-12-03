@@ -828,3 +828,24 @@ Haswell overlay-buffer object validation is now performed after acquiring
 ``accelerant_lock`` in both pipe binding and buffer release. This keeps the
 object metadata check, pipe-reference publication/check, and allocator free
 serialized against competing operations in other accelerant clones.
+
+Pipe-qualified sprite retirement (2026-12-03)
+---------------------------------------------
+
+An internal token-qualified retirement operation now handles one A/B/C
+record independently. It validates the token and retained allocation under
+``accelerant_lock``, confirms the display power well and selected pipe route,
+and checks that both staged ``SPR_SURF`` and live ``SPR_SURFLIVE`` are either
+zero or identify that record's allocation before modifying registers.
+
+The operation clears only the selected pipe's key/control/surface registers,
+waits for that pipe's retrace, and requires the control enable bit, staged
+surface, and live surface all to read back disabled/zero before dropping
+that pipe's buffer reference. A mismatch, timeout, invalid aperture range,
+or failed readback pins the record and preserves the reference. Retiring one
+pipe does not clear another pipe's record even when both share the same
+allocation.
+
+The hide entry point is implemented internally but is not installed in the
+extension hook table. There is not yet a per-pipe configure operation that
+can safely create ACTIVE records, nor is the extension version enabled.

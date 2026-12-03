@@ -46,10 +46,18 @@ get_haswell_cursor_surface(uint32& graphicsAddress)
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
 	addr_t base = (addr_t)sharedInfo.cursor_memory;
 	addr_t aperture = (addr_t)sharedInfo.graphics_memory;
+	addr_t allocationBase = sharedInfo.cursor_allocation_base;
+	uint32 allocationSize = sharedInfo.cursor_allocation_size;
 	uint64 offset = sharedInfo.cursor_buffer_offset;
 	uint32 apertureSize = sharedInfo.graphics_memory_size;
-	if (base == 0 || aperture == 0
-		|| base != aperture + offset
+	if (base == 0 || aperture == 0 || allocationBase == 0
+		|| base != aperture + offset || base < allocationBase)
+		return B_BAD_DATA;
+
+	uint64 allocationPadding = (uint64)(base - allocationBase);
+	if (allocationPadding > allocationSize
+		|| HASWELL_CURSOR_ALLOCATION_BYTES
+			> allocationSize - allocationPadding
 		|| offset > apertureSize
 		|| HASWELL_CURSOR_ALLOCATION_BYTES > apertureSize - offset
 		|| !haswell_cursor_validate_surface(offset,

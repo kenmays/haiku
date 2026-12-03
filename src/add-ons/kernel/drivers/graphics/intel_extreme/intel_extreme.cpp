@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
+#include <stdlib.h>
 
 #include <boot_item.h>
 #include <driver_settings.h>
@@ -582,10 +583,45 @@ init_interrupt_handler(intel_info &info)
 //	#pragma mark -
 
 
+static intel_bcs_allocation*
+find_bcs_allocation(intel_info& info, addr_t base)
+{
+	for (intel_bcs_allocation* allocation = info.bcs_allocations;
+			allocation != NULL; allocation = allocation->next) {
+		if (allocation->base == base)
+			return allocation;
+	}
+	return NULL;
+}
+
+
 status_t
 intel_free_memory(intel_info &info, addr_t base)
 {
-	return gGART->free_memory(info.aperture, base);
+	if (info.bcs_allocation_lock < B_OK)
+		return B_NO_INIT;
+
+	status_t status = acquire_sem(info.bcs_allocation_lock);
+	if (status != B_OK)
+		return status;
+
+	intel_bcs_allocation** link = &info.bcs_allocations;
+	while (*link != NULL && (*link)->base != base)
+		link = &(*link)->next;
+	if (*link == NULL) {
+		release_sem(info.bcs_allocation_lock);
+		return B_BAD_VALUE;
+	}
+
+	intel_bcs_allocation* allocation = *link;
+	status = gGART->free_memory(info.aperture, base);
+	if (status == B_OK) {
+		*link = allocation->next;
+		free(allocation);
+	}
+
+	release_sem(info.bcs_allocation_lock);
+	return status;
 }
 
 
@@ -593,8 +629,81 @@ status_t
 intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 	uint32 flags, addr_t* _base, phys_addr_t* _physicalBase)
 {
-	return gGART->allocate_memory(info.aperture, size, alignment,
-		flags, _base, _physicalBase);
+	if (info.bcs_allocation_lock < B_OK)
+		return B_NO_INIT;
+
+	addr_t base = 0;
+	status_t status = gGART->allocate_memory(info.aperture, size, alignment,
+		flags, &base, _physicalBase);
+	if (status != B_OK)
+		return status;
+
+	intel_bcs_allocation* allocation
+		= (intel_bcs_allocation*)malloc(sizeof(intel_bcs_allocation));
+	if (allocation == NULL) {
+		gGART->free_memory(info.aperture, base);
+		return B_NO_MEMORY;
+	}
+
+	allocation->base = base;
+	allocation->size = size;
+	allocation->last_use_sequence = 0;
+
+	status = acquire_sem(info.bcs_allocation_lock);
+	if (status != B_OK) {
+		free(allocation);
+		gGART->free_memory(info.aperture, base);
+		return status;
+	}
+
+	allocation->next = info.bcs_allocations;
+	info.bcs_allocations = allocation;
+	release_sem(info.bcs_allocation_lock);
+
+	*_base = base;
+	return B_OK;
+}
+
+
+static void
+publish_bcs_allocation_use(intel_info& info, uint64 sequence)
+{
+	if (acquire_sem(info.bcs_allocation_lock) != B_OK) {
+		info.bcs_sequence_untrusted = true;
+		return;
+	}
+
+	// Conservative lifetime tracking: every live allocation is considered
+	// referenced by each published BCS submission. This is intentionally
+	// broader than per-packet source/destination tracking, but never retires
+	// a buffer before the global BCS stream has passed its last publication.
+	for (intel_bcs_allocation* allocation = info.bcs_allocations;
+			allocation != NULL; allocation = allocation->next) {
+		allocation->last_use_sequence = sequence;
+	}
+
+	release_sem(info.bcs_allocation_lock);
+}
+
+
+static status_t
+get_bcs_allocation_retirement_sequence(intel_info& info, addr_t base,
+	uint64* _sequence)
+{
+	status_t status = acquire_sem(info.bcs_allocation_lock);
+	if (status != B_OK)
+		return status;
+
+	intel_bcs_allocation* allocation = find_bcs_allocation(info, base);
+	if (allocation == NULL) {
+		status = B_BAD_VALUE;
+	} else {
+		*_sequence = allocation->last_use_sequence;
+		status = B_OK;
+	}
+
+	release_sem(info.bcs_allocation_lock);
+	return status;
 }
 
 
@@ -608,6 +717,13 @@ intel_extreme_init(intel_info &info)
 
 	info.bcs_submitted_sequence = 0;
 	info.bcs_sequence_untrusted = false;
+	info.bcs_allocations = NULL;
+	info.bcs_allocation_lock = create_sem(1,
+		"intel extreme BCS allocation registry");
+	if (info.bcs_allocation_lock < B_OK) {
+		gGART->unmap_aperture(info.aperture);
+		return info.bcs_allocation_lock;
+	}
 
 	info.aperture = gGART->map_aperture(info.pci->bus, info.pci->device,
 		info.pci->function, 0, &info.aperture_base);

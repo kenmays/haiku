@@ -89,8 +89,16 @@ haswell_blt_copy_is_valid(const haswell_blt_surface& surface,
 		return false;
 	}
 
-	// Source and destination are the same linear framebuffer surface. Haswell
-	// guarantees coherent overlapping BLTs only when pitch is 64-byte aligned.
+	// The XY_SRC_COPY_BLT command determines the safe X/Y traversal
+	// direction when the source and destination base addresses match.
+	// Haswell PRM Vol. 10, "When the Source and Destination Locations
+	// Overlap" (pp. 19-21, 43) documents this hardware behavior.
+	//
+	// There is also a separate cache-coherency restriction: for overlapping
+	// linear surfaces, source and destination base addresses must be equal
+	// and both pitches must be multiples of 64 bytes (PRM Vol. 10, p. 40).
+	// This driver emits both operands from the same framebuffer base and
+	// pitch, so enforce the pitch requirement here.
 	bool overlaps = sourceLeft < destRight && destLeft < sourceRight
 		&& sourceTop < destBottom && destTop < sourceBottom;
 	if (overlaps && (surface.pitch & 63) != 0)

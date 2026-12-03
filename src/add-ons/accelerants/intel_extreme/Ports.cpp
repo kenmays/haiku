@@ -2865,6 +2865,10 @@ status_t
 DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 {
 	CALLED();
+	if (target == NULL) {
+		ERROR("%s: Invalid display mode pointer for %s\n", __func__, PortName());
+		return B_BAD_VALUE;
+	}
 	TRACE("%s: %s %dx%d\n", __func__, PortName(), target->timing.h_display,
 		target->timing.v_display);
 

@@ -1012,6 +1012,6 @@ The current intel_wait_engine_idle() still uses ring HEAD/TAIL equality after a 
 
 A proper token requires a Haswell-verified BCS post-sync write to a GGTT-visible scratch location, lifetime management for that scratch allocation, monotonic sequence publication, CPU-visible ordering, and timeout/error handling. The Haswell PRM command-stream documentation must be used to verify the exact MI_FLUSH_DW packet and privilege mode before enabling it. A later-generation PRM table is not a substitute for the Haswell PRM.
 
-intel_fill_span() also remains incomplete: its current implementation prepares the setup and scanline packets but does not submit scanline packets. Keep B_FILL_SPAN unadvertised until the exact XY_SCANLINE_BLT payload, span endpoint convention, and packet alignment are implemented and tested.
+intel_fill_span() now encodes each Haiku inclusive one-row span as a validated one-row XY_COLOR_BLT. This avoids the additional mono-pattern setup and XY_SCANLINES_BLT payload rules. The B_FILL_SPAN hook is now exposed. Runtime endpoint semantics, color correctness, and rendering still require Haiku and physical-device validation.
 
 The remaining release gates are: verified BCS completion tokens; correct span packet submission or explicit permanent non-support; ring reset/recovery after timeout; packet and rectangle unit tests; a successful Haiku build; and physical HD Graphics 4600 tests covering fill, invert, overlap-safe copies, CPU/GPU visibility, repeated wraparound, timeout recovery, and engine teardown.

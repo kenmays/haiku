@@ -39,7 +39,7 @@ static const uint64 HASWELL_OVERLAY_TOKEN_GENERATION_MASK
 static const uint64 HASWELL_OVERLAY_TOKEN_TAG = 0x0d;
 
 inline uint64
-haswell_overlay_make_pipe_token(uint32 generation, uint32 pipe)
+haswell_overlay_make_pipe_token(uint64 generation, uint32 pipe)
 {
 	if (generation == 0 || pipe < 1 || pipe > 3)
 		return 0;

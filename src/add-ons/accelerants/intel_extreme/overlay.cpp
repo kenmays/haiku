@@ -736,6 +736,13 @@ intel_haswell_bind_pipe_overlay_buffer(haswell_overlay_token token,
 		return B_BAD_VALUE;
 	}
 
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	// Keep object validation and reference publication in the same critical
+	// section as buffer release.
 	overlay* sprite = (overlay*)buffer;
 	if (&sprite->buffer != buffer
 		|| sprite->haswell_magic != HASWELL_SPRITE_OVERLAY_MAGIC
@@ -743,11 +750,6 @@ intel_haswell_bind_pipe_overlay_buffer(haswell_overlay_token token,
 		|| sprite->buffer.buffer != (void*)sprite->buffer_base) {
 		return B_BAD_VALUE;
 	}
-
-	intel_shared_info& sharedInfo = *gInfo->shared_info;
-	Autolock locker(sharedInfo.accelerant_lock);
-	if (!locker.IsLocked())
-		return B_ERROR;
 
 	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
 	if (sharedInfo.graphics_memory == NULL

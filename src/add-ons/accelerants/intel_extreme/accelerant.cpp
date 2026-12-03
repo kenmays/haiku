@@ -548,7 +548,8 @@ intel_init_accelerant(int device)
 
 	setup_ring_buffer(info.primary_ring_buffer, "intel primary ring buffer");
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)
-		&& info.blitter_ring_buffer.base != NULL) {
+		&& info.blitter_ring_buffer.base != NULL
+		&& info.blitter_sync_page_allocated) {
 		setup_ring_buffer(info.blitter_ring_buffer,
 			"intel Haswell blitter ring buffer");
 	}

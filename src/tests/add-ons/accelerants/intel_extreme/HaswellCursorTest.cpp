@@ -24,15 +24,15 @@ main()
 	CHECK("pipe A cursor register bank",
 		haswell_cursor_get_registers(HASWELL_CURSOR_PIPE_A, registers)
 			&& registers.control == 0x0080 && registers.base == 0x0084
-			&& registers.position == 0x0088);
+			&& registers.position == 0x0088 && registers.live == 0x00ac);
 	CHECK("pipe B cursor register bank",
 		haswell_cursor_get_registers(HASWELL_CURSOR_PIPE_B, registers)
 			&& registers.control == 0x1080 && registers.base == 0x1084
-			&& registers.position == 0x1088);
+			&& registers.position == 0x1088 && registers.live == 0x10ac);
 	CHECK("pipe C cursor register bank",
 		haswell_cursor_get_registers(HASWELL_CURSOR_PIPE_C, registers)
 			&& registers.control == 0x2080 && registers.base == 0x2084
-			&& registers.position == 0x2088);
+			&& registers.position == 0x2088 && registers.live == 0x20ac);
 	CHECK("reject unsupported pipe D",
 		!haswell_cursor_get_registers(4, registers));
 

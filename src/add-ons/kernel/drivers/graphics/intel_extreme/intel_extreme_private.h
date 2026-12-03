@@ -24,6 +24,8 @@ struct intel_info {
 	pci_info*		pci;
 	addr_t			aperture_base;
 	aperture_id		aperture;
+	// Keep GGTT backing pinned if Haswell BCS completion cannot be proven.
+	bool			aperture_pinned;
 
 	addr_t			registers;
 

@@ -17,6 +17,14 @@
 #include "lock.h"
 
 
+struct intel_bcs_allocation {
+	addr_t			base;
+	size_t			size;
+	uint64			last_use_sequence;
+	intel_bcs_allocation* next;
+};
+
+
 struct intel_info {
 	int32			open_count;
 	status_t		init_status;
@@ -29,6 +37,8 @@ struct intel_info {
 	// Monotonic kernel-owned high-water mark for published BCS fences.
 	uint64			bcs_submitted_sequence;
 	bool			bcs_sequence_untrusted;
+	sem_id			bcs_allocation_lock;
+	intel_bcs_allocation* bcs_allocations;
 
 	addr_t			registers;
 

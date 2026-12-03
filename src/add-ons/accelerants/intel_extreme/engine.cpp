@@ -307,8 +307,8 @@ get_2d_ring_buffer()
 			|| info.blitter_ring_failed
 			|| info.graphics_memory == NULL
 			|| info.blitter_sync_page_offset == 0
-			// Haswell MI_FLUSH_DW QWord stores also require address bit 5
-			// to be zero (PRM Vol. 2b, pp. 266-268).
+			// Each MI_FLUSH_DW DWord store still requires a QWord-aligned
+			// destination, with address bit 5 clear (PRM Vol. 2b, pp. 266-268).
 			|| !intel_haswell_bcs_fence_address_valid(
 				info.blitter_sync_page_offset)
 			|| info.graphics_memory_size < 16
@@ -372,8 +372,8 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 static void disable_haswell_blitter(ring_buffer& ring);
 
 
-// Submit a Haswell BCS post-sync QWord write. The QueueCommands lock
-// serializes sequence allocation with command publication.
+// Submit ordered low/high Haswell BCS post-sync DWORD writes. The second
+// MI_FLUSH_DW cannot execute until the first post-sync write has completed.
 static status_t
 submit_haswell_sync_fence(uint64* _sequence)
 {
@@ -442,10 +442,10 @@ disable_haswell_blitter(ring_buffer& ring)
 }
 
 
-// Read the hardware-written QWord without relying on a compiler-generated
-// 64-bit load (the accelerant is also built for 32-bit x86). Haswell's
-// MI_FLUSH_DW performs an aligned QWord store. The high/low/high sampling
-// retries if the sample straddles a low-DWORD rollover.
+// Read the two hardware-written DWORD slots without a 64-bit CPU load.
+// The BCS writes low first and high second. If a sample crosses a high-DWORD
+// update, retry; if high is still old, the new low value is a conservative
+// (not-yet-complete) value during rollover.
 static uint64
 read_haswell_sync_value(const intel_shared_info& info)
 {

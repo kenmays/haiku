@@ -862,26 +862,29 @@ intel_extreme_init(intel_info &info)
 			&info.shared_info->physical_cursor_memory);
 		if (cursorStatus == B_OK) {
 			if (haswellCursor) {
-				addr_t allocationOffset = cursorAllocationBase
-					- info.aperture_base;
-				addr_t cursorOffset = (allocationOffset + 0xffff)
-					& ~(addr_t)0xffff;
-				addr_t padding = cursorOffset - allocationOffset;
-				if (cursorAllocationBase >= info.aperture_base
-					&& padding + 6 * B_PAGE_SIZE <= cursorSize
-					&& cursorOffset <= UINT32_MAX
-					&& cursorOffset + 6 * B_PAGE_SIZE
-						<= info.aperture_size) {
-					info.shared_info->cursor_allocation_base
-						= cursorAllocationBase;
-					info.shared_info->cursor_allocation_size
-						= cursorSize;
-					info.shared_info->cursor_buffer_offset
-						= (uint32)cursorOffset;
-					info.shared_info->cursor_memory
-						= (uint8*)(info.aperture_base + cursorOffset);
+				if (cursorAllocationBase < info.aperture_base) {
+					ERROR("invalid Haswell cursor allocation address\\n");
 				} else {
-					ERROR("unable to align Haswell cursor surface in GGTT aperture\\n");
+					addr_t allocationOffset = cursorAllocationBase
+						- info.aperture_base;
+					addr_t cursorOffset = (allocationOffset + 0xffff)
+						& ~(addr_t)0xffff;
+					addr_t padding = cursorOffset - allocationOffset;
+					if (padding + 6 * B_PAGE_SIZE <= cursorSize
+						&& cursorOffset <= UINT32_MAX
+						&& cursorOffset + 6 * B_PAGE_SIZE
+							<= info.aperture_size) {
+						info.shared_info->cursor_allocation_base
+							= cursorAllocationBase;
+						info.shared_info->cursor_allocation_size
+							= cursorSize;
+						info.shared_info->cursor_buffer_offset
+							= (uint32)cursorOffset;
+						info.shared_info->cursor_memory
+							= (uint8*)(info.aperture_base + cursorOffset);
+					} else {
+						ERROR("unable to align Haswell cursor surface in GGTT aperture\\n");
+					}
 				}
 			} else {
 				info.shared_info->cursor_memory

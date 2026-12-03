@@ -13,6 +13,7 @@
 enum haswell_overlay_pipe_state {
 	HASWELL_OVERLAY_PIPE_FREE = 0,
 	HASWELL_OVERLAY_PIPE_ALLOCATED,
+	HASWELL_OVERLAY_PIPE_BUFFER_BOUND,
 	HASWELL_OVERLAY_PIPE_ACTIVE,
 	HASWELL_OVERLAY_PIPE_RETIRING,
 	HASWELL_OVERLAY_PIPE_PINNED
@@ -86,6 +87,76 @@ haswell_overlay_validate_pipe_token(const haswell_overlay_pipe_record& record,
 		&& ((token >> 4) & 0x0f) == pipe
 		&& (token & 0x0f) == HASWELL_OVERLAY_TOKEN_TAG
 		&& record.state != HASWELL_OVERLAY_PIPE_FREE;
+}
+
+
+/*
+ * Bind a caller-owned graphics allocation to a reserved pipe token. This
+ * creates one shared lifetime reference. It does not arm the sprite plane;
+ * only the pipe-qualified configure path may transition BUFFER_BOUND to
+ * ACTIVE after validated register programming.
+ */
+inline bool
+haswell_overlay_pipe_bind_buffer(haswell_overlay_pipe_record& record,
+	uint32 pipe, uint64 token, addr_t bufferBase, uint32 bufferOffset,
+	uint32 bufferSize, uint32 stride)
+{
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token)
+		|| record.state != HASWELL_OVERLAY_PIPE_ALLOCATED
+		|| bufferBase == 0 || bufferSize == 0 || stride == 0)
+		return false;
+
+	record.buffer_base = bufferBase;
+	record.buffer_offset = bufferOffset;
+	record.buffer_size = bufferSize;
+	record.stride = stride;
+	record.pending_surface = 0;
+	record.retired_surface = 0;
+	record.state = HASWELL_OVERLAY_PIPE_BUFFER_BOUND;
+	return true;
+}
+
+
+/*
+ * BUFFER_BOUND is the only state that can be detached without a hardware
+ * retirement wait: by invariant, it has never been programmed into SPR_SURF.
+ */
+inline bool
+haswell_overlay_pipe_unbind_buffer(haswell_overlay_pipe_record& record,
+	uint32 pipe, uint64 token)
+{
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token)
+		|| record.state != HASWELL_OVERLAY_PIPE_BUFFER_BOUND
+		|| record.pending_surface != 0)
+		return false;
+
+	record.buffer_base = 0;
+	record.buffer_offset = 0;
+	record.buffer_size = 0;
+	record.stride = 0;
+	record.retired_surface = 0;
+	record.state = HASWELL_OVERLAY_PIPE_ALLOCATED;
+	return true;
+}
+
+
+/*
+ * A buffer release checks all three shared records while holding
+ * accelerant_lock. Each matching record is one independent pipe reference.
+ */
+inline bool
+haswell_overlay_buffer_has_pipe_references(
+	const haswell_overlay_pipe_record records[3], addr_t bufferBase)
+{
+	if (bufferBase == 0)
+		return false;
+
+	for (uint32 i = 0; i < 3; i++) {
+		if (records[i].state != HASWELL_OVERLAY_PIPE_FREE
+			&& records[i].buffer_base == bufferBase)
+			return true;
+	}
+	return false;
 }
 
 // Invalidate only after the caller has proved that the pipe no longer fetches

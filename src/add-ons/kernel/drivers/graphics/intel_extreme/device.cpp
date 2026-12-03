@@ -302,11 +302,11 @@ wait_for_haswell_bcs_retirement(intel_info& info)
 			if (completed >= target)
 				return B_OK;
 		}
-		 snooze(50);
+		snooze(50);
 	}
 
 	ERROR("Haswell BCS fence did not retire before graphics-memory free; "
-		"allocation remains pinned\\n");
+		"allocation remains pinned\n");
 	return B_TIMED_OUT;
 }
 

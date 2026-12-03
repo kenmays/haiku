@@ -50,6 +50,11 @@ main()
 	CHECK("zero position",
 		haswell_cursor_encode_position(0, 0, 0, 0, position)
 			&& position == 0);
+	CHECK("encode maximum Haswell X and Y coordinates",
+		haswell_cursor_encode_position(8191, 4095, 0, 0, position)
+			&& position == ((4095u << 16) | 8191u));
+	CHECK("reject Y coordinate outside encoded range",
+		!haswell_cursor_encode_position(0, 4096, 0, 0, position));
 	CHECK("reject coordinate outside encoded range",
 		!haswell_cursor_encode_position(8192, 0, 0, 0, position));
 

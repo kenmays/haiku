@@ -723,6 +723,7 @@ intel_extreme_init(intel_info &info)
 	// backing page below.
 	info.shared_info->blitter_sync_page_offset = 0;
 	info.shared_info->blitter_sync_page_allocated = false;
+	info.shared_info->blitter_ring_failed = false;
 	info.shared_info->blitter_sync_sequence = 0;
 
 	// reserve ring buffer memory (currently, this memory is placed in

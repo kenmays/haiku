@@ -78,5 +78,10 @@ SimpleTest HaswellBlitterFenceTest :
 	:
 	;
 
+SimpleTest HaswellBlitterValidationTest :
+	HaswellBlitterValidationTest.cpp
+	:
+	;
+
 SEARCH on [ FGristFiles decode_edid.c ] = [
 	FDirName $(HAIKU_TOP) src add-ons accelerants common ] ;

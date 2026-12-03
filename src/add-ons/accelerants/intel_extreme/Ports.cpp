@@ -2651,11 +2651,16 @@ DigitalDisplayInterface::_SetPortLinkGen8(const display_timing& timing, uint32 p
 			fPipeOffset = 0x2000;
 			break;
 		case INTEL_PIPE_D:
-			fPipeOffset = 0xf000;
-			break;
+			return B_NOT_SUPPORTED;
 		default:
 			break;
 	}
+
+	// DDI A is driven by the dedicated eDP transcoder, regardless of which
+	// display pipe feeds it. Its M/N and function-control registers therefore
+	// use the EDP transcoder offset, not the selected pipe's offset.
+	if (PortIndex() == INTEL_PORT_A)
+		fPipeOffset = 0xf000;
 
 	TRACE("%s: DDI M1 data before: 0x%" B_PRIx32 "\n", __func__, read32(INTEL_DDI_PIPE_A_DATA_M + fPipeOffset));
 	TRACE("%s: DDI N1 data before: 0x%" B_PRIx32 "\n", __func__, read32(INTEL_DDI_PIPE_A_DATA_N + fPipeOffset));

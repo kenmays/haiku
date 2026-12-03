@@ -653,3 +653,26 @@ channels with no reliable route identity. The per-pipe vblank semaphore work is
 necessary infrastructure, but is not sufficient to establish independent
 simultaneous sprite ownership.
 
+
+
+Haswell overlay hook exposure correction - 2026-12-03
+----------------------------------------------------
+
+A review of hooks.cpp found that the native Haswell sprite implementation
+was not reachable through the accelerant hook table: B_ALLOCATE_OVERLAY_BUFFER
+classified all INTEL_FAMILY_SER5 devices as unsupported, which includes
+Haswell, and the remaining overlay callbacks explicitly returned NULL for
+INTEL_GROUP_HAS. This contradicted the Haswell-specific implementations in
+overlay.cpp and sprite.cpp.
+
+The hook table now exempts INTEL_GROUP_HAS from the legacy-generation
+unsupported test and dispatches Haswell buffer allocation, buffer release,
+constraints, token allocation/release, and configure callbacks to the native
+sprite implementations. Other affected generations retain their previous
+legacy-overlay exclusions and dispatch.
+
+This correction exposes the existing conservative single-overlay path; it
+does not add pipe selection to the public overlay ABI and does not establish
+simultaneous A/B/C ownership. The existing route inference therefore remains
+fail-closed when connected displays make the target ambiguous. Build, API
+consumer, and physical 8086:0412 tests remain outstanding.

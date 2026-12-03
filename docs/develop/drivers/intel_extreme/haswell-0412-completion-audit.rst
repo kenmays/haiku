@@ -949,3 +949,20 @@ not blocked because it does not intentionally stop the display fetch path.
 This closes the direct DPMS-off path in addition to ``intel_set_display_mode``.
 System suspend/resume, clone teardown, kernel device teardown, and explicit
 power-well ownership still require separate audit and hardware validation.
+Kernel teardown pin for outstanding sprite ownership - 2026-12-03
+-----------------------------------------------------------------
+
+After interrupt handlers and vblank semaphores are shut down, Haswell kernel
+device teardown now checks the legacy sprite allocation tuple and all three
+pipe-qualified records. Any legacy sprite buffer, non-free/non-reservation
+record, buffer reference, pending surface, or retired-surface marker causes
+the driver to pin the GGTT aperture plus register/shared areas and stop normal
+unmapping. This deliberately leaks/pins resources rather than allowing a
+possibly active sprite fetch to reference recycled or unmapped storage.
+
+The kernel teardown path does not attempt sprite register writes or a vblank
+wait: the display pipe may already be stopping, interrupts are being removed,
+and the accelerant owns the route/latch protocol. Clean teardown therefore
+still requires clients to hide and retire all sprites before device removal.
+This is a last-resort safety net, not successful teardown; a pin requires
+reset or power-cycle before those resources can be reclaimed.

@@ -1122,7 +1122,7 @@ intel_extreme_uninit(intel_info &info)
 		(void)read32(info, control);
 		if (!completed) {
 			ERROR("Haswell BCS completion unconfirmed; pinning GGTT aperture "
-				"and shared/register areas until reset or power-cycle\\n");
+				"and shared/register areas until reset or power-cycle\n");
 			info.aperture_pinned = true;
 			return;
 		}

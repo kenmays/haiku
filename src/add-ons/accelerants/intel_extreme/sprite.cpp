@@ -484,8 +484,12 @@ intel_haswell_sprite_configure_pipe(haswell_overlay_token token,
 	uint32 pipeWidth = ((pipeSource >> 16) & 0x1fff) + 1;
 	uint32 pipeHeight = (pipeSource & 0x0fff) + 1;
 	if (pipeWidth < 2 || pipeHeight < 2
-		|| pipeWidth > 8192 || pipeHeight > 4096) {
-		return B_BAD_DATA;
+		|| pipeWidth > 4096 || pipeHeight > 4096) {
+		// The current accelerant does not yet prove that FBC and panel
+		// fitting are disabled for this pipe. Haswell restricts source
+		// widths above 4096 when either feature is enabled, so reject the
+		// wider mode instead of assuming those global/pipe-local states.
+		return B_NOT_SUPPORTED;
 	}
 
 	haswell_sprite_overlay_request request = {};

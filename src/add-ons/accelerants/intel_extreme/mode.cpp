@@ -372,6 +372,28 @@ intel_set_display_mode(display_mode* mode)
 			return spriteStatus;
 	}
 
+	// A mode change replaces the framebuffer allocation and its geometry.
+	// Serialize that transition against BCS submissions, then establish a
+	// hardware completion point before changing the shared surface metadata.
+	// The old framebuffer is freed only after dropping engine_lock because
+	// the kernel free ioctl acquires that lock itself.
+	bool engineLockHeld = false;
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)
+		&& sharedInfo.blitter_ring_buffer.base != NULL
+		&& sharedInfo.blitter_ring_buffer.size != 0
+		&& sharedInfo.blitter_ring_buffer.register_base != 0) {
+		status_t lockStatus = acquire_lock(&sharedInfo.engine_lock);
+		if (lockStatus != B_OK)
+			return lockStatus;
+		engineLockHeld = true;
+
+		status_t idleStatus = intel_wait_engine_idle_status();
+		if (idleStatus != B_OK) {
+			release_lock(&sharedInfo.engine_lock);
+			return idleStatus;
+		}
+	}
+
 	// First register dump
 	//dump_registers();
 
@@ -387,12 +409,16 @@ intel_set_display_mode(display_mode* mode)
 		|| sharedInfo.graphics_memory == NULL
 		|| sharedInfo.graphics_memory_size == 0) {
 		ERROR("%s: Invalid framebuffer dimensions or aperture\n", __func__);
+		if (engineLockHeld)
+			release_lock(&sharedInfo.engine_lock);
 		return B_BAD_VALUE;
 	}
 
 	addr_t base;
 	if (intel_allocate_memory((size_t)frameBufferSize, 0, base) < B_OK) {
 		ERROR("%s: Failed to allocate framebuffer !\n", __func__);
+		if (engineLockHeld)
+			release_lock(&sharedInfo.engine_lock);
 		return B_NO_MEMORY;
 	}
 
@@ -405,6 +431,8 @@ intel_set_display_mode(display_mode* mode)
 		intel_free_memory(base);
 		ERROR("%s: Framebuffer allocation is outside the graphics aperture\n",
 			__func__);
+		if (engineLockHeld)
+			release_lock(&sharedInfo.engine_lock);
 		return B_BAD_DATA;
 	}
 
@@ -414,8 +442,6 @@ intel_set_display_mode(display_mode* mode)
 	addr_t oldFrameBuffer = sharedInfo.frame_buffer;
 	sharedInfo.frame_buffer = base;
 	sharedInfo.frame_buffer_offset = (uint32)apertureOffset;
-	if (oldFrameBuffer != 0)
-		intel_free_memory(oldFrameBuffer);
 
 #if 0
 	if ((gInfo->head_mode & HEAD_MODE_TESTING) != 0) {
@@ -553,6 +579,19 @@ intel_set_display_mode(display_mode* mode)
 
 	// Second register dump
 	//dump_registers();
+
+	if (engineLockHeld)
+		release_lock(&sharedInfo.engine_lock);
+
+	// The new framebuffer is now active. Retire the previous allocation only
+	// after BCS submissions were blocked across the metadata/mode transition.
+	if (oldFrameBuffer != 0) {
+		status_t freeStatus = intel_free_memory_checked(oldFrameBuffer);
+		if (freeStatus != B_OK) {
+			ERROR("%s: old framebuffer retained after failed BCS retirement "
+				"(%" B_PRId32 ")\n", __func__, freeStatus);
+		}
+	}
 
 	return B_OK;
 }

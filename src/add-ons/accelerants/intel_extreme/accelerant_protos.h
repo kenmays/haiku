@@ -66,6 +66,7 @@ uint32 intel_accelerant_engine_count(void);
 status_t intel_acquire_engine(uint32 capabilities, uint32 maxWait,
 			sync_token* syncToken, engine_token** _engineToken);
 status_t intel_release_engine(engine_token* engineToken, sync_token* syncToken);
+status_t intel_wait_engine_idle_status(void);
 void intel_wait_engine_idle(void);
 status_t intel_get_sync_token(engine_token* engineToken, sync_token* syncToken);
 status_t intel_sync_to_token(sync_token* syncToken);

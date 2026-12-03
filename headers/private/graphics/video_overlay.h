@@ -26,8 +26,48 @@ enum {
 	B_GET_OVERLAY_CONSTRAINTS,
 	B_ALLOCATE_OVERLAY,
 	B_RELEASE_OVERLAY,
-	B_CONFIGURE_OVERLAY	
+	B_CONFIGURE_OVERLAY
 };
+
+/*
+ * Optional pipe-qualified overlay extension. These IDs are deliberately
+ * outside the legacy contiguous range. A client must query the extension
+ * version before requesting any operation. Version 0 means unavailable.
+ */
+enum {
+	B_HASWELL_OVERLAY_EXTENSION_VERSION = 0x08000100,
+	B_HASWELL_ALLOCATE_PIPE_OVERLAY,
+	B_HASWELL_RELEASE_PIPE_OVERLAY,
+	B_HASWELL_CONFIGURE_PIPE_OVERLAY,
+	B_HASWELL_HIDE_PIPE_OVERLAY
+};
+
+enum {
+	B_HASWELL_OVERLAY_EXTENSION_VERSION_NONE = 0,
+	B_HASWELL_OVERLAY_EXTENSION_VERSION_1 = 1
+};
+
+/* Haswell pipe identifiers use the intel_extreme pipe_index values. */
+typedef uint32 haswell_overlay_pipe;
+
+typedef struct {
+	haswell_overlay_pipe pipe;
+	uint32 reserved[3];
+} haswell_overlay_pipe_request;
+
+typedef void* haswell_overlay_token;
+
+typedef uint32 (*haswell_overlay_extension_version)(void);
+typedef haswell_overlay_token (*allocate_haswell_pipe_overlay)(
+	haswell_overlay_pipe pipe);
+typedef status_t (*release_haswell_pipe_overlay)(
+	haswell_overlay_token token, haswell_overlay_pipe pipe);
+typedef status_t (*configure_haswell_pipe_overlay)(
+	haswell_overlay_token token, haswell_overlay_pipe pipe,
+	const overlay_buffer* buffer, const overlay_window* window,
+	const overlay_view* view);
+typedef status_t (*hide_haswell_pipe_overlay)(
+	haswell_overlay_token token, haswell_overlay_pipe pipe);
 
 typedef struct {
 	uint32	space;	/* color_space of buffer */

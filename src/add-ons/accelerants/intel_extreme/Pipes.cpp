@@ -157,38 +157,41 @@ Pipe::Configure(display_mode* mode)
 
 
 void
-Pipe::_ConfigureTranscoder(display_mode* target)
+Pipe::_ConfigureTranscoder(display_mode* target, addr_t transcoderOffset)
 {
 	CALLED();
 
-	TRACE("%s: fPipeOffset: 0x%" B_PRIxADDR"\n", __func__, fPipeOffset);
+	if (transcoderOffset == 0)
+		transcoderOffset = fPipeOffset;
+
+	TRACE("%s: transcoderOffset: 0x%" B_PRIxADDR"\n", __func__, transcoderOffset);
 
 	if (gInfo->shared_info->device_type.Generation() < 9) {
 		// update timing (fPipeOffset bumps the DISPLAY_A to B when needed)
-		write32(INTEL_TRANSCODER_A_HTOTAL + fPipeOffset,
+		write32(INTEL_TRANSCODER_A_HTOTAL + transcoderOffset,
 			((uint32)(target->timing.h_total - 1) << 16)
 			| ((uint32)target->timing.h_display - 1));
-		write32(INTEL_TRANSCODER_A_HBLANK + fPipeOffset,
+		write32(INTEL_TRANSCODER_A_HBLANK + transcoderOffset,
 			((uint32)(target->timing.h_total - 1) << 16)
 			| ((uint32)target->timing.h_display - 1));
-		write32(INTEL_TRANSCODER_A_HSYNC + fPipeOffset,
+		write32(INTEL_TRANSCODER_A_HSYNC + transcoderOffset,
 			((uint32)(target->timing.h_sync_end - 1) << 16)
 			| ((uint32)target->timing.h_sync_start - 1));
 
-		write32(INTEL_TRANSCODER_A_VTOTAL + fPipeOffset,
+		write32(INTEL_TRANSCODER_A_VTOTAL + transcoderOffset,
 			((uint32)(target->timing.v_total - 1) << 16)
 			| ((uint32)target->timing.v_display - 1));
-		write32(INTEL_TRANSCODER_A_VBLANK + fPipeOffset,
+		write32(INTEL_TRANSCODER_A_VBLANK + transcoderOffset,
 			((uint32)(target->timing.v_total - 1) << 16)
 			| ((uint32)target->timing.v_display - 1));
-		write32(INTEL_TRANSCODER_A_VSYNC + fPipeOffset,
+		write32(INTEL_TRANSCODER_A_VSYNC + transcoderOffset,
 			((uint32)(target->timing.v_sync_end - 1) << 16)
 			| ((uint32)target->timing.v_sync_start - 1));
 
 		#if 0
 		// XXX: Is it ok to do these on non-digital?
-		write32(INTEL_TRANSCODER_A_POS + fPipeOffset, 0);
-		write32(INTEL_TRANSCODER_A_IMAGE_SIZE + fPipeOffset,
+		write32(INTEL_TRANSCODER_A_POS + transcoderOffset, 0);
+		write32(INTEL_TRANSCODER_A_IMAGE_SIZE + transcoderOffset,
 			((uint32)(target->timing.h_display - 1) << 16)
 				| ((uint32)target->timing.v_display - 1));
 		#endif
@@ -342,7 +345,8 @@ Pipe::ConfigureScalePos(display_mode* target)
 
 
 void
-Pipe::ConfigureTimings(display_mode* target, bool hardware, port_index portIndex)
+Pipe::ConfigureTimings(display_mode* target, bool hardware, port_index portIndex,
+	addr_t transcoderOffset)
 {
 	CALLED();
 
@@ -392,7 +396,7 @@ Pipe::ConfigureTimings(display_mode* target, bool hardware, port_index portIndex
 	}
 
 	if (fHasTranscoder && hardware) {
-		_ConfigureTranscoder(target);
+		_ConfigureTranscoder(target, transcoderOffset);
 	}
 }
 

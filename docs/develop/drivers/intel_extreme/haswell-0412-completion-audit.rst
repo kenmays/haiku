@@ -603,3 +603,53 @@ Strict acceptance criteria
 
 Until all seven criteria pass, retain the status **PARTIAL / NOT FULLY
 COMPLIANT**. Do not weaken this gate to accommodate an unimplemented feature.
+
+
+Per-pipe overlay API feasibility review - 2026-12-03
+---------------------------------------------------
+
+The next implementation step is not a safe array-only conversion. Inspection of
+the actual Haiku accelerant overlay entry points shows that the public callbacks
+do not identify a target display pipe:
+
+* intel_allocate_overlay() allocates one device-global token by atomically
+  setting the single overlay_channel_used flag and incrementing the single
+  overlay_token value.
+* intel_overlay_count() reports one Haswell overlay.
+* intel_configure_overlay() receives that token, buffer, window, and view,
+  but no display/pipe selector.
+* intel_haswell_sprite_configure() consequently infers the route from the
+  connected ports and rejects ambiguous multi-pipe routing. The shared sprite
+  ownership fields also describe only one active allocation.
+* Buffer release and token release both retire the one global sprite owner.
+
+This means that simply changing intel_overlay_count() to three, or adding
+three state records while retaining the existing token/configure contract,
+would create ambiguous ownership: the caller cannot say whether a token targets
+pipe A, B, or C. Selecting a pipe by connected-port enumeration would silently
+bind an overlay to an arbitrary display and is not an acceptable correctness
+policy.
+
+Required design decision before enabling concurrent A/B/C overlays:
+
+1. Extend the overlay API contract to carry an explicit target display/pipe
+   identity, including allocation/token ownership and configure/hide/release
+   operations; or
+2. Keep the Haswell public overlay count at one and retain fail-closed route
+   validation until such an API extension is approved.
+
+If the API is extended, the implementation must replace the single
+overlay_channel_used/overlay_token and global sprite ownership tuple with
+per-pipe token and lifecycle records. Each record must independently own its
+allocation, stride, active/live surface, pending latch, retirement state, and
+pin-on-uncertain-fetch status. Token validation must bind a caller to exactly
+one pipe, and hide/release/modeset/teardown must affect only that pipe. Shared
+register access remains serialized by accelerant_lock while the lifetime
+state remains pipe-local.
+
+No multi-pipe API or state conversion is claimed by this review. The existing
+single-overlay behavior is intentionally retained rather than exposing three
+channels with no reliable route identity. The per-pipe vblank semaphore work is
+necessary infrastructure, but is not sufficient to establish independent
+simultaneous sprite ownership.
+

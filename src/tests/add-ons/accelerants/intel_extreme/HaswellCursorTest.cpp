@@ -78,11 +78,9 @@ main()
 	CHECK("reject cursor surface not 64KiB aligned",
 		!haswell_cursor_validate_surface(0x12341000, 24576));
 	CHECK("reject surface without two guard PTEs",
-		!haswell_cursor_validate_surface(0x12340000, 16384));
-	CHECK("reject 4KiB-only aligned cursor base",
-		!haswell_cursor_validate_surface(0x12341000, 24576));
+		!haswell_cursor_validate_surface(0x12340000, 24575));
 	CHECK("reject address above 32-bit graphics address space",
-		!haswell_cursor_validate_surface(0x100000000ULL, 16384));
+		!haswell_cursor_validate_surface(0x100000000ULL, 24576));
 
 	if (sFailures != 0) {
 		printf("%d Haswell cursor test(s) failed\n", sFailures);

@@ -1119,7 +1119,7 @@ intel_extreme_uninit(intel_info &info)
 		status_t lockStatus = acquire_lock(&info.shared_info->engine_lock);
 		if (lockStatus != B_OK) {
 			ERROR("Unable to acquire Haswell BCS engine lock during teardown; "
-				"pinning GGTT aperture and shared/register areas\\n");
+				"pinning GGTT aperture and shared/register areas\n");
 			info.aperture_pinned = true;
 			return;
 		}
@@ -1135,7 +1135,7 @@ intel_extreme_uninit(intel_info &info)
 		// aperture and its mappings. Do not recycle any allocation it contains.
 		if (!completed) {
 			ERROR("Haswell BCS completion unconfirmed; pinning GGTT aperture "
-				"and shared/register areas until reset or power-cycle\\n");
+				"and shared/register areas until reset or power-cycle\n");
 			info.aperture_pinned = true;
 			return;
 		}

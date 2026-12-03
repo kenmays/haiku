@@ -279,7 +279,11 @@ get_2d_ring_buffer()
 	intel_shared_info& info = *gInfo->shared_info;
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
 		ring_buffer& blitter = info.blitter_ring_buffer;
-		if (blitter.base == NULL || blitter.size == 0)
+		if (blitter.base == NULL || blitter.size == 0
+			|| !info.blitter_sync_page_allocated
+			|| info.blitter_sync_page_offset == 0
+			|| info.blitter_sync_page_offset > info.graphics_memory_size
+				- sizeof(uint64))
 			return NULL;
 		return &blitter;
 	}

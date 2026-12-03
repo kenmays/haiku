@@ -162,14 +162,14 @@ The Haswell Gen7.5 sprite-plane control format field documents packed YUV 4:2:2,
 
 The code has not been built with Haiku Jam or run on an HD Graphics 4600.
 The Haswell MI_FLUSH_DW packet and GGTT post-sync destination now follow the
-Haswell Volume 2b command-reference definition (BlitterCS, immediate QWord
-write). The scratch-page token protocol and fail-stop timeout path are
+Haswell Volume 2b command-reference definition (BlitterCS, ordered immediate
+DWord writes). The scratch-page token protocol and fail-stop timeout path are
 implemented in source, but command acceptance, CPU visibility, overlap
 behavior, and actual BLT completion remain unverified on hardware. A timed-out
 BCS ring is disabled until driver reinitialization; a full hardware reset and
 recovery sequence is not implemented. The new
 `HaswellBlitterFenceTest` target checks the MI_FLUSH_DW header, GGTT address
-encoding, immediate QWord payload, packet size, and alignment. The new
+encoding, immediate DWord payloads, packet size, and ring alignment. The new
 `HaswellBlitterValidationTest` target checks supported surface formats,
 pitch/aperture bounds, rectangle edges, copy bounds, and overlap pitch rules.
 Neither test target has yet been run in a Haiku build environment.
@@ -1016,13 +1016,13 @@ These are software-side safety corrections; they do not establish that the BCS c
 
 ### BCS completion fence and shared-page lifetime
 
-Haswell BCS completion uses a dedicated GGTT-visible scratch page allocated by the kernel driver. Each release/get-sync-token operation appends two four-DWORD MI_FLUSH_DW packets. Both use Post-Sync Operation = Write Immediate Data, DWord Length = 1, and GGTT destination-address type. The first writes the low 32 bits of the monotonic sequence to scratch offset +0; the second writes the high 32 bits to offset +8. Both destination addresses are QWord-aligned and satisfy Haswell's requirement that address bit 5 be zero. Each packet's four-DWORD layout is compile-time checked.
+Haswell BCS completion uses a dedicated GGTT-visible scratch page allocated by the kernel driver. Each release/get-sync-token operation appends two three-DWord MI_FLUSH_DW packets. Both use Post-Sync Operation = Write Immediate Data, DWord Length = 1, and the GGTT destination-address selector in DW1 bit 2. The first writes the low 32 bits of the monotonic sequence to scratch offset +0; the second writes the high 32 bits to offset +8. Both destination addresses are QWord-aligned and satisfy Haswell's requirement that address bit 5 be zero. The command queue appends one NOOP after each three-DWord packet to maintain its eight-byte ring alignment; a compile-time assertion checks the packet layout.
 
 The low DWORD is written first and the high DWORD second. Since BCS processes the commands in order and MI_FLUSH_DW pauses the parser until pending drawing work is complete, observing the new high DWORD means the preceding low-DWORD store and all earlier BLT work have completed. If a 64-bit sequence crosses a low-DWORD rollover while the CPU samples it, high/low/high polling either detects the changed high DWORD and retries, or observes the old high DWORD with a newer low DWORD—a conservative value that cannot signal the new epoch as complete. This avoids requiring an atomic 64-bit CPU load or assuming an atomic 64-bit device store on 32-bit Haiku.
 
 The sequence is allocated while holding the BCS ring lock and published with the command tail. This lock ordering prevents a token reader from observing a sequence before both fence packets are visible to the command streamer. sync_to_token() validates the engine ID and that the requested sequence has actually been submitted, then polls the two scratch DWORDs until the requested sequence or a later sequence is visible, or the one-second timeout expires.
 
-The packet format is based on the Haswell Volume 2b command-reference entry for MI_FLUSH_DW (BlitterCS source, DWord/QWord length, destination address type, and immediate data), not on a later-generation PRM. The Haswell PRM states that the parser pauses until pending drawing operations have completed and that a completed post-sync store provides CPU-visible graphics-memory coherence when the relevant cache flush is not inhibited.
+The packet format is based on the Haswell Volume 2b command-reference entry for MI_FLUSH_DW (BlitterCS source, DWord/QWord length, DW1 destination-address selector, and immediate data), not on a later-generation PRM. The Haswell PRM states that the parser pauses until pending drawing operations have completed and that a completed post-sync store provides CPU-visible graphics-memory coherence when the relevant cache flush is not inhibited.
 
 The scratch page is allocated from the same GART aperture as the BCS ring, recorded in shared_info by aperture-relative offset, and zero-initialized before the accelerant can submit work. It is not freed by an individual accelerant clone: it remains pinned for the entire aperture lifetime so every clone sees the same completion record. Primary accelerant teardown serializes against engine users, submits and waits for a final fence, and then disables the BCS ring. Kernel driver teardown disables the BCS ring again before unmapping the aperture, which releases the ring and scratch allocation together. If scratch allocation or address validation fails during initialization, the BCS ring allocation is released and the engine is not exposed.
 

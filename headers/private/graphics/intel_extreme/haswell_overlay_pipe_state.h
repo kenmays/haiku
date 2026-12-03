@@ -14,6 +14,7 @@ enum haswell_overlay_pipe_state {
 	HASWELL_OVERLAY_PIPE_FREE = 0,
 	HASWELL_OVERLAY_PIPE_ALLOCATED,
 	HASWELL_OVERLAY_PIPE_BUFFER_BOUND,
+	HASWELL_OVERLAY_PIPE_PROGRAMMING,
 	HASWELL_OVERLAY_PIPE_ACTIVE,
 	HASWELL_OVERLAY_PIPE_RETIRING,
 	HASWELL_OVERLAY_PIPE_PINNED
@@ -136,6 +137,103 @@ haswell_overlay_pipe_unbind_buffer(haswell_overlay_pipe_record& record,
 	record.stride = 0;
 	record.retired_surface = 0;
 	record.state = HASWELL_OVERLAY_PIPE_ALLOCATED;
+	return true;
+}
+
+
+/*
+ * Move a bound allocation into the programming phase before the first
+ * sprite-register write. The pending surface is the aperture-relative
+ * address that will be written to SPR_SURF.
+ */
+inline bool
+haswell_overlay_pipe_begin_programming(haswell_overlay_pipe_record& record,
+	uint32 pipe, uint64 token)
+{
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token)
+		|| record.state != HASWELL_OVERLAY_PIPE_BUFFER_BOUND
+		|| record.buffer_base == 0 || record.buffer_size == 0
+		|| record.pending_surface != 0)
+		return false;
+
+	record.pending_surface = record.buffer_offset;
+	record.state = HASWELL_OVERLAY_PIPE_PROGRAMMING;
+	return true;
+}
+
+
+/*
+ * Publish ACTIVE only after the caller has read back the staged and live
+ * surface registers and proved both identify the requested allocation.
+ */
+inline bool
+haswell_overlay_pipe_publish_active(haswell_overlay_pipe_record& record,
+	uint32 pipe, uint64 token, uint32 stagedSurface, uint32 liveSurface)
+{
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token)
+		|| record.state != HASWELL_OVERLAY_PIPE_PROGRAMMING
+		|| record.pending_surface == 0
+		|| stagedSurface != record.pending_surface
+		|| liveSurface != record.pending_surface)
+		return false;
+
+	record.pending_surface = 0;
+	record.state = HASWELL_OVERLAY_PIPE_ACTIVE;
+	return true;
+}
+
+
+/* Mark retirement before arming a disable update at vblank. */
+inline bool
+haswell_overlay_pipe_begin_retirement(haswell_overlay_pipe_record& record,
+	uint32 pipe, uint64 token)
+{
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token)
+		|| record.state != HASWELL_OVERLAY_PIPE_ACTIVE
+		|| record.buffer_base == 0 || record.buffer_size == 0)
+		return false;
+
+	record.retired_surface = record.buffer_offset;
+	record.pending_surface = 0;
+	record.state = HASWELL_OVERLAY_PIPE_RETIRING;
+	return true;
+}
+
+
+/*
+ * Drop this pipe's buffer reference only after staged and live SPR_SURF are
+ * both zero. A different pipe may continue referencing the same allocation.
+ */
+inline bool
+haswell_overlay_pipe_complete_retirement(
+	haswell_overlay_pipe_record& record, uint32 pipe, uint64 token,
+	uint32 stagedSurface, uint32 liveSurface)
+{
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token)
+		|| record.state != HASWELL_OVERLAY_PIPE_RETIRING
+		|| stagedSurface != 0 || liveSurface != 0)
+		return false;
+
+	record.buffer_base = 0;
+	record.buffer_offset = 0;
+	record.buffer_size = 0;
+	record.stride = 0;
+	record.pending_surface = 0;
+	record.retired_surface = 0;
+	record.state = HASWELL_OVERLAY_PIPE_ALLOCATED;
+	return true;
+}
+
+
+/* Preserve all references when a hardware fetch/latch result is uncertain. */
+inline bool
+haswell_overlay_pipe_pin(haswell_overlay_pipe_record& record,
+	uint32 pipe, uint64 token)
+{
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token))
+		return false;
+
+	record.state = HASWELL_OVERLAY_PIPE_PINNED;
 	return true;
 }
 

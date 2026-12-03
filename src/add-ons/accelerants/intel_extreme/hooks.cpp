@@ -77,7 +77,13 @@ get_accelerant_hook(uint32 feature, void* data)
 		case B_SET_DPMS_MODE:
 			return (void*)intel_set_dpms_mode;
 
-		/* cursor managment */
+		/* cursor management */
+		case B_SET_CURSOR_BITMAP:
+			if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+				&& gInfo->shared_info->cursor_memory != NULL)
+				return (void*)intel_set_cursor_bitmap;
+			return NULL;
+
 		case B_SET_CURSOR_SHAPE:
 			if (gInfo->shared_info->cursor_memory != NULL)
 				return (void*)intel_set_cursor_shape;

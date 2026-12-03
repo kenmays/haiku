@@ -285,7 +285,7 @@ wait_for_haswell_bcs_retirement(intel_info& info)
 		return B_NOT_SUPPORTED;
 	}
 
-	const uint64 target = shared.blitter_sync_sequence;
+	const uint64 target = info.bcs_submitted_sequence;
 	if (target == 0)
 		return B_OK;
 
@@ -410,6 +410,28 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 			}
 
 			return intel_free_memory(*info, freeMemory.buffer_base);
+		}
+
+		case INTEL_PUBLISH_BCS_SEQUENCE:
+		{
+			intel_publish_bcs_sequence publish;
+			if (user_memcpy(&publish, buffer, sizeof(publish)) < B_OK)
+				return B_BAD_ADDRESS;
+			if (publish.magic != INTEL_PRIVATE_DATA_MAGIC)
+				return B_BAD_VALUE;
+			if (!info->device_type.InGroup(INTEL_GROUP_HAS))
+				return B_NOT_SUPPORTED;
+			// The BCS ring lock serializes publishers. Requiring the exact next
+			// value prevents a client from lowering or skipping the kernel fence
+			// high-water mark. A forged forward publication can only fail closed
+			// by waiting for a fence that hardware never writes.
+			if (publish.sequence == 0
+				|| publish.sequence != info->bcs_submitted_sequence + 1) {
+				ERROR("rejecting non-monotonic BCS sequence publication\\n");
+				return B_BAD_VALUE;
+			}
+			info->bcs_submitted_sequence = publish.sequence;
+			return B_OK;
 		}
 
 		case INTEL_GET_BRIGHTNESS_LEGACY:

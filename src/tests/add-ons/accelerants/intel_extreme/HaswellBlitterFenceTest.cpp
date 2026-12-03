@@ -23,6 +23,17 @@ static int32 sFailures = 0;
 int
 main()
 {
+	CHECK("QWord-aligned GGTT offset is valid",
+		intel_haswell_bcs_fence_address_valid(0x1000));
+	CHECK("zero GGTT offset is rejected",
+		!intel_haswell_bcs_fence_address_valid(0));
+	CHECK("non-QWord-aligned GGTT offset is rejected",
+		!intel_haswell_bcs_fence_address_valid(0x1004));
+	CHECK("Haswell address bit 5 must be clear",
+		!intel_haswell_bcs_fence_address_valid(0x1020));
+	CHECK("next valid QWord/cache-line offset is accepted",
+		intel_haswell_bcs_fence_address_valid(0x1040));
+
 	mi_flush_dw_command packet(0x12345000, 0x1122334455667788ULL);
 
 	CHECK("Haswell MI_FLUSH_DW opcode and QWord length",

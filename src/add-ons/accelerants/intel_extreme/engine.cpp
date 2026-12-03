@@ -50,6 +50,13 @@ QueueCommands::QueueCommands(ring_buffer &ring)
 	}
 
 	fLockAcquired = true;
+	if (&fRingBuffer == &gInfo->shared_info->blitter_ring_buffer
+		&& gInfo->shared_info->blitter_ring_failed) {
+		release_lock(&fRingBuffer.lock);
+		fLockAcquired = false;
+		fFailed = true;
+		return;
+	}
 	fOriginalPosition = fRingBuffer.position;
 	fOriginalSpaceLeft = fRingBuffer.space_left;
 }
@@ -396,13 +403,15 @@ static void
 disable_haswell_blitter(ring_buffer& ring)
 {
 	intel_shared_info& info = *gInfo->shared_info;
+	// Block new QueueCommands owners before waiting for the current owner to
+	// release the ring lock.
+	info.blitter_ring_failed = true;
 	if (acquire_lock(&ring.lock) != B_OK)
 		return;
 
 	// Fail closed instead of allowing later submissions to reuse a ring
 	// whose completion record did not advance.
 	write32(ring.register_base + RING_BUFFER_CONTROL, 0);
-	info.blitter_ring_failed = true;
 	release_lock(&ring.lock);
 }
 

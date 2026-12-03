@@ -863,7 +863,7 @@ intel_extreme_init(intel_info &info)
 		if (cursorStatus == B_OK) {
 			if (haswellCursor) {
 				if (cursorAllocationBase < info.aperture_base) {
-					ERROR("invalid Haswell cursor allocation address\\n");
+					ERROR("invalid Haswell cursor allocation address\n");
 				} else {
 					addr_t allocationOffset = cursorAllocationBase
 						- info.aperture_base;
@@ -883,7 +883,7 @@ intel_extreme_init(intel_info &info)
 						info.shared_info->cursor_memory
 							= (uint8*)(info.aperture_base + cursorOffset);
 					} else {
-						ERROR("unable to align Haswell cursor surface in GGTT aperture\\n");
+						ERROR("unable to align Haswell cursor surface in GGTT aperture\n");
 					}
 				}
 			} else {

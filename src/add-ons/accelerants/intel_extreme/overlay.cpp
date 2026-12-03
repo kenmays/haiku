@@ -662,14 +662,14 @@ intel_get_overlay_constraints(const display_mode* mode,
 
 
 /*
- * The pipe-qualified extension is reserved in the private overlay ABI, but
- * its per-pipe token registry and independent sprite lifecycles are not yet
- * implemented. Report version zero so clients cannot mistake reserved hook
- * identifiers for working concurrent-plane support.
+ * The pipe-qualified implementation now has internal token, buffer-binding,
+ * configure, hide, and retirement paths. Keep the advertised ABI version at
+ * zero until the hook table integration, full PRM audit, build/test matrix,
+ * and physical A/B/C hardware validation are complete. Internal entry points
+ * are not a promise of a supported client ABI.
  */
 // Pipe-token reservation is deliberately separate from the legacy overlay
-// token. It does not program hardware; configure/hide/retirement must be
-// completed before this reservation API can be exposed to clients.
+// token and never changes the legacy single-overlay contract.
 haswell_overlay_token
 intel_haswell_allocate_pipe_overlay(haswell_overlay_pipe pipe)
 {

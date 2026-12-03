@@ -71,6 +71,15 @@ main()
 				== HASWELL_SPRITE_FORMAT_RGBX8888
 			&& (program.control & HASWELL_SPRITE_RGB_ORDER_RGBX) == 0);
 
+	CHECK("B_RGB32 uses BGRX byte order",
+		haswell_get_sprite_format_for_color_space(B_RGB32, mapping)
+			&& mapping.bytes_per_pixel == 4 && !mapping.rgb_order_rgbx);
+
+	CHECK("RGB input leaves YUV CSC controls at bypass defaults",
+		(program.control & HASWELL_SPRITE_YUV_TO_RGB_CSC_DISABLE) == 0
+			&& (program.control & HASWELL_SPRITE_YUV_TO_RGB_CSC_FORMAT_BT709)
+				== 0);
+
 	descriptor.allocation_size = 640 * 480 * 2;
 	descriptor.stride = 1280;
 	CHECK("build program directly from B_YCbCr422",
@@ -80,6 +89,17 @@ main()
 				== HASWELL_SPRITE_FORMAT_YUV422
 			&& (program.control & HASWELL_SPRITE_YUV_ORDER_MASK)
 				== HASWELL_SPRITE_YUV_ORDER_YUYV);
+
+	CHECK("B_YCbCr422 uses Y0 Cb Y1 Cr packed YUYV order",
+		haswell_get_sprite_format_for_color_space(B_YCbCr422, mapping)
+			&& mapping.bytes_per_pixel == 2
+			&& mapping.yuv_order == HASWELL_SPRITE_YUV_ORDER_YUYV);
+
+	CHECK("YUV defaults to limited-range BT.601 conversion",
+		(program.control & HASWELL_SPRITE_YUV_RANGE_CORRECTION_DISABLE) == 0
+			&& (program.control & HASWELL_SPRITE_YUV_TO_RGB_CSC_DISABLE) == 0
+			&& (program.control & HASWELL_SPRITE_YUV_TO_RGB_CSC_FORMAT_BT709)
+				== 0);
 
 	CHECK("reject unsupported color space in program builder",
 		haswell_build_sprite_program_for_color_space(INTEL_PIPE_A,

@@ -117,7 +117,7 @@ haswell_build_sprite_program(pipe_index pipe,
 	}
 
 	uint32 control = HASWELL_SPRITE_ENABLE
-		| HASWELL_SPRITE_GAMMA_ENABLE
+		| HASWELL_SPRITE_PIPE_GAMMA_ENABLE
 		| HASWELL_SPRITE_PIPE_CSC_ENABLE;
 
 	switch (descriptor.format) {

@@ -751,16 +751,31 @@ intel_extreme_init(intel_info &info)
 			// QWord-aligned scratch location. Keep this allocation for the
 			// lifetime of the aperture mapping.
 			addr_t syncPageBase = 0;
-			if (intel_allocate_memory(info, B_PAGE_SIZE, B_PAGE_SIZE, 0,
-					&syncPageBase) == B_OK) {
-				info.shared_info->blitter_sync_page_offset
-					= syncPageBase - info.aperture_base;
+			status_t syncStatus = intel_allocate_memory(info, B_PAGE_SIZE,
+				B_PAGE_SIZE, 0, &syncPageBase);
+			bool syncPageValid = false;
+			uint32 syncPageOffset = 0;
+			if (syncStatus == B_OK && syncPageBase >= info.aperture_base) {
+				addr_t offset = syncPageBase - info.aperture_base;
+				syncPageValid = offset <= UINT32_MAX
+					&& (offset & 0x27) == 0;
+				if (syncPageValid)
+					syncPageOffset = (uint32)offset;
+			}
+
+			if (syncPageValid) {
+				info.shared_info->blitter_sync_page_offset = syncPageOffset;
 				info.shared_info->blitter_sync_page_allocated = true;
 				info.shared_info->blitter_sync_sequence = 0;
+				// The allocation is page-aligned, so the QWord is aligned
+				// and its Haswell address bit 5 is clear.
 				*(volatile uint64*)syncPageBase = 0;
 			} else {
-				// Do not leave an allocated-looking ring for which the
-				// accelerant cannot initialize the matching lock.
+				if (syncStatus == B_OK)
+					intel_free_memory(info, syncPageBase);
+				// The ring and fence record are a single capability. Do not
+				// retain the ring if its completion storage is unavailable.
+				intel_free_memory(info, (addr_t)blitter.base);
 				blitter.base = NULL;
 				blitter.register_base = 0;
 				blitter.size = 0;

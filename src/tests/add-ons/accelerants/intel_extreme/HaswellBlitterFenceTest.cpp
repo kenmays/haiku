@@ -14,7 +14,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\n", name); \
+			printf("FAIL: %s\\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -31,38 +31,36 @@ main()
 		!intel_haswell_bcs_fence_address_valid(0x1004));
 	CHECK("Haswell address bit 5 must be clear",
 		!intel_haswell_bcs_fence_address_valid(0x1020));
-	CHECK("next valid QWord/cache-line offset is accepted",
-		intel_haswell_bcs_fence_address_valid(0x1040));
+	CHECK("second DWORD slot remains QWord aligned",
+		intel_haswell_bcs_fence_address_valid(0x1008));
 
-	mi_flush_dw_command packet(0x12345000, 0x1122334455667788ULL);
+	mi_flush_dw_dword_command lowFence(0x12345000, 0x55667788);
+	mi_flush_dw_dword_command highFence(0x12345008, 0x11223344);
 
-	CHECK("Haswell MI_FLUSH_DW opcode and QWord length",
-		packet.opcode == 0x13004002);
-	CHECK("DW1 contains QWord-aligned GGTT address and selector",
-		packet.address == (0x12345000 | (1 << 2))
-			&& (packet.address & 0x3) == 0);
-	CHECK("QWord low immediate data",
-		packet.data_low == 0x55667788);
-	CHECK("QWord high immediate data",
-		packet.data_high == 0x11223344);
-	CHECK("packet is four DWords",
-		sizeof(packet) == 4 * sizeof(uint32));
-	CHECK("packet size is 8-byte aligned",
-		(sizeof(packet) & 0x7) == 0);
-
-	mi_flush_dw_command alignedPacket(0x12345007, 0x89abcdef);
-	CHECK("destination is rounded to QWord boundary and selects GGTT",
-		alignedPacket.address == (0x12345000 | (1 << 2)));
-	CHECK("32-bit sequence has zero high immediate DWord",
-		alignedPacket.data_low == 0x89abcdef
-			&& alignedPacket.data_high == 0);
+	CHECK("MI_FLUSH_DW uses immediate DWord post-sync and DWord length 1",
+		lowFence.opcode == 0x13004001
+			&& highFence.opcode == 0x13004001);
+	CHECK("low sequence DWORD targets the first GGTT slot",
+		lowFence.address == 0x12345000
+			&& lowFence.destination_address_type == 1
+			&& lowFence.data == 0x55667788);
+	CHECK("high sequence DWORD targets the second GGTT slot",
+		highFence.address == 0x12345008
+			&& highFence.destination_address_type == 1
+			&& highFence.data == 0x11223344);
+	CHECK("each DWord MI_FLUSH_DW packet is four DWORDs",
+		sizeof(lowFence) == 4 * sizeof(uint32)
+			&& sizeof(highFence) == 4 * sizeof(uint32));
+	CHECK("each fence packet preserves ring QWord alignment",
+		(sizeof(lowFence) & 0x7) == 0
+			&& (sizeof(highFence) & 0x7) == 0);
 
 	if (sFailures != 0) {
-		printf("%" B_PRId32 " Haswell BCS fence test(s) failed\n",
+		printf("%" B_PRId32 " Haswell BCS fence test(s) failed\\n",
 			sFailures);
 		return 1;
 	}
 
-	printf("Haswell BCS fence packet tests passed\n");
+	printf("Haswell BCS fence packet tests passed\\n");
 	return 0;
 }

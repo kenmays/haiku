@@ -27,6 +27,8 @@ class QueueCommands {
 		void PutFlush();
 		void PutWaitFor(uint32 event);
 		void PutOverlayFlip(uint32 code, bool updateCoefficients);
+		// Pad and validate a batch before its caller publishes associated state.
+		bool Finish();
 
 		void MakeSpace(uint32 size);
 		void Write(uint32 data);

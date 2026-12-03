@@ -769,9 +769,11 @@ intel_extreme_init(intel_info &info)
 			uint32 syncPageOffset = 0;
 			if (syncStatus == B_OK && syncPageBase >= info.aperture_base) {
 				addr_t offset = syncPageBase - info.aperture_base;
-				syncPageValid = offset <= UINT32_MAX
+				syncPageValid = offset <= UINT32_MAX - 8
 					&& intel_haswell_bcs_fence_address_valid(
-						(uint32)offset);
+						(uint32)offset)
+					&& intel_haswell_bcs_fence_address_valid(
+						(uint32)offset + 8);
 				if (syncPageValid)
 					syncPageOffset = (uint32)offset;
 			}
@@ -782,7 +784,10 @@ intel_extreme_init(intel_info &info)
 				info.shared_info->blitter_sync_sequence = 0;
 				// The allocation is page-aligned, so the QWord is aligned
 				// and its Haswell address bit 5 is clear.
-				*(volatile uint64*)syncPageBase = 0;
+				volatile uint32* syncWords
+					= (volatile uint32*)syncPageBase;
+				syncWords[0] = 0;
+				syncWords[2] = 0;
 			} else {
 				if (syncStatus == B_OK)
 					intel_free_memory(info, syncPageBase);

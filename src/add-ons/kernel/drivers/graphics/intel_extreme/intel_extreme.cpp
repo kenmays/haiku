@@ -731,6 +731,12 @@ intel_extreme_init(intel_info &info)
 	// write combining...
 
 	ring_buffer &primary = info.shared_info->primary_ring_buffer;
+	primary.base = NULL;
+	primary.register_base = 0;
+	primary.offset = 0;
+	primary.size = 0;
+	primary.position = 0;
+	primary.space_left = 0;
 	if (intel_allocate_memory(info, 16 * B_PAGE_SIZE, 0, 0,
 			(addr_t*)&primary.base) == B_OK) {
 		primary.register_base = INTEL_PRIMARY_RING_BUFFER;
@@ -741,6 +747,12 @@ intel_extreme_init(intel_info &info)
 	// Haswell's BCS is independent of the render command streamer.
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
 		ring_buffer &blitter = info.shared_info->blitter_ring_buffer;
+		blitter.base = NULL;
+		blitter.register_base = 0;
+		blitter.offset = 0;
+		blitter.size = 0;
+		blitter.position = 0;
+		blitter.space_left = 0;
 		if (intel_allocate_memory(info, 16 * B_PAGE_SIZE, 0, 0,
 				(addr_t*)&blitter.base) == B_OK) {
 			blitter.register_base = INTEL_BLITTER_RING_BUFFER;

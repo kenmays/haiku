@@ -284,6 +284,23 @@ wait_for_vblank(void)
 }
 
 
+status_t
+wait_for_pipe_vblank(pipe_index pipe)
+{
+	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
+		return B_BAD_VALUE;
+
+	sem_id sem = gInfo->shared_info->haswell_pipe_vblank_sem[
+		pipe - INTEL_PIPE_A];
+	if (sem < B_OK)
+		return B_NO_INIT;
+
+	// This semaphore is signalled only by the matching pipe's interrupt.
+	// The timeout remains bounded for DPMS-off and lost-interrupt cases.
+	return acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 21000);
+}
+
+
 //	#pragma mark -
 
 

@@ -108,27 +108,26 @@ struct xy_color_blit_command : xy_command {
 };
 
 
-// Haswell BCS completion fence. Two ordered MI_FLUSH_DW DWord writes
-// publish the low and high halves separately. Both destination addresses
-// remain QWord-aligned; the high half is written only after the low half.
+// Haswell BCS completion fence. Publish the low and high sequence DWords
+// with ordered MI_FLUSH_DW writes. DW1 carries GraphicsAddress[31:3] and
+// the GGTT destination-address selector in bit 2.
 struct mi_flush_dw_dword_command : command {
 	uint32	address;
-	uint32	destination_address_type;
 	uint32	data;
 
 	mi_flush_dw_dword_command(uint32 destination, uint32 value)
 	{
-		// Haswell PRM Vol. 2b, MI_FLUSH_DW (BlitterCS), pp. 266-268:
+		// Haswell PRM Vol. 2b, MI_FLUSH_DW (BlitterCS), pp. 266-269:
 		// Post-Sync Operation = Write Immediate Data; DWord Length = 1.
+		// The QueueCommands writer appends a NOOP to preserve 8-byte alignment.
 		opcode = 0x13004001;
-		address = destination & 0xfffffff8;
-		destination_address_type = 1; // GGTT
+		address = (destination & 0xfffffff8) | (1 << 2);
 		data = value;
 	}
 };
 
-static_assert(sizeof(mi_flush_dw_dword_command) == 4 * sizeof(uint32),
-	"Haswell MI_FLUSH_DW DWord fence must be exactly four DWords");
+static_assert(sizeof(mi_flush_dw_dword_command) == 3 * sizeof(uint32),
+	"Haswell MI_FLUSH_DW DWord fence must be exactly three DWords");
 
 struct xy_setup_mono_pattern_command : xy_command {
 	uint32	background_color;

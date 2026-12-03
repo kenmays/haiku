@@ -601,6 +601,10 @@ status_t
 intel_extreme_init(intel_info &info)
 {
 	CALLED();
+	// Do not remap/reuse storage whose prior BCS execution state is unknown.
+	if (info.aperture_pinned)
+		return B_BUSY;
+
 	info.aperture = gGART->map_aperture(info.pci->bus, info.pci->device,
 		info.pci->function, 0, &info.aperture_base);
 	if (info.aperture < B_OK) {
@@ -1041,6 +1045,42 @@ intel_extreme_init(intel_info &info)
 }
 
 
+// Only the hardware-written BCS post-sync record proves that all commands
+// before the last submitted fence have completed. Ring disable/HEAD==TAIL do
+// not provide this guarantee.
+static bool
+haswell_bcs_completion_confirmed(const intel_info& info)
+{
+	const intel_shared_info& shared = *info.shared_info;
+	if (!shared.blitter_sync_page_allocated
+		|| shared.graphics_memory == NULL
+		|| shared.graphics_memory_size < 16
+		|| shared.blitter_sync_page_offset > shared.graphics_memory_size - 16) {
+		return false;
+	}
+
+	const uint64 submitted = shared.blitter_sync_sequence;
+	if (submitted == 0)
+		return true;
+
+	volatile const uint32* words = (volatile const uint32*)(
+		shared.graphics_memory + shared.blitter_sync_page_offset);
+	for (uint32 attempt = 0; attempt < 8; attempt++) {
+		uint32 highBefore = words[2];
+		uint32 low = words[0];
+		uint32 highAfter = words[2];
+		if (highBefore != highAfter)
+			continue;
+
+		uint64 completed = ((uint64)highAfter << 32) | low;
+		return completed >= submitted;
+	}
+
+	// An unstable/torn sample is uncertainty, never permission to free.
+	return false;
+}
+
+
 void
 intel_extreme_uninit(intel_info &info)
 {
@@ -1071,14 +1111,21 @@ intel_extreme_uninit(intel_info &info)
 		}
 	}
 
-	// The BCS ring and its MI_FLUSH_DW completion page are both allocated
-	// from this aperture. Stop further ring fetches before the aperture (and
-	// therefore the GGTT backing allocations) is released.
+	// Disabling BCS is not proof that already-issued commands completed.
+	// If the post-sync record cannot prove completion, pin the entire GGTT
+	// aperture and its mappings. Do not recycle any allocation it contains.
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)
 		&& info.shared_info->blitter_ring_buffer.register_base != 0) {
+		bool completed = haswell_bcs_completion_confirmed(info);
 		uint32 control = INTEL_BLITTER_RING_BUFFER + RING_BUFFER_CONTROL;
 		write32(info, control, 0);
 		(void)read32(info, control);
+		if (!completed) {
+			ERROR("Haswell BCS completion unconfirmed; pinning GGTT aperture "
+				"and shared/register areas until reset or power-cycle\\n");
+			info.aperture_pinned = true;
+			return;
+		}
 	}
 
 	gGART->unmap_aperture(info.aperture);

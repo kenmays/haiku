@@ -2397,6 +2397,11 @@ DigitalDisplayInterface::SetPipe(Pipe* pipe)
 		}
 
 		uint32 function = read32(functionRegister);
+		bool routeMatches = (function & routeMask) == routeValue;
+		// Both A_ON and A_ONOFF select Pipe A for the eDP transcoder.
+		if (edp && pipe->Index() == INTEL_PIPE_A
+			&& (function & routeMask) == PIPE_DDI_EDP_INPUT_A_ON)
+			routeMatches = true;
 		if (!edp) {
 			// MST is not implemented by this accelerant. Refuse an ambiguous
 			// multi-transcoder assignment to one DDI port.
@@ -2414,14 +2419,13 @@ DigitalDisplayInterface::SetPipe(Pipe* pipe)
 				}
 			}
 		}
-		if ((function & PIPE_DDI_FUNC_CTL_ENABLE) != 0
-			&& (function & routeMask) != routeValue) {
+		if ((function & PIPE_DDI_FUNC_CTL_ENABLE) != 0 && !routeMatches) {
 				ERROR("%s: DDI %d is active on a different transcoder route\n",
 					__func__, PortIndex());
 				return B_BUSY;
 		}
 
-		if ((function & routeMask) != routeValue) {
+		if (!routeMatches) {
 			if (pipe->IsEnabled()) {
 				ERROR("%s: Refusing to reroute enabled pipe %d\n", __func__,
 					pipe->Index());
@@ -2976,7 +2980,11 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 					return B_NOT_SUPPORTED;
 			}
 		}
-		if ((function & routeMask) != expectedRoute) {
+		bool routeMatches = (function & routeMask) == expectedRoute;
+		if (PortIndex() == INTEL_PORT_A && fPipe->Index() == INTEL_PIPE_A
+			&& (function & routeMask) == PIPE_DDI_EDP_INPUT_A_ON)
+			routeMatches = true;
+		if (!routeMatches) {
 			ERROR("%s: Haswell transcoder route changed during modeset\n", __func__);
 			return B_BAD_DATA;
 		}

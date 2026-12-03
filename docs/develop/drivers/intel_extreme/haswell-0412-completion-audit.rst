@@ -330,3 +330,41 @@ The highest-risk validation blockers are real BCS pixel/fence/lifetime testing,
 display link and plane validation, and cursor/sprite retirement under mode changes.
 No build, test binary, or physical 8086:0412 hardware test was performed as part
 of this source audit.
+
+
+Implementation update - modesetting and DDI routing
+----------------------------------------------------
+
+Commits through 15975164d0f568105c6084e64270bc7c4c362cee:
+
+* Haswell DDI SetPipe now programs and reads back the per-transcoder DDI
+  selection for ports B/C/D/E, and the dedicated eDP input selection for DDI A.
+* PipePreference decodes the eDP input selector rather than treating the eDP
+  transcoder's ignored DDI port-select field as a normal route.
+* DDI A modesetting now addresses the dedicated eDP transcoder timing and M/N
+  registers, independent of the source pipe.
+* Haswell port clock selection is checked for a live LCPLL/SPLL/WRPLL source.
+  For non-eDP routes, the matching A/B/C TRANS_CLK_SEL register is programmed
+  and verified against the selected DDI port. Live route changes fail with
+  B_BUSY. MST-style sharing is rejected because MST is not implemented.
+* DDI modesetting checks the transcoder route, function enable, port clock,
+  transcoder clock selection, and DDI buffer enable before proceeding. An
+  inactive BIOS-preconfigured route returns an error instead of a false B_OK.
+* The DDI M/N helper's status is propagated.
+* The modeset loop now propagates port errors, rejects a modeset when no
+  connected output accepts it, restores the previous mode and framebuffer on
+  confirmed rollback, and retains allocations if rollback cannot be confirmed.
+  Early allocation/validation failures restore DPMS and cursor state.
+
+Still outstanding:
+* Haswell cold-start PLL allocation/programming is not implemented. The current
+  Haswell path still calculates WRPLL dividers without programming a WRPLL or
+  selecting a new port PLL. It relies on an already enabled BIOS/firmware port
+  clock and fails closed if no usable clock source is present.
+* DDI_BUF_CTL enable sequencing, DisplayPort AUX link training/retraining,
+  HDMI buffer/transmitter programming, panel power sequencing, and full
+  transcoder/pipe enable ordering remain incomplete. The new checks intentionally
+  do not claim these paths are implemented.
+* No build, test binary, runtime, or physical 8086:0412 validation was performed
+  for these changes. Register programming and rollback behavior still require
+  build/test review and hardware testing.

@@ -171,6 +171,10 @@ intel_haswell_cursor_restore(void)
 	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
 		return B_NOT_SUPPORTED;
 
+	status_t powerStatus = intel_haswell_acquire_display_power_well();
+	if (powerStatus != B_OK)
+		return powerStatus;
+
 	uint32 graphicsAddress = 0;
 	if (sharedInfo.cursor_memory != NULL) {
 		status_t surfaceStatus = get_haswell_cursor_surface(graphicsAddress);

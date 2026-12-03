@@ -110,6 +110,7 @@ extern void set_display_power_mode(uint32 mode);
 // engine.cpp
 extern void uninit_ring_buffer(ring_buffer &ringBuffer);
 extern void setup_ring_buffer(ring_buffer &ringBuffer, const char* name);
+extern void intel_wait_engine_idle(void);
 
 // modes.cpp
 extern status_t wait_for_vblank(void);

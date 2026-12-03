@@ -652,6 +652,23 @@ intel_get_overlay_constraints(const display_mode* mode,
 }
 
 
+/*
+ * The pipe-qualified extension is reserved in the private overlay ABI, but
+ * its per-pipe token registry and independent sprite lifecycles are not yet
+ * implemented. Report version zero so clients cannot mistake reserved hook
+ * identifiers for working concurrent-plane support.
+ */
+uint32
+intel_haswell_overlay_extension_version(void)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL
+		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return B_HASWELL_OVERLAY_EXTENSION_VERSION_NONE;
+
+	return B_HASWELL_OVERLAY_EXTENSION_VERSION_NONE;
+}
+
+
 overlay_token
 intel_allocate_overlay(void)
 {

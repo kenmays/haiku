@@ -440,6 +440,16 @@ intel_set_display_mode(display_mode* mode)
 	memset((uint8*)base, 0, (size_t)frameBufferSize);
 
 	addr_t oldFrameBuffer = sharedInfo.frame_buffer;
+	uint32 oldFrameBufferOffset = sharedInfo.frame_buffer_offset;
+	display_mode oldMode = sharedInfo.current_mode;
+	uint32 oldBytesPerRow = sharedInfo.bytes_per_row;
+	uint32 oldBitsPerPixel = sharedInfo.bits_per_pixel;
+	uint32 oldColorMode = 0;
+	uint32 oldModeBytesPerRow = 0;
+	uint32 oldModeBitsPerPixel = 0;
+	get_color_space_format(oldMode, oldColorMode, oldModeBytesPerRow,
+		oldModeBitsPerPixel);
+
 	sharedInfo.frame_buffer = base;
 	sharedInfo.frame_buffer_offset = (uint32)apertureOffset;
 
@@ -527,16 +537,87 @@ intel_set_display_mode(display_mode* mode)
 	write32(INTEL_VGA_DISPLAY_CONTROL, VGA_DISPLAY_DISABLED);
 	read32(INTEL_VGA_DISPLAY_CONTROL);
 
-	// Go over each port and set the display mode
+	// Program every connected output. A partial success is not a successful
+	// modeset: remember the first error and restore the previous configuration
+	// before releasing either framebuffer.
+	status_t modeStatus = B_OK;
 	for (uint32 i = 0; i < gInfo->port_count; i++) {
-		if (gInfo->ports[i] == NULL)
-			continue;
-		if (!gInfo->ports[i]->IsConnected())
+		if (gInfo->ports[i] == NULL || !gInfo->ports[i]->IsConnected())
 			continue;
 
 		status_t status = gInfo->ports[i]->SetDisplayMode(&target, colorMode);
-		if (status != B_OK)
-			ERROR("%s: Unable to set display mode!\n", __func__);
+		if (status != B_OK) {
+			ERROR("%s: Port %s failed to set mode (%" B_PRId32 ")\n",
+				__func__, gInfo->ports[i]->PortName(), status);
+			modeStatus = status;
+			break;
+		}
+	}
+
+	if (modeStatus != B_OK) {
+		bool rollbackSucceeded = oldFrameBuffer != 0
+			&& oldMode.timing.h_display != 0 && oldMode.timing.v_display != 0;
+
+		if (rollbackSucceeded) {
+			sharedInfo.frame_buffer = oldFrameBuffer;
+			sharedInfo.frame_buffer_offset = oldFrameBufferOffset;
+			sharedInfo.current_mode = oldMode;
+			sharedInfo.bytes_per_row = oldBytesPerRow;
+			sharedInfo.bits_per_pixel = oldBitsPerPixel;
+
+			for (uint32 i = 0; i < gInfo->port_count; i++) {
+				if (gInfo->ports[i] == NULL || !gInfo->ports[i]->IsConnected())
+					continue;
+				status_t rollbackStatus = gInfo->ports[i]->SetDisplayMode(
+					&oldMode, oldColorMode);
+				if (rollbackStatus != B_OK) {
+					ERROR("%s: Failed to restore port %s (%" B_PRId32 ")\n",
+						__func__, gInfo->ports[i]->PortName(), rollbackStatus);
+					rollbackSucceeded = false;
+				}
+			}
+
+			program_pipe_color_modes(oldColorMode);
+			set_frame_buffer_base();
+
+			if (rollbackSucceeded && sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
+				status_t cursorStatus = intel_haswell_cursor_restore();
+				if (cursorStatus != B_OK) {
+					ERROR("%s: Cursor restore failed during modeset rollback (%"
+						B_PRId32 ")\n", __func__, cursorStatus);
+					rollbackSucceeded = false;
+				}
+			}
+		}
+
+		if (rollbackSucceeded) {
+			set_display_power_mode(sharedInfo.dpms_mode);
+		} else {
+			// A failed rollback leaves the display state uncertain. Keep both
+			// allocations registered and request display-off rather than risk
+			// freeing storage that scanout may still reference.
+			set_display_power_mode(B_DPMS_OFF);
+			ERROR("%s: Modeset rollback was not confirmed; retaining framebuffer "
+				"allocations and leaving display power off\n", __func__);
+			if (oldFrameBuffer == 0) {
+				// First modeset: retain the newly allocated surface because
+				// hardware may have latched it before the port failure.
+				sharedInfo.frame_buffer = base;
+				sharedInfo.frame_buffer_offset = (uint32)apertureOffset;
+			}
+		}
+
+		if (engineLockHeld)
+			release_lock(&sharedInfo.engine_lock);
+
+		if (rollbackSucceeded) {
+			status_t freeStatus = intel_free_memory_checked(base);
+			if (freeStatus != B_OK)
+				ERROR("%s: Failed to free rejected framebuffer (%" B_PRId32 ")\n",
+					__func__, freeStatus);
+		}
+
+		return modeStatus;
 	}
 
 	TRACE("%s: Port configuration completed successfully!\n", __func__);

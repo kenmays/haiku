@@ -168,6 +168,8 @@ haswell_cursor_align_surface_offset(uint64_t allocationOffset,
 
 	uint64_t alignedOffset = (allocationOffset + HASWELL_CURSOR_ALIGNMENT - 1)
 		& ~((uint64_t)HASWELL_CURSOR_ALIGNMENT - 1);
+	if (alignedOffset == 0)
+		alignedOffset = HASWELL_CURSOR_ALIGNMENT;
 	uint64_t padding = alignedOffset - allocationOffset;
 	if (padding > allocationSize
 		|| HASWELL_CURSOR_ALLOCATION_BYTES > allocationSize - padding

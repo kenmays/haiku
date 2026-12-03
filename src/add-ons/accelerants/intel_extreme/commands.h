@@ -27,6 +27,9 @@ class QueueCommands {
 		void PutFlush();
 		void PutWaitFor(uint32 event);
 		void PutOverlayFlip(uint32 code, bool updateCoefficients);
+		void SetHaswellFenceSequence(uint64 sequence)
+			{ fFenceSequence = sequence; }
+		bool HaswellFencePublished() const { return fFencePublished; }
 
 		void MakeSpace(uint32 size);
 		void Write(uint32 data);
@@ -38,6 +41,8 @@ class QueueCommands {
 		uint32			fOriginalSpaceLeft;
 		bool			fFailed;
 		bool			fLockAcquired;
+		uint64			fFenceSequence;
+		bool			fFencePublished;
 };
 
 

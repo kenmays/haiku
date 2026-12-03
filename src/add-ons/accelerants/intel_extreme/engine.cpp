@@ -313,6 +313,8 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 	CALLED();
 	if (get_2d_ring_buffer() == NULL)
 		return B_NOT_SUPPORTED;
+	if (_engineToken == NULL)
+		return B_BAD_VALUE;
 
 	*_engineToken = &sEngineToken;
 
@@ -335,6 +337,8 @@ status_t
 intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 {
 	CALLED();
+	if (engineToken == NULL)
+		return B_BAD_VALUE;
 	if (syncToken != NULL)
 		syncToken->engine_id = engineToken->engine_id;
 

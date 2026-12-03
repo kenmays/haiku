@@ -1367,6 +1367,35 @@ intel_extreme_uninit(intel_info &info)
 		info.shared_info->vblank_sem = B_BAD_SEM_ID;
 	}
 
+	// Display sprite buffers are also hardware-owned until the live plane
+	// is proven quiescent. The kernel cannot safely perform the accelerant's
+	// pipe-qualified vblank/readback retirement here, so preserve the complete
+	// GGTT aperture and register/shared areas if any sprite record still owns
+	// an allocation or may have armed a fetch.
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
+		bool spriteMemoryReferenced
+			= info.shared_info->haswell_sprite_buffer_base != 0;
+		for (uint32 i = 0; i < 3; i++) {
+			const haswell_overlay_pipe_record& record
+				= info.shared_info->haswell_overlay_pipes[i];
+			if (record.state != HASWELL_OVERLAY_PIPE_FREE
+				&& (record.state != HASWELL_OVERLAY_PIPE_ALLOCATED
+					|| record.buffer_base != 0
+					|| record.pending_surface != 0
+					|| record.retired_surface != 0)) {
+				spriteMemoryReferenced = true;
+				break;
+			}
+		}
+		if (spriteMemoryReferenced) {
+			ERROR("Haswell sprite ownership remains at device teardown; "
+				"pinning GGTT aperture and register/shared areas until "
+				"reset or power-cycle\\n");
+			info.aperture_pinned = true;
+			return;
+		}
+	}
+
 	// Disabling BCS is not proof that already-issued commands completed.
 	// If the post-sync record cannot prove completion, pin the entire GGTT
 	// aperture and its mappings. Do not recycle any allocation it contains.

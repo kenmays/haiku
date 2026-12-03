@@ -658,6 +658,65 @@ intel_get_overlay_constraints(const display_mode* mode,
  * implemented. Report version zero so clients cannot mistake reserved hook
  * identifiers for working concurrent-plane support.
  */
+// Pipe-token reservation is deliberately separate from the legacy overlay
+// token. It does not program hardware; configure/hide/retirement must be
+// completed before this reservation API can be exposed to clients.
+haswell_overlay_token
+intel_haswell_allocate_pipe_overlay(haswell_overlay_pipe pipe)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL
+		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+		|| pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
+		return 0;
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return 0;
+
+	haswell_overlay_pipe_record& record
+		= sharedInfo.haswell_overlay_pipes[pipe - INTEL_PIPE_A];
+	uint64 token = 0;
+	if (!haswell_overlay_allocate_pipe_token(record, pipe, token))
+		return 0;
+
+	return token;
+}
+
+
+status_t
+intel_haswell_release_pipe_overlay(haswell_overlay_token token,
+	haswell_overlay_pipe pipe)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL
+		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+		|| pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C || token == 0)
+		return B_BAD_VALUE;
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	haswell_overlay_pipe_record& record
+		= sharedInfo.haswell_overlay_pipes[pipe - INTEL_PIPE_A];
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token))
+		return B_BAD_VALUE;
+
+	// A reservation can only be released before it owns a surface. Active,
+	// retiring, or pinned records require the pipe-specific retirement path.
+	if (record.state != HASWELL_OVERLAY_PIPE_ALLOCATED
+		|| record.buffer_base != 0 || record.buffer_size != 0
+		|| record.pending_surface != 0)
+		return B_BUSY;
+
+	if (!haswell_overlay_invalidate_pipe_token(record, pipe, token))
+		return B_BAD_VALUE;
+
+	return B_OK;
+}
+
+
 uint32
 intel_haswell_overlay_extension_version(void)
 {

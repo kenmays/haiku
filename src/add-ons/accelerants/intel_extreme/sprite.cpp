@@ -562,6 +562,152 @@ haswell_sprite_disable()
 	return B_OK;
 }
 
+/*
+ * Retire one pipe-qualified extension owner. Unlike the legacy path this
+ * touches only the selected A/B/C sprite registers and drops only that
+ * record's reference after staged and live surface addresses are both zero.
+ * The caller must not hold accelerant_lock.
+ */
+status_t
+intel_haswell_sprite_retire_pipe(haswell_overlay_token token,
+	pipe_index pipeIndex)
+{
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)
+		|| pipeIndex < INTEL_PIPE_A || pipeIndex > INTEL_PIPE_C || token == 0) {
+		return B_BAD_VALUE;
+	}
+
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	status_t status = acquire_sprite_display_power_well(sharedInfo);
+	if (status != B_OK)
+		return status;
+
+	status = validate_sprite_route(pipeIndex);
+	if (status != B_OK)
+		return status;
+
+	haswell_overlay_pipe_record& record
+		= sharedInfo.haswell_overlay_pipes[pipeIndex - INTEL_PIPE_A];
+	if (!haswell_overlay_validate_pipe_token(record, pipeIndex, token))
+		return B_BAD_VALUE;
+	if (record.state != HASWELL_OVERLAY_PIPE_ACTIVE
+		&& record.state != HASWELL_OVERLAY_PIPE_RETIRING
+		&& record.state != HASWELL_OVERLAY_PIPE_PINNED) {
+		return B_BUSY;
+	}
+
+	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
+	if (record.buffer_base == 0 || record.buffer_size == 0
+		|| record.buffer_base < apertureBase || record.stride == 0
+		|| record.stride > HASWELL_SPRITE_STRIDE_MAX
+		|| (record.stride & (HASWELL_SPRITE_STRIDE_ALIGNMENT - 1)) != 0) {
+		haswell_overlay_pipe_pin(record, pipeIndex, token);
+		return B_BAD_DATA;
+	}
+
+	uint64 offset = record.buffer_base - apertureBase;
+	if (offset != record.buffer_offset
+		|| offset > sharedInfo.graphics_memory_size
+		|| record.buffer_size > sharedInfo.graphics_memory_size - offset
+		|| (offset & 0xfff) != 0) {
+		haswell_overlay_pipe_pin(record, pipeIndex, token);
+		return B_BAD_DATA;
+	}
+
+	uint32 control;
+	uint32 keyValue;
+	uint32 keyMask;
+	uint32 keyMax;
+	uint32 surface;
+	uint32 liveSurface;
+	switch (pipeIndex) {
+		case INTEL_PIPE_A:
+			control = HASWELL_SPRITE_A_CONTROL;
+			keyValue = HASWELL_SPRITE_A_KEYVAL;
+			keyMask = HASWELL_SPRITE_A_KEYMSK;
+			keyMax = HASWELL_SPRITE_A_KEYMAX;
+			surface = HASWELL_SPRITE_A_SURFACE;
+			liveSurface = HASWELL_SPRITE_A_SURFACE_LIVE;
+			break;
+		case INTEL_PIPE_B:
+			control = HASWELL_SPRITE_B_CONTROL;
+			keyValue = HASWELL_SPRITE_B_KEYVAL;
+			keyMask = HASWELL_SPRITE_B_KEYMSK;
+			keyMax = HASWELL_SPRITE_B_KEYMAX;
+			surface = HASWELL_SPRITE_B_SURFACE;
+			liveSurface = HASWELL_SPRITE_B_SURFACE_LIVE;
+			break;
+		case INTEL_PIPE_C:
+			control = HASWELL_SPRITE_C_CONTROL;
+			keyValue = HASWELL_SPRITE_C_KEYVAL;
+			keyMask = HASWELL_SPRITE_C_KEYMSK;
+			keyMax = HASWELL_SPRITE_C_KEYMAX;
+			surface = HASWELL_SPRITE_C_SURFACE;
+			liveSurface = HASWELL_SPRITE_C_SURFACE_LIVE;
+			break;
+		default:
+			return B_NOT_SUPPORTED;
+	}
+
+	uint32 stagedBefore = read32(surface);
+	uint32 liveBefore = read32(liveSurface);
+	if (!haswell_sprite_live_surface_matches_owner(stagedBefore,
+			record.buffer_offset)
+		|| !haswell_sprite_live_surface_matches_owner(liveBefore,
+			record.buffer_offset)) {
+		haswell_overlay_pipe_pin(record, pipeIndex, token);
+		return B_BUSY;
+	}
+
+	if (record.state == HASWELL_OVERLAY_PIPE_ACTIVE) {
+		if (!haswell_overlay_pipe_begin_retirement(record, pipeIndex, token))
+			return B_BAD_DATA;
+	} else if (record.state == HASWELL_OVERLAY_PIPE_PINNED) {
+		// A pinned transaction may be retried only after both addresses have
+		// been proved either zero or equal to this record's allocation.
+		record.retired_surface = record.buffer_offset;
+		record.pending_surface = 0;
+		record.state = HASWELL_OVERLAY_PIPE_RETIRING;
+	}
+
+	if (read32(control) != 0 || stagedBefore != 0 || liveBefore != 0) {
+		write32(keyValue, 0);
+		write32(keyMask, 0);
+		write32(keyMax, 0);
+		write32(control, 0);
+		write32(surface, 0);
+		(void)read32(surface);
+
+		status = drain_pending_vblank_notifications(pipeIndex);
+		if (status == B_OK)
+			status = wait_for_pipe_vblank(pipeIndex);
+		if (status != B_OK) {
+			haswell_overlay_pipe_pin(record, pipeIndex, token);
+			return status;
+		}
+	}
+
+	uint32 stagedAfter = read32(surface);
+	uint32 liveAfter = read32(liveSurface);
+	if ((read32(control) & HASWELL_SPRITE_ENABLE) != 0
+		|| stagedAfter != 0 || liveAfter != 0) {
+		haswell_overlay_pipe_pin(record, pipeIndex, token);
+		return B_ERROR;
+	}
+
+	if (!haswell_overlay_pipe_complete_retirement(record, pipeIndex, token,
+			stagedAfter, liveAfter)) {
+		haswell_overlay_pipe_pin(record, pipeIndex, token);
+		return B_BAD_DATA;
+	}
+	return B_OK;
+}
+
+
 status_t
 intel_haswell_sprite_retire(void)
 {

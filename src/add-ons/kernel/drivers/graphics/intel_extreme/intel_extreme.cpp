@@ -1049,6 +1049,16 @@ intel_extreme_uninit(intel_info &info)
 		}
 	}
 
+	// The BCS ring and its MI_FLUSH_DW completion page are both allocated
+	// from this aperture. Stop further ring fetches before the aperture (and
+	// therefore the GGTT backing allocations) is released.
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)
+		&& info.shared_info->blitter_ring_buffer.register_base != 0) {
+		uint32 control = INTEL_BLITTER_RING_BUFFER + RING_BUFFER_CONTROL;
+		write32(info, control, 0);
+		(void)read32(info, control);
+	}
+
 	gGART->unmap_aperture(info.aperture);
 
 	delete_area(info.registers_area);

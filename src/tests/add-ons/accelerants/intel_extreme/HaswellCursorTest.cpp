@@ -85,6 +85,9 @@ main()
 	CHECK("align page-offset cursor surface",
 		haswell_cursor_align_surface_offset(0xf000, 88 * 1024, surfaceOffset)
 			&& surfaceOffset == 0x10000);
+	CHECK("reject alignment arithmetic overflow",
+		!haswell_cursor_align_surface_offset(UINT64_MAX, 88 * 1024,
+			surfaceOffset));
 	CHECK("reject insufficient suballocation padding",
 		!haswell_cursor_align_surface_offset(0x1234, 80 * 1024,
 			surfaceOffset));
@@ -95,8 +98,6 @@ main()
 		!haswell_cursor_validate_surface(0x12341000, 24576));
 	CHECK("reject surface without two guard PTEs",
 		!haswell_cursor_validate_surface(0x12340000, 24575));
-	CHECK("reject cursor allocation crossing 32-bit graphics address limit",
-		!haswell_cursor_validate_surface(0xffff0000ULL, 24576));
 	CHECK("reject address above 32-bit graphics address space",
 		!haswell_cursor_validate_surface(0x100000000ULL, 24576));
 

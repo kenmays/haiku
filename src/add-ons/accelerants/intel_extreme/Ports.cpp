@@ -2783,6 +2783,84 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 		return B_ERROR;
 	}
 
+	// Verify that the selected Haswell transcoder still points at this port.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		addr_t functionRegister = PortIndex() == INTEL_PORT_A
+			? PIPE_DDI_FUNC_CTL_EDP : PIPE_DDI_FUNC_CTL_A;
+		if (PortIndex() != INTEL_PORT_A) {
+			switch (fPipe->Index()) {
+				case INTEL_PIPE_B:
+					functionRegister += 0x1000;
+					break;
+				case INTEL_PIPE_C:
+					functionRegister += 0x2000;
+					break;
+				case INTEL_PIPE_A:
+					break;
+				default:
+					return B_NOT_SUPPORTED;
+			}
+		}
+		uint32 function = read32(functionRegister);
+		uint32 expectedRoute = 0;
+		uint32 routeMask = PIPE_DDI_SELECT_MASK;
+		if (PortIndex() == INTEL_PORT_A) {
+			routeMask = PIPE_DDI_EDP_INPUT_MASK;
+			switch (fPipe->Index()) {
+				case INTEL_PIPE_A:
+					expectedRoute = PIPE_DDI_EDP_INPUT_A_ONOFF;
+					break;
+				case INTEL_PIPE_B:
+					expectedRoute = PIPE_DDI_EDP_INPUT_B_ONOFF;
+					break;
+				case INTEL_PIPE_C:
+					expectedRoute = PIPE_DDI_EDP_INPUT_C_ONOFF;
+					break;
+				default:
+					return B_NOT_SUPPORTED;
+			}
+		} else {
+			switch (PortIndex()) {
+				case INTEL_PORT_B:
+					expectedRoute = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_B);
+					break;
+				case INTEL_PORT_C:
+					expectedRoute = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_C);
+					break;
+				case INTEL_PORT_D:
+					expectedRoute = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_D);
+					break;
+				case INTEL_PORT_E:
+					expectedRoute = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_E);
+					break;
+				default:
+					return B_NOT_SUPPORTED;
+			}
+		}
+		bool routeMatches = (function & routeMask) == expectedRoute;
+		if (PortIndex() == INTEL_PORT_A && fPipe->Index() == INTEL_PIPE_A
+			&& (function & routeMask) == PIPE_DDI_EDP_INPUT_A_ON)
+			routeMatches = true;
+		if (!routeMatches) {
+			ERROR("%s: Haswell transcoder route changed during modeset\n", __func__);
+			return B_BAD_DATA;
+		}
+		if ((function & PIPE_DDI_FUNC_CTL_ENABLE) == 0) {
+			ERROR("%s: Haswell transcoder function is not enabled for port %d\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
+		addr_t portRegister = _PortRegister();
+		if (portRegister == 0)
+			return B_BAD_DATA;
+		if ((read32(portRegister) & DDI_BUF_CTL_ENABLE) == 0) {
+			ERROR("%s: Haswell DDI buffer is not enabled for port %d\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
+	}
+
+
 	display_timing hardwareTarget = target->timing;
 	bool needsScaling = false;
 	if ((PortIndex() == INTEL_PORT_A)
@@ -2926,82 +3004,6 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 		TRACE("PLL configuration after changes: %" B_PRIx32 "\n", config);
 	}
 
-	// Verify that the selected Haswell transcoder still points at this port.
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
-		addr_t functionRegister = PortIndex() == INTEL_PORT_A
-			? PIPE_DDI_FUNC_CTL_EDP : PIPE_DDI_FUNC_CTL_A;
-		if (PortIndex() != INTEL_PORT_A) {
-			switch (fPipe->Index()) {
-				case INTEL_PIPE_B:
-					functionRegister += 0x1000;
-					break;
-				case INTEL_PIPE_C:
-					functionRegister += 0x2000;
-					break;
-				case INTEL_PIPE_A:
-					break;
-				default:
-					return B_NOT_SUPPORTED;
-			}
-		}
-		uint32 function = read32(functionRegister);
-		uint32 expectedRoute = 0;
-		uint32 routeMask = PIPE_DDI_SELECT_MASK;
-		if (PortIndex() == INTEL_PORT_A) {
-			routeMask = PIPE_DDI_EDP_INPUT_MASK;
-			switch (fPipe->Index()) {
-				case INTEL_PIPE_A:
-					expectedRoute = PIPE_DDI_EDP_INPUT_A_ONOFF;
-					break;
-				case INTEL_PIPE_B:
-					expectedRoute = PIPE_DDI_EDP_INPUT_B_ONOFF;
-					break;
-				case INTEL_PIPE_C:
-					expectedRoute = PIPE_DDI_EDP_INPUT_C_ONOFF;
-					break;
-				default:
-					return B_NOT_SUPPORTED;
-			}
-		} else {
-			switch (PortIndex()) {
-				case INTEL_PORT_B:
-					expectedRoute = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_B);
-					break;
-				case INTEL_PORT_C:
-					expectedRoute = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_C);
-					break;
-				case INTEL_PORT_D:
-					expectedRoute = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_D);
-					break;
-				case INTEL_PORT_E:
-					expectedRoute = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_E);
-					break;
-				default:
-					return B_NOT_SUPPORTED;
-			}
-		}
-		bool routeMatches = (function & routeMask) == expectedRoute;
-		if (PortIndex() == INTEL_PORT_A && fPipe->Index() == INTEL_PIPE_A
-			&& (function & routeMask) == PIPE_DDI_EDP_INPUT_A_ON)
-			routeMatches = true;
-		if (!routeMatches) {
-			ERROR("%s: Haswell transcoder route changed during modeset\n", __func__);
-			return B_BAD_DATA;
-		}
-		if ((function & PIPE_DDI_FUNC_CTL_ENABLE) == 0) {
-			ERROR("%s: Haswell transcoder function is not enabled for port %d\n",
-				__func__, PortIndex());
-			return B_NOT_SUPPORTED;
-		}
-		addr_t portRegister = _PortRegister();
-		if (portRegister == 0)
-			return B_BAD_DATA;
-		if ((read32(portRegister) & DDI_BUF_CTL_ENABLE) == 0) {
-			ERROR("%s: Haswell DDI buffer is not enabled for port %d\n",
-				__func__, PortIndex());
-			return B_NOT_SUPPORTED;
-		}
-	}
 
 	// Program target display mode. eDP has a dedicated transcoder whose
 	// timing registers are not indexed by the input pipe.

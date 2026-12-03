@@ -1392,7 +1392,6 @@ intel_extreme_uninit(intel_info &info)
 				"pinning GGTT aperture and register/shared areas until "
 				"reset or power-cycle\n");
 			info.aperture_pinned = true;
-			return;
 		}
 	}
 
@@ -1411,6 +1410,14 @@ intel_extreme_uninit(intel_info &info)
 			info.aperture_pinned = true;
 			return;
 		}
+	}
+
+	// BCS has now been stopped (or its unconfirmed state returned above).
+	// If sprite ownership required pinning, retain the aperture and areas too.
+	if (info.aperture_pinned) {
+		ERROR("Haswell GGTT aperture remains pinned; retaining mappings and "
+			"register/shared areas until reset or power-cycle\\n");
+		return;
 	}
 
 	gGART->unmap_aperture(info.aperture);

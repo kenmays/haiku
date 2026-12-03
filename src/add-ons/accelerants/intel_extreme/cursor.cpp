@@ -274,6 +274,84 @@ haswell_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
 }
 
 
+static status_t
+haswell_set_cursor_bitmap(uint16 width, uint16 height, uint16 hotX,
+	uint16 hotY, color_space colorSpace, uint16 bytesPerRow,
+	const uint8* bitmapData)
+{
+	if (width == 0 || height == 0 || width > HASWELL_CURSOR_SIZE
+		|| height > HASWELL_CURSOR_SIZE || hotX >= width || hotY >= height
+		|| bitmapData == NULL || bytesPerRow < width * 4)
+		return B_BAD_VALUE;
+
+	bool sourceBigEndian;
+	bool sourceHasAlpha;
+	switch (colorSpace) {
+		case B_RGBA32:
+			sourceBigEndian = false;
+			sourceHasAlpha = true;
+			break;
+		case B_RGBA32_BIG:
+			sourceBigEndian = true;
+			sourceHasAlpha = true;
+			break;
+		case B_RGB32:
+			sourceBigEndian = false;
+			sourceHasAlpha = false;
+			break;
+		case B_RGB32_BIG:
+			sourceBigEndian = true;
+			sourceHasAlpha = false;
+			break;
+		default:
+			return B_NOT_SUPPORTED;
+	}
+
+	status_t status = intel_haswell_cursor_retire();
+	if (status != B_OK)
+		return status;
+
+	uint8* data = gInfo->shared_info->cursor_memory;
+	if (data == NULL)
+		return B_BAD_DATA;
+
+	memset(data, 0, HASWELL_CURSOR_BYTES);
+	for (uint32 y = 0; y < height; y++) {
+		const uint8* sourceRow = bitmapData + y * bytesPerRow;
+		uint32* destinationRow = (uint32*)data
+			+ y * HASWELL_CURSOR_SIZE;
+		for (uint32 x = 0; x < width; x++) {
+			destinationRow[x] = haswell_cursor_convert_pixel(
+				sourceRow + x * 4, sourceBigEndian, sourceHasAlpha);
+		}
+	}
+
+	// Cursor memory is write-combining; flush the full ARGB image before
+	// the CUR_BASE write arms it for display.
+	asm volatile("sfence" ::: "memory");
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	sharedInfo.cursor_hot_x = hotX;
+	sharedInfo.cursor_hot_y = hotY;
+	sharedInfo.cursor_format = HASWELL_CURSOR_MODE_64_ARGB;
+	return intel_haswell_cursor_restore();
+}
+
+
+status_t
+intel_set_cursor_bitmap(uint16 width, uint16 height, uint16 hotX,
+	uint16 hotY, color_space colorSpace, uint16 bytesPerRow,
+	const uint8* bitmapData)
+{
+	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
+	Autolock locker(gInfo->shared_info->accelerant_lock);
+	return haswell_set_cursor_bitmap(width, height, hotX, hotY,
+		colorSpace, bytesPerRow, bitmapData);
+}
+
+
 status_t
 intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 	uint8* andMask, uint8* xorMask)

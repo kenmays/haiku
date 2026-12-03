@@ -98,6 +98,7 @@ status_t intel_configure_overlay(overlay_token overlayToken,
 status_t i965_configure_overlay(overlay_token overlayToken,
 	const overlay_buffer* buffer, const overlay_window* window,
 	const overlay_view* view);
+uint32 intel_haswell_overlay_extension_version(void);
 
 #ifdef __cplusplus
 }

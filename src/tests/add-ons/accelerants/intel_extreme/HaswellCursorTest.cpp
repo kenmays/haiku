@@ -37,6 +37,9 @@ main()
 		!haswell_cursor_get_registers(4, registers));
 
 	uint32_t position = 0;
+	CHECK("Haswell ARGB cursor control includes gamma and pipe CSC",
+		HASWELL_CURSOR_CONTROL_ARGB == 0x05000027);
+
 	CHECK("independent positive X and Y hotspot offsets",
 		haswell_cursor_encode_position(100, 80, 5, 9, position)
 			&& position == ((71u << 16) | 95u));

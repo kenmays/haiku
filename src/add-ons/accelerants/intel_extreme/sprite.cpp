@@ -791,6 +791,48 @@ haswell_sprite_disable()
 }
 
 /*
+ * Modesetting must not disable or re-route a pipe while an extension-owned
+ * sprite can still fetch its allocation. The caller holds accelerant_lock,
+ * which serializes this check against configure/hide/retire and buffer release.
+ *
+ * BUFFER_BOUND is safe: it is a software reference which has never been
+ * programmed into SPR_SURF. ACTIVE, transitional, and PINNED states block the
+ * modeset until the owner has completed verified retirement. This deliberately
+ * fails closed rather than trying to retire an extension plane from inside
+ * the modeset lock and risking recursive locking or an unverified disable.
+ */
+status_t
+intel_haswell_sprite_check_pipe_modeset_locked(void)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL)
+		return B_NO_INIT;
+
+	const intel_shared_info& sharedInfo = *gInfo->shared_info;
+	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
+	for (uint32 i = 0; i < 3; i++) {
+		const haswell_overlay_pipe_record& record
+			= sharedInfo.haswell_overlay_pipes[i];
+		switch (record.state) {
+			case HASWELL_OVERLAY_PIPE_FREE:
+			case HASWELL_OVERLAY_PIPE_ALLOCATED:
+			case HASWELL_OVERLAY_PIPE_BUFFER_BOUND:
+				break;
+			case HASWELL_OVERLAY_PIPE_PROGRAMMING:
+			case HASWELL_OVERLAY_PIPE_ACTIVE:
+			case HASWELL_OVERLAY_PIPE_RETIRING:
+			case HASWELL_OVERLAY_PIPE_PINNED:
+			default:
+				return B_BUSY;
+		}
+	}
+
+	return B_OK;
+}
+
+
+/*
  * Retire one pipe-qualified extension owner. Unlike the legacy path this
  * touches only the selected A/B/C sprite registers and drops only that
  * record's reference after staged and live surface addresses are both zero.

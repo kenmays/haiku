@@ -29,7 +29,6 @@ class QueueCommands {
 		void PutOverlayFlip(uint32 code, bool updateCoefficients);
 		void SetHaswellFenceSequence(uint64 sequence)
 			{ fFenceSequence = sequence; }
-		bool HaswellFencePublished() const { return fFencePublished; }
 
 		void MakeSpace(uint32 size);
 		void Write(uint32 data);

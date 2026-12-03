@@ -36,6 +36,7 @@ class QueueCommands {
 		uint32			fOriginalPosition;
 		uint32			fOriginalSpaceLeft;
 		bool			fFailed;
+		bool			fLockAcquired;
 };
 
 

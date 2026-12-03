@@ -449,6 +449,10 @@ intel_set_display_mode(display_mode* mode)
 	uint32 oldModeBitsPerPixel = 0;
 	get_color_space_format(oldMode, oldColorMode, oldModeBytesPerRow,
 		oldModeBitsPerPixel);
+	if (oldBytesPerRow == 0)
+		oldBytesPerRow = oldModeBytesPerRow;
+	if (oldBitsPerPixel == 0)
+		oldBitsPerPixel = oldModeBitsPerPixel;
 
 	sharedInfo.frame_buffer = base;
 	sharedInfo.frame_buffer_offset = (uint32)apertureOffset;

@@ -199,8 +199,23 @@ status_t
 intel_set_dpms_mode(uint32 mode)
 {
 	CALLED();
+	Autolock locker(gInfo->shared_info->accelerant_lock);
+
+	bool haswell = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS);
+	if (haswell && mode != B_DPMS_ON) {
+		status_t status = intel_haswell_cursor_retire();
+		if (status != B_OK)
+			return status;
+	}
+
 	gInfo->shared_info->dpms_mode = mode;
 	set_display_power_mode(mode);
+
+	if (haswell && mode == B_DPMS_ON) {
+		status_t status = intel_haswell_cursor_restore();
+		if (status != B_OK)
+			return status;
+	}
 
 	return B_OK;
 }

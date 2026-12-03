@@ -203,6 +203,14 @@ intel_set_dpms_mode(uint32 mode)
 
 	bool haswell = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS);
 	if (haswell && mode != B_DPMS_ON) {
+		// DPMS-off can stop pipe fetch and invalidate the selected-pipe
+		// vblank source. Keep extension-owned sprite allocations pinned
+		// until their owner has completed explicit hide/retirement.
+		status_t pipeOverlayStatus
+			= intel_haswell_sprite_check_pipe_modeset_locked();
+		if (pipeOverlayStatus != B_OK)
+			return pipeOverlayStatus;
+
 		status_t status = intel_haswell_cursor_retire();
 		if (status != B_OK)
 			return status;

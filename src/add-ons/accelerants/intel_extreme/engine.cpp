@@ -426,7 +426,7 @@ submit_haswell_sync_fence(uint64* _sequence)
 	publish.sequence = sequence;
 	if (ioctl(gInfo->device, INTEL_PUBLISH_BCS_SEQUENCE, &publish,
 			sizeof(publish)) != B_OK) {
-		ERROR("unable to publish BCS completion sequence to kernel\\n");
+		ERROR("unable to publish BCS completion sequence to kernel\n");
 		disable_haswell_blitter(*ring);
 		return B_ERROR;
 	}

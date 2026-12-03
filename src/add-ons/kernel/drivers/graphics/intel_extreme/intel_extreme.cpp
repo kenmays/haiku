@@ -607,6 +607,7 @@ intel_extreme_init(intel_info &info)
 		return B_BUSY;
 
 	info.bcs_submitted_sequence = 0;
+	info.bcs_sequence_untrusted = false;
 
 	info.aperture = gGART->map_aperture(info.pci->bus, info.pci->device,
 		info.pci->function, 0, &info.aperture_base);
@@ -1060,6 +1061,9 @@ static bool haswell_bcs_completion_confirmed(const intel_info& info,
 static bool
 wait_for_haswell_bcs_completion(const intel_info& info)
 {
+	if (info.bcs_sequence_untrusted)
+		return false;
+
 	const uint64 target = info.bcs_submitted_sequence;
 	if (target == 0)
 		return true;

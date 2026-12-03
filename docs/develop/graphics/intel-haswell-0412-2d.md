@@ -917,10 +917,11 @@ power well, which is required for the B/C cursor register banks. For a visible
 cursor, retirement writes zero to CUR_BASE, drains stale shared-vblank
 notifications, waits for a subsequent vblank, and checks CUR_SURFLIVE for zero
 before the surface can be overwritten. An already-hidden cursor is disabled on
-all active pipes without waiting, because its surface is not being retired. Modesets retire the cursor before display or
-framebuffer changes and restore the requested visibility and position after
-the new pipe is active. Accelerant teardown also requests retirement before
-destroying the shared locks. If the kernel cursor allocation is unavailable,
+all active pipes without waiting, because its surface is not being retired. Modesets retire the cursor before display or framebuffer changes and restore
+the requested visibility and position after the new pipe is active. DPMS
+transitions retire before power-down and restore after the pipes return to
+DPMS-on. Accelerant teardown also requests retirement before destroying the
+shared locks. If the kernel cursor allocation is unavailable,
 the modeset path still explicitly disables the Haswell cursor plane.
 
 The pure helper test covers A/B/C register and live-surface selection,

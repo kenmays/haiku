@@ -41,17 +41,19 @@ main()
 		lowFence.opcode == 0x13004001
 			&& highFence.opcode == 0x13004001);
 	CHECK("low DWord targets the first GGTT slot",
-		lowFence.address == (0x12345000 | (1 << 2))
+		lowFence.address == 0x12345000
+			&& lowFence.destination_address_type == 1
 			&& lowFence.data == 0x55667788);
 	CHECK("high DWord targets the second GGTT slot",
-		highFence.address == (0x12345008 | (1 << 2))
+		highFence.address == 0x12345008
+			&& highFence.destination_address_type == 1
 			&& highFence.data == 0x11223344);
-	CHECK("MI_FLUSH_DW DWord packet contains three DWords",
-		sizeof(lowFence) == 3 * sizeof(uint32)
-			&& sizeof(highFence) == 3 * sizeof(uint32));
-	CHECK("QueueCommands padding preserves ring QWord alignment",
-		((sizeof(lowFence) + sizeof(uint32)) & 0x7) == 0
-			&& ((sizeof(highFence) + sizeof(uint32)) & 0x7) == 0);
+	CHECK("each MI_FLUSH_DW packet contains four DWords",
+		sizeof(lowFence) == 4 * sizeof(uint32)
+			&& sizeof(highFence) == 4 * sizeof(uint32));
+	CHECK("both packets preserve ring QWord alignment",
+		(sizeof(lowFence) & 0x7) == 0
+			&& (sizeof(highFence) & 0x7) == 0);
 
 	if (sFailures != 0) {
 		printf("%" B_PRId32 " Haswell BCS fence test(s) failed\n",

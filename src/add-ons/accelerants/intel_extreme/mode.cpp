@@ -360,8 +360,9 @@ intel_set_display_mode(display_mode* mode)
 
 	display_mode target = *mode;
 
-	if (intel_propose_display_mode(&target, &target, &target) != B_OK)
-		return B_BAD_VALUE;
+	status_t proposeStatus = intel_propose_display_mode(&target, &target, &target);
+	if (proposeStatus != B_OK)
+		return proposeStatus;
 
 	uint32 colorMode, bytesPerRow, bitsPerPixel;
 	get_color_space_format(target, colorMode, bytesPerRow, bitsPerPixel);
@@ -576,6 +577,7 @@ intel_set_display_mode(display_mode* mode)
 	// modeset: remember the first error and restore the previous configuration
 	// before releasing either framebuffer.
 	status_t modeStatus = B_OK;
+	uint32 programmedPortCount = 0;
 	for (uint32 i = 0; i < gInfo->port_count; i++) {
 		if (gInfo->ports[i] == NULL || !gInfo->ports[i]->IsConnected())
 			continue;
@@ -587,6 +589,11 @@ intel_set_display_mode(display_mode* mode)
 			modeStatus = status;
 			break;
 		}
+		programmedPortCount++;
+	}
+	if (modeStatus == B_OK && programmedPortCount == 0) {
+		ERROR("%s: No connected output accepted the requested mode\n", __func__);
+		modeStatus = B_NO_INIT;
 	}
 
 	if (modeStatus != B_OK) {

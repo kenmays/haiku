@@ -841,6 +841,9 @@ intel_extreme_init(intel_info &info)
 		PCI_pm_state_d0);
 
 	memset((void*)info.shared_info, 0, sizeof(intel_shared_info));
+	info.shared_info->vblank_sem = B_BAD_SEM_ID;
+	for (uint32 i = 0; i < 3; i++)
+		info.shared_info->haswell_pipe_vblank_sem[i] = B_BAD_SEM_ID;
 
 	int mmioIndex = 1;
 	if (info.device_type.Generation() >= 3) {

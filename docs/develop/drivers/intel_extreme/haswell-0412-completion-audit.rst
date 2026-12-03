@@ -820,3 +820,11 @@ is the only new reference state currently reachable. The extension version
 remains NONE. Next work is per-pipe hardware configure/hide and retirement,
 including transition to ACTIVE/RETIRING/PINNED, followed by concurrent-pipe
 and shared-buffer lifecycle tests.
+
+Buffer lifetime serialization follow-up
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Haswell overlay-buffer object validation is now performed after acquiring
+``accelerant_lock`` in both pipe binding and buffer release. This keeps the
+object metadata check, pipe-reference publication/check, and allocator free
+serialized against competing operations in other accelerant clones.

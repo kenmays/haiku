@@ -307,8 +307,8 @@ get_2d_ring_buffer()
 			|| info.blitter_ring_failed
 			|| info.graphics_memory == NULL
 			|| info.blitter_sync_page_offset == 0
-			// Each MI_FLUSH_DW DWord store still requires a QWord-aligned
-			// destination, with address bit 5 clear (PRM Vol. 2b, pp. 266-268).
+			// DWord stores require QWord-aligned addresses. Keep address
+			// bit 5 clear as a conservative guard (required for QW writes).
 			|| !intel_haswell_bcs_fence_address_valid(
 				info.blitter_sync_page_offset)
 			|| info.graphics_memory_size < 16

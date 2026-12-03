@@ -543,9 +543,14 @@ PRM requirements that the current path does not yet satisfy
   enables remain clear because the Haiku overlay contract exposes no keying.
   Unit coverage checks the register addresses, zero values, and disabled
   control bits. This is the neutral keying state, not implementation of the
-  optional keying API. Sprite gamma reference-point/table programming and
-  output validation remain open; pipe-gamma behavior must be checked against
-  the display color-management contract and hardware.
+  optional keying API. The control-bit definitions distinguish pipe gamma
+  (``SPR_CTL`` bit 30) from the sprite's internal gamma LUT enable
+  (``SPR_CTL`` bit 13). The register image intentionally enables pipe gamma
+  while leaving internal sprite gamma disabled; the Haiku overlay API exposes
+  no per-overlay gamma curve. The internal ``SPR_GAMC[0..15]``,
+  ``SPR_GAMC16`` and ``SPR_GAMC17`` tables are therefore bypassed, not claimed
+  as programmed. Their exact Haswell reset/initialization requirements and
+  visible-output behavior remain an open PRM/hardware audit item.
 * **YUV processing:** verify YUV range-correction enable/bypass and YUV-to-RGB
   CSC enable/bypass and matrix selection against the Haswell register
   definitions. Verify all supported byte orders and the expected sample range

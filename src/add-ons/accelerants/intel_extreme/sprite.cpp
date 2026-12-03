@@ -70,7 +70,7 @@ validate_sprite_route(pipe_index pipeIndex)
 		&& pipeIndex != INTEL_PIPE_C)
 		return B_NOT_SUPPORTED;
 
- 	// The caller acquires and confirms the global display well before
+	// The caller acquires and confirms the global display well before
 	// querying pipe state or touching any sprite register.
 	Pipe* pipe = NULL;
 	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
@@ -84,17 +84,9 @@ validate_sprite_route(pipe_index pipeIndex)
 	if (pipe == NULL || !pipe->IsEnabled())
 		return B_BUSY;
 
-	// The shared retrace semaphore does not identify its source pipe. Require
-	// this to be the only enabled display pipe so a semaphore wake cannot be
-	// mistaken for the selected pipe's latch event.
-	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
-		Pipe* candidate = gInfo->pipes[i];
-		if (candidate != NULL && candidate != pipe
-			&& candidate->IsEnabled()) {
-			return B_BUSY;
-		}
-	}
-
+	// Retrace is now pipe-qualified: unrelated enabled pipes cannot wake
+	// this plane's latch wait. Still require one unambiguous connected owner
+	// for the selected pipe because the overlay API supplies no pipe selector.
 	uint32 owners = 0;
 	for (uint32 i = 0; i < gInfo->port_count; i++) {
 		Port* port = gInfo->ports[i];
@@ -107,9 +99,6 @@ validate_sprite_route(pipe_index pipeIndex)
 			owners++;
 	}
 
-	// Multiple connectors may be mirrored from one pipe in the general
-	// display code. Until per-pipe retrace tracking exists, require exactly
-	// one connected owner and one enabled pipe.
 	return owners == 1 ? B_OK : B_BUSY;
 }
 
@@ -160,11 +149,18 @@ static status_t haswell_sprite_disable();
  * read; waiting after that point guarantees at least one later retrace.
  */
 static status_t
-drain_pending_vblank_notifications(void)
+drain_pending_vblank_notifications(pipe_index pipe)
 {
+	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
+		return B_BAD_VALUE;
+
+	sem_id sem = gInfo->shared_info->haswell_pipe_vblank_sem[
+		pipe - INTEL_PIPE_A];
+	if (sem < B_OK)
+		return B_NO_INIT;
+
 	while (true) {
-		status_t status = acquire_sem_etc(gInfo->shared_info->vblank_sem, 1,
-			B_RELATIVE_TIMEOUT, 0);
+		status_t status = acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 0);
 		if (status == B_OK || status == B_INTERRUPTED)
 			continue;
 		return status == B_TIMED_OUT ? B_OK : status;
@@ -354,13 +350,13 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	for (uint32 i = 0; i < program.writeCount; i++)
 		write32(program.writes[i].reg, program.writes[i].value);
 	(void)read32(program.postingReadRegister);
-	status = drain_pending_vblank_notifications();
+	status = drain_pending_vblank_notifications(selectedPipe);
 	if (status != B_OK) {
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
 		return status;
 	}
 
-	status = wait_for_vblank();
+	status = wait_for_pipe_vblank(selectedPipe);
 	if (status != B_OK) {
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
 		return status;
@@ -527,13 +523,13 @@ haswell_sprite_disable()
 		write32(control, 0);
 		write32(surface, 0);
 		(void)read32(surface);
-		status = drain_pending_vblank_notifications();
+		status = drain_pending_vblank_notifications(pipeIndex);
 		if (status != B_OK) {
 			sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
 			return status;
 		}
 
-		status = wait_for_vblank();
+		status = wait_for_pipe_vblank(pipeIndex);
 		if (status != B_OK) {
 			// The plane may still be fetching the old allocation. Keep it
 			// pinned; never free memory without confirming the latch point.

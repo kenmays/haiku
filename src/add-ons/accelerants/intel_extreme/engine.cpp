@@ -68,6 +68,11 @@ QueueCommands::~QueueCommands()
 	if (!fLockAcquired)
 		return;
 
+	bool isBlitterRing
+		= &fRingBuffer == &gInfo->shared_info->blitter_ring_buffer;
+	if (isBlitterRing && gInfo->shared_info->blitter_ring_failed)
+		fFailed = true;
+
 	if (!fFailed) {
 		if (fRingBuffer.position & 0x07) {
 			// make sure the command is properly aligned
@@ -88,6 +93,16 @@ QueueCommands::~QueueCommands()
 		// Restore the software-side ring accounting for the next queue owner.
 		fRingBuffer.position = fOriginalPosition;
 		fRingBuffer.space_left = fOriginalSpaceLeft;
+
+		// A failed Haswell batch must not leave a ring that later owners
+		// might continue using after its command stream has stalled.
+		if (isBlitterRing) {
+			gInfo->shared_info->blitter_ring_failed = true;
+			uint32 control = fRingBuffer.register_base
+				+ RING_BUFFER_CONTROL;
+			write32(control, 0);
+			(void)read32(control);
+		}
 	}
 
 	release_lock(&fRingBuffer.lock);

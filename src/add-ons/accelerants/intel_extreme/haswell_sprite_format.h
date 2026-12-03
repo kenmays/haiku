@@ -29,6 +29,10 @@ struct haswell_sprite_format_mapping {
  * 32-bit BGRX sprite format (RGB_ORDER clear).
  *
  * B_YCbCr422 is Y0,Cb0,Y1,Cr0 byte order, exactly the Haswell YUYV packing.
+ * Haiku GraphicsDefs.h also specifies video-range samples (Y 16..235,
+ * Cb/Cr 16..240 centered at 128). The native path therefore keeps the
+ * Haswell default limited-range correction and BT.601 conversion; the
+ * overlay API has no per-buffer BT.709/full-range selection.
  *
  * Do not infer support for other Haiku formats from matching bit depth.
  */

@@ -681,6 +681,18 @@ intel_uninit_accelerant(void)
 					__func__, spriteStatus);
 			}
 		}
+
+		// Serialize teardown against engine users and retire every queued BCS
+		// operation before disabling the ring. The GGTT fence page remains
+		// allocated until the kernel tears down the aperture mapping.
+		if (acquire_lock(&info.engine_lock) == B_OK) {
+			intel_wait_engine_idle();
+			release_lock(&info.engine_lock);
+		} else {
+			ERROR("%s: unable to acquire engine lock for BCS teardown\\n",
+				__func__);
+		}
+
 		uninit_lock(&info.accelerant_lock);
 		uninit_lock(&info.engine_lock);
 		uninit_ring_buffer(info.primary_ring_buffer);

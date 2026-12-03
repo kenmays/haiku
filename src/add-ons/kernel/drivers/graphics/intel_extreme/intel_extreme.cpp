@@ -849,16 +849,45 @@ intel_extreme_init(intel_info &info)
 		// TODO: set status page
 	}
 	if (hardwareCursor) {
-		// Haswell's 64x64 ARGB cursor uses 16KiB, but the PRM's VT-d
-		// workaround requires a 64KiB-aligned base and two extra PTEs
-		// after the displayed surface (24KiB total allocation).
 		bool haswellCursor = info.device_type.InGroup(INTEL_GROUP_HAS);
-		size_t cursorSize = haswellCursor ? 6 * B_PAGE_SIZE : B_PAGE_SIZE;
-		size_t cursorAlignment = haswellCursor ? 64 * 1024 : B_PAGE_SIZE;
+		// Haswell needs 16KiB of ARGB pixels plus two guard PTEs. Reserve
+		// another 64KiB so a 64KiB-aligned GGTT subrange can be selected
+		// even when the aperture's virtual base has a nonzero 64KiB phase.
+		size_t cursorSize = haswellCursor
+			? 64 * 1024 + 6 * B_PAGE_SIZE : B_PAGE_SIZE;
 		uint32 cursorFlags = haswellCursor ? 0 : B_APERTURE_NEED_PHYSICAL;
-		intel_allocate_memory(info, cursorSize, cursorAlignment, cursorFlags,
-			(addr_t*)&info.shared_info->cursor_memory,
+		addr_t cursorAllocationBase = 0;
+		status_t cursorStatus = intel_allocate_memory(info, cursorSize,
+			B_PAGE_SIZE, cursorFlags, &cursorAllocationBase,
 			&info.shared_info->physical_cursor_memory);
+		if (cursorStatus == B_OK) {
+			if (haswellCursor) {
+				addr_t allocationOffset = cursorAllocationBase
+					- info.aperture_base;
+				addr_t cursorOffset = (allocationOffset + 0xffff)
+					& ~(addr_t)0xffff;
+				addr_t padding = cursorOffset - allocationOffset;
+				if (cursorAllocationBase >= info.aperture_base
+					&& padding + 6 * B_PAGE_SIZE <= cursorSize
+					&& cursorOffset <= UINT32_MAX
+					&& cursorOffset + 6 * B_PAGE_SIZE
+						<= info.aperture_size) {
+					info.shared_info->cursor_allocation_base
+						= cursorAllocationBase;
+					info.shared_info->cursor_allocation_size
+						= cursorSize;
+					info.shared_info->cursor_buffer_offset
+						= (uint32)cursorOffset;
+					info.shared_info->cursor_memory
+						= (uint8*)(info.aperture_base + cursorOffset);
+				} else {
+					ERROR("unable to align Haswell cursor surface in GGTT aperture\\n");
+				}
+			} else {
+				info.shared_info->cursor_memory
+					= (uint8*)cursorAllocationBase;
+			}
+		}
 	}
 
 	edid1_info* edidInfo = (edid1_info*)get_boot_item(VESA_EDID_BOOT_INFO,

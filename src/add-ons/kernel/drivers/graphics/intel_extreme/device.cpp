@@ -272,7 +272,7 @@ device_free(void* data)
 // the free operation. The hardware-written post-sync page, not ring pointers,
 // is the completion authority.
 static status_t
-wait_for_haswell_bcs_retirement(intel_info& info)
+wait_for_haswell_bcs_retirement(intel_info& info, addr_t base)
 {
 	intel_shared_info& shared = *info.shared_info;
 	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
@@ -287,7 +287,11 @@ wait_for_haswell_bcs_retirement(intel_info& info)
 		return B_NOT_SUPPORTED;
 	}
 
-	const uint64 target = info.bcs_submitted_sequence;
+	uint64 target = 0;
+	status_t lookupStatus = get_bcs_allocation_retirement_sequence(info,
+		base, &target);
+	if (lookupStatus != B_OK)
+		return lookupStatus;
 	if (target == 0)
 		return B_OK;
 
@@ -402,7 +406,7 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 					return lockStatus;
 
 				status_t fenceStatus
-					= wait_for_haswell_bcs_retirement(*info);
+					= wait_for_haswell_bcs_retirement(*info, freeMemory.buffer_base);
 				if (fenceStatus == B_OK)
 					fenceStatus = intel_free_memory(*info,
 						freeMemory.buffer_base);
@@ -441,6 +445,7 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 			}
 			info->bcs_submitted_sequence = publish.sequence;
 			mutex_unlock(&gLock);
+			publish_bcs_allocation_use(*info, publish.sequence);
 			return B_OK;
 		}
 

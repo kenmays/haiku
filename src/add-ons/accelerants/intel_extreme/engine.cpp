@@ -360,7 +360,7 @@ submit_haswell_sync_fence(uint64* _sequence)
 	if (ring == NULL)
 		return B_NOT_SUPPORTED;
 
-	uint64 sequence = 0;
+	uint32 sequence = 0;
 	bool queued = false;
 	{
 		QueueCommands queue(*ring);
@@ -422,16 +422,19 @@ wait_for_haswell_sync_fence(uint64 sequence)
 		return B_ERROR;
 	uint64 submitted = info.blitter_sync_sequence;
 	release_lock(&ring->lock);
-	if (sequence > submitted)
+	if (sequence > 0xffffffffULL || sequence > submitted)
 		return B_BAD_VALUE;
 
-	volatile uint64* completed = (volatile uint64*)(
+	// The fence stores a QWord, but the sequence is deliberately kept in its
+	// low DWord. This makes polling safe on 32-bit Haiku as well as x86_64.
+	volatile uint32* completed = (volatile uint32*)(
 		info.graphics_memory + info.blitter_sync_page_offset);
+	uint32 target = (uint32)sequence;
 	bigtime_t start = system_time();
-	while (*completed < sequence) {
+	while (*completed < target) {
 		if (system_time() > start + 1000000LL) {
-			ERROR("BCS sync fence timed out: wanted %" B_PRIu64
-				", completed %" B_PRIu64 "\n", sequence, *completed);
+			ERROR("BCS sync fence timed out: wanted %" B_PRIu32
+				", completed %" B_PRIu32 "\n", target, *completed);
 			disable_haswell_blitter(*ring);
 			return B_TIMED_OUT;
 		}

@@ -69,6 +69,27 @@ main()
 	CHECK("reject cursor spanning both horizontal edges",
 		!haswell_cursor_intersects_display(10, 10, 20, 0, 32, 1080));
 
+	const uint8_t littleRGBA[4] = {0x33, 0x22, 0x11, 0x44};
+	const uint8_t bigRGBA[4] = {0x44, 0x11, 0x22, 0x33};
+	const uint8_t littleRGB[4] = {0x33, 0x22, 0x11, 0x00};
+	const uint8_t bigRGB[4] = {0x00, 0x11, 0x22, 0x33};
+	CHECK("convert little-endian B_RGBA32 to ARGB word",
+		haswell_cursor_convert_pixel(littleRGBA, false, true)
+			== 0x44112233);
+	CHECK("convert big-endian B_RGBA32_BIG to ARGB word",
+		haswell_cursor_convert_pixel(bigRGBA, true, true)
+			== 0x44112233);
+	CHECK("force opaque alpha for B_RGB32",
+		haswell_cursor_convert_pixel(littleRGB, false, false)
+			== 0xff112233);
+	CHECK("force opaque alpha for B_RGB32_BIG",
+		haswell_cursor_convert_pixel(bigRGB, true, false)
+			== 0xff112233);
+	CHECK("zero RGB when bitmap alpha is fully transparent",
+		haswell_cursor_convert_pixel(littleRGBA, false, true) == 0x44112233
+			&& haswell_cursor_convert_pixel(
+				(const uint8_t[]){0x33, 0x22, 0x11, 0x00}, false, true) == 0);
+
 	CHECK("transparent AND=1 XOR=0 pixel",
 		haswell_cursor_mask_to_argb(true, false) == 0x00000000);
 	CHECK("black AND=0 XOR=0 pixel",

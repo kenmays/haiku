@@ -53,6 +53,24 @@ Framebuffer storage targets:
 ## 2D acceleration work
 
 The Haswell path now allocates a dedicated 64 KiB Blitter Command Streamer
+(BCS) ring in GGTT memory. Its register base is `0x22030`; the existing render
+command streamer remains at `0x02030`. Haswell 2D packet submission and idle
+polling select BCS, while older Intel generations retain the render-ring
+path. If BCS allocation or initialization fails, the accelerant advertises
+zero 2D engines and refuses engine acquisition rather than sending BLT packets
+to the wrong command streamer.
+
+Haswell BLT surface validation restricts the engine to 8/16/32 bpp, checks
+linear pitch and the complete framebuffer aperture extent, and rejects
+rectangles outside the virtual framebuffer. Overlapping same-surface copies
+are rejected unless pitch is 64-byte aligned, matching the Haswell PRM's
+coherency restriction for overlapping linear BLTs. Requests are rejected
+rather than clipped at this stage. This is not full 2D completion: reliable
+completion fences, sync-token semantics, scanline fills, CPU/GPU cache
+coherency, and hardware validation remain outstanding.
+
+
+The Haswell path now allocates a dedicated 64 KiB Blitter Command Streamer
 (BCS) ring in GGTT memory. Its ring registers are based at `0x22030`, while
 the existing render command streamer ring remains based at `0x02030`.
 Haswell 2D command submission, ring-space accounting, and idle polling select

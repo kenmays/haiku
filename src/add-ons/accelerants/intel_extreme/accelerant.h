@@ -116,6 +116,8 @@ extern void intel_wait_engine_idle(void);
 extern status_t wait_for_vblank(void);
 extern status_t wait_for_pipe_vblank(pipe_index pipe);
 extern status_t intel_haswell_sprite_retire(void);
+extern status_t intel_haswell_sprite_retire_pipe(haswell_overlay_token token,
+	pipe_index pipe);
 extern status_t intel_haswell_sprite_hide(void);
 extern status_t intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	const overlay_window* window, const overlay_view* view);

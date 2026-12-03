@@ -788,6 +788,10 @@ intel_extreme_init(intel_info &info)
 					= (volatile uint32*)syncPageBase;
 				syncWords[0] = 0;
 				syncWords[2] = 0;
+				// Drain the write-combining buffer before the BCS can
+				// publish completion values into this page.
+				int32 memoryBarrier = 0;
+				atomic_add(&memoryBarrier, 0);
 			} else {
 				if (syncStatus == B_OK)
 					intel_free_memory(info, syncPageBase);

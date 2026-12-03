@@ -371,8 +371,8 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 						allocMemory.buffer_base);
 					if (freeStatus != B_OK) {
 						ERROR("Unable to roll back unreported graphics allocation "
-							"at %#" B_PRIxADDR "; retaining it\n",
-							allocMemory.buffer_base);
+							"at %p; retaining it\n",
+							(void*)allocMemory.buffer_base);
 					}
 					return B_BAD_ADDRESS;
 				}

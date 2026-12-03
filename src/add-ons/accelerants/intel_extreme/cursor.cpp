@@ -51,7 +51,8 @@ get_haswell_cursor_surface(uint32& graphicsAddress)
 	uint64 offset = sharedInfo.cursor_buffer_offset;
 	uint32 apertureSize = sharedInfo.graphics_memory_size;
 	if (base == 0 || aperture == 0 || allocationBase == 0
-		|| base != aperture + offset || base < allocationBase)
+		|| allocationBase < aperture || base != aperture + offset
+		|| base < allocationBase)
 		return B_BAD_DATA;
 
 	uint32 expectedOffset = 0;

@@ -282,7 +282,9 @@ get_2d_ring_buffer()
 		if (blitter.base == NULL || blitter.size == 0
 			|| !info.blitter_sync_page_allocated
 			|| info.blitter_ring_failed
+			|| info.graphics_memory == NULL
 			|| info.blitter_sync_page_offset == 0
+			|| (info.blitter_sync_page_offset & 0x07) != 0
 			|| info.graphics_memory_size < sizeof(uint64)
 			|| info.blitter_sync_page_offset > info.graphics_memory_size
 				- sizeof(uint64))
@@ -362,10 +364,12 @@ submit_haswell_sync_fence(uint64* _sequence)
 		QueueCommands queue(*ring);
 		if (queue.IsValid()) {
 			sequence = info.blitter_sync_sequence + 1;
-			mi_flush_dw_command fence(info.blitter_sync_page_offset,
-				sequence);
-			queue.Put(fence, sizeof(fence));
-			queued = queue.IsValid();
+			if (sequence != 0) {
+				mi_flush_dw_command fence(info.blitter_sync_page_offset,
+					sequence);
+				queue.Put(fence, sizeof(fence));
+				queued = queue.IsValid();
+			}
 
 			if (queued) {
 				// Publish the sequence while still holding the same lock

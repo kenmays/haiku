@@ -6,7 +6,7 @@ Scope
 
 Target: Intel Haswell integrated graphics, PCI ID 8086:0412 (HD Graphics 4600).
 Branch reviewed: work/haswell-0412-2d-foundation.
-Review basis: source inspection of the branch at 6efa9e3335b895bfdba0a313998e2815e4d4a074.
+Review basis: source inspection of the branch at d19df6544d0a66f715ab4f9e4dc7256fc29f9104.
 This is a source-level completion audit, not a build, runtime, or hardware-validation report.
 
 Status vocabulary

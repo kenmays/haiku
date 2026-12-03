@@ -672,14 +672,38 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 	if (status != B_OK)
 		return status;
 
-	// Conservative lifetime tracking: every live allocation is considered
-	// referenced by each published BCS submission. This is intentionally
-	// broader than per-packet source/destination tracking, but never retires
-	// a buffer before the global BCS stream has passed its last publication.
-	for (intel_bcs_allocation* allocation = info.bcs_allocations;
-			allocation != NULL; allocation = allocation->next) {
-		allocation->last_use_sequence = sequence;
+	// Haswell's current BCS command set accesses only three allocations:
+	// the command ring (read by BCS), the completion page (written by
+	// MI_FLUSH_DW), and the active linear framebuffer (BLT source/destination).
+	// The mode-setting path holds engine_lock across framebuffer replacement,
+	// so this snapshot cannot race a framebuffer base change.
+	intel_shared_info& shared = *info.shared_info;
+	addr_t ringBase = (addr_t)shared.blitter_ring_buffer.base;
+	addr_t syncBase = info.aperture_base
+		+ shared.blitter_sync_page_offset;
+	addr_t frameBufferBase = (addr_t)shared.frame_buffer;
+
+	intel_bcs_allocation* ringAllocation
+		= find_bcs_allocation(info, ringBase);
+	intel_bcs_allocation* syncAllocation
+		= find_bcs_allocation(info, syncBase);
+	intel_bcs_allocation* frameBufferAllocation = frameBufferBase != 0
+		? find_bcs_allocation(info, frameBufferBase) : NULL;
+
+	// Missing registry entries mean the kernel cannot prove the lifetime of
+	// a resource the BCS stream may access. Fail publication closed instead
+	// of silently reverting to incomplete accounting.
+	if (ringBase == 0 || syncBase == info.aperture_base
+		|| ringAllocation == NULL || syncAllocation == NULL
+		|| (frameBufferBase != 0 && frameBufferAllocation == NULL)) {
+		release_sem(info.bcs_allocation_lock);
+		return B_BAD_DATA;
 	}
+
+	ringAllocation->last_use_sequence = sequence;
+	syncAllocation->last_use_sequence = sequence;
+	if (frameBufferAllocation != NULL)
+		frameBufferAllocation->last_use_sequence = sequence;
 
 	release_sem(info.bcs_allocation_lock);
 	return B_OK;

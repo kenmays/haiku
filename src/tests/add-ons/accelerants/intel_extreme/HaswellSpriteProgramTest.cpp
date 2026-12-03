@@ -52,6 +52,8 @@ main()
 		haswell_build_sprite_program(INTEL_PIPE_A, descriptor,
 			HASWELL_SPRITE_YUV_ORDER_YUYV, false, program)
 			== HASWELL_SPRITE_VALID
+			&& (program.control & (HASWELL_SPRITE_SOURCE_KEY
+				| HASWELL_SPRITE_DEST_KEY)) == 0
 			&& program.control == (HASWELL_SPRITE_ENABLE
 				| HASWELL_SPRITE_GAMMA_ENABLE
 				| HASWELL_SPRITE_PIPE_CSC_ENABLE
@@ -64,8 +66,11 @@ main()
 			&& program.writeCount == 9
 			&& program.writes[0].reg == HASWELL_SPRITE_A_STRIDE
 			&& program.writes[2].reg == HASWELL_SPRITE_A_KEYVAL
+			&& program.writes[2].value == 0
 			&& program.writes[3].reg == HASWELL_SPRITE_A_KEYMSK
+			&& program.writes[3].value == 0
 			&& program.writes[4].reg == HASWELL_SPRITE_A_KEYMAX
+			&& program.writes[4].value == 0
 			&& program.writes[7].reg == HASWELL_SPRITE_A_CONTROL
 			&& program.writes[8].reg == HASWELL_SPRITE_A_SURFACE
 			&& program.postingReadRegister == HASWELL_SPRITE_A_SURFACE);

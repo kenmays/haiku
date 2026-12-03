@@ -665,13 +665,12 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 }
 
 
-void
+status_t
 publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 {
-	if (acquire_sem(info.bcs_allocation_lock) != B_OK) {
-		info.bcs_sequence_untrusted = true;
-		return;
-	}
+	status_t status = acquire_sem(info.bcs_allocation_lock);
+	if (status != B_OK)
+		return status;
 
 	// Conservative lifetime tracking: every live allocation is considered
 	// referenced by each published BCS submission. This is intentionally
@@ -683,6 +682,7 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 	}
 
 	release_sem(info.bcs_allocation_lock);
+	return B_OK;
 }
 
 

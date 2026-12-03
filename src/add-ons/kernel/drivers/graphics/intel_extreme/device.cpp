@@ -450,8 +450,13 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 				ERROR("rejecting non-monotonic BCS sequence publication\n");
 				return B_BAD_VALUE;
 			}
-			publish_bcs_allocation_use(*info, publish.sequence);
-			if (info->bcs_sequence_untrusted) {
+			status_t allocationUseStatus
+				= publish_bcs_allocation_use(*info, publish.sequence);
+			if (allocationUseStatus != B_OK) {
+				// The ring tail is already visible to hardware. If allocation
+				// lifetime publication fails, permanently distrust the sequence
+				// stream and make all subsequent retirement fail closed.
+				info->bcs_sequence_untrusted = true;
 				mutex_unlock(&gLock);
 				return B_NOT_ALLOWED;
 			}

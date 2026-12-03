@@ -472,6 +472,10 @@ struct intel_shared_info {
 	ring_buffer		primary_ring_buffer;
 	// Haswell Gen7.5 uses a separate Blitter Command Streamer ring.
 	ring_buffer		blitter_ring_buffer;
+	// GGTT-visible completion record written by BCS MI_FLUSH_DW.
+	uint32			blitter_sync_page_offset;
+	bool			blitter_sync_page_allocated;
+	uint64			blitter_sync_sequence;
 
 	int32			overlay_channel_used;
 	bool			overlay_active;

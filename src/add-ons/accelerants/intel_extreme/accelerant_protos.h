@@ -113,6 +113,7 @@ status_t intel_haswell_configure_pipe_overlay(
 	haswell_overlay_token token, haswell_overlay_pipe pipe,
 	const overlay_buffer* buffer, const overlay_window* window,
 	const overlay_view* view);
+status_t intel_haswell_sprite_check_pipe_modeset_locked(void);
 status_t intel_haswell_sprite_configure_pipe(haswell_overlay_token token,
 	pipe_index pipe, const overlay_buffer* buffer,
 	const overlay_window* window, const overlay_view* view);

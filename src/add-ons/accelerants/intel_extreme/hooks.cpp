@@ -120,6 +120,21 @@ get_accelerant_hook(uint32 feature, void* data)
 		case B_FILL_SPAN:
 			return (void*)intel_fill_span;
 
+		// Optional pipe-qualified Haswell overlay extension. Only the
+		// version query is exposed while the extension reports version zero;
+		// allocation/configure/release hooks remain unavailable.
+		case B_HASWELL_OVERLAY_EXTENSION_VERSION:
+			if (gInfo != NULL && gInfo->shared_info != NULL
+				&& gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+				return (void*)intel_haswell_overlay_extension_version;
+			return NULL;
+
+		case B_HASWELL_ALLOCATE_PIPE_OVERLAY:
+		case B_HASWELL_RELEASE_PIPE_OVERLAY:
+		case B_HASWELL_CONFIGURE_PIPE_OVERLAY:
+		case B_HASWELL_HIDE_PIPE_OVERLAY:
+			return NULL;
+
 		// overlay
 		case B_OVERLAY_COUNT:
 			return (void*)intel_overlay_count;

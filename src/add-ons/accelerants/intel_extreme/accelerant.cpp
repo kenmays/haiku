@@ -689,7 +689,7 @@ intel_uninit_accelerant(void)
 			intel_wait_engine_idle();
 			release_lock(&info.engine_lock);
 		} else {
-			ERROR("%s: unable to acquire engine lock for BCS teardown\\n",
+			ERROR("%s: unable to acquire engine lock for BCS teardown\n",
 				__func__);
 		}
 

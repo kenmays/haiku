@@ -337,7 +337,7 @@ Port::PipePreference()
 					case PIPE_DDI_EDP_INPUT_C_ONOFF:
 						return INTEL_PIPE_C;
 					default:
-						ERROR("%s: Unknown Haswell eDP input selection 0x%" B_PRIx32 "\\n",
+						ERROR("%s: Unknown Haswell eDP input selection 0x%" B_PRIx32 "\n",
 							__func__, edpState & PIPE_DDI_EDP_INPUT_MASK);
 						return INTEL_PIPE_ANY;
 				}
@@ -2397,6 +2397,23 @@ DigitalDisplayInterface::SetPipe(Pipe* pipe)
 		}
 
 		uint32 function = read32(functionRegister);
+		if (!edp) {
+			// MST is not implemented by this accelerant. Refuse an ambiguous
+			// multi-transcoder assignment to one DDI port.
+			for (uint32 otherOffset = 0; otherOffset <= 0x2000;
+					otherOffset += 0x1000) {
+				addr_t otherRegister = PIPE_DDI_FUNC_CTL_A + otherOffset;
+				if (otherRegister == functionRegister)
+					continue;
+				uint32 other = read32(otherRegister);
+				if ((other & PIPE_DDI_FUNC_CTL_ENABLE) != 0
+					&& (other & routeMask) == routeValue) {
+					ERROR("%s: DDI %d is already active on another transcoder\n",
+						__func__, PortIndex());
+					return B_BUSY;
+				}
+			}
+		}
 		if ((function & PIPE_DDI_FUNC_CTL_ENABLE) != 0
 			&& (function & routeMask) != routeValue) {
 				ERROR("%s: DDI %d is active on a different transcoder route\n",
@@ -2409,23 +2426,6 @@ DigitalDisplayInterface::SetPipe(Pipe* pipe)
 				ERROR("%s: Refusing to reroute enabled pipe %d\n", __func__,
 					pipe->Index());
 				return B_BUSY;
-			}
-
-			// A DDI port may be selected by only one active A/B/C transcoder.
-			if (!edp) {
-				for (uint32 otherOffset = 0; otherOffset <= 0x2000;
-						otherOffset += 0x1000) {
-					addr_t otherRegister = PIPE_DDI_FUNC_CTL_A + otherOffset;
-					if (otherRegister == functionRegister)
-						continue;
-					uint32 other = read32(otherRegister);
-					if ((other & PIPE_DDI_FUNC_CTL_ENABLE) != 0
-						&& (other & routeMask) == routeValue) {
-						ERROR("%s: DDI %d is already active on another transcoder\n",
-							__func__, PortIndex());
-						return B_BUSY;
-					}
-				}
 			}
 
 			write32(functionRegister, (function & ~routeMask) | routeValue);

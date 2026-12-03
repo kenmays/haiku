@@ -594,27 +594,41 @@ void
 intel_fill_span(engine_token* token, uint32 color, uint16* _params,
 	uint32 count)
 {
-	struct params {
+	struct span_params {
 		uint16	top;
 		uint16	left;
 		uint16	right;
-	} *params = (struct params*)_params;
+	} *params = (struct span_params*)_params;
+
+	if (params == NULL || count == 0)
+		return;
 
 	ring_buffer* ring = get_2d_ring_buffer();
 	if (ring == NULL)
 		return;
 	QueueCommands queue(*ring);
 
-	xy_setup_mono_pattern_command setup;
-	setup.background_color = color;
-	setup.pattern = 0;
-	queue.Put(setup, sizeof(setup));
-
+	// A span is a one-row inclusive interval in Haiku's engine ABI. Encode it
+	// as a one-row XY_COLOR_BLT instead of XY_SCANLINES_BLT: this avoids the
+	// latter's separate mono-pattern state and scanline packet semantics.
 	for (uint32 i = 0; i < count; i++) {
-		xy_scanline_blit_command blit;
-		blit.dest_left = params[i].left;
-		blit.dest_top = params[i].top;
-		blit.dest_right = params[i].right;
-		blit.dest_bottom = params[i].top;
+		fill_rect_params rect;
+		rect.left = params[i].left;
+		rect.top = params[i].top;
+		rect.right = params[i].right;
+		rect.bottom = params[i].top;
+
+		if (!can_encode_fill(rect)) {
+			ERROR("skipping span with unrepresentable coordinates\\n");
+			continue;
+		}
+
+		xy_color_blit_command blit(false);
+		blit.dest_left = rect.left;
+		blit.dest_top = rect.top;
+		blit.dest_right = rect.right + 1;
+		blit.dest_bottom = rect.top + 1;
+		blit.color = color;
+		queue.Put(blit, sizeof(blit));
 	}
 }

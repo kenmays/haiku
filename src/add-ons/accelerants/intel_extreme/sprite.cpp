@@ -393,6 +393,225 @@ fail_before_mmio:
 }
 
 
+
+/*
+ * Configure one explicitly selected Haswell sprite plane. This path is
+ * intentionally independent of the legacy global sprite owner and uses
+ * PIPE_SRC readback for that pipe's actual active source dimensions rather
+ * than sharedInfo.current_mode (which describes only the legacy/current
+ * display mode and is not a per-pipe timing authority).
+ *
+ * The caller supplies a token already bound to this exact overlay buffer.
+ * A plane must be hidden/retired before it can be rebound or configured
+ * again. The caller must not hold accelerant_lock.
+ */
+status_t
+intel_haswell_sprite_configure_pipe(haswell_overlay_token token,
+	pipe_index pipeIndex, const overlay_buffer* buffer,
+	const overlay_window* window, const overlay_view* view)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL || token == 0
+		|| pipeIndex < INTEL_PIPE_A || pipeIndex > INTEL_PIPE_C
+		|| buffer == NULL || window == NULL || view == NULL) {
+		return B_BAD_VALUE;
+	}
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	status_t status = acquire_sprite_display_power_well(sharedInfo);
+	if (status != B_OK)
+		return status;
+
+	status = validate_sprite_route(pipeIndex);
+	if (status != B_OK)
+		return status;
+
+	haswell_overlay_pipe_record& record
+		= sharedInfo.haswell_overlay_pipes[pipeIndex - INTEL_PIPE_A];
+	if (!haswell_overlay_validate_pipe_token(record, pipeIndex, token))
+		return B_BAD_VALUE;
+	if (record.state != HASWELL_OVERLAY_PIPE_BUFFER_BOUND)
+		return B_BUSY;
+
+	// The supplied buffer must be the same allocation whose lifetime
+	// reference was published by the bind operation. Revalidate its object
+	// identity and aperture metadata while holding the shared lock.
+	const overlay* sprite = (const overlay*)buffer;
+	if (&sprite->buffer != buffer
+		|| sprite->haswell_magic != HASWELL_SPRITE_OVERLAY_MAGIC
+		|| sprite->buffer_base == 0 || sprite->allocation_size == 0
+		|| sprite->buffer.buffer != (void*)sprite->buffer_base
+		|| sprite->buffer_base != record.buffer_base
+		|| sprite->buffer_offset != record.buffer_offset
+		|| sprite->allocation_size != record.buffer_size
+		|| buffer->bytes_per_row != record.stride) {
+		return B_BAD_VALUE;
+	}
+
+	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
+	if (sharedInfo.graphics_memory == NULL
+		|| sprite->buffer_base < apertureBase) {
+		return B_BAD_DATA;
+	}
+	uint64 allocationOffset = sprite->buffer_base - apertureBase;
+	if (allocationOffset != sprite->buffer_offset
+		|| allocationOffset > sharedInfo.graphics_memory_size
+		|| sprite->allocation_size
+			> sharedInfo.graphics_memory_size - allocationOffset
+		|| sprite->buffer.buffer_dma
+			!= (void*)(sharedInfo.physical_graphics_memory
+				+ sprite->buffer_offset)) {
+		return B_BAD_DATA;
+	}
+
+	// PIPEASRC/B/C SRC are pipe-local source dimensions. Do not substitute
+	// current_mode: that global value can describe a different pipe/timing.
+	const uint32 pipeSourceRegister
+		= (0x001c | REGS_NORTH_PIPE_AND_PORT)
+			+ ((uint32)(pipeIndex - INTEL_PIPE_A) * 0x1000);
+	uint32 pipeSource = read32(pipeSourceRegister);
+	uint32 pipeWidth = ((pipeSource >> 16) & 0x1fff) + 1;
+	uint32 pipeHeight = (pipeSource & 0x1fff) + 1;
+	if (pipeWidth == 0 || pipeHeight == 0
+		|| pipeWidth > 8192 || pipeHeight > 8192) {
+		return B_BAD_DATA;
+	}
+
+	haswell_sprite_overlay_request request = {};
+	haswell_sprite_overlay_geometry geometry = {};
+	haswell_sprite_allocation_layout layout = {};
+	haswell_sprite_descriptor descriptor = {};
+	haswell_sprite_program program = {};
+
+	request.window_x = window->h_start;
+	request.window_y = window->v_start;
+	request.window_width = window->width;
+	request.window_height = window->height;
+	request.view_x = view->h_start;
+	request.view_y = view->v_start;
+	request.view_width = view->width;
+	request.view_height = view->height;
+	request.buffer_width = buffer->width;
+	request.buffer_height = buffer->height;
+	request.pipe_width = pipeWidth;
+	request.pipe_height = pipeHeight;
+	request.clipped_left = window->offset_left;
+	request.clipped_top = window->offset_top;
+	request.clipped_right = window->offset_right;
+	request.clipped_bottom = window->offset_bottom;
+	request.feature_flags = window->flags;
+
+	if (haswell_validate_sprite_overlay_request(request, geometry)
+			!= HASWELL_SPRITE_VALID) {
+		return B_NOT_SUPPORTED;
+	}
+
+	if (haswell_compute_sprite_allocation_layout(buffer->space,
+			buffer->width, buffer->height, layout) != HASWELL_SPRITE_VALID
+		|| layout.stride != buffer->bytes_per_row
+		|| layout.stride != record.stride
+		|| layout.allocation_size > record.buffer_size) {
+		return B_BAD_VALUE;
+	}
+
+	descriptor.aperture_base = apertureBase;
+	descriptor.aperture_size = sharedInfo.graphics_memory_size;
+	descriptor.allocation_base = record.buffer_base;
+	descriptor.allocation_size = record.buffer_size;
+	descriptor.stride = record.stride;
+	descriptor.width = geometry.width;
+	descriptor.height = geometry.height;
+	descriptor.position_x = geometry.destination_x;
+	descriptor.position_y = geometry.destination_y;
+	descriptor.pipe_width = pipeWidth;
+	descriptor.pipe_height = pipeHeight;
+
+	if (haswell_build_sprite_program_for_color_space(pipeIndex,
+			descriptor, buffer->space, program) != HASWELL_SPRITE_VALID) {
+		return B_BAD_VALUE;
+	}
+
+	uint32 controlRegister;
+	uint32 strideRegister;
+	uint32 positionRegister;
+	uint32 sizeRegister;
+	uint32 offsetRegister;
+	uint32 keyValueRegister;
+	uint32 keyMaskRegister;
+	uint32 keyMaxRegister;
+	uint32 surfaceRegister;
+	if (!haswell_get_sprite_registers(pipeIndex, controlRegister,
+			strideRegister, positionRegister, sizeRegister, offsetRegister,
+			keyValueRegister, keyMaskRegister, keyMaxRegister,
+			surfaceRegister)) {
+		return B_NOT_SUPPORTED;
+	}
+
+	uint32 liveSurfaceRegister;
+	switch (pipeIndex) {
+		case INTEL_PIPE_A:
+			liveSurfaceRegister = HASWELL_SPRITE_A_SURFACE_LIVE;
+			break;
+		case INTEL_PIPE_B:
+			liveSurfaceRegister = HASWELL_SPRITE_B_SURFACE_LIVE;
+			break;
+		case INTEL_PIPE_C:
+			liveSurfaceRegister = HASWELL_SPRITE_C_SURFACE_LIVE;
+			break;
+		default:
+			return B_NOT_SUPPORTED;
+	}
+
+	// Refuse to overwrite firmware/foreign ownership. The pipe-specific
+	// token record is the only authority this transaction may replace.
+	if ((read32(controlRegister) & HASWELL_SPRITE_ENABLE) != 0
+		|| read32(surfaceRegister) != 0
+		|| read32(liveSurfaceRegister) != 0) {
+		return B_BUSY;
+	}
+
+	if (!haswell_overlay_pipe_begin_programming(record, pipeIndex, token))
+		return B_BUSY;
+
+	// Static fields precede SPR_CTL; SPR_SURF is the final arm write. From
+	// this point onward every failure preserves the allocation reference.
+	for (uint32 i = 0; i < program.writeCount; i++)
+		write32(program.writes[i].reg, program.writes[i].value);
+	(void)read32(program.postingReadRegister);
+
+	status = drain_pending_vblank_notifications(pipeIndex);
+	if (status == B_OK)
+		status = wait_for_pipe_vblank(pipeIndex);
+	if (status != B_OK) {
+		haswell_overlay_pipe_pin(record, pipeIndex, token);
+		return status;
+	}
+
+	uint32 stagedControl = read32(controlRegister);
+	uint32 stagedSurface = read32(surfaceRegister);
+	uint32 liveSurface = read32(liveSurfaceRegister);
+	if (!haswell_sprite_program_is_latched(program, stagedControl,
+			stagedSurface, liveSurface)) {
+		haswell_overlay_pipe_pin(record, pipeIndex, token);
+		return B_ERROR;
+	}
+
+	if (!haswell_overlay_pipe_publish_active(record, pipeIndex, token,
+			stagedSurface, liveSurface)) {
+		haswell_overlay_pipe_pin(record, pipeIndex, token);
+		return B_BAD_DATA;
+	}
+
+	return B_OK;
+}
+
+
 static status_t
 haswell_sprite_disable()
 {

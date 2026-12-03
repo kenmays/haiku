@@ -1279,6 +1279,16 @@ intel_extreme_uninit(intel_info &info)
 
 	gGART->unmap_aperture(info.aperture);
 
+	while (info.bcs_allocations != NULL) {
+		intel_bcs_allocation* allocation = info.bcs_allocations;
+		info.bcs_allocations = allocation->next;
+		free(allocation);
+	}
+	if (info.bcs_allocation_lock >= B_OK) {
+		delete_sem(info.bcs_allocation_lock);
+		info.bcs_allocation_lock = B_BAD_SEM_ID;
+	}
+
 	delete_area(info.registers_area);
 	delete_area(info.shared_area);
 }

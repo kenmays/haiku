@@ -2497,7 +2497,20 @@ DigitalDisplayInterface::SetPipe(Pipe* pipe)
 		// eDP is a special always-on path and has no programmable A/B/C
 		// TRANS_CLK_SEL route.
 		if (!edp) {
-			addr_t transcoderClockRegister = TRANS_CLK_SEL_A + pipeOffset;
+			addr_t transcoderClockRegister;
+			switch (pipe->Index()) {
+				case INTEL_PIPE_A:
+					transcoderClockRegister = TRANS_CLK_SEL_A;
+					break;
+				case INTEL_PIPE_B:
+					transcoderClockRegister = TRANS_CLK_SEL_B;
+					break;
+				case INTEL_PIPE_C:
+					transcoderClockRegister = TRANS_CLK_SEL_C;
+					break;
+				default:
+					return B_NOT_SUPPORTED;
+			}
 			uint32 expectedClock = TRANS_CLK_SEL_PORT(
 				(uint32)PortIndex() - (uint32)INTEL_PORT_A);
 			uint32 clockState = read32(transcoderClockRegister);
@@ -2933,15 +2946,16 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 			return B_NOT_SUPPORTED;
 		}
 		if (PortIndex() != INTEL_PORT_A) {
-			addr_t transcoderClockRegister = TRANS_CLK_SEL_A;
+			addr_t transcoderClockRegister;
 			switch (fPipe->Index()) {
+				case INTEL_PIPE_A:
+					transcoderClockRegister = TRANS_CLK_SEL_A;
+					break;
 				case INTEL_PIPE_B:
-					transcoderClockRegister += 0x1000;
+					transcoderClockRegister = TRANS_CLK_SEL_B;
 					break;
 				case INTEL_PIPE_C:
-					transcoderClockRegister += 0x2000;
-					break;
-				case INTEL_PIPE_A:
+					transcoderClockRegister = TRANS_CLK_SEL_C;
 					break;
 				default:
 					return B_NOT_SUPPORTED;

@@ -24,8 +24,10 @@ framebuffer blitter.
   16-bit storage.
 - Framebuffer pointer/offset identity, aperture extent, pitch, dimensions,
   format, and rectangle bounds are checked before access.
-- Haswell engine lock serializes CPU raster work with mode changes. Completion
-  tokens are synchronous (counter zero); release drains ordered CPU stores.
+- Haswell engine lock serializes CPU raster work with mode changes even when
+  no BCS ring metadata exists. Engine release and idle checks issue `SFENCE`
+  before publishing completion so write-combining framebuffer stores are
+  ordered. Completion tokens are synchronous (counter zero).
 - No BCS ring backing, completion page, userspace sequence ioctl, or BCS
   allocation sequence accounting remains in the HD 4600 2D path.
 - Initialization checks for a stale enabled BCS ring. If found, it stops ring
@@ -136,7 +138,8 @@ is a focused helper test, not a full Haiku build or a hardware test.
    take precedence.
 
 Current status: the user reports the prior CPU-only pivot build validated.
-The kernel display-reference implementation and regression test are now
-committed on the branch. The new kernel/accelerant changes require a fresh
-Haiku build and 8086:0412 hardware validation before they can be considered
-complete.
+The user reports a fresh Haiku build and 8086:0412 hardware validation for the
+current branch. The latest follow-up additionally closes the CPU raster versus
+modeset serialization gap and uses `SFENCE` for write-combining framebuffer
+store completion; this follow-up still requires its own build and hardware
+exercise before it can be considered validated.

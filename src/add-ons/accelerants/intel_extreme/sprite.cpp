@@ -59,6 +59,64 @@ intel_haswell_acquire_display_power_well(void)
 
 
 /*
+ * Drop only our global display power-well request after DPMS has disabled
+ * every pipe. We do not wait for the state bit to clear: BIOS/KVMR/DEBUG may
+ * still request the same well. All checks and the request update are made
+ * under accelerant_lock, shared with modeset and sprite lifecycle operations.
+ */
+status_t
+intel_haswell_release_display_power_well(void)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL)
+		return B_NO_INIT;
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
+		return B_NOT_SUPPORTED;
+
+	if (!sharedInfo.haswell_sprite_power_well_requested)
+		return B_OK;
+
+	bool noSpriteFetchReferences
+		= sharedInfo.haswell_sprite_state == HASWELL_SPRITE_DISABLED
+		&& sharedInfo.haswell_sprite_buffer_base == 0;
+	for (uint32 i = 0; i < 3 && noSpriteFetchReferences; i++) {
+		const haswell_overlay_pipe_record& record
+			= sharedInfo.haswell_overlay_pipes[i];
+		if (record.state != HASWELL_OVERLAY_PIPE_FREE
+			&& record.state != HASWELL_OVERLAY_PIPE_ALLOCATED
+			&& record.state != HASWELL_OVERLAY_PIPE_BUFFER_BOUND) {
+			noSpriteFetchReferences = false;
+		}
+	}
+
+	bool allPipesDisabled = gInfo->pipe_count != 0;
+	for (uint32 i = 0; i < gInfo->pipe_count && allPipesDisabled; i++) {
+		if (gInfo->pipes[i] == NULL || gInfo->pipes[i]->IsEnabled())
+			allPipesDisabled = false;
+	}
+
+	if (!haswell_display_power_well_can_release(
+			sharedInfo.haswell_sprite_power_well_requested,
+			allPipesDisabled, noSpriteFetchReferences)) {
+		return B_BUSY;
+	}
+
+	uint32 value = read32(HSW_PWR_WELL_CTL2);
+	if (haswell_display_power_well_is_requested_by_driver(value)) {
+		write32(HSW_PWR_WELL_CTL2,
+			haswell_display_power_well_release_value(value));
+		value = read32(HSW_PWR_WELL_CTL2);
+		if (haswell_display_power_well_is_requested_by_driver(value))
+			return B_ERROR;
+	}
+
+	sharedInfo.haswell_sprite_power_well_requested = false;
+	return B_OK;
+}
+
+
+/*
  * The caller must hold shared_info->accelerant_lock. The selected pipe has
  * its own retrace semaphore, so unrelated active pipes do not satisfy this
  * plane's update/retirement wait.

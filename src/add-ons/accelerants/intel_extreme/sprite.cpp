@@ -462,14 +462,6 @@ fail_before_mmio:
 	// retirement, so no prior live allocation is being discarded here.
 	sharedInfo.haswell_sprite_state = HASWELL_SPRITE_DISABLED;
 	sharedInfo.haswell_sprite_pipe = INTEL_PIPE_ANY;
-	status = intel_unpin_display_allocation(sharedInfo.haswell_sprite_buffer_base);
-	if (status != B_OK) {
-		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-		ERROR("%s: kernel display reference could not be released; retaining owner metadata\\n",
-			__func__);
-		return status;
-	}
-
 	sharedInfo.haswell_sprite_buffer_base = 0;
 	sharedInfo.haswell_sprite_buffer_offset = 0;
 	sharedInfo.haswell_sprite_buffer_size = 0;
@@ -864,6 +856,14 @@ haswell_sprite_disable()
 		ERROR("%s: sprite disable did not latch; buffer remains pinned\n",
 			__func__);
 		return B_ERROR;
+	}
+
+	status = intel_unpin_display_allocation(sharedInfo.haswell_sprite_buffer_base);
+	if (status != B_OK) {
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		ERROR("%s: kernel display reference could not be released; retaining owner metadata\\n",
+			__func__);
+		return status;
 	}
 
 	sharedInfo.haswell_sprite_buffer_base = 0;

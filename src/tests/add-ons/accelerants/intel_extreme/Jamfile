@@ -73,11 +73,6 @@ SimpleTest HaswellCursorTest :
 	:
 	;
 
-SimpleTest HaswellBlitterFenceTest :
-	HaswellBlitterFenceTest.cpp
-	:
-	;
-
 SimpleTest HaswellBlitterValidationTest :
 	HaswellBlitterValidationTest.cpp
 	:

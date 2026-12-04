@@ -9,6 +9,7 @@
 
 #include <Debug.h>
 #include <unistd.h>
+#include <string.h>
 
 #include "accelerant.h"
 #include "accelerant_protos.h"
@@ -359,12 +360,12 @@ intel_accelerant_engine_count(void)
 {
 	CALLED();
 
-	// Do not advertise a Haswell 2D engine unless its independent BCS ring
-	// was allocated and successfully initialized.
-	if (get_2d_ring_buffer() == NULL)
-		return 0;
+	// Haswell 2D operations are deliberately CPU-only. They do not depend on
+	// the BCS ring, its command memory, or its completion page.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return cpu_framebuffer_is_valid() ? 1 : 0;
 
-	return 1;
+	return get_2d_ring_buffer() != NULL ? 1 : 0;
 }
 
 
@@ -373,16 +374,22 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 	engine_token** _engineToken)
 {
 	CALLED();
-	if (get_2d_ring_buffer() == NULL)
-		return B_NOT_SUPPORTED;
 	if (_engineToken == NULL)
 		return B_BAD_VALUE;
 
 	*_engineToken = NULL;
 
-	// Synchronize the caller's previous submission before taking ownership
-	// of the engine lock. The BCS fence is independent of this lock.
-	if (syncToken) {
+	bool haswellCpu = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS);
+	if (haswellCpu) {
+		if (!cpu_framebuffer_is_valid())
+			return B_NOT_SUPPORTED;
+	} else if (get_2d_ring_buffer() == NULL) {
+		return B_NOT_SUPPORTED;
+	}
+
+	// CPU operations are synchronous and serialized by engine_lock. Older
+	// generations retain their existing command-stream synchronization.
+	if (!haswellCpu && syncToken) {
 		status_t status = intel_sync_to_token(syncToken);
 		if (status < B_OK)
 			return status;
@@ -541,8 +548,10 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 		syncToken->engine_id = engineToken->engine_id;
 		syncToken->counter = 0;
 	}
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		status = submit_haswell_sync_fence(&sequence);
+	// Haswell rendering is CPU-side: writes are complete before this call
+	// releases engine_lock, so no GPU fence is submitted.
+	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		status = B_OK;
 
 	if (status == B_OK && syncToken != NULL)
 		syncToken->counter = sequence;
@@ -599,15 +608,11 @@ intel_wait_engine_idle_status(void)
 {
 	intel_shared_info& info = *gInfo->shared_info;
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
-		uint64 sequence;
-		status_t status = submit_haswell_sync_fence(&sequence);
-		if (status == B_OK)
-			status = wait_for_haswell_sync_fence(sequence);
-		if (status < B_OK) {
-			ERROR("unable to complete BCS idle fence: %" B_PRId32 "\n",
-				status);
-		}
-		return status;
+		// CPU drawing routines finish their stores before returning. Drain
+		// write-combining buffers before reporting the engine idle.
+		int32 memoryBarrier = 0;
+		atomic_add(&memoryBarrier, 0);
+		return B_OK;
 	}
 
 	return wait_for_engine_idle();
@@ -631,10 +636,8 @@ intel_get_sync_token(engine_token* engineToken, sync_token* syncToken)
 	syncToken->engine_id = engineToken->engine_id;
 	syncToken->counter = 0;
 
-	intel_shared_info& info = *gInfo->shared_info;
-	if (info.device_type.InGroup(INTEL_GROUP_HAS))
-		return submit_haswell_sync_fence(&syncToken->counter);
-
+	// Haswell CPU operations are synchronous; counter zero is the
+	// completed token. No BCS fence packet is emitted.
 	return B_OK;
 }
 
@@ -650,9 +653,8 @@ intel_sync_to_token(sync_token* syncToken)
 	if (syncToken->engine_id != sEngineToken.engine_id)
 		return B_OK;
 
-	intel_shared_info& info = *gInfo->shared_info;
-	if (info.device_type.InGroup(INTEL_GROUP_HAS))
-		return wait_for_haswell_sync_fence(syncToken->counter);
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return B_OK;
 
 	return wait_for_engine_idle();
 }
@@ -675,6 +677,130 @@ current_haswell_blt_surface()
 	surface.graphics_memory_size = info.graphics_memory_size;
 	return surface;
 }
+
+// The HD 4600 2D engine is intentionally CPU-only. Validate the active
+// linear framebuffer mapping before touching it; tiled surfaces and formats
+// not covered by the CPU raster routines are rejected rather than guessed.
+static bool
+cpu_framebuffer_is_valid(uint8** _frameBuffer = NULL,
+	uint32* _bytesPerPixel = NULL)
+{
+	intel_shared_info& info = *gInfo->shared_info;
+	if (info.graphics_memory == NULL || info.frame_buffer == 0)
+		return false;
+
+	uint32 bitsPerPixel = info.bits_per_pixel;
+	if (bitsPerPixel == 15)
+		bitsPerPixel = 16;
+	if (bitsPerPixel != 8 && bitsPerPixel != 16 && bitsPerPixel != 32)
+		return false;
+
+	if (info.frame_buffer_offset > info.graphics_memory_size
+		|| (addr_t)info.graphics_memory > (addr_t)-1
+			- info.frame_buffer_offset
+		|| (uint8*)info.frame_buffer
+			!= info.graphics_memory + info.frame_buffer_offset) {
+		return false;
+	}
+
+	haswell_blt_surface surface = current_haswell_blt_surface();
+	surface.bits_per_pixel = bitsPerPixel;
+	if (!haswell_blt_surface_is_valid(surface))
+		return false;
+
+	if (_frameBuffer != NULL)
+		*_frameBuffer = (uint8*)info.frame_buffer;
+	if (_bytesPerPixel != NULL)
+		*_bytesPerPixel = bitsPerPixel / 8;
+	return true;
+}
+
+
+static void
+cpu_blit(const blit_params& params)
+{
+	uint8* frameBuffer;
+	uint32 bytesPerPixel;
+	if (!cpu_framebuffer_is_valid(&frameBuffer, &bytesPerPixel)
+		|| !haswell_blt_copy_is_valid(current_haswell_blt_surface(),
+			params.src_left, params.src_top, params.dest_left, params.dest_top,
+			params.width, params.height)) {
+		return;
+	}
+
+	uint32 rowBytes = ((uint32)params.width + 1) * bytesPerPixel;
+	uint32 rows = (uint32)params.height + 1;
+	uint8* source = frameBuffer + (uint32)params.src_top
+		* gInfo->shared_info->bytes_per_row
+		+ (uint32)params.src_left * bytesPerPixel;
+	uint8* destination = frameBuffer + (uint32)params.dest_top
+		* gInfo->shared_info->bytes_per_row
+		+ (uint32)params.dest_left * bytesPerPixel;
+
+	// memmove handles horizontal overlap within each row. Reverse row order
+	// when moving a rectangle downward over itself, just like 2D memmove.
+	int32 row = 0;
+	int32 end = (int32)rows;
+	int32 step = 1;
+	if (params.dest_top > params.src_top
+		&& params.dest_top < (uint32)params.src_top + rows) {
+		row = (int32)rows - 1;
+		end = -1;
+		step = -1;
+	}
+
+	for (; row != end; row += step) {
+		memmove(destination + row * gInfo->shared_info->bytes_per_row,
+			source + row * gInfo->shared_info->bytes_per_row, rowBytes);
+	}
+}
+
+
+static void
+cpu_fill(const fill_rect_params& rect, uint32 color, bool invert)
+{
+	uint8* frameBuffer;
+	uint32 bytesPerPixel;
+	if (!cpu_framebuffer_is_valid(&frameBuffer, &bytesPerPixel)
+		|| !haswell_blt_rectangle_is_valid(current_haswell_blt_surface(),
+			rect.left, rect.top, rect.right, rect.bottom)) {
+		return;
+	}
+
+	uint8* row = frameBuffer + (uint32)rect.top
+		* gInfo->shared_info->bytes_per_row
+		+ (uint32)rect.left * bytesPerPixel;
+	uint32 width = (uint32)rect.right - rect.left + 1;
+	for (uint32 y = rect.top; y <= rect.bottom; y++) {
+		if (bytesPerPixel == 1) {
+			uint8* pixel = (uint8*)row;
+			for (uint32 x = 0; x < width; x++)
+				pixel[x] = invert ? (uint8)~pixel[x] : (uint8)color;
+		} else if (bytesPerPixel == 2) {
+			uint16* pixel = (uint16*)row;
+			for (uint32 x = 0; x < width; x++)
+				pixel[x] = invert ? (uint16)~pixel[x] : (uint16)color;
+		} else {
+			uint32* pixel = (uint32*)row;
+			for (uint32 x = 0; x < width; x++)
+				pixel[x] = invert ? ~pixel[x] : color;
+		}
+		row += gInfo->shared_info->bytes_per_row;
+	}
+}
+
+
+static void
+cpu_fill_span(uint16 top, uint16 left, uint16 right, uint32 color)
+{
+	fill_rect_params rect;
+	rect.left = left;
+	rect.top = top;
+	rect.right = right;
+	rect.bottom = top;
+	cpu_fill(rect, color, false);
+}
+
 
 
 // BLT packet coordinates are 16-bit and use an exclusive right/bottom edge.
@@ -729,6 +855,12 @@ intel_screen_to_screen_blit(engine_token* token, blit_params* params,
 	if (params == NULL || count == 0)
 		return;
 
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		for (uint32 i = 0; i < count; i++)
+			cpu_blit(params[i]);
+		return;
+	}
+
 	ring_buffer* ring = get_2d_ring_buffer();
 	if (ring == NULL)
 		return;
@@ -760,6 +892,12 @@ intel_fill_rectangle(engine_token* token, uint32 color,
 	if (params == NULL || count == 0)
 		return;
 
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		for (uint32 i = 0; i < count; i++)
+			cpu_fill(params[i], color, false);
+		return;
+	}
+
 	ring_buffer* ring = get_2d_ring_buffer();
 	if (ring == NULL)
 		return;
@@ -789,6 +927,12 @@ intel_invert_rectangle(engine_token* token, fill_rect_params* params,
 {
 	if (params == NULL || count == 0)
 		return;
+
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		for (uint32 i = 0; i < count; i++)
+			cpu_fill(params[i], 0, true);
+		return;
+	}
 
 	ring_buffer* ring = get_2d_ring_buffer();
 	if (ring == NULL)
@@ -825,6 +969,13 @@ intel_fill_span(engine_token* token, uint32 color, uint16* _params,
 
 	if (params == NULL || count == 0)
 		return;
+
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		for (uint32 i = 0; i < count; i++)
+			cpu_fill_span(params[i].top, params[i].left, params[i].right,
+				color);
+		return;
+	}
 
 	ring_buffer* ring = get_2d_ring_buffer();
 	if (ring == NULL)

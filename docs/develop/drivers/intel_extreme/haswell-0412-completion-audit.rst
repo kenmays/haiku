@@ -1392,3 +1392,61 @@ new submission ioctl or parser should be wired into hardware until the
 protected ring mapping and kernel-owned ring head/tail/MMIO ownership are
 implemented together. This avoids mistaking a checked copy or packet parser
 for a closed GPU command-stream trust boundary.
+
+GART aperture mapping audit (HD 4600 BCS blocker)
+-------------------------------------------------
+
+The GART implementation has now been traced through the Intel backend and
+the generic AGP/GART manager:
+
+* ``headers/private/graphics/AGP.h`` exposes ``map_aperture`` returning an
+  ``aperture_id`` and an aperture base address. ``get_aperture_info`` returns
+  base, physical base, size, and reserved size. Neither operation returns an
+  area ID or a per-range CPU protection handle.
+* The Intel backend's ``intel_map()`` maps the physical graphics aperture
+  with ``map_physical_memory()`` using ``B_READ_AREA | B_WRITE_AREA``. The
+  mapping is retained internally by the backend; its public GART interface
+  does not expose that area's ID for selective cloning or protection.
+* The generic manager's ``Aperture::AllocateMemory()`` allocates wired
+  physical pages (outside its test configuration), and ``BindMemory()``
+  binds those pages into the GTT. ``allocate_memory()`` returns the GGTT
+  aperture address, not a user mapping or an independently protectable area.
+* The driver obtains the aperture base through ``map_aperture`` and writes
+  that address into ``intel_shared_info.graphics_memory``. The accelerant
+  uses ``graphics_memory`` as the CPU base for aperture-backed objects.
+* The generic GART API has no operation to revoke CPU write access to one
+  GGTT allocation, create a read-only user alias, or keep a kernel-only
+  allocation mapping while exposing the rest of the aperture.
+
+This confirms an API-level limitation: changing ``B_APERTURE_NON_RESERVED``
+or ``B_APERTURE_NEED_PHYSICAL`` cannot by itself make a BCS ring kernel-only.
+Those flags govern aperture allocation behavior/physical backing; they are
+not per-allocation CPU mapping protections. Likewise, hiding the ring
+descriptor from ``intel_shared_info`` is insufficient while a writable
+aperture alias may still be reachable.
+
+The exact user-team mapping and alias semantics of the physical aperture
+area still require verification against Haiku VM area cloning/mapping rules;
+the pointer in shared-info alone is not proof of a user mapping. Do not claim
+that the accelerant can write every aperture byte until that VM behavior is
+confirmed. Conversely, do not claim the ring is protected: the present GART
+contract supplies no selective protection primitive.
+
+Safe implementation choices now require one of the following, verified
+against the VM/GART implementation before coding:
+
+1. Extend the GART contract with a kernel-only aperture allocation/mapping
+   facility, including explicit kernel mapping lifetime and no user-writable
+   alias for the protected range; or
+2. Provide a separate user aperture mapping that excludes protected GGTT
+   ranges, with the kernel retaining the complete aperture mapping; or
+3. Establish a different kernel-owned GPU-fetchable ring storage model whose
+   GGTT mapping cannot be reached through the accelerant's writable CPU view.
+
+Any GART API change must preserve existing allocation/bind semantics for
+other graphics drivers. The Intel HD 4600 driver must opt into the new
+facility explicitly, and the implementation must not silently change the
+mapping behavior of other devices. Until the VM alias question and one of
+these isolation designs are resolved, kernel-owned immutable BCS submission
+remains blocked and the cooperative sequence/lifetime protocol remains the
+only implemented path.

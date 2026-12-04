@@ -202,6 +202,14 @@ intel_set_dpms_mode(uint32 mode)
 	Autolock locker(gInfo->shared_info->accelerant_lock);
 
 	bool haswell = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS);
+	if (haswell && mode == B_DPMS_ON) {
+		// Reacquire the global well before any Haswell display MMIO. The
+		// well may have been released by the previous DPMS-off transition.
+		status_t status = intel_haswell_acquire_display_power_well();
+		if (status != B_OK)
+			return status;
+	}
+
 	if (haswell && mode != B_DPMS_ON) {
 		// DPMS-off can stop pipe fetch and invalidate the selected-pipe
 		// vblank source. Keep extension-owned sprite allocations pinned
@@ -216,11 +224,18 @@ intel_set_dpms_mode(uint32 mode)
 			return status;
 	}
 
-	gInfo->shared_info->dpms_mode = mode;
 	set_display_power_mode(mode);
+	gInfo->shared_info->dpms_mode = mode;
 
 	if (haswell && mode == B_DPMS_ON) {
 		status_t status = intel_haswell_cursor_restore();
+		if (status != B_OK)
+			return status;
+	} else if (haswell) {
+		// Release our request only after pipe disable and all panel/port
+		// DPMS programming has completed. A failed quiescence check keeps
+		// the request asserted, so the display hardware remains accessible.
+		status_t status = intel_haswell_release_display_power_well();
 		if (status != B_OK)
 			return status;
 	}

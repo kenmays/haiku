@@ -70,6 +70,8 @@ Implemented in source:
 * The kernel records each completion target before the corresponding ring tail
   is exposed to hardware; a crash in that interval therefore causes a safe
   timeout/pin rather than an untracked in-flight batch.
+* Teardown now requires both completion proof and a readback-confirmed disabled
+  BCS ring before unmapping the GGTT aperture; either uncertainty pins it.
 * Conservative allocation retirement sequence tracking for every live registered
   GGTT allocation that could be named by a BCS packet.
 * Kernel-side free serialization against both the accelerant engine lock and

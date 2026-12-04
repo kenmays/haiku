@@ -41,7 +41,6 @@ class QueueCommands {
 		bool			fFailed;
 		bool			fLockAcquired;
 		uint64			fFenceSequence;
-		bool			fFencePublished;
 };
 
 

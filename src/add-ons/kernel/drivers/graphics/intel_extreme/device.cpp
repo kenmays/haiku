@@ -391,6 +391,9 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 
 		case INTEL_FREE_GRAPHICS_MEMORY:
 		{
+			if (bufferLength < sizeof(intel_free_graphics_memory))
+				return B_BAD_VALUE;
+
 			intel_free_graphics_memory freeMemory;
 			if (user_memcpy(&freeMemory, buffer,
 					sizeof(intel_free_graphics_memory)) < B_OK)
@@ -423,6 +426,9 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 
 		case INTEL_PUBLISH_BCS_SEQUENCE:
 		{
+			if (bufferLength < sizeof(intel_publish_bcs_sequence))
+				return B_BAD_VALUE;
+
 			intel_publish_bcs_sequence publish;
 			if (user_memcpy(&publish, buffer, sizeof(publish)) < B_OK) {
 				mutex_lock(&gLock);

@@ -271,7 +271,7 @@ setup_ring_buffer(ring_buffer &ringBuffer, const char* name)
 }
 
 
-// Haswell BLT packets must use BCS, never the render command streamer.
+// Haswell 2D is handled by the CPU raster path below; no command ring is exposed.
 static ring_buffer*
 get_2d_ring_buffer()
 {

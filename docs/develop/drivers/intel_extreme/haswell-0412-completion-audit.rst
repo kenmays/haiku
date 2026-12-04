@@ -99,9 +99,11 @@ Outstanding:
   injected both before and after the MMIO tail write.
 * Verify command queue wraparound, guard space, batch termination, and ring
   disable/recovery after failed publication or timeout.
-* Verify every BCS packet address is within a registered GGTT allocation and
-  that the allocator registry covers all allocation entry points (not only
-  the accelerant's public graphics-memory ioctl).
+* Add kernel-side BCS command-stream validation so every packet address
+  range is checked against a registered GGTT allocation. Current accelerant
+  BLT constructors target the registered active framebuffer and the fence
+  page, and all current kernel GART allocation paths use the registry wrapper,
+  but the kernel does not yet parse and validate untrusted ring contents.
 * Review CPU/GPU cache visibility for command data, completion writes, and CPU
   framebuffer accesses.
 * Add a deterministic hardware exerciser that performs fills, invert, spans,

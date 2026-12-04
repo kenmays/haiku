@@ -307,6 +307,7 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	uint32 stagedControl = 0;
 	uint32 stagedSurface = 0;
 	uint32 liveSurface = 0;
+	bool displayReferencePinned = false;
 	for (uint32 i = 0; i < gInfo->port_count; i++) {
 		Port* port = gInfo->ports[i];
 		if (port == NULL || !port->IsConnected())
@@ -399,6 +400,14 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 		goto fail_before_mmio;
 	}
 
+	// The kernel pin is serialized with INTEL_FREE_GRAPHICS_MEMORY by the
+	// allocation registry lock. Acquire it before any plane register can name
+	// this allocation.
+	status = intel_pin_display_allocation(sprite->buffer_base);
+	if (status != B_OK)
+		goto fail_before_mmio;
+	displayReferencePinned = true;
+
 	// Publish ownership metadata before programming the surface address.
 	// If anything fails after the MMIO sequence begins, retirement can still
 	// identify and pin the exact allocation that hardware may be fetching.
@@ -442,10 +451,25 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	return B_OK;
 
 fail_before_mmio:
+	// No MMIO surface write was issued, so this transaction owns no hardware
+	// fetch reference. Undo the kernel pin before clearing software ownership.
+	if (displayReferencePinned) {
+		status_t unpinStatus = intel_unpin_display_allocation(sprite->buffer_base);
+		if (unpinStatus != B_OK)
+			return unpinStatus;
+	}
 	// Reservation was acquired only after candidate validation and old-surface
 	// retirement, so no prior live allocation is being discarded here.
 	sharedInfo.haswell_sprite_state = HASWELL_SPRITE_DISABLED;
 	sharedInfo.haswell_sprite_pipe = INTEL_PIPE_ANY;
+	status = intel_unpin_display_allocation(sharedInfo.haswell_sprite_buffer_base);
+	if (status != B_OK) {
+		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
+		ERROR("%s: kernel display reference could not be released; retaining owner metadata\\n",
+			__func__);
+		return status;
+	}
+
 	sharedInfo.haswell_sprite_buffer_base = 0;
 	sharedInfo.haswell_sprite_buffer_offset = 0;
 	sharedInfo.haswell_sprite_buffer_size = 0;
@@ -1033,10 +1057,17 @@ intel_haswell_sprite_retire_pipe(haswell_overlay_token token,
 			record.pending_surface = 0;
 			record.state = HASWELL_OVERLAY_PIPE_RETIRING;
 		}
+		haswell_overlay_pipe_record previousRecord = record;
 		if (!haswell_overlay_pipe_complete_retirement(record, pipeIndex,
 				token, stagedBefore, liveBefore)) {
 			haswell_overlay_pipe_pin(record, pipeIndex, token);
 			return B_BAD_DATA;
+		}
+		status = intel_unpin_display_allocation(previousRecord.buffer_base);
+		if (status != B_OK) {
+			record = previousRecord;
+			record.state = HASWELL_OVERLAY_PIPE_PINNED;
+			return status;
 		}
 		return B_OK;
 	}
@@ -1078,10 +1109,17 @@ intel_haswell_sprite_retire_pipe(haswell_overlay_token token,
 		return B_ERROR;
 	}
 
+	haswell_overlay_pipe_record previousRecord = record;
 	if (!haswell_overlay_pipe_complete_retirement(record, pipeIndex, token,
 			stagedAfter, liveAfter)) {
 		haswell_overlay_pipe_pin(record, pipeIndex, token);
 		return B_BAD_DATA;
+	}
+	status = intel_unpin_display_allocation(previousRecord.buffer_base);
+	if (status != B_OK) {
+		record = previousRecord;
+		record.state = HASWELL_OVERLAY_PIPE_PINNED;
+		return status;
 	}
 	return B_OK;
 }

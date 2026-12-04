@@ -654,7 +654,7 @@ find_bcs_allocation(intel_info& info, addr_t base)
 
 
 status_t
-intel_free_memory(intel_info &info, addr_t base)
+intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 {
 	if (info.bcs_allocation_lock < B_OK)
 		return B_NO_INIT;
@@ -672,6 +672,11 @@ intel_free_memory(intel_info &info, addr_t base)
 	}
 
 	intel_bcs_allocation* allocation = *link;
+	if (userRequest && !allocation->user_freeable) {
+		release_sem(info.bcs_allocation_lock);
+		return B_NOT_ALLOWED;
+	}
+
 	status = gGART->free_memory(info.aperture, base);
 	if (status == B_OK) {
 		*link = allocation->next;
@@ -685,7 +690,8 @@ intel_free_memory(intel_info &info, addr_t base)
 
 status_t
 intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
-	uint32 flags, addr_t* _base, phys_addr_t* _physicalBase)
+	uint32 flags, addr_t* _base, phys_addr_t* _physicalBase,
+	bool userFreeable)
 {
 	if (info.bcs_allocation_lock < B_OK)
 		return B_NO_INIT;
@@ -706,6 +712,7 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 	allocation->base = base;
 	allocation->size = size;
 	allocation->last_use_sequence = 0;
+	allocation->user_freeable = userFreeable;
 
 	status = acquire_sem(info.bcs_allocation_lock);
 	if (status != B_OK) {

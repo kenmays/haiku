@@ -853,19 +853,21 @@ intel_set_brightness(float brightness)
 
 		write32(intel_get_backlight_register(false), duty);
 	} else if (gInfo->shared_info->pch_info >= INTEL_PCH_LPT) {
-		if (gInfo->shared_info->pch_info == INTEL_PCH_LPT) {
-			// Set the override bit, otherwise the PCH PWM takes its duty cycle from the
-			// CPU register (0x48254) and ignores BLC_PWM_PCH_CTL2.
-			uint32_t pchCtl1 = read32(BLC_PWM_PCH_CTL1);
-			if ((pchCtl1 & BLM_PCH_OVERRIDE_ENABLE) == 0) {
-				write32(BLC_PWM_PCH_CTL1, pchCtl1 | BLM_PCH_OVERRIDE_ENABLE);
-				// Post read so the write reaches the hardware before the duty cycle
-				read32(BLC_PWM_PCH_CTL1);
-			}
-		}
 		uint32_t period = read32(intel_get_backlight_register(true)) >> 16;
 		if (period == 0)
 			return B_NOT_SUPPORTED;
+
+		if (gInfo->shared_info->pch_info == INTEL_PCH_LPT) {
+			// On Lynx Point, PCH PWM ignores the PCH duty-cycle field until
+			// override mode is selected. Do not change routing until a valid
+			// period has been confirmed above.
+			uint32_t pchCtl1 = read32(BLC_PWM_PCH_CTL1);
+			if ((pchCtl1 & BLM_PCH_OVERRIDE_ENABLE) == 0) {
+				write32(BLC_PWM_PCH_CTL1, pchCtl1 | BLM_PCH_OVERRIDE_ENABLE);
+				// Posting read orders the override before the duty-cycle write.
+				read32(BLC_PWM_PCH_CTL1);
+			}
+		}
 
 		uint32_t duty = (uint32_t)(period * brightness) & 0xffff;
 		duty = std::max(duty, (uint32_t)gInfo->shared_info->min_brightness);
@@ -949,7 +951,16 @@ intel_get_brightness(float* brightness)
 			legacyMode = (tmp & BLM_LEGACY_MODE) != 0;
 		}
 		period = tmp >> 16;
-		duty = read32(intel_get_backlight_register(false)) & 0xffff;
+		if (gInfo->shared_info->pch_info == INTEL_PCH_LPT) {
+			uint32 pchCtl1 = read32(BLC_PWM_PCH_CTL1);
+			uint32 cpuCtl2 = read32(BLC_PWM_CPU_CTL2);
+			bool cpuMode = (pchCtl1 & BLM_PCH_PWM_ENABLE) != 0
+				&& (pchCtl1 & BLM_PCH_OVERRIDE_ENABLE) == 0
+				&& (cpuCtl2 & BLM_PWM_ENABLE) != 0;
+			duty = cpuMode ? read32(BLC_PWM_CPU_CTL) & 0xffff
+				: read32(intel_get_backlight_register(false)) & 0xffff;
+		} else
+			duty = read32(intel_get_backlight_register(false)) & 0xffff;
 		if (legacyMode) {
 			period *= 0xff;
 

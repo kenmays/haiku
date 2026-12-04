@@ -64,6 +64,32 @@ Linux references:
 - `Documentation/gpu/drm-kms.rst`: framebuffer, plane, CRTC, encoder,
   connector and atomic display state.
 
+## Allocation lifetime audit (follow-up)
+
+The Haswell overlay accelerant already serializes its public legacy-buffer
+release and pipe-token bind/unbind operations with the shared
+`accelerant_lock`. It rejects release while a pipe record still references the
+buffer, and retires the legacy sprite before freeing its current scanout
+buffer. The cursor allocation is kernel-owned (not user-freeable) and is
+tracked separately.
+
+The kernel `INTEL_FREE_GRAPHICS_MEMORY` path currently validates allocation
+ownership and the caller's team, then frees the GART range. It does not itself
+validate display-plane references. A naive kernel-side read of the shared
+plane records would be racy: those records are protected by the accelerant's
+benaphore, and a normal release ioctl can be issued while that same lock is
+already held. Re-acquiring it in the ioctl would deadlock; reading it without
+serialization would not establish safe retirement.
+
+Do not paper over this with an unlocked shared-state scan. The remaining
+hardening item is a kernel-owned display-reference/pin contract (or equivalent
+lifetime token) whose acquire/release transitions are serialized with plane
+arming and retirement, and whose count is checked atomically by the kernel
+free path. Until that contract exists, the supported Haswell overlay release
+API is reference-safe, but the kernel free ioctl is not independently
+protected against a caller that bypasses that API. This is an explicit
+remaining gap, not a completed feature.
+
 ## Required validation before calling this complete
 
 1. Build the accelerant, kernel driver, and all tests with the Haiku build
@@ -81,6 +107,7 @@ Linux references:
    2D may be slower than the former hardware BLT path; correctness and safety
    take precedence.
 
-Current status: source changes and regression tests are committed on the branch;
-the CPU-only pivot still requires a full Haiku build and 8086:0412 hardware
-validation.
+Current status: source changes and regression tests are committed on the branch.
+The user reports that the Haiku build is validated. 8086:0412 hardware
+validation of the CPU-only pivot remains a separate requirement. The kernel
+allocation/display-reference contract described above is also still open.

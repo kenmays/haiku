@@ -861,7 +861,7 @@ haswell_sprite_disable()
 	status = intel_unpin_display_allocation(sharedInfo.haswell_sprite_buffer_base);
 	if (status != B_OK) {
 		sharedInfo.haswell_sprite_state = HASWELL_SPRITE_PINNED;
-		ERROR("%s: kernel display reference could not be released; retaining owner metadata\\n",
+		ERROR("%s: kernel display reference could not be released; retaining owner metadata\n",
 			__func__);
 		return status;
 	}

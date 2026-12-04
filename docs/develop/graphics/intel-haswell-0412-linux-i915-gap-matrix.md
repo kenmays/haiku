@@ -136,7 +136,8 @@ is a focused helper test, not a full Haiku build or a hardware test.
    2D may be slower than the former hardware BLT path; correctness and safety
    take precedence.
 
-Current status: source changes and regression tests are committed on the branch.
-The user reports that the Haiku build is validated. 8086:0412 hardware
-validation of the CPU-only pivot remains a separate requirement. The kernel
-allocation/display-reference contract described above is also still open.
+Current status: the user reports the prior CPU-only pivot build validated.
+The kernel display-reference implementation and regression test are now
+committed on the branch. The new kernel/accelerant changes require a fresh
+Haiku build and 8086:0412 hardware validation before they can be considered
+complete.

@@ -684,9 +684,16 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 		}
 	}
 
-	// Remove this allocation's team watcher before freeing its registry
-	// record. If the team is already being deleted, leave cleanup to the
-	// callback rather than racing its use of the allocation registry.
+	// A display reference is a kernel-owned lifetime hold. The GART range
+	// cannot be returned while any plane/cursor transaction may still fetch it.
+	if (!haswell_display_reference_can_free(
+			allocation->display_references)) {
+		release_sem(info.graphics_allocation_lock);
+		return B_BUSY;
+	}
+
+	// Only detach the watcher after every condition that can reject this
+	// free has passed. A failed B_BUSY free must still be cleaned on exit.
 	if (allocation->user_freeable) {
 		status = stop_watching_team(allocation->owner_team,
 			intel_graphics_team_deleted, &info);
@@ -694,14 +701,6 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 			release_sem(info.graphics_allocation_lock);
 			return status;
 		}
-	}
-
-	// A display reference is a kernel-owned lifetime hold. The GART range
-	// cannot be returned while any plane/cursor transaction may still fetch it.
-	if (!haswell_display_reference_can_free(
-			allocation->display_references)) {
-		release_sem(info.graphics_allocation_lock);
-		return B_BUSY;
 	}
 
 	status = gGART->free_memory(info.aperture, base);
@@ -719,7 +718,8 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
  * Acquire/release a kernel-owned reference to a user graphics allocation.
  * The allocation registry lock serializes this operation with free_memory(),
  * so a successful pin makes a concurrent free fail with B_BUSY. Only the
- * creating team may change references for its own user-freeable allocation.
+ * creating team may acquire references. A verified retirement may release a
+ * reference after that owner has exited.
  */
 status_t
 intel_update_display_reference(intel_info& info, addr_t base, bool acquire)

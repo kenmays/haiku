@@ -1259,13 +1259,10 @@ intel_extreme_init(intel_info &info)
 
 
 // The final device_free() runs with gLock held after the last open cookie
-// is released. No new device opens can pass that lock, and the device lifetime
-// is ending, so the accelerant's engine_lock is deliberately not touched here.
-// Snapshot once and wait for that exact submission boundary while the GGTT
-// completion page is still mapped; timeout leaves the entire aperture pinned.
-// Stop the Haswell BCS parser using its documented Stop Ring handshake.
-// This only establishes parser/ring idleness; it is never used as a substitute
-// for the MI_FLUSH_DW completion record when deciding whether memory is safe.
+// is released. No new device opens can pass that lock. The HD 4600 2D path is
+// CPU-only, so there is no BCS submission boundary to drain here. User
+// allocations and display-plane references are checked below; uncertain
+// display ownership deliberately keeps the GGTT aperture and mappings pinned.
 void
 intel_extreme_uninit(intel_info &info)
 {

@@ -146,6 +146,15 @@ haswell_cursor_disable_on_pipe(const haswell_cursor_registers& registers,
 	uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
 	uint32 live = REGS_NORTH_PLANE_CONTROL | registers.live;
 
+	// Discard an earlier notification before arming this update; otherwise
+	// an old semaphore count could make the live-register check run before
+	// the cursor disable has reached vblank.
+	if (waitForLatch) {
+		status_t status = drain_pipe_cursor_vblank_notifications(pipe);
+		if (status != B_OK)
+			return status;
+	}
+
 	// Zero CUR_BASE with CUR_CTL disabled. CUR_SURFLIVE must become zero
 	// after the armed double-buffer update before the image can be overwritten.
 	write32(control, 0);
@@ -153,10 +162,7 @@ haswell_cursor_disable_on_pipe(const haswell_cursor_registers& registers,
 	(void)read32(base);
 
 	if (waitForLatch) {
-		status_t status = drain_pipe_cursor_vblank_notifications(pipe);
-		if (status != B_OK)
-			return status;
-		status = wait_for_pipe_vblank(pipe);
+		status_t status = wait_for_pipe_vblank(pipe);
 		if (status != B_OK)
 			return status;
 		if (read32(live) != 0)

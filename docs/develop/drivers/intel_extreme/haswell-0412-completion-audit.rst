@@ -76,6 +76,10 @@ Implemented in source:
   mark the device pinned. Driver module unload retains pinned device state and
   GART/PCI module references, making the reset/power-cycle quarantine survive
   unload.
+* Kernel publication validates that the BCS ring, completion page, and
+  active framebuffer resolve to registered GGTT allocations with sufficient
+  size; ring/fence offsets and the framebuffer base/offset relationship are
+  checked before accepting a sequence.
 * Conservative allocation retirement sequence tracking for every live registered
   GGTT allocation that could be named by a BCS packet.
 * Kernel-side free serialization against both the accelerant engine lock and

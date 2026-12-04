@@ -1395,13 +1395,13 @@ intel_extreme_uninit(intel_info &info)
 		info.shared_info->vblank_sem = B_BAD_SEM_ID;
 	}
 
-	// User allocations are currently owned by their creating team, but this
-	// driver has no team-death callback and no per-allocation user mapping
-	// revocation path yet. Do not unmap the aperture or discard the registry
-	// while any such allocation remains: doing so would turn a stale user
-	// mapping/handle into a possible use-after-free on a later device open.
-	// This is an intentional fail-closed pin until team-exit cleanup is wired
-	// through a supported kernel lifecycle API.
+	// User allocations are watched through Haiku's team-exit lifecycle hook.
+	// A callback that runs after this final close is serialized by gLock and
+	// can reclaim allocations with no display references because this path
+	// retains the aperture and registry whenever any user allocation remains.
+	// If display references remain, the callback marks the owner exited and
+	// leaves the allocation pinned until a verified display retirement drops
+	// the final reference. Keep the GGTT mapped on every uncertain outcome.
 	if (intel_is_hd4600(info)) {
 		for (intel_graphics_allocation* allocation = info.graphics_allocations;
 				allocation != NULL; allocation = allocation->next) {

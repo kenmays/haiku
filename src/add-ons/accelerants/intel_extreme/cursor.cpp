@@ -512,7 +512,15 @@ intel_show_cursor(bool isVisible)
 				gInfo->shared_info->cursor_visible = false;
 		} else {
 			gInfo->shared_info->cursor_visible = true;
-			(void)intel_haswell_cursor_restore();
+			status_t status = intel_haswell_cursor_restore();
+			if (status != B_OK) {
+				// Do not leave the software state claiming that a failed show
+				// completed. This lets a subsequent show request retry after a
+				// transient power-well or pipe-availability failure.
+				gInfo->shared_info->cursor_visible = false;
+				ERROR("%s: Unable to restore Haswell cursor (%" B_PRId32 ")\\n",
+					__func__, status);
+			}
 		}
 		return;
 	}

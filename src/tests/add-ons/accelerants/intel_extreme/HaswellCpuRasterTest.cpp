@@ -15,7 +15,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -115,11 +115,11 @@ main()
 			0, 0, 1, 1, 0, false));
 
 	if (sFailures != 0) {
-		printf("%" B_PRId32 " Haswell CPU raster test(s) failed\\n",
+		printf("%" B_PRId32 " Haswell CPU raster test(s) failed\n",
 			sFailures);
 		return 1;
 	}
 
-	printf("Haswell CPU raster tests passed\\n");
+	printf("Haswell CPU raster tests passed\n");
 	return 0;
 }

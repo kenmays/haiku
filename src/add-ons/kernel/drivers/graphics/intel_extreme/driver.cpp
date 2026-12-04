@@ -82,8 +82,6 @@ const struct supported_device {
 
 	{0x0042, INTEL_MODEL_ILKG, "IronLake Desktop"},
 	{0x0046, INTEL_MODEL_ILKGM, "IronLake Mobile"},
-	{0x0046, INTEL_MODEL_ILKGM, "IronLake Mobile"},
-	{0x0046, INTEL_MODEL_ILKGM, "IronLake Mobile"},
 
 	{0x0102, INTEL_MODEL_SNBG, "SandyBridge Desktop GT1"},
 	{0x0112, INTEL_MODEL_SNBG, "SandyBridge Desktop GT2"},
@@ -97,7 +95,6 @@ const struct supported_device {
 	{0x0162, INTEL_MODEL_IVBG, "IvyBridge Desktop GT2"},
 	{0x0156, INTEL_MODEL_IVBGM, "IvyBridge Mobile GT1"},
 	{0x0166, INTEL_MODEL_IVBGM, "IvyBridge Mobile GT2"},
-	{0x0152, INTEL_MODEL_IVBGS, "IvyBridge Server"},
 	{0x015a, INTEL_MODEL_IVBGS, "IvyBridge Server GT1"},
 	{0x016a, INTEL_MODEL_IVBGS, "IvyBridge Server GT2"},
 
@@ -223,6 +220,43 @@ const struct supported_device {
 #endif
 
 };
+
+
+// Device matching uses the first matching table entry to select a chipset
+// profile. Duplicate IDs therefore make later profiles unreachable and can
+// silently route a device through the wrong initialization path. The Linux
+// catalogue is also required to be unique because its lookup returns the
+// first platform descriptor.
+static bool
+pci_id_tables_are_unique()
+{
+	const uint32 supportedCount = sizeof(kSupportedDevices)
+		/ sizeof(kSupportedDevices[0]);
+	for (uint32 i = 0; i < supportedCount; i++) {
+		for (uint32 j = i + 1; j < supportedCount; j++) {
+			if (kSupportedDevices[i].device_id
+					== kSupportedDevices[j].device_id) {
+				ERROR("duplicate supported Intel PCI ID 0x%04x at entries %lu "
+					"and %lu\\n", kSupportedDevices[i].device_id, i, j);
+				return false;
+			}
+		}
+	}
+
+	for (uint32 i = 0; i < kLinuxI915PciIdCount; i++) {
+		for (uint32 j = i + 1; j < kLinuxI915PciIdCount; j++) {
+			if (kLinuxI915PciIds[i].device_id
+					== kLinuxI915PciIds[j].device_id) {
+				ERROR("duplicate Linux i915 catalogue PCI ID 0x%04x at "
+					"entries %lu and %lu\\n",
+					kLinuxI915PciIds[i].device_id, i, j);
+				return false;
+			}
+		}
+	}
+
+	return true;
+}
 
 int32 api_version = B_CUR_DRIVER_API_VERSION;
 
@@ -388,6 +422,9 @@ init_hardware(void)
 {
 	CALLED();
 
+	if (!pci_id_tables_are_unique())
+		return B_BAD_DATA;
+
 	status_t status = get_module(B_PCI_MODULE_NAME,(module_info**)&gPCI);
 	if (status != B_OK) {
 		ERROR("pci module unavailable\n");
@@ -408,6 +445,9 @@ extern "C" status_t
 init_driver(void)
 {
 	CALLED();
+
+	if (!pci_id_tables_are_unique())
+		return B_BAD_DATA;
 
 	status_t status = get_module(B_PCI_MODULE_NAME, (module_info**)&gPCI);
 	if (status != B_OK) {

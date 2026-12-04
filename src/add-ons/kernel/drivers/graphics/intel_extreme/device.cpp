@@ -64,32 +64,6 @@ device_hooks gDeviceHooks = {
 };
 
 
-/*
- * Team watchers run before the exiting team's address space is finally
- * removed. Serialize with the final device_free()/uninit path first: when
- * uninit had to retain the GGTT for user allocations, its registry semaphore
- * and aperture remain valid for this callback. If uninit completed normally,
- * the semaphore has been invalidated and there is nothing left to reclaim.
- */
-void
-intel_graphics_team_deleted(team_id ownerTeam, void* data)
-{
-	intel_info* info = (intel_info*)data;
-	if (info == NULL)
-		return;
-
-	mutex_lock(&gLock);
-	if (info->graphics_allocation_lock >= B_OK) {
-		status_t status = intel_cleanup_team_allocations(*info, ownerTeam);
-		if (status != B_OK) {
-			ERROR("Unable to reclaim graphics allocations for exited team "
-				"%" B_PRId32 ": %" B_PRId32 "\n", ownerTeam, status);
-		}
-	}
-	mutex_unlock(&gLock);
-}
-
-
 #ifdef DEBUG_COMMANDS
 static int
 getset_register(int argc, char** argv)

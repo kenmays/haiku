@@ -1,0 +1,86 @@
+# Haswell 8086:0412 CPU-only 2D scope and Linux i915 gap matrix
+
+Date: 2026-12-04  
+Target: Intel HD Graphics 4600, PCI ID 8086:0412  
+Haiku branch: `work/haswell-0412-2d-foundation`
+
+## Scope decision
+
+The HD 4600 2D accelerant path is CPU-only. It does not submit render or
+blitter command buffers. The display engine remains hardware-driven: scanout,
+vblank, cursor, sprite planes, and supported overlay/display functions are
+separate from CPU rasterization.
+
+This is not a claim of feature parity with Linux `i915`. Linux `i915` is a
+full DRM driver for Intel rendering and display engines, not merely a CPU
+framebuffer blitter.
+
+## Implemented in this branch (source-level)
+
+- Synchronous CPU screen-to-screen copy, including horizontal and vertical
+  overlap, using memmove semantics.
+- CPU solid rectangle fill, destination invert, and one-row span fill.
+- 8-, 16-, and 32-bit linear framebuffer storage; 15-bit Haiku color modes use
+  16-bit storage.
+- Framebuffer pointer/offset identity, aperture extent, pitch, dimensions,
+  format, and rectangle bounds are checked before access.
+- Haswell engine lock serializes CPU raster work with mode changes. Completion
+  tokens are synchronous (counter zero); release drains ordered CPU stores.
+- No BCS ring backing, completion page, userspace sequence ioctl, or BCS
+  allocation sequence accounting remains in the HD 4600 2D path.
+- Initialization checks for a stale enabled BCS ring. If found, it stops ring
+  fetches where possible, pins the GGTT aperture, and refuses initialization:
+  an old completion record cannot be authenticated after an unclean teardown.
+- `HaswellCpuRasterTest` covers overlap, fill, invert, bounds rejection, and
+  8/16/32-bit pixel widths.
+
+## Deliberate limitations of CPU-only 2D
+
+- Linear surfaces only. No X/Y tiled surfaces, swizzling, or hardware fence
+  mapping is used by the CPU raster path.
+- Operations target the active framebuffer. This is not a general offscreen
+  GEM object API.
+- No BCS, RCS, VCS, VECS, compute, GPU scheduling, GPU contexts, batch parser,
+  GPU execution fences, or hardware BLT acceleration is exposed by this path.
+- No claim is made that CPU-only 2D can reproduce the throughput or feature set
+  of the HD 4600 GPU.
+
+## Linux i915 comparison
+
+| Area | Linux i915 on Haswell | Haiku CPU-only path | Gap / decision |
+|---|---|---|---|
+| 2D copy/fill | BCS engine and command submission | CPU copy/fill/invert/spans | CPU functional coverage only; no GPU throughput |
+| GPU submission | GEM execbuffer, per-context state, parser, engine scheduling | No GPU submission from 2D accelerant | Intentionally omitted |
+| Memory objects | GEM objects, object lists, residency/binding, references | GART allocations and owner-team registry | No GEM handles, relocations, per-context address spaces |
+| GPU address space | Haswell uses GGTT (pre-Gen8); later generations add PPGTT | GGTT aperture only | No per-context GPU VM |
+| CPU/GPU coherency | i915 tracks object domains, fences, tiling and CPU access | Linear CPU writes plus ordered store drain | No GPU-domain transitions; no tiled CPU mapping |
+| Display | DRM/KMS CRTCs, planes, encoders, connectors, atomic state | Haiku accelerant mode/pipe/port and Haswell plane code | No DRM atomic API or equivalent userspace transaction model |
+| Power | Runtime PM, power-domain references, forcewake, GT/display handling | Haiku-specific power-well and DPMS paths | Not feature-equivalent to i915 runtime PM |
+| Validation | Kernel selftests and IGT coverage | Haiku unit tests plus device testing | Expand CPU raster tests and validate on 0412 hardware |
+
+Linux references:
+- `Documentation/gpu/i915.rst`: GEM, command submission, engines, contexts,
+  GGTT/PPGTT and memory management.
+- `Documentation/gpu/drm-kms.rst`: framebuffer, plane, CRTC, encoder,
+  connector and atomic display state.
+
+## Required validation before calling this complete
+
+1. Build the accelerant, kernel driver, and all tests with the Haiku build
+   system for the target architecture.
+2. Run `HaswellCpuRasterTest` and the existing Haswell display, sprite, cursor,
+   EDID, and watermark tests.
+3. On 8086:0412 hardware, test overlapping copy in all directions, all supported
+   pixel widths, large rectangles, clipped/rejected coordinates, and mode
+   changes during engine acquisition.
+4. Confirm normal initialization sees BCS disabled and that a deliberately
+   enabled stale BCS ring causes safe refusal with the GGTT pinned.
+5. Verify no 2D operation writes the BCS or render ring tail and that no
+   BCS completion-page or sequence ioctl is present in the ABI.
+6. Measure CPU raster throughput and responsiveness at common modes. CPU-only
+   2D may be slower than the former hardware BLT path; correctness and safety
+   take precedence.
+
+Current status: source changes and regression tests are committed on the branch;
+the CPU-only pivot still requires a full Haiku build and 8086:0412 hardware
+validation.

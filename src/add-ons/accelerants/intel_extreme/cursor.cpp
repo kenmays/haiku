@@ -15,7 +15,8 @@
 
 
 static status_t
-get_haswell_cursor_pipe(haswell_cursor_registers& registers)
+get_haswell_cursor_pipe(haswell_cursor_registers& registers,
+	pipe_index& selectedPipeIndex)
 {
 	Pipe* selectedPipe = NULL;
 	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
@@ -27,6 +28,7 @@ get_haswell_cursor_pipe(haswell_cursor_registers& registers)
 			&& selectedPipe->Index() != pipe->Index())
 			return B_NOT_SUPPORTED;
 		selectedPipe = pipe;
+		selectedPipeIndex = pipe->Index();
 	}
 
 	if (selectedPipe == NULL)
@@ -70,19 +72,6 @@ get_haswell_cursor_surface(uint32& graphicsAddress)
 	// CPU physical address of the backing pages.
 	graphicsAddress = (uint32)offset;
 	return B_OK;
-}
-
-
-static status_t
-drain_pending_cursor_vblank_notifications(void)
-{
-	while (true) {
-		status_t status = acquire_sem_etc(gInfo->shared_info->vblank_sem, 1,
-			B_RELATIVE_TIMEOUT, 0);
-		if (status == B_OK || status == B_INTERRUPTED)
-			continue;
-		return status == B_TIMED_OUT ? B_OK : status;
-	}
 }
 
 
@@ -151,7 +140,7 @@ haswell_cursor_disable_all_active_pipes(bool waitForLatch)
 
 static status_t
 haswell_cursor_disable_on_pipe(const haswell_cursor_registers& registers,
-	bool waitForLatch)
+	pipe_index pipe, bool waitForLatch)
 {
 	uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;
 	uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
@@ -164,10 +153,10 @@ haswell_cursor_disable_on_pipe(const haswell_cursor_registers& registers,
 	(void)read32(base);
 
 	if (waitForLatch) {
-		status_t status = drain_pending_cursor_vblank_notifications();
+		status_t status = drain_pipe_cursor_vblank_notifications(pipe);
 		if (status != B_OK)
 			return status;
-		status = wait_for_vblank();
+		status = wait_for_pipe_vblank(pipe);
 		if (status != B_OK)
 			return status;
 		if (read32(live) != 0)
@@ -196,13 +185,14 @@ intel_haswell_cursor_retire(void)
 		return haswell_cursor_disable_all_active_pipes(true);
 
 	haswell_cursor_registers registers;
-	status_t status = get_haswell_cursor_pipe(registers);
+	pipe_index pipe;
+	status_t status = get_haswell_cursor_pipe(registers, pipe);
 	if (status == B_ENTRY_NOT_FOUND)
 		return B_OK;
 	if (status != B_OK)
 		return status;
 
-	return haswell_cursor_disable_on_pipe(registers, true);
+	return haswell_cursor_disable_on_pipe(registers, pipe, true);
 }
 
 
@@ -244,7 +234,7 @@ intel_haswell_cursor_restore(void)
 			sharedInfo.cursor_hot_y,
 			sharedInfo.current_mode.timing.h_display,
 			sharedInfo.current_mode.timing.v_display)) {
-		return haswell_cursor_disable_on_pipe(registers, false);
+		return haswell_cursor_disable_on_pipe(registers, pipe, false);
 	}
 
 	if (!haswell_cursor_encode_position(sharedInfo.cursor_x,

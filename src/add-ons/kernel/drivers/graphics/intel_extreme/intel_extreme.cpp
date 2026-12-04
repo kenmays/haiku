@@ -1361,7 +1361,8 @@ wait_for_haswell_bcs_completion(const intel_info& info)
 }
 
 
-// Only the hardware-written BCS post-sync record proves that all commands
+// The hardware writes the completion token as one QWord. Only this post-sync
+// record proves that all commands
 // before the target sequence have completed. Ring disable/HEAD==TAIL do
 // not provide this guarantee.
 static bool

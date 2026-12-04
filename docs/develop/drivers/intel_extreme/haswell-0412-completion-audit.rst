@@ -67,20 +67,28 @@ Files:
 Implemented in source:
 * Dedicated Haswell BCS ring selection and BCS post-sync completion sequence.
 * Kernel publication of monotonic submission sequence numbers.
-* Exact allocation retirement sequence tracking for the BCS ring, completion page,
-  and active framebuffer.
-* Kernel-side wait before freeing tracked allocations.
+* Conservative allocation retirement sequence tracking for every live registered
+  GGTT allocation that could be named by a BCS packet.
+* Kernel-side free serialization against both the accelerant engine lock and
+  the BCS ring lock; the ring lock spans command-tail publication and kernel
+  sequence publication, so retirement waits for the final in-progress batch.
+* Undersized free/publication ioctl structures are rejected before user copies;
+  a truncated BCS publication marks the sequence stream untrusted and forces
+  subsequent frees/teardown to fail closed.
 * Haswell BLT validation for linear surfaces and overlap coherency requirements.
 * Mode changes serialize framebuffer replacement against BCS submissions.
 * Unit tests cover fence-address/sample validation and BLT bounds, pitch, bpp,
   and eight overlap directions.
 
 Outstanding:
-* Audit ring setup and teardown against every partial-init and failure path.
+* Complete the ring setup/teardown audit across every partial-init and
+  failure path, including ownership cleanup for allocations made before the
+  BCS ring becomes usable.
 * Verify command queue wraparound, guard space, batch termination, and ring
   disable/recovery after failed publication or timeout.
-* Verify that the registered allocation base for the ring, completion page, and
-  framebuffer exactly matches the addresses used by command submission.
+* Verify every BCS packet address is within a registered GGTT allocation and
+  that the allocator registry covers all allocation entry points (not only
+  the accelerant's public graphics-memory ioctl).
 * Review CPU/GPU cache visibility for command data, completion writes, and CPU
   framebuffer accesses.
 * Add a deterministic hardware exerciser that performs fills, invert, spans,

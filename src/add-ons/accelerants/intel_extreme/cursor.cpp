@@ -186,22 +186,29 @@ intel_haswell_cursor_retire(void)
 		return powerStatus;
 
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	// A failed power, vblank, or live-register check must survive accelerant
+	// teardown so the kernel will retain the GGTT backing and MMIO mappings.
+	sharedInfo.haswell_cursor_retirement_pending = true;
 
+	status_t status;
 	// With no requested visible cursor, disable every active cursor plane.
 	// No buffer is being retired or overwritten in this case, so this does
 	// not depend on identifying which pipe signalled the shared vblank.
-	if (!sharedInfo.cursor_visible || sharedInfo.cursor_memory == NULL)
-		return haswell_cursor_disable_all_active_pipes(true);
+	if (!sharedInfo.cursor_visible || sharedInfo.cursor_memory == NULL) {
+		status = haswell_cursor_disable_all_active_pipes(true);
+	} else {
+		haswell_cursor_registers registers;
+		pipe_index pipe;
+		status = get_haswell_cursor_pipe(registers, pipe);
+		if (status == B_ENTRY_NOT_FOUND)
+			status = B_OK;
+		else if (status == B_OK)
+			status = haswell_cursor_disable_on_pipe(registers, pipe, true);
+	}
 
-	haswell_cursor_registers registers;
-	pipe_index pipe;
-	status_t status = get_haswell_cursor_pipe(registers, pipe);
-	if (status == B_ENTRY_NOT_FOUND)
-		return B_OK;
-	if (status != B_OK)
-		return status;
-
-	return haswell_cursor_disable_on_pipe(registers, pipe, true);
+	if (status == B_OK)
+		sharedInfo.haswell_cursor_retirement_pending = false;
+	return status;
 }
 
 
@@ -211,6 +218,10 @@ intel_haswell_cursor_restore(void)
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
 	if (!sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
 		return B_NOT_SUPPORTED;
+
+	// Until a later successful retirement, the kernel must assume that a
+	// partially programmed cursor may still be fetched by display hardware.
+	sharedInfo.haswell_cursor_retirement_pending = true;
 
 	status_t powerStatus = intel_haswell_acquire_display_power_well();
 	if (powerStatus != B_OK)
@@ -227,8 +238,12 @@ intel_haswell_cursor_restore(void)
 
 	// A hidden cursor has no active fetch. Clear all enabled pipe cursor
 	// controls so a modeset cannot inherit firmware cursor state.
-	if (!sharedInfo.cursor_visible)
-		return haswell_cursor_disable_all_active_pipes(false);
+	if (!sharedInfo.cursor_visible) {
+		status_t status = haswell_cursor_disable_all_active_pipes(false);
+		if (status == B_OK)
+			sharedInfo.haswell_cursor_retirement_pending = false;
+		return status;
+	}
 
 	haswell_cursor_registers registers;
 	pipe_index pipe;

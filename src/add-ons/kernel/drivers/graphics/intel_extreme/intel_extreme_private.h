@@ -33,7 +33,7 @@ struct intel_info {
 	pci_info*		pci;
 	addr_t			aperture_base;
 	aperture_id		aperture;
-	// Keep GGTT backing pinned if Haswell BCS completion cannot be proven.
+	// Keep GGTT backing pinned whenever device teardown cannot prove quiescence.
 	bool			aperture_pinned;
 	// Monotonic kernel-owned high-water mark for published BCS fences.
 	uint64			bcs_submitted_sequence;

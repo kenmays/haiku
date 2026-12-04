@@ -77,7 +77,7 @@ QueueCommands::~QueueCommands()
 		fFailed = true;
 
 	if (!fFailed && isBlitterRing && fFenceSequence == 0) {
-		// Every visible BCS tail must end with its own completion record.
+		// Every visible BCS tail must end with its own QWord completion record.
 		// Do not rely on a later ReleaseEngine call: a client can exit
 		// after publishing this batch's tail.
 		uint64 sequence = info.blitter_sync_sequence + 1;

@@ -1430,7 +1430,7 @@ intel_extreme_uninit(intel_info &info)
 			if (allocation->user_freeable) {
 				ERROR("HD 4600 user graphics allocations remain at device "
 					"teardown (owner team %" B_PRId32 "); pinning GGTT "
-					"until allocation mappings can be revoked safely\\n",
+					"until allocation mappings can be revoked safely\n",
 					allocation->owner_team);
 				info.aperture_pinned = true;
 				break;

@@ -612,8 +612,7 @@ enum {
 	INTEL_ALLOCATE_GRAPHICS_MEMORY,
 	INTEL_FREE_GRAPHICS_MEMORY,
 	INTEL_GET_BRIGHTNESS_LEGACY,
-	INTEL_SET_BRIGHTNESS_LEGACY,
-	INTEL_PUBLISH_BCS_SEQUENCE
+	INTEL_SET_BRIGHTNESS_LEGACY
 };
 
 // retrieve the area_id of the kernel/accelerant shared info
@@ -635,12 +634,6 @@ struct intel_allocate_graphics_memory {
 struct intel_free_graphics_memory {
 	uint32 	magic;
 	addr_t	buffer_base;
-};
-
-// Publish a successfully submitted Haswell BCS fence sequence to the kernel.
-struct intel_publish_bcs_sequence {
-	uint32	magic;
-	uint64	sequence;
 };
 
 // brightness legacy

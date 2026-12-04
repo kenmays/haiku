@@ -994,3 +994,15 @@ implemented. GT RC6/RPS remains disabled for Haswell in this driver; the
 existing generic downclock routine is limited to SNB/IVB and must not be
 enabled for Haswell without a separate PRM-reviewed sequence and hardware
 validation.
+Haswell GT power-policy fail-closed guard - 2026-12-03
+------------------------------------------------------
+
+The kernel power initialization path explicitly declines to apply the legacy
+i965 clock-gating fallback on Haswell. The generic downclock helper also
+explicitly returns ``B_NOT_ALLOWED`` for Haswell before any RC6/RPS register
+writes. This preserves firmware-programmed GT power policy rather than
+reusing a Sandy/Ivy Bridge sequence with incomplete Haswell PCODE mailbox
+completion and interrupt handling. Haswell RC6/RPS is therefore not enabled
+by this driver; implementing it requires a Gen7.5 PRM-derived sequence,
+bounded PCODE ready/completion polling, GT idle/ring checks, interrupt
+serialization, and hardware residency/latency validation.

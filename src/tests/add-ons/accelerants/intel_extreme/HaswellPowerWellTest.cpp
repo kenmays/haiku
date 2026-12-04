@@ -62,6 +62,14 @@ main()
 	CHECK("access requires state bit, not request bit",
 		!haswell_display_power_well_can_access(request)
 			&& haswell_display_power_well_can_access(state));
+	CHECK("release requires driver-owned request",
+		!haswell_display_power_well_can_release(false, true, true));
+	CHECK("release is blocked while any pipe is enabled",
+		!haswell_display_power_well_can_release(true, false, true));
+	CHECK("release is blocked while sprite fetch references remain",
+		!haswell_display_power_well_can_release(true, true, false));
+	CHECK("release allowed after all pipes and sprite fetches quiesce",
+		haswell_display_power_well_can_release(true, true, true));
 
 	if (sFailures != 0) {
 		printf("%ld Haswell power-well test(s) failed\n",

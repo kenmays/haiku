@@ -107,13 +107,22 @@ also retains the GGTT mapping if the shared cursor state still says it is
 visible. This complements the per-allocation reference count without exposing
 kernel allocations to user pin ioctls.
 
-The Haswell cursor retirement path now drains the matching pipe's
-vblank semaphore before arming a disable, waits for that pipe's next vblank,
-and verifies the live cursor surface register is zero. This applies both to
-the single active cursor path and to hidden/no-buffer cleanup across active
-pipes. A timeout, missing pipe semaphore, or nonzero live surface is treated
-as failure; callers must not overwrite or release cursor backing memory on
-that result.
+The Haswell cursor retirement path posts the disable to the matching
+pipe, drains that pipe's vblank semaphore after the MMIO posting read, waits
+for a subsequent pipe-specific vblank, and verifies the live cursor surface
+register is zero. Draining after the disable is armed deliberately discards
+any interrupt that raced with the register writes; the wait therefore cannot
+mistake a pre-disable event for retirement. This applies both to the single
+active cursor path and to hidden/no-buffer cleanup across active pipes. A
+timeout, missing pipe semaphore, or nonzero live surface is treated as
+failure; callers must not overwrite or release cursor backing memory on that
+result.
+
+Haswell overlay buffers are written through the mapped GGTT aperture. The
+accelerant now issues SFENCE after initializing a new sprite allocation and
+before programming either legacy or pipe-qualified sprite registers, ensuring
+write-combining CPU stores are drained before the display fetch engine can
+consume the surface.
 
 HaswellDisplayReferenceTest covers multi-pipe reference accounting,
 unbalanced release, free eligibility, and overflow rejection. A host C++11

@@ -1006,3 +1006,57 @@ completion and interrupt handling. Haswell RC6/RPS is therefore not enabled
 by this driver; implementing it requires a Gen7.5 PRM-derived sequence,
 bounded PCODE ready/completion polling, GT idle/ring checks, interrupt
 serialization, and hardware residency/latency validation.
+
+Haswell system power-management boundary - 2026-12-03
+-----------------------------------------------------
+
+The kernel driver's current gDeviceHooks table contains the standard
+open/close/free/ioctl/read/write hooks and NULL entries for the remaining
+optional hooks. It has no suspend, resume, runtime-idle, or power-domain
+callback. The accelerant's DPMS callback is a display policy operation invoked
+by clients; it is not a system sleep notification and cannot guarantee that
+the BCS engine, GGTT mappings, PCI state, or kernel-owned resources survive a
+system suspend.
+
+Consequently, this driver cannot safely claim system suspend/resume merely by
+adding more work to intel_set_dpms_mode(). A real implementation needs a
+kernel-level Haiku power-event contract that reaches the owning device while
+the device and its synchronization primitives are still valid. Until that
+contract exists, system sleep/wake must be treated as unsupported for this
+driver's Haswell-specific state and must not be simulated with an invented
+device hook or a userspace-only callback.
+
+Required OS/driver integration sequence:
+
+1. Add or use an explicit kernel power-notification API with defined ordering
+   relative to PCI bus power transitions, interrupt masking, and device
+   removal. The notification must execute in a context that permits the
+   driver's required locks and bounded waits.
+2. On suspend, prevent new BCS submissions and modesets; snapshot the final
+   BCS completion sequence; wait for that exact sequence with a bounded
+   timeout; stop the BCS ring only after completion is proven. On timeout,
+   retain/pin the ring, completion page, framebuffer, and GGTT mappings.
+3. Retire cursor and sprite fetches using their existing per-pipe ownership
+   rules. Disable display pipes and release only the driver's display
+   power-well request after readback proves all fetches quiescent. Save only
+   state that the driver owns and can restore safely.
+4. On resume, verify PCI device/BAR availability before MMIO; reacquire and
+   confirm the display power well; restore GGTT/aperture and BCS ring state;
+   reinitialize the completion page and sequence bookkeeping without allowing
+   stale pre-suspend completions to satisfy new submissions; then restore
+   display clocks, routes, pipes, primary plane, cursor, and any permitted
+   sprite state in documented order.
+5. Re-enable submissions and release retained resources only after ring,
+   fence, display, and interrupt state have passed readback checks.
+
+Acceptance requires repeated real system sleep/wake cycles on 8086:0412,
+including BCS traffic immediately before suspend, forced fence timeout,
+active cursor/sprite ownership, display-off/on, and failure injection at each
+restore stage. A failed or ambiguous transition must leave submissions blocked
+and retain potentially fetched memory until reset or power-cycle.
+
+Current status: Haswell DPMS power-well request ownership and fail-closed GT
+power policy are implemented in source. Kernel system suspend/resume,
+runtime power management, GT RC6/RPS, and GPU hang recovery remain
+unimplemented. No build, test, or physical sleep/wake validation is claimed
+by this audit update.

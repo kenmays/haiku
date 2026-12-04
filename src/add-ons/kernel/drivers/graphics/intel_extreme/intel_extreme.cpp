@@ -672,9 +672,14 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 	}
 
 	intel_bcs_allocation* allocation = *link;
-	if (userRequest && !allocation->user_freeable) {
-		release_sem(info.bcs_allocation_lock);
-		return B_NOT_ALLOWED;
+	if (userRequest) {
+		thread_info threadInfo;
+		if (!allocation->user_freeable
+			|| get_thread_info(find_thread(NULL), &threadInfo) != B_OK
+			|| allocation->owner_team != threadInfo.team) {
+			release_sem(info.bcs_allocation_lock);
+			return B_NOT_ALLOWED;
+		}
 	}
 
 	status = gGART->free_memory(info.aperture, base);
@@ -696,6 +701,14 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 	if (info.bcs_allocation_lock < B_OK)
 		return B_NO_INIT;
 
+	team_id ownerTeam = -1;
+	if (userFreeable) {
+		thread_info threadInfo;
+		if (get_thread_info(find_thread(NULL), &threadInfo) != B_OK)
+			return B_ERROR;
+		ownerTeam = threadInfo.team;
+	}
+
 	addr_t base = 0;
 	status_t status = gGART->allocate_memory(info.aperture, size, alignment,
 		flags, &base, _physicalBase);
@@ -713,6 +726,7 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 	allocation->size = size;
 	allocation->last_use_sequence = 0;
 	allocation->user_freeable = userFreeable;
+	allocation->owner_team = ownerTeam;
 
 	status = acquire_sem(info.bcs_allocation_lock);
 	if (status != B_OK) {

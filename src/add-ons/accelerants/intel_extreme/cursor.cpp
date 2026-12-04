@@ -108,13 +108,6 @@ haswell_cursor_disable_all_active_pipes(bool waitForLatch)
 				registers))
 			return B_NOT_SUPPORTED;
 
-		if (waitForLatch) {
-			status_t status = drain_pipe_cursor_vblank_notifications(
-				(pipe_index)pipe->Index());
-			if (status != B_OK)
-				return status;
-		}
-
 		uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;
 		uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
 		uint32 live = REGS_NORTH_PLANE_CONTROL | registers.live;
@@ -122,9 +115,19 @@ haswell_cursor_disable_all_active_pipes(bool waitForLatch)
 		write32(base, 0);
 		(void)read32(base);
 
+		// Drain after arming the disable. A vblank between the register writes
+		// and this drain is conservatively discarded, so the wait below can
+		// only complete on a later frame after the disable was requested.
+		if (waitForLatch) {
+			status_t status = drain_pipe_cursor_vblank_notifications(
+				(pipe_index)pipe->Index());
+			if (status != B_OK)
+				return status;
+		}
+
 		// A posted MMIO read only confirms that the disable was issued. The
-		// live surface must be zero after this pipe's own vblank latch before
-		// callers can overwrite or release cursor backing memory.
+		// live surface must be zero after this pipe's own subsequent vblank
+		// before callers can overwrite or release cursor backing memory.
 		if (waitForLatch) {
 			status_t status = wait_for_pipe_vblank(
 				(pipe_index)pipe->Index());
@@ -146,20 +149,20 @@ haswell_cursor_disable_on_pipe(const haswell_cursor_registers& registers,
 	uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
 	uint32 live = REGS_NORTH_PLANE_CONTROL | registers.live;
 
-	// Discard an earlier notification before arming this update; otherwise
-	// an old semaphore count could make the live-register check run before
-	// the cursor disable has reached vblank.
-	if (waitForLatch) {
-		status_t status = drain_pipe_cursor_vblank_notifications(pipe);
-		if (status != B_OK)
-			return status;
-	}
-
 	// Zero CUR_BASE with CUR_CTL disabled. CUR_SURFLIVE must become zero
 	// after the armed double-buffer update before the image can be overwritten.
 	write32(control, 0);
 	write32(base, 0);
 	(void)read32(base);
+
+	// Drain only after the disable is posted. If vblank races with the MMIO
+	// writes, its notification is discarded and we wait for the next frame;
+	// this avoids accepting a pre-disable event as proof of retirement.
+	if (waitForLatch) {
+		status_t status = drain_pipe_cursor_vblank_notifications(pipe);
+		if (status != B_OK)
+			return status;
+	}
 
 	if (waitForLatch) {
 		status_t status = wait_for_pipe_vblank(pipe);

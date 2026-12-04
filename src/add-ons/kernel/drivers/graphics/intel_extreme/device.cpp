@@ -83,7 +83,7 @@ intel_graphics_team_deleted(team_id ownerTeam, void* data)
 		status_t status = intel_cleanup_team_allocations(*info, ownerTeam);
 		if (status != B_OK) {
 			ERROR("Unable to reclaim graphics allocations for exited team "
-				"%" B_PRId32 ": %" B_PRId32 "\\n", ownerTeam, status);
+				"%" B_PRId32 ": %" B_PRId32 "\n", ownerTeam, status);
 		}
 	}
 	mutex_unlock(&gLock);

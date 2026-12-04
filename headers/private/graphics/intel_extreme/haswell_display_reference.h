@@ -26,10 +26,10 @@ haswell_display_reference_can_acquire(bool ownerExited)
 
 
 inline bool
-haswell_display_reference_can_release(bool ownerExited, int32 ownerTeam,
+haswell_display_reference_owner_can_change(bool ownerExited, int32 ownerTeam,
 	int32 currentTeam)
 {
-	return ownerExited || ownerTeam == currentTeam;
+	return !ownerExited && ownerTeam == currentTeam;
 }
 
 

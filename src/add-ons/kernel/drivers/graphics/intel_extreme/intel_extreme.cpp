@@ -692,19 +692,15 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 		return B_BUSY;
 	}
 
-	// Only detach the watcher after every condition that can reject this
-	// free has passed. A failed B_BUSY free must still be cleaned on exit.
-	if (allocation->user_freeable) {
-		status = stop_watching_team(allocation->owner_team,
-			intel_graphics_team_deleted, &info);
-		if (status != B_OK) {
-			release_sem(info.graphics_allocation_lock);
-			return status;
-		}
-	}
-
 	status = gGART->free_memory(info.aperture, base);
 	if (status == B_OK) {
+		// A stale callback is harmless: it serializes through gLock and
+		// simply finds no allocation. Do not retain a freed allocation if
+		// the team has already left the watcher list.
+		if (allocation->user_freeable) {
+			(void)stop_watching_team(allocation->owner_team,
+				intel_graphics_team_deleted, &info);
+		}
 		*link = allocation->next;
 		free(allocation);
 	}

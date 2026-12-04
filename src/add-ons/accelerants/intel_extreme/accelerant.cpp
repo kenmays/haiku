@@ -663,20 +663,20 @@ intel_uninit_accelerant(void)
 					// Preserve that uncertainty for kernel device teardown.
 					info.haswell_cursor_retirement_pending = true;
 					ERROR("%s: unable to acquire accelerant lock for Haswell "
-						"plane retirement; display allocations remain pinned\\n",
+						"plane retirement; display allocations remain pinned\n",
 						__func__);
 				} else {
 					status_t cursorStatus = intel_haswell_cursor_retire();
 					if (cursorStatus != B_OK) {
 						ERROR("%s: Haswell cursor teardown could not confirm "
-							"disable (%" B_PRId32 ")\\n", __func__, cursorStatus);
+							"disable (%" B_PRId32 ")\n", __func__, cursorStatus);
 					}
 					status_t spriteStatus = intel_haswell_sprite_retire();
 					if (spriteStatus != B_OK) {
 						// Do not release a possibly scanned-out sprite allocation.
 						// The retirement path leaves it pinned on uncertain completion.
 						ERROR("%s: Haswell sprite teardown left pinned state (%"
-							B_PRId32 ")\\n", __func__, spriteStatus);
+							B_PRId32 ")\n", __func__, spriteStatus);
 					}
 				}
 			}

@@ -355,8 +355,9 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 			if (freeMemory.magic != INTEL_PRIVATE_DATA_MAGIC)
 				return B_BAD_VALUE;
 
-			// HD 4600 rendering is synchronous CPU work; no GPU command can
-			// retain this allocation after the engine operation returns.
+			// CPU raster work is synchronous, but display planes can retain
+			// allocations independently. The kernel registry rejects free while
+			// any authenticated display reference remains outstanding.
 			return intel_free_memory(*info, freeMemory.buffer_base, true);
 		}
 

@@ -57,13 +57,6 @@ QueueCommands::QueueCommands(ring_buffer &ring)
 	}
 
 	fLockAcquired = true;
-	if (&fRingBuffer == &gInfo->shared_info->blitter_ring_buffer
-		&& gInfo->shared_info->blitter_ring_failed) {
-		release_lock(&fRingBuffer.lock);
-		fLockAcquired = false;
-		fFailed = true;
-		return;
-	}
 	fOriginalPosition = fRingBuffer.position;
 	fOriginalSpaceLeft = fRingBuffer.space_left;
 }

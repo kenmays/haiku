@@ -1263,3 +1263,27 @@ Implementation order: P0 kernel submission/memory safety; P1 BCS correctness
 and recovery; P1 complete DDI/modesetting; P2 planes/cursor/color; P2 power
 management. This order addresses the shared-memory trust boundary before
 adding more GPU features that would depend on it.
+
+Intel HD Graphics 4600 target restriction
+------------------------------------------
+
+This workstream targets PCI vendor/device ``8086:0412`` only: Haswell GT2
+desktop integrated graphics, marketed as Intel HD Graphics 4600. Hardware
+register programming and feature claims must be checked against the Haswell
+Gen7.5 PRM and the exact 0412 platform configuration.
+
+Do not generalize new implementation to other Haswell IDs (including mobile
+GT1/GT2/GT3 and Crystalwell), Ivy Bridge, Broadwell, later Intel generations,
+or generic i915 abstractions. Existing shared driver code may continue to
+serve other chipsets, but changes in this workstream must be gated or
+structured so they do not silently alter those devices' behavior.
+
+Only Haswell/HD 4600 hardware capabilities are in scope: its render and
+blitter command streamers, GGTT address model, Gen7.5 display pipes and DDI
+ports, Haswell sprite/cursor planes, Haswell watermark and power-well rules,
+and the corresponding supported display interfaces. Do not add GuC, CCS,
+modern PPGTT assumptions, or later-generation engine/display features.
+
+Any feature borrowed conceptually from Linux i915 must be translated to the
+Haswell 0412 register model and Haiku kernel interfaces; the Linux feature
+name alone is not evidence that the 0412 hardware supports it.

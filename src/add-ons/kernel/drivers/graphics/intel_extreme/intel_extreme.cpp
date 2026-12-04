@@ -765,7 +765,13 @@ static bool
 contain_stale_haswell_bcs(intel_info& info)
 {
 	uint32 control = INTEL_BLITTER_RING_BUFFER + RING_BUFFER_CONTROL;
-	if ((read32(info, control) & INTEL_RING_BUFFER_ENABLED) == 0)
+	uint32 controlValue = read32(info, control);
+	if (controlValue == UINT32_MAX) {
+		info.aperture_pinned = true;
+		ERROR("Unable to read Haswell BCS ring control; pinning GGTT\n");
+		return false;
+	}
+	if ((controlValue & INTEL_RING_BUFFER_ENABLED) == 0)
 		return true;
 
 	write32(info, INTEL_BCS_MI_MODE,
@@ -880,6 +886,10 @@ intel_extreme_init(intel_info &info)
 		info.graphics_allocation_lock = B_BAD_SEM_ID;
 		return info.registers_area;
 	}
+
+	// Enable PCI memory decoding before probing the stale BCS register.
+	set_pci_config(info.pci, PCI_command, 2,
+		get_pci_config(info.pci, PCI_command, 2) | PCI_command_memory);
 
 	if (intel_is_hd4600(info) && !contain_stale_haswell_bcs(info)) {
 		delete_sem(info.graphics_allocation_lock);

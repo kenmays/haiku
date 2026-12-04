@@ -747,7 +747,11 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 	uint32 syncOffset = shared.blitter_sync_page_offset;
 	bool syncOffsetValid = shared.graphics_memory != NULL
 		&& shared.graphics_memory_size >= 16
+		&& syncOffset != 0 && syncOffset <= UINT32_MAX - 8
 		&& syncOffset <= shared.graphics_memory_size - 16
+		&& (syncOffset & 0x7) == 0 && (syncOffset & 0x20) == 0
+		&& ((syncOffset + 8) & 0x7) == 0
+		&& ((syncOffset + 8) & 0x20) == 0
 		&& (addr_t)syncOffset <= (addr_t)-1 - info.aperture_base;
 	addr_t syncBase = syncOffsetValid
 		? info.aperture_base + syncOffset : 0;
@@ -755,16 +759,31 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 		= find_bcs_allocation(info, ringBase);
 	intel_bcs_allocation* syncAllocation
 		= find_bcs_allocation(info, syncBase);
+	bool ringOffsetValid = ringBase >= info.aperture_base
+		&& (addr_t)shared.blitter_ring_buffer.offset
+			== ringBase - info.aperture_base
+		&& shared.blitter_ring_buffer.offset <= shared.graphics_memory_size
+		&& shared.blitter_ring_buffer.size
+			<= shared.graphics_memory_size - shared.blitter_ring_buffer.offset;
 	addr_t frameBufferBase = (addr_t)shared.frame_buffer;
 	intel_bcs_allocation* frameBufferAllocation = frameBufferBase != 0
 		? find_bcs_allocation(info, frameBufferBase) : NULL;
+	bool frameBufferOffsetValid = frameBufferBase == 0
+		|| (frameBufferBase >= info.aperture_base
+			&& frameBufferBase - info.aperture_base
+				== shared.frame_buffer_offset);
+	uint64 frameBufferRequired = (uint64)shared.bytes_per_row
+		* shared.virtual_height;
 
 	if (info.bcs_allocations == NULL || ringBase == 0
-		|| shared.blitter_ring_buffer.size == 0 || !syncOffsetValid
-		|| syncBase == 0 || ringAllocation == NULL || syncAllocation == NULL
+		|| shared.blitter_ring_buffer.size == 0 || !ringOffsetValid
+		|| !syncOffsetValid || syncBase == 0 || ringAllocation == NULL
+		|| syncAllocation == NULL
 		|| ringAllocation->size < shared.blitter_ring_buffer.size
 		|| syncAllocation->size < 16
-		|| (frameBufferBase != 0 && frameBufferAllocation == NULL)) {
+		|| !frameBufferOffsetValid
+		|| (frameBufferBase != 0 && (frameBufferAllocation == NULL
+			|| frameBufferRequired > frameBufferAllocation->size))) {
 		release_sem(info.bcs_allocation_lock);
 		return B_BAD_DATA;
 	}

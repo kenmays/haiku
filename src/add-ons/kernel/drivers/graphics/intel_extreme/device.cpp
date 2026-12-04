@@ -374,7 +374,7 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 
 			status_t status = intel_allocate_memory(*info, allocMemory.size,
 				allocMemory.alignment, allocMemory.flags,
-				&allocMemory.buffer_base);
+				&allocMemory.buffer_base, NULL, true);
 			if (status == B_OK) {
 				// Copying the allocated base back to userspace can fail after
 				// the GART allocation has succeeded. Since the address has not
@@ -432,7 +432,7 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 					= wait_for_haswell_bcs_retirement(*info, freeMemory.buffer_base);
 				if (fenceStatus == B_OK)
 					fenceStatus = intel_free_memory(*info,
-						freeMemory.buffer_base);
+						freeMemory.buffer_base, true);
 
 				release_lock(&info->shared_info->blitter_ring_buffer.lock);
 				release_lock(&info->shared_info->engine_lock);

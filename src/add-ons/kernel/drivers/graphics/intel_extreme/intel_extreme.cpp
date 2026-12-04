@@ -1335,7 +1335,8 @@ intel_extreme_uninit(intel_info &info)
 	// an allocation or may have armed a fetch.
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
 		bool spriteMemoryReferenced
-			= info.shared_info->haswell_sprite_buffer_base != 0;
+			= info.shared_info->haswell_sprite_buffer_base != 0
+			|| info.shared_info->cursor_visible;
 		for (uint32 i = 0; i < 3; i++) {
 			const haswell_overlay_pipe_record& record
 				= info.shared_info->haswell_overlay_pipes[i];

@@ -1493,3 +1493,60 @@ user mapping and isolate the BCS range from it, or add an explicit mapping API
 that creates a user-visible aperture view excluding protected ring/fence
 ranges while retaining the kernel mapping. Any new API must be opt-in for
 PCI ID 8086:0412 and preserve existing behavior for other devices.
+
+
+VM mapping ownership result: physical aperture alias (HD 4600)
+---------------------------------------------------------------
+
+The kernel VM implementation resolves the ownership question for the mapping
+created by the Intel GART backend:
+
+* ``__map_physical_memory_haiku()`` calls ``vm_map_physical_memory()`` with
+  ``VMAddressSpace::KernelID()``. The Intel backend's physical aperture map is
+  therefore created in the kernel address space, not the accelerant team's
+  user address space.
+* The user ``_user_clone_area()`` path calls ``vm_clone_area()`` with
+  ``kernel == false``. ``vm_clone_area()`` rejects a source area carrying
+  ``B_KERNEL_AREA`` when the caller is not the kernel, returning
+  ``B_NOT_ALLOWED``. The kernel aperture mapping cannot simply be cloned by
+  the accelerant.
+* The accelerant's ``init_common()`` clones the shared-info and MMIO areas;
+  it does not obtain a user aperture area. Nevertheless, several accelerant
+  paths form CPU pointers by adding GGTT offsets to
+  ``shared_info.graphics_memory``. That field currently contains the kernel
+  virtual aperture address. No separate user alias has been found in the
+  traced initialization path.
+
+This is no longer merely a hypothetical alias concern. The source path shows
+that the published pointer is not made user-accessible by cloning shared-info,
+and the normal user clone path cannot clone the kernel aperture area. The
+existing accelerant CPU access path therefore lacks a demonstrated valid
+user mapping and must be treated as a correctness defect until a supported
+mapping is supplied and tested. Do not solve it by weakening kernel-area
+protections or exposing the entire kernel mapping.
+
+Required HD 4600 correction before immutable BCS submission:
+
+1. Add a separate user-team aperture mapping with an explicit area ID and
+   bounded mapping lifetime. Its CPU permissions and address-space ownership
+   must be intentional and validated by the kernel VM APIs.
+2. Keep the kernel aperture mapping private. Reserve a GGTT interval for the
+   BCS ring and completion records that is absent from every user mapping,
+   not merely hidden from shared-info descriptors.
+3. Provide distinct kernel and user CPU bases in private driver/accelerant
+   state. Never publish a kernel virtual address as an accelerant pointer.
+4. Update all aperture-backed CPU access sites, including framebuffer,
+   cursor, overlay, and ring users, to use the correct mapping base and
+   checked offsets. Preserve the existing GGTT GPU addresses.
+5. Add mapping creation/clone failure unwind, process-exit cleanup, device
+   teardown pinning, range/protection tests, and a negative test proving that
+   an accelerant cannot read or write the protected BCS ring/fence pages.
+6. Only after that mapping contract is implemented should the kernel-owned
+   submit ioctl, immutable batch parser, kernel-generated fence, exact
+   allocation references, and kernel-owned ring tail path be wired in.
+
+This VM finding blocks a claim of full conformance: the current accelerant's
+aperture CPU pointer contract is not proven valid, and kernel-owned BCS
+submission cannot safely be layered on top of it. It also warrants a separate
+regression review of existing framebuffer/cursor/overlay CPU mappings before
+further acceleration features are enabled.

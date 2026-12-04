@@ -155,3 +155,15 @@ current branch. The latest follow-up additionally closes the CPU raster versus
 modeset serialization gap and uses `SFENCE` for write-combining framebuffer
 store completion; this follow-up still requires its own build and hardware
 exercise before it can be considered validated.
+
+
+## Cursor teardown lifetime guard
+
+- The shared `haswell_cursor_retirement_pending` flag is set before a Haswell cursor
+  retirement/restore transaction that can leave hardware state uncertain.
+- A successful pipe-qualified disable (including the live-surface-zero check)
+  clears the flag. Power-well, vblank, or live-register failures leave it set.
+- Kernel device teardown treats this flag as a display-memory reference and
+  retains the GGTT aperture plus register/shared areas. This covers the case
+  where software visibility is already false but stale or partially programmed
+  cursor hardware may still fetch the cursor surface.

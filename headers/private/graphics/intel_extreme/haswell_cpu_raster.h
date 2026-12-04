@@ -13,6 +13,29 @@
 
 // Synchronous CPU implementation of the supported linear-framebuffer 2D
 // operations. Coordinates are inclusive, matching Haiku's accelerant ABI.
+
+inline bool
+haswell_cpu_rectangle_is_valid(const haswell_blt_surface& surface,
+	uint16 left, uint16 top, uint16 right, uint16 bottom)
+{
+	return haswell_blt_surface_is_valid(surface) && left <= right && top <= bottom
+		&& (uint32)right + 1 <= surface.virtual_width
+		&& (uint32)bottom + 1 <= surface.virtual_height;
+}
+
+
+inline bool
+haswell_cpu_copy_is_valid(const haswell_blt_surface& surface,
+	uint16 sourceLeft, uint16 sourceTop, uint16 destLeft, uint16 destTop,
+	uint16 width, uint16 height)
+{
+	uint32 copyWidth = (uint32)width + 1;
+	uint32 copyHeight = (uint32)height + 1;
+	return haswell_cpu_rectangle_is_valid(surface, sourceLeft, sourceTop,
+		sourceLeft + copyWidth - 1, sourceTop + copyHeight - 1)
+		&& haswell_cpu_rectangle_is_valid(surface, destLeft, destTop,
+			destLeft + copyWidth - 1, destTop + copyHeight - 1);
+}
 inline bool
 haswell_cpu_blit_rect(const haswell_blt_surface& surface, uint8* frameBuffer,
 	uint32 bytesPerPixel, uint16 sourceLeft, uint16 sourceTop,
@@ -21,7 +44,7 @@ haswell_cpu_blit_rect(const haswell_blt_surface& surface, uint8* frameBuffer,
 	if (frameBuffer == NULL
 		|| bytesPerPixel != (surface.bits_per_pixel + 7) / 8
 		|| (bytesPerPixel != 1 && bytesPerPixel != 2 && bytesPerPixel != 4)
-		|| !haswell_blt_copy_is_valid(surface, sourceLeft, sourceTop,
+		|| !haswell_cpu_copy_is_valid(surface, sourceLeft, sourceTop,
 			destLeft, destTop, width, height)) {
 		return false;
 	}
@@ -59,7 +82,7 @@ haswell_cpu_fill_rect(const haswell_blt_surface& surface, uint8* frameBuffer,
 	if (frameBuffer == NULL
 		|| bytesPerPixel != (surface.bits_per_pixel + 7) / 8
 		|| (bytesPerPixel != 1 && bytesPerPixel != 2 && bytesPerPixel != 4)
-		|| !haswell_blt_rectangle_is_valid(surface, left, top, right, bottom)) {
+		|| !haswell_cpu_rectangle_is_valid(surface, left, top, right, bottom)) {
 		return false;
 	}
 

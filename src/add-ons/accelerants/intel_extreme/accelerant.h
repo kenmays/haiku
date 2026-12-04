@@ -122,6 +122,7 @@ extern status_t intel_haswell_sprite_hide(void);
 extern status_t intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	const overlay_window* window, const overlay_view* view);
 extern status_t intel_haswell_acquire_display_power_well(void);
+extern status_t intel_haswell_release_display_power_well(void);
 extern status_t intel_haswell_cursor_retire(void);
 extern status_t intel_haswell_cursor_restore(void);
 extern void set_frame_buffer_base(void);

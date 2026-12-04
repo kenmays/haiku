@@ -1072,12 +1072,11 @@ intel_extreme_init(intel_info &info)
 				info.shared_info->blitter_sync_page_offset = syncPageOffset;
 				info.shared_info->blitter_sync_page_allocated = true;
 				info.shared_info->blitter_sync_sequence = 0;
-				// The page base and the second slot at +8 are QWord-aligned
-				// and have Haswell address bit 5 clear.
+				// Initialize both DWORDs of the single QWord completion token.
 				volatile uint32* syncWords
 					= (volatile uint32*)syncPageBase;
 				syncWords[0] = 0;
-				syncWords[2] = 0;
+				syncWords[1] = 0;
 				// Drain the write-combining buffer before the BCS can
 				// publish completion values into this page.
 				int32 memoryBarrier = 0;

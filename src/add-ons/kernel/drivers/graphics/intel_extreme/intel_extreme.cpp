@@ -1424,7 +1424,14 @@ intel_extreme_uninit(intel_info &info)
 		return;
 	}
 
-	gGART->unmap_aperture(info.aperture);
+	status_t unmapStatus = gGART->unmap_aperture(info.aperture);
+	if (unmapStatus != B_OK) {
+		ERROR("Unable to unmap Haswell GGTT aperture (%" B_PRId32
+			"); retaining allocation registry and register/shared areas\n",
+			unmapStatus);
+		info.aperture_pinned = true;
+		return;
+	}
 
 	while (info.bcs_allocations != NULL) {
 		intel_bcs_allocation* allocation = info.bcs_allocations;

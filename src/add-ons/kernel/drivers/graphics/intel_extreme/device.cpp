@@ -469,10 +469,12 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 			}
 			if (!info->device_type.InGroup(INTEL_GROUP_HAS))
 				return B_NOT_SUPPORTED;
-			// The BCS ring lock serializes publishers. Requiring the exact next
-			// value prevents a client from lowering or skipping the kernel fence
-			// high-water mark. A forged forward publication can only fail closed
-			// by waiting for a fence that hardware never writes.
+			// The BCS ring lock serializes cooperative in-tree publishers.
+			// Requiring the exact next value prevents lowering or skipping the
+			// kernel high-water mark, but this ioctl does not authenticate the
+			// command batch or prove that its completion packet is immutable.
+			// Treat this as lifetime accounting for the trusted accelerant, not
+			// as a hostile-client-safe submission or fence capability.
 			mutex_lock(&gLock);
 			if (publish.sequence == 0
 				|| publish.sequence != info->bcs_submitted_sequence + 1) {

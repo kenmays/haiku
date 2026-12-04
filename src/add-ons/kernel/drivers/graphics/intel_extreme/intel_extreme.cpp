@@ -1382,9 +1382,9 @@ haswell_bcs_completion_confirmed(const intel_info& info, uint64 target)
 	volatile const uint32* words = (volatile const uint32*)(
 		shared.graphics_memory + shared.blitter_sync_page_offset);
 	for (uint32 attempt = 0; attempt < 8; attempt++) {
-		uint32 highBefore = words[2];
+		uint32 highBefore = words[1];
 		uint32 low = words[0];
-		uint32 highAfter = words[2];
+		uint32 highAfter = words[1];
 		if (highBefore != highAfter)
 			continue;
 

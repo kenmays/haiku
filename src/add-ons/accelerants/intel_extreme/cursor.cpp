@@ -527,7 +527,7 @@ intel_show_cursor(bool isVisible)
 				// Keep the requested-visible state so a hide can still retire
 				// potentially active hardware, and a repeated show can retry.
 				ERROR("%s: Unable to restore Haswell cursor (%" B_PRId32
-					")\\n", __func__, status);
+					")\n", __func__, status);
 			}
 		}
 		return;

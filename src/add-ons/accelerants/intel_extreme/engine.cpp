@@ -73,63 +73,75 @@ QueueCommands::~QueueCommands()
 
 	bool isBlitterRing
 		= &fRingBuffer == &gInfo->shared_info->blitter_ring_buffer;
-	if (isBlitterRing && gInfo->shared_info->blitter_ring_failed)
+	intel_shared_info& info = *gInfo->shared_info;
+	if (isBlitterRing && info.blitter_ring_failed)
 		fFailed = true;
 
-	if (!fFailed) {
-		if (fRingBuffer.position & 0x07) {
-			// make sure the command is properly aligned
-			Write(COMMAND_NOOP);
+	if (!fFailed && isBlitterRing && fFenceSequence == 0) {
+		// Every visible BCS tail must end with its own completion record.
+		// Do not rely on a later ReleaseEngine call: a client can exit
+		// after publishing this batch's tail.
+		uint64 sequence = info.blitter_sync_sequence + 1;
+		if (sequence == 0) {
+			fFailed = true;
+		} else {
+			mi_flush_dw_dword_command lowFence(
+				info.blitter_sync_page_offset, (uint32)sequence);
+			mi_flush_dw_dword_command highFence(
+				info.blitter_sync_page_offset + 8, (uint32)(sequence >> 32));
+			Put(lowFence, sizeof(lowFence));
+			Put(highFence, sizeof(highFence));
+			if (!fFailed) {
+				fFenceSequence = sequence;
+				info.blitter_sync_sequence = sequence;
+			}
 		}
+	}
 
-		// We must make sure memory is written back in case the ring buffer
-		// is in write combining mode - releasing the lock does this, as the
-		// buffer is flushed on a locked memory operation (which is what this
-		// benaphore does), but it must happen before writing the new tail...
+	if (!fFailed) {
+		if (fRingBuffer.position & 0x07)
+			Write(COMMAND_NOOP);
+
+		// Flush command writes before the kernel records their lifetime and
+		// before the hardware is given the new tail.
 		int32 flush = 0;
 		atomic_add(&flush, 0);
 
-		write32(fRingBuffer.register_base + RING_BUFFER_TAIL,
-			fRingBuffer.position);
-
-		// Publish while still holding the ring lock. This preserves the exact
-		// same order as tail publication when multiple clients submit fences.
+		// Publish the completion target before exposing the tail. If the
+		// process dies between these operations, teardown waits for a fence
+		// that never executes and pins the aperture instead of freeing live
+		// GPU memory. If publication fails, no new commands reach hardware.
 		if (isBlitterRing && fFenceSequence != 0) {
 			intel_publish_bcs_sequence publish;
 			publish.magic = INTEL_PRIVATE_DATA_MAGIC;
 			publish.sequence = fFenceSequence;
 			fFencePublished = ioctl(gInfo->device, INTEL_PUBLISH_BCS_SEQUENCE,
 				&publish, sizeof(publish)) == B_OK;
-			if (!fFencePublished) {
-				gInfo->shared_info->blitter_ring_failed = true;
-				uint32 control = fRingBuffer.register_base
-					+ RING_BUFFER_CONTROL;
-				write32(control, 0);
-				(void)read32(control);
-				ERROR("unable to publish BCS completion sequence to kernel\n");
-			}
+			if (!fFencePublished)
+				fFailed = true;
 		}
+	}
+
+	if (!fFailed) {
+		write32(fRingBuffer.register_base + RING_BUFFER_TAIL,
+			fRingBuffer.position);
 	} else {
-		// No tail was published, so none of this batch is visible to the GPU.
-		// Restore the software-side ring accounting for the next queue owner.
+		// No tail was published, so this batch is not visible to the GPU.
 		fRingBuffer.position = fOriginalPosition;
 		fRingBuffer.space_left = fOriginalSpaceLeft;
-
-		// A failed Haswell batch must not leave a ring that later owners
-		// might continue using after its command stream has stalled.
 		if (isBlitterRing) {
-			gInfo->shared_info->blitter_ring_failed = true;
+			info.blitter_ring_failed = true;
 			uint32 control = fRingBuffer.register_base
 				+ RING_BUFFER_CONTROL;
 			write32(control, 0);
 			(void)read32(control);
+			ERROR("unable to publish a safe BCS batch; ring disabled\n");
 		}
 	}
 
 	release_lock(&fRingBuffer.lock);
 	fLockAcquired = false;
 }
-
 
 void
 QueueCommands::Put(struct command &command, size_t size)

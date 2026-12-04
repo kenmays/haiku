@@ -411,7 +411,8 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 			// Serialize retirement against every BCS submitter. The sequence
 			// sampled by the fence wait is therefore the last possible use of
 			// this allocation before the allocator can recycle its GGTT range.
-			if (info->device_type.InGroup(INTEL_GROUP_HAS)) {
+			if (info->device_type.InGroup(INTEL_GROUP_HAS)
+				&& !intel_is_hd4600(*info)) {
 				status_t lockStatus = acquire_lock(
 					&info->shared_info->engine_lock);
 				if (lockStatus != B_OK)

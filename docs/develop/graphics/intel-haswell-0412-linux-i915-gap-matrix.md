@@ -90,6 +90,35 @@ API is reference-safe, but the kernel free ioctl is not independently
 protected against a caller that bypasses that API. This is an explicit
 remaining gap, not a completed feature.
 
+## Kernel-owned display allocation references
+
+The HD 4600 allocation registry now maintains a kernel-owned display reference
+count for each user-freeable graphics allocation. The pin/unpin ioctls accept
+only allocations owned by the calling team and serialize reference changes
+with the registry lock. The same lock protects the free path: freeing an
+allocation with a nonzero display reference returns `B_BUSY`. Reference
+increments reject overflow and unbalanced releases are rejected.
+
+The legacy Haswell sprite path acquires a kernel reference before publishing
+the surface address to MMIO, retains it through uncertain programming or
+retirement, and releases it only after staged control/surface and live surface
+readback prove the plane is disabled. The pipe-qualified sprite path acquires
+one reference per pipe at buffer bind, drops it on a safe pre-program unbind,
+and releases it after each pipe independently proves retirement. If unpin
+fails, the software record is restored to a pinned state rather than losing
+the allocation identity. Multiple pipes can therefore hold independent
+references to the same allocation.
+
+The kernel-owned cursor allocation is not user-freeable; device teardown now
+also retains the GGTT mapping if the shared cursor state still says it is
+visible. This complements the per-allocation reference count without exposing
+kernel allocations to user pin ioctls.
+
+HaswellDisplayReferenceTest covers multi-pipe reference accounting,
+unbalanced release, free eligibility, and overflow rejection. A host C++11
+harness compiled the counter helper with warnings-as-errors and passed. This
+is a focused helper test, not a full Haiku build or a hardware test.
+
 ## Required validation before calling this complete
 
 1. Build the accelerant, kernel driver, and all tests with the Haiku build

@@ -581,7 +581,9 @@ enum {
 	INTEL_ALLOCATE_GRAPHICS_MEMORY,
 	INTEL_FREE_GRAPHICS_MEMORY,
 	INTEL_GET_BRIGHTNESS_LEGACY,
-	INTEL_SET_BRIGHTNESS_LEGACY
+	INTEL_SET_BRIGHTNESS_LEGACY,
+	INTEL_PIN_DISPLAY_ALLOCATION,
+	INTEL_UNPIN_DISPLAY_ALLOCATION
 };
 
 // retrieve the area_id of the kernel/accelerant shared info
@@ -603,6 +605,12 @@ struct intel_allocate_graphics_memory {
 struct intel_free_graphics_memory {
 	uint32 	magic;
 	addr_t	buffer_base;
+};
+
+// Kernel-owned reference preventing a display engine from fetching a freed allocation.
+struct intel_display_allocation_reference {
+	uint32 magic;
+	addr_t buffer_base;
 };
 
 // brightness legacy

@@ -677,7 +677,6 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 		thread_info threadInfo;
 		if (!allocation->user_freeable
 			|| get_thread_info(find_thread(NULL), &threadInfo) != B_OK
-			|| allocation->owner_exited
 			|| allocation->owner_team != threadInfo.team) {
 			release_sem(info.graphics_allocation_lock);
 			return B_NOT_ALLOWED;
@@ -694,13 +693,6 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 
 	status = gGART->free_memory(info.aperture, base);
 	if (status == B_OK) {
-		// A stale callback is harmless: it serializes through gLock and
-		// simply finds no allocation. Do not retain a freed allocation if
-		// the team has already left the watcher list.
-		if (allocation->user_freeable && intel_is_hd4600(info)) {
-			(void)stop_watching_team(allocation->owner_team,
-				intel_graphics_team_deleted, &info);
-		}
 		*link = allocation->next;
 		free(allocation);
 	}
@@ -714,9 +706,7 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
  * Acquire/release a kernel-owned reference to a user graphics allocation.
  * The allocation registry lock serializes this operation with free_memory(),
  * so a successful pin makes a concurrent free fail with B_BUSY. Only the
- * creating team may acquire or release references. References remain pinned
- * after owner exit because a base-only ioctl is not an authenticated
- * cross-team retirement capability.
+ * creating team may change references for its own user-freeable allocation.
  */
 status_t
 intel_update_display_reference(intel_info& info, addr_t base, bool acquire)
@@ -734,20 +724,13 @@ intel_update_display_reference(intel_info& info, addr_t base, bool acquire)
 	if (status != B_OK)
 		return status;
 
-	intel_graphics_allocation** link = &info.graphics_allocations;
-	while (*link != NULL && (*link)->base != base)
-		link = &(*link)->next;
-	intel_graphics_allocation* allocation = *link;
+	intel_graphics_allocation* allocation = find_graphics_allocation(info, base);
 	if (allocation == NULL || !allocation->user_freeable
-		|| !haswell_display_reference_owner_can_change(
-			allocation->owner_exited, allocation->owner_team,
-			threadInfo.team)) {
+		|| allocation->owner_team != threadInfo.team) {
 		status = B_NOT_ALLOWED;
 	} else if (acquire) {
-		status = haswell_display_reference_can_acquire(
-			allocation->owner_exited)
-			&& haswell_display_reference_acquire(
-				allocation->display_references) ? B_OK : B_BUSY;
+		status = haswell_display_reference_acquire(
+			allocation->display_references) ? B_OK : B_BUSY;
 	} else {
 		status = haswell_display_reference_release(
 			allocation->display_references) ? B_OK : B_BAD_VALUE;
@@ -755,59 +738,6 @@ intel_update_display_reference(intel_info& info, addr_t base, bool acquire)
 
 	release_sem(info.graphics_allocation_lock);
 	return status;
-}
-
-
-/*
- * Reclaim unreferenced allocations belonging to a team that has exited.
- * The callback is serialized against device teardown by gLock in device.cpp.
- * Allocations still named by display planes remain registered and marked
- * owner_exited. Their references cannot be released by another team through
- * the base-only ioctl; they stay pinned until a future authenticated
- * retirement mechanism or device reset.
- */
-status_t
-intel_cleanup_team_allocations(intel_info& info, team_id ownerTeam)
-{
-	if (info.graphics_allocation_lock < B_OK)
-		return B_NO_INIT;
-
-	status_t status = acquire_sem(info.graphics_allocation_lock);
-	if (status != B_OK)
-		return status;
-
-	status_t result = B_OK;
-	intel_graphics_allocation** link = &info.graphics_allocations;
-	while (*link != NULL) {
-		intel_graphics_allocation* allocation = *link;
-		if (!allocation->user_freeable
-			|| allocation->owner_team != ownerTeam) {
-			link = &allocation->next;
-			continue;
-		}
-
-		allocation->owner_exited = true;
-		if (!haswell_display_reference_owner_can_reclaim(
-				allocation->owner_exited, allocation->display_references)) {
-			link = &allocation->next;
-			continue;
-		}
-
-		status_t freeStatus = gGART->free_memory(info.aperture,
-			allocation->base);
-		if (freeStatus != B_OK) {
-			if (result == B_OK)
-				result = freeStatus;
-			link = &allocation->next;
-			continue;
-		}
-
-		*link = allocation->next;
-		free(allocation);
-	}
-
-	release_sem(info.graphics_allocation_lock);
-	return result;
 }
 
 
@@ -845,24 +775,12 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 	allocation->user_freeable = userFreeable;
 	allocation->owner_team = ownerTeam;
 	allocation->display_references = 0;
-	allocation->owner_exited = false;
 
 	status = acquire_sem(info.graphics_allocation_lock);
 	if (status != B_OK) {
 		free(allocation);
 		gGART->free_memory(info.aperture, base);
 		return status;
-	}
-
-	if (userFreeable && intel_is_hd4600(info)) {
-		status = start_watching_team(ownerTeam,
-			intel_graphics_team_deleted, &info);
-		if (status != B_OK) {
-			release_sem(info.graphics_allocation_lock);
-			free(allocation);
-			gGART->free_memory(info.aperture, base);
-			return status;
-		}
 	}
 
 	allocation->next = info.graphics_allocations;
@@ -1386,13 +1304,11 @@ intel_extreme_uninit(intel_info &info)
 		info.shared_info->vblank_sem = B_BAD_SEM_ID;
 	}
 
-	// User allocations are watched through Haiku's team-exit lifecycle hook.
-	// A callback that runs after this final close is serialized by gLock and
-	// can reclaim allocations with no display references because this path
-	// retains the aperture and registry whenever any user allocation remains.
-	// If display references remain, the callback marks the owner exited and
-	// leaves the allocation pinned. The current base-only ioctl cannot safely
-	// authorize another team to release that owner's references.
+	// User allocations remain owned by their creating team. A team-exit
+	// notification hook exists in the kernel, but it is not safe to register
+	// from this driver until callback/module lifetime and mapping revocation
+	// are synchronized with driver unload. Keep the aperture and registry
+	// pinned while any user allocation remains.
 	if (intel_is_hd4600(info)) {
 		for (intel_graphics_allocation* allocation = info.graphics_allocations;
 				allocation != NULL; allocation = allocation->next) {

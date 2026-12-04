@@ -348,12 +348,11 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 		syncToken->engine_id = engineToken->engine_id;
 		syncToken->counter = 0;
 	}
-	// Haswell rendering is CPU-side. Drain write-combining stores before
-	// publishing completion by releasing the shared engine lock.
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
-		int32 memoryBarrier = 0;
-		atomic_add(&memoryBarrier, 0);
-	}
+	// Haswell rendering is CPU-side. Framebuffer mappings may be
+	// write-combining, so an SFENCE is required before publishing completion
+	// by releasing the shared engine lock.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		asm volatile("sfence" ::: "memory");
 	release_lock(&gInfo->shared_info->engine_lock);
 	return status;
 }
@@ -406,10 +405,9 @@ intel_wait_engine_idle_status(void)
 {
 	intel_shared_info& info = *gInfo->shared_info;
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
-		// CPU drawing routines finish their stores before returning. Drain
-		// write-combining buffers before reporting the engine idle.
-		int32 memoryBarrier = 0;
-		atomic_add(&memoryBarrier, 0);
+		// Flush write-combining framebuffer stores before reporting the
+		// synchronous CPU raster engine idle.
+		asm volatile("sfence" ::: "memory");
 		return B_OK;
 	}
 

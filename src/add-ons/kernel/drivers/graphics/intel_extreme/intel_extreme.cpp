@@ -757,6 +757,45 @@ unmap_aperture_after_init_failure(intel_info& info)
 }
 
 
+// Refuse to reuse GGTT storage if a previous driver instance left BCS
+// enabled. Stop Ring contains further fetches, but without the old driver's
+// completion record we cannot prove its in-flight memory accesses retired;
+// therefore the aperture remains pinned and initialization fails.
+static bool
+contain_stale_haswell_bcs(intel_info& info)
+{
+	uint32 control = INTEL_BLITTER_RING_BUFFER + RING_BUFFER_CONTROL;
+	if ((read32(info, control) & INTEL_RING_BUFFER_ENABLED) == 0)
+		return true;
+
+	write32(info, INTEL_BCS_MI_MODE,
+		INTEL_BCS_MI_MODE_STOP_RING_MASK | INTEL_BCS_MI_MODE_STOP_RING);
+	(void)read32(info, INTEL_BCS_MI_MODE);
+
+	bigtime_t deadline = system_time() + 1000000;
+	bool ringIdle = false;
+	while (system_time() < deadline) {
+		if ((read32(info, INTEL_BCS_MI_MODE)
+				& INTEL_BCS_MI_MODE_RING_IDLE) != 0) {
+			ringIdle = true;
+			break;
+		}
+		snooze(50);
+	}
+
+	if (ringIdle) {
+		write32(info, control, 0);
+		(void)read32(info, control);
+	}
+
+	info.aperture_pinned = true;
+	ERROR("Haswell BCS was left enabled by a previous instance "
+		"(ringIdle=%d); refusing CPU-only initialization and pinning GGTT\n",
+		ringIdle);
+	return false;
+}
+
+
 status_t
 intel_extreme_init(intel_info &info)
 {
@@ -841,6 +880,9 @@ intel_extreme_init(intel_info &info)
 		info.graphics_allocation_lock = B_BAD_SEM_ID;
 		return info.registers_area;
 	}
+
+	if (intel_is_hd4600(info) && !contain_stale_haswell_bcs(info))
+		return B_BUSY;
 
 	bool hasPCH = (info.pch_info != INTEL_PCH_NONE);
 

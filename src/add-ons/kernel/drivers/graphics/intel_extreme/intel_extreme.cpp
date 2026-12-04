@@ -1417,6 +1417,27 @@ intel_extreme_uninit(intel_info &info)
 		info.shared_info->vblank_sem = B_BAD_SEM_ID;
 	}
 
+	// User allocations are currently owned by their creating team, but this
+	// driver has no team-death callback and no per-allocation user mapping
+	// revocation path yet. Do not unmap the aperture or discard the registry
+	// while any such allocation remains: doing so would turn a stale user
+	// mapping/handle into a possible use-after-free on a later device open.
+	// This is an intentional fail-closed pin until team-exit cleanup is wired
+	// through a supported kernel lifecycle API.
+	if (intel_is_hd4600(info)) {
+		for (intel_bcs_allocation* allocation = info.bcs_allocations;
+				allocation != NULL; allocation = allocation->next) {
+			if (allocation->user_freeable) {
+				ERROR("HD 4600 user graphics allocations remain at device "
+					"teardown (owner team %" B_PRId32 "); pinning GGTT "
+					"until allocation mappings can be revoked safely\\n",
+					allocation->owner_team);
+				info.aperture_pinned = true;
+				break;
+			}
+		}
+	}
+
 	// Display sprite buffers are also hardware-owned until the live plane
 	// is proven quiescent. The kernel cannot safely perform the accelerant's
 	// pipe-qualified vblank/readback retirement here, so preserve the complete

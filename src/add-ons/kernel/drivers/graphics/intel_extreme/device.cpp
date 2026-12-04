@@ -267,59 +267,6 @@ device_free(void* data)
 }
 
 
-// Called with the shared engine lock held. Snapshotting the sequence and
-// waiting while holding that lock prevents a new BCS submission from racing
-// the free operation. The hardware-written post-sync page, not ring pointers,
-// is the completion authority.
-static status_t
-wait_for_haswell_bcs_retirement(intel_info& info, addr_t base)
-{
-	intel_shared_info& shared = *info.shared_info;
-	if (!intel_is_hd4600(info))
-		return B_OK;
-	mutex_lock(&gLock);
-	bool sequenceUntrusted = info.bcs_sequence_untrusted;
-	mutex_unlock(&gLock);
-	if (sequenceUntrusted)
-		return B_NOT_ALLOWED;
-
-	if (!shared.blitter_sync_page_allocated
-		|| shared.graphics_memory == NULL
-		|| shared.graphics_memory_size < 8
-		|| shared.blitter_sync_page_offset > shared.graphics_memory_size - 8) {
-		return B_NOT_SUPPORTED;
-	}
-
-	uint64 target = 0;
-	status_t lookupStatus = get_bcs_allocation_retirement_sequence(info,
-		base, &target);
-	if (lookupStatus != B_OK)
-		return lookupStatus;
-	if (target == 0)
-		return B_OK;
-
-	volatile const uint32* words = (volatile const uint32*)(
-		shared.graphics_memory + shared.blitter_sync_page_offset);
-	bigtime_t deadline = system_time() + 1000000;
-
-	while (system_time() < deadline) {
-		uint32 highBefore = words[1];
-		uint32 low = words[0];
-		uint32 highAfter = words[1];
-		if (highBefore == highAfter) {
-			uint64 completed = ((uint64)highAfter << 32) | low;
-			if (completed >= target)
-				return B_OK;
-		}
-		snooze(50);
-	}
-
-	ERROR("Haswell BCS fence did not retire before graphics-memory free; "
-		"allocation remains pinned\n");
-	return B_TIMED_OUT;
-}
-
-
 static status_t
 device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 {
@@ -408,101 +355,9 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 			if (freeMemory.magic != INTEL_PRIVATE_DATA_MAGIC)
 				return B_BAD_VALUE;
 
-			// Serialize retirement against every BCS submitter. The sequence
-			// sampled by the fence wait is therefore the last possible use of
-			// this allocation before the allocator can recycle its GGTT range.
-			if (info->device_type.InGroup(INTEL_GROUP_HAS)
-				&& !intel_is_hd4600(*info)) {
-				status_t lockStatus = acquire_lock(
-					&info->shared_info->engine_lock);
-				if (lockStatus != B_OK)
-					return lockStatus;
-
-				// QueueCommands holds the BCS ring lock from command writes
-				// through tail publication and kernel sequence publication.
-				// Take that same lock before sampling the retirement sequence
-				// so no already-in-progress batch can appear after our fence.
-				lockStatus = acquire_lock(
-					&info->shared_info->blitter_ring_buffer.lock);
-				if (lockStatus != B_OK) {
-					release_lock(&info->shared_info->engine_lock);
-					return lockStatus;
-				}
-
-				status_t fenceStatus
-					= wait_for_haswell_bcs_retirement(*info, freeMemory.buffer_base);
-				if (fenceStatus == B_OK)
-					fenceStatus = intel_free_memory(*info,
-						freeMemory.buffer_base, true);
-
-				release_lock(&info->shared_info->blitter_ring_buffer.lock);
-				release_lock(&info->shared_info->engine_lock);
-				return fenceStatus;
-			}
-
+			// HD 4600 rendering is synchronous CPU work; no GPU command can
+			// retain this allocation after the engine operation returns.
 			return intel_free_memory(*info, freeMemory.buffer_base, true);
-		}
-
-		case INTEL_PUBLISH_BCS_SEQUENCE:
-		{
-			// The HD 4600 driver no longer exposes a BCS submission path.
-			// Reject legacy sequence publication rather than maintaining a
-			// userspace-controlled completion/lifetime accounting channel.
-			if (intel_is_hd4600(*info))
-				return B_NOT_SUPPORTED;
-
-			if (bufferLength < sizeof(intel_publish_bcs_sequence)) {
-				// Publication is mandatory before the ring tail is exposed.
-				// A malformed request invalidates the sequence stream and
-				// forces later retirement/teardown to fail closed.
-				mutex_lock(&gLock);
-				info->bcs_sequence_untrusted = true;
-				mutex_unlock(&gLock);
-				return B_BAD_VALUE;
-			}
-
-			intel_publish_bcs_sequence publish;
-			if (user_memcpy(&publish, buffer, sizeof(publish)) < B_OK) {
-				mutex_lock(&gLock);
-				info->bcs_sequence_untrusted = true;
-				mutex_unlock(&gLock);
-				return B_BAD_ADDRESS;
-			}
-			if (publish.magic != INTEL_PRIVATE_DATA_MAGIC) {
-				mutex_lock(&gLock);
-				info->bcs_sequence_untrusted = true;
-				mutex_unlock(&gLock);
-				return B_BAD_VALUE;
-			}
-			if (!intel_is_hd4600(*info))
-				return B_NOT_SUPPORTED;
-			// The BCS ring lock serializes cooperative in-tree publishers.
-			// Requiring the exact next value prevents lowering or skipping the
-			// kernel high-water mark, but this ioctl does not authenticate the
-			// command batch or prove that its completion packet is immutable.
-			// Treat this as lifetime accounting for the trusted accelerant, not
-			// as a hostile-client-safe submission or fence capability.
-			mutex_lock(&gLock);
-			if (publish.sequence == 0
-				|| publish.sequence != info->bcs_submitted_sequence + 1) {
-				info->bcs_sequence_untrusted = true;
-				mutex_unlock(&gLock);
-				ERROR("rejecting non-monotonic BCS sequence publication\n");
-				return B_BAD_VALUE;
-			}
-			status_t allocationUseStatus
-				= publish_bcs_allocation_use(*info, publish.sequence);
-			if (allocationUseStatus != B_OK) {
-				// The ring tail is already visible to hardware. If allocation
-				// lifetime publication fails, permanently distrust the sequence
-				// stream and make all subsequent retirement fail closed.
-				info->bcs_sequence_untrusted = true;
-				mutex_unlock(&gLock);
-				return B_NOT_ALLOWED;
-			}
-			info->bcs_submitted_sequence = publish.sequence;
-			mutex_unlock(&gLock);
-			return B_OK;
 		}
 
 		case INTEL_GET_BRIGHTNESS_LEGACY:

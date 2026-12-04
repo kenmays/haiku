@@ -1450,3 +1450,45 @@ mapping behavior of other devices. Until the VM alias question and one of
 these isolation designs are resolved, kernel-owned immutable BCS submission
 remains blocked and the cooperative sequence/lifetime protocol remains the
 only implemented path.
+
+
+Kernel/user virtual-address-space distinction (HD 4600 mapping audit)
+---------------------------------------------------------------------
+
+The VM trace resolves an important part of the previous open question:
+
+* The Intel GART backend calls AreaKeeper::Map() for the physical aperture
+  with B_ANY_KERNEL_BLOCK_ADDRESS. AreaKeeper::Map() is a thin wrapper around
+  map_physical_memory(). This creates the aperture mapping in the kernel
+  address-space region; the B_READ_AREA and B_WRITE_AREA arguments are not
+  evidence that a userspace team can dereference that kernel virtual address.
+* The backend retains the aperture area's ID privately in its
+  intel_info.aperture_area. The GART public API returns an aperture_id and
+  aperture metadata, not the physical mapping area's ID. The generic manager
+  does not expose an operation to clone that kernel mapping into a team or
+  to create a range-limited user alias.
+* The Intel graphics driver publishes the kernel aperture virtual address as
+  shared_info.graphics_memory. init_common() clones the shared information
+  area and the MMIO registers area, but does not clone an aperture area. The
+  raw pointer in shared-info therefore does not itself create a valid user
+  mapping.
+* The accelerant nevertheless uses graphics_memory as a CPU base for
+  aperture-backed objects and derives CPU pointers from it. This path needs
+  an explicit, valid user mapping; pointer arithmetic on the kernel virtual
+  address is not sufficient. The mapping contract is currently implicit and
+  must be resolved before redesigning the BCS ring.
+
+This means the earlier concern should be stated precisely: source code proves
+that the aperture is mapped in kernel space with read/write kernel access and
+that the accelerant is not given an aperture area ID to clone. It does not
+prove that the accelerant can write every aperture byte. Nor does the source
+trace yet identify a separate user alias that makes the accelerant's direct
+CPU accesses valid. The next investigation must locate that alias, if one
+exists, in the VM/accelerant setup and determine its range and protections.
+
+Do not treat shared_info.graphics_memory as a user mapping capability.
+Before implementing kernel-owned BCS submission, either establish the existing
+user mapping and isolate the BCS range from it, or add an explicit mapping API
+that creates a user-visible aperture view excluding protected ring/fence
+ranges while retaining the kernel mapping. Any new API must be opt-in for
+PCI ID 8086:0412 and preserve existing behavior for other devices.

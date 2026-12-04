@@ -1047,8 +1047,8 @@ intel_extreme_init(intel_info &info)
 			blitter.size = 16 * B_PAGE_SIZE;
 			blitter.offset = (addr_t)blitter.base - info.aperture_base;
 
-			// Two ordered MI_FLUSH_DW DWord post-sync writes publish the
-			// 64-bit sequence to one QWord-aligned GGTT slot. Keep this
+			// One MI_FLUSH_DW QWord post-sync write publishes the 64-bit
+			// sequence to one QWord-aligned GGTT slot. Keep this
 			// page for the lifetime of the aperture mapping.
 			addr_t syncPageBase = 0;
 			status_t syncStatus = intel_allocate_memory(info, B_PAGE_SIZE,

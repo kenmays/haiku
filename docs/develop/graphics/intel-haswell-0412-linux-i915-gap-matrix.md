@@ -120,6 +120,11 @@ active cursor path and to hidden/no-buffer cleanup across active pipes. A
 timeout, missing pipe semaphore, or nonzero live surface is treated as
 failure; callers must not overwrite or release cursor backing memory on that
 result.
+The hidden-cursor restore path also uses pipe-specific vblank and
+live-surface-zero verification before clearing
+`haswell_cursor_retirement_pending`; a posted register write alone is not
+accepted as proof that scanout has stopped fetching the cursor surface.
+
 
 Haswell overlay buffers are written through the mapped GGTT aperture. The
 accelerant now issues SFENCE after initializing a new sprite allocation and

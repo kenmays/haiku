@@ -76,4 +76,18 @@ haswell_display_power_well_can_access(uint32 powerWellCtl2)
 	return haswell_display_power_well_is_enabled(powerWellCtl2);
 }
 
+
+
+/*
+ * The driver may drop its global display-well request only after every pipe
+ * has stopped fetching and no legacy sprite allocation can be scanned out.
+ * Other requesters may keep the state bit asserted after our request clears.
+ */
+static inline bool
+haswell_display_power_well_can_release(bool driverRequested,
+	bool allPipesDisabled, bool noSpriteFetchReferences)
+{
+	return driverRequested && allPipesDisabled && noSpriteFetchReferences;
+}
+
 #endif // INTEL_HASWELL_POWER_WELL_H

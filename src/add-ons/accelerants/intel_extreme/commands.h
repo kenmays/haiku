@@ -111,26 +111,30 @@ struct xy_color_blit_command : xy_command {
 };
 
 
-// Haswell BCS completion fence. Publish the low and high sequence DWords
-// with ordered MI_FLUSH_DW writes. DW1 carries GraphicsAddress[31:3] and
-// the GGTT destination-address selector in bit 2 (MI_FLUSH_DW_USE_GTT).
-struct mi_flush_dw_dword_command : command {
+// Haswell BCS completion fence. MI_FLUSH_DW Post-Sync Operation 1 writes
+// the immediate data as one QWord. A single QWord store is the completion
+// commit record; splitting the sequence into two DWord stores would let a
+// waiter observe the new low half before the high-half store has completed.
+// DW1 carries GraphicsAddress[31:3] and the GGTT selector in bit 2.
+struct mi_flush_dw_qword_command : command {
 	uint32	address;
-	uint32	data;
+	uint32	data_low;
+	uint32	data_high;
 
-	mi_flush_dw_dword_command(uint32 destination, uint32 value)
+	mi_flush_dw_qword_command(uint32 destination, uint64 value)
 	{
-		// Haswell PRM Vol. 2b, MI_FLUSH_DW (BlitterCS), pp. 266-269:
-		// Post-Sync Operation = Write Immediate Data; DWord Length = 1.
-		// QueueCommands appends a NOOP to preserve 8-byte ring alignment.
-		opcode = 0x13004001;
+		// Haswell PRM Vol. 2b, MI_FLUSH_DW (BlitterCS):
+		// Post-Sync Operation = Write Immediate Data; QWord length = 3.
+		// Destination must be QWord-aligned, with address bit 5 clear.
+		opcode = 0x13004003;
 		address = (destination & 0xfffffff8) | (1 << 2);
-		data = value;
+		data_low = (uint32)value;
+		data_high = (uint32)(value >> 32);
 	}
 };
 
-static_assert(sizeof(mi_flush_dw_dword_command) == 3 * sizeof(uint32),
-	"Haswell MI_FLUSH_DW DWord fence must be exactly three DWords");
+static_assert(sizeof(mi_flush_dw_qword_command) == 5 * sizeof(uint32),
+	"Haswell MI_FLUSH_DW QWord fence must be exactly five DWords");
 
 struct xy_setup_mono_pattern_command : xy_command {
 	uint32	background_color;

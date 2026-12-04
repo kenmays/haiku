@@ -417,6 +417,10 @@ intel_haswell_sprite_configure(const overlay_buffer* buffer,
 	sharedInfo.haswell_sprite_buffer_size = sprite->allocation_size;
 	sharedInfo.haswell_sprite_stride = layout.stride;
 
+	// Overlay clients write directly into the mapped aperture. Drain their
+	// write-combining stores before SPR_SURF can make this allocation visible
+	// to the display fetch engine.
+	asm volatile("sfence" ::: "memory");
 	for (uint32 i = 0; i < program.writeCount; i++)
 		write32(program.writes[i].reg, program.writes[i].value);
 	(void)read32(program.postingReadRegister);
@@ -667,6 +671,9 @@ intel_haswell_sprite_configure_pipe(haswell_overlay_token token,
 
 	// Static fields precede SPR_CTL; SPR_SURF is the final arm write. From
 	// this point onward every failure preserves the allocation reference.
+	// Flush CPU writes made by the overlay producer before the display plane
+	// is allowed to fetch the allocation.
+	asm volatile("sfence" ::: "memory");
 	for (uint32 i = 0; i < program.writeCount; i++)
 		write32(program.writes[i].reg, program.writes[i].value);
 	(void)read32(program.postingReadRegister);

@@ -697,7 +697,7 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 		// A stale callback is harmless: it serializes through gLock and
 		// simply finds no allocation. Do not retain a freed allocation if
 		// the team has already left the watcher list.
-		if (allocation->user_freeable) {
+		if (allocation->user_freeable && intel_is_hd4600(info)) {
 			(void)stop_watching_team(allocation->owner_team,
 				intel_graphics_team_deleted, &info);
 		}
@@ -714,8 +714,9 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
  * Acquire/release a kernel-owned reference to a user graphics allocation.
  * The allocation registry lock serializes this operation with free_memory(),
  * so a successful pin makes a concurrent free fail with B_BUSY. Only the
- * creating team may acquire references. A verified retirement may release a
- * reference after that owner has exited.
+ * creating team may acquire or release references. References remain pinned
+ * after owner exit because a base-only ioctl is not an authenticated
+ * cross-team retirement capability.
  */
 status_t
 intel_update_display_reference(intel_info& info, addr_t base, bool acquire)
@@ -784,7 +785,8 @@ intel_cleanup_team_allocations(intel_info& info, team_id ownerTeam)
 		}
 
 		allocation->owner_exited = true;
-		if (allocation->display_references != 0) {
+		if (!haswell_display_reference_owner_can_reclaim(
+				allocation->owner_exited, allocation->display_references)) {
 			link = &allocation->next;
 			continue;
 		}
@@ -850,7 +852,7 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 		return status;
 	}
 
-	if (userFreeable) {
+	if (userFreeable && intel_is_hd4600(info)) {
 		status = start_watching_team(ownerTeam,
 			intel_graphics_team_deleted, &info);
 		if (status != B_OK) {

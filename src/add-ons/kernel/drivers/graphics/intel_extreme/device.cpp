@@ -275,7 +275,7 @@ static status_t
 wait_for_haswell_bcs_retirement(intel_info& info, addr_t base)
 {
 	intel_shared_info& shared = *info.shared_info;
-	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
+	if (!intel_is_hd4600(info))
 		return B_OK;
 	mutex_lock(&gLock);
 	bool sequenceUntrusted = info.bcs_sequence_untrusted;
@@ -467,7 +467,7 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 				mutex_unlock(&gLock);
 				return B_BAD_VALUE;
 			}
-			if (!info->device_type.InGroup(INTEL_GROUP_HAS))
+			if (!intel_is_hd4600(*info))
 				return B_NOT_SUPPORTED;
 			// The BCS ring lock serializes cooperative in-tree publishers.
 			// Requiring the exact next value prevents lowering or skipping the

@@ -15,7 +15,7 @@
 
 #include "intel_extreme.h"
 #include "lock.h"
-#include <graphics/intel_extreme/haswell_display_reference.h>
+#include "haswell_display_reference.h"
 
 
 struct intel_graphics_allocation {

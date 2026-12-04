@@ -132,6 +132,37 @@ unbalanced release, free eligibility, and overflow rejection. A host C++11
 harness compiled the counter helper with warnings-as-errors and passed. This
 is a focused helper test, not a full Haiku build or a hardware test.
 
+## Process-exit allocation cleanup (open implementation item)
+
+Haiku exposes the private kernel lifecycle hooks
+`start_watching_team()` and `stop_watching_team()` in
+`headers/private/kernel/team.h`. The watcher callback is invoked by
+`team_delete_team()` after the exiting team has no threads and has been
+removed from the team table, but before its images and address space are
+removed. This is a viable notification point for owner-team cleanup; the
+previous assumption that no kernel team-death hook exists was incorrect.
+
+The hook alone is not sufficient to make cleanup safe. The driver must still
+solve all of the following before registering callbacks:
+
+- Keep callback data, the allocation registry semaphore, and the device state
+  alive if a team-exit callback races the final device close.
+- Avoid freeing a GGTT range while any display reference remains. A callback
+  must retain such allocations, and a later verified plane retirement must be
+  able to release the final reference without requiring the dead owner team.
+- Define how owner-team mappings are revoked or become unreachable before a
+  freed GGTT range can be reused. The watcher runs before
+  `team->address_space->RemoveAndPut()`, not after it.
+- Remove watchers for manually freed allocations and synchronize watcher
+  cancellation with callbacks already dequeued by `team_delete_team()`.
+- Preserve fail-closed teardown if any callback, mapping, or display-reference
+  state cannot be proven quiescent.
+
+Accordingly, automatic team-exit freeing is not yet implemented. The current
+GGTT pin on uncertain user-allocation ownership remains intentional; do not
+replace it with an unsynchronized watcher that can leave a callback using a
+deleted semaphore or freed device state.
+
 ## Required validation before calling this complete
 
 1. Build the accelerant, kernel driver, and all tests with the Haiku build

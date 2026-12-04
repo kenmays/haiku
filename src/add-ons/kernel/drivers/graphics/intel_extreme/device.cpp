@@ -285,8 +285,8 @@ wait_for_haswell_bcs_retirement(intel_info& info, addr_t base)
 
 	if (!shared.blitter_sync_page_allocated
 		|| shared.graphics_memory == NULL
-		|| shared.graphics_memory_size < 16
-		|| shared.blitter_sync_page_offset > shared.graphics_memory_size - 16) {
+		|| shared.graphics_memory_size < 8
+		|| shared.blitter_sync_page_offset > shared.graphics_memory_size - 8) {
 		return B_NOT_SUPPORTED;
 	}
 

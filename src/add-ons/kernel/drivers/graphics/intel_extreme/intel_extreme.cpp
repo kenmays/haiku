@@ -677,9 +677,22 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 		thread_info threadInfo;
 		if (!allocation->user_freeable
 			|| get_thread_info(find_thread(NULL), &threadInfo) != B_OK
+			|| allocation->owner_exited
 			|| allocation->owner_team != threadInfo.team) {
 			release_sem(info.graphics_allocation_lock);
 			return B_NOT_ALLOWED;
+		}
+	}
+
+	// Remove this allocation's team watcher before freeing its registry
+	// record. If the team is already being deleted, leave cleanup to the
+	// callback rather than racing its use of the allocation registry.
+	if (allocation->user_freeable) {
+		status = stop_watching_team(allocation->owner_team,
+			intel_graphics_team_deleted, &info);
+		if (status != B_OK) {
+			release_sem(info.graphics_allocation_lock);
+			return status;
 		}
 	}
 
@@ -724,20 +737,89 @@ intel_update_display_reference(intel_info& info, addr_t base, bool acquire)
 	if (status != B_OK)
 		return status;
 
-	intel_graphics_allocation* allocation = find_graphics_allocation(info, base);
+	intel_graphics_allocation** link = &info.graphics_allocations;
+	while (*link != NULL && (*link)->base != base)
+		link = &(*link)->next;
+	intel_graphics_allocation* allocation = *link;
 	if (allocation == NULL || !allocation->user_freeable
-		|| allocation->owner_team != threadInfo.team) {
+		|| (acquire && allocation->owner_exited)
+		|| (!allocation->owner_exited
+			&& allocation->owner_team != threadInfo.team)) {
 		status = B_NOT_ALLOWED;
 	} else if (acquire) {
 		status = haswell_display_reference_acquire(
 			allocation->display_references) ? B_OK : B_BUSY;
-	} else {
-		status = haswell_display_reference_release(
-			allocation->display_references) ? B_OK : B_BAD_VALUE;
-	}
+	} else if (!haswell_display_reference_release(
+			allocation->display_references)) {
+		status = B_BAD_VALUE;
+	} else if (allocation->owner_exited
+		&& allocation->display_references == 0) {
+		// A dead owner cannot issue FREE. The last authenticated display
+		// retirement therefore performs deferred reclamation.
+		status = gGART->free_memory(info.aperture, allocation->base);
+		if (status == B_OK) {
+			*link = allocation->next;
+			free(allocation);
+		} else {
+			// Preserve a conservative reference if the aperture allocator
+			// refuses the release; a later teardown must keep the GGTT.
+			allocation->display_references = 1;
+		}
+	} else
+		status = B_OK;
 
 	release_sem(info.graphics_allocation_lock);
 	return status;
+}
+
+
+/*
+ * Reclaim unreferenced allocations belonging to a team that has exited.
+ * The callback is serialized against device teardown by gLock in device.cpp.
+ * Allocations still named by display planes remain registered and marked
+ * owner_exited so the last verified unpin can reclaim them later.
+ */
+status_t
+intel_cleanup_team_allocations(intel_info& info, team_id ownerTeam)
+{
+	if (info.graphics_allocation_lock < B_OK)
+		return B_NO_INIT;
+
+	status_t status = acquire_sem(info.graphics_allocation_lock);
+	if (status != B_OK)
+		return status;
+
+	status_t result = B_OK;
+	intel_graphics_allocation** link = &info.graphics_allocations;
+	while (*link != NULL) {
+		intel_graphics_allocation* allocation = *link;
+		if (!allocation->user_freeable
+			|| allocation->owner_team != ownerTeam) {
+			link = &allocation->next;
+			continue;
+		}
+
+		allocation->owner_exited = true;
+		if (allocation->display_references != 0) {
+			link = &allocation->next;
+			continue;
+		}
+
+		status_t freeStatus = gGART->free_memory(info.aperture,
+			allocation->base);
+		if (freeStatus != B_OK) {
+			if (result == B_OK)
+				result = freeStatus;
+			link = &allocation->next;
+			continue;
+		}
+
+		*link = allocation->next;
+		free(allocation);
+	}
+
+	release_sem(info.graphics_allocation_lock);
+	return result;
 }
 
 
@@ -775,12 +857,24 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 	allocation->user_freeable = userFreeable;
 	allocation->owner_team = ownerTeam;
 	allocation->display_references = 0;
+	allocation->owner_exited = false;
 
 	status = acquire_sem(info.graphics_allocation_lock);
 	if (status != B_OK) {
 		free(allocation);
 		gGART->free_memory(info.aperture, base);
 		return status;
+	}
+
+	if (userFreeable) {
+		status = start_watching_team(ownerTeam,
+			intel_graphics_team_deleted, &info);
+		if (status != B_OK) {
+			release_sem(info.graphics_allocation_lock);
+			free(allocation);
+			gGART->free_memory(info.aperture, base);
+			return status;
+		}
 	}
 
 	allocation->next = info.graphics_allocations;

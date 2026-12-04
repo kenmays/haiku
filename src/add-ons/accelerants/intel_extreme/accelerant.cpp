@@ -659,6 +659,9 @@ intel_uninit_accelerant(void)
 			{
 				Autolock locker(info.accelerant_lock);
 				if (!locker.IsLocked()) {
+					// With no serialization, hardware cursor state is unknown.
+					// Preserve that uncertainty for kernel device teardown.
+					info.haswell_cursor_retirement_pending = true;
 					ERROR("%s: unable to acquire accelerant lock for Haswell "
 						"plane retirement; display allocations remain pinned\\n",
 						__func__);

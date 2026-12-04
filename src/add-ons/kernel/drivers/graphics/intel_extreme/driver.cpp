@@ -471,35 +471,15 @@ uninit_driver(void)
 
 	mutex_destroy(&gLock);
 
-	// Free device structures only after their GGTT apertures were
-	// successfully retired. If teardown had to pin an aperture because
-	// BCS completion, sprite fetch retirement, ring disable, or GART unmap
-	// could not be proven, keep the intel_info/pci_info backing and the
-	// module references alive. This intentional leak prevents the GART
-	// allocator or its bookkeeping from disappearing while hardware may
-	// still reference the aperture.
-	bool retainModules = false;
+	// free device related structures
 	char* name;
 	for (int32 index = 0; (name = gDeviceNames[index]) != NULL; index++) {
-		intel_info* info = gDeviceInfo[index];
-		if (info != NULL && info->aperture_pinned) {
-			ERROR("retaining pinned Intel device state and GART/PCI modules "
-				"until reset or power-cycle\n");
-			retainModules = true;
-		} else if (info != NULL) {
-			free(info->pci);
-			free(info);
-		}
+		free(gDeviceInfo[index]);
 		free(name);
 	}
 
-	if (!retainModules) {
-		put_module(B_AGP_GART_MODULE_NAME);
-		put_module(B_PCI_MODULE_NAME);
-	} else {
-		ERROR("keeping AGP GART and PCI module references for pinned GGTT "
-			"resources\n");
-	}
+	put_module(B_AGP_GART_MODULE_NAME);
+	put_module(B_PCI_MODULE_NAME);
 }
 
 

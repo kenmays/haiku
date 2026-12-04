@@ -641,6 +641,13 @@ init_interrupt_handler(intel_info &info)
 //	#pragma mark -
 
 
+// Defined with the Haswell BCS teardown helpers below. A completion record is
+// the only evidence that allocations referenced by a published batch are no
+// longer being fetched by the blitter.
+static bool haswell_bcs_completion_confirmed(const intel_info& info,
+	uint64 target);
+
+
 static intel_bcs_allocation*
 find_bcs_allocation(intel_info& info, addr_t base)
 {
@@ -672,6 +679,19 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 	}
 
 	intel_bcs_allocation* allocation = *link;
+
+	// Never return a Haswell GT2 allocation to GART while a previously
+	// published BCS batch can still reference it. This check is deliberately
+	// fail-closed: an absent, unstable, or stale completion record leaves the
+	// allocation registered and mapped. Kernel-authenticated submission is
+	// still required to close the race with a not-yet-published user batch.
+	if (intel_is_hd4600(info) && allocation->last_use_sequence != 0
+		&& !haswell_bcs_completion_confirmed(info,
+			allocation->last_use_sequence)) {
+		release_sem(info.bcs_allocation_lock);
+		return B_BUSY;
+	}
+
 	if (userRequest) {
 		thread_info threadInfo;
 		if (!allocation->user_freeable

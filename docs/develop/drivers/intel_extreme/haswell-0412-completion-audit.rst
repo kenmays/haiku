@@ -72,9 +72,10 @@ Implemented in source:
   timeout/pin rather than an untracked in-flight batch.
 * Teardown now requires both completion proof and a readback-confirmed disabled
   BCS ring before unmapping the GGTT aperture; either uncertainty pins it.
-* A failed aperture unmap retains the allocation registry and register/shared
-  areas. Driver module unload also retains pinned device state and GART/PCI
-  module references, making the reset/power-cycle quarantine survive unload.
+* Failed aperture unmaps during normal teardown or partial initialization
+  mark the device pinned. Driver module unload retains pinned device state and
+  GART/PCI module references, making the reset/power-cycle quarantine survive
+  unload.
 * Conservative allocation retirement sequence tracking for every live registered
   GGTT allocation that could be named by a BCS packet.
 * Kernel-side free serialization against both the accelerant engine lock and

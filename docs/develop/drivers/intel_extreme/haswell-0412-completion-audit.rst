@@ -76,9 +76,12 @@ Implemented in source:
   GGTT allocation that could be named by a BCS packet.
 * Kernel-side free serialization against both the accelerant engine lock and
   the BCS ring lock; retirement cannot overtake an in-progress command batch.
-* Undersized free/publication ioctl structures are rejected before user copies;
-  a truncated BCS publication marks the sequence stream untrusted and forces
-  subsequent frees/teardown to fail closed.
+* Undersized allocation/free/publication ioctl structures are rejected
+  before user copies; a truncated BCS publication marks the sequence stream
+  untrusted and forces subsequent frees/teardown to fail closed.
+* The kernel allocation registry distinguishes client-freeable allocations from
+  kernel-owned ring, fence, cursor, status, and overlay allocations; the public
+  free ioctl cannot release kernel-owned GGTT resources.
 * Haswell BLT validation for linear surfaces and overlap coherency requirements.
 * Mode changes serialize framebuffer replacement against BCS submissions.
 * Unit tests cover fence-address/sample validation and BLT bounds, pitch, bpp,

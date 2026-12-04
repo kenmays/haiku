@@ -75,7 +75,7 @@ Linux references:
    changes during engine acquisition.
 4. Confirm normal initialization sees BCS disabled and that a deliberately
    enabled stale BCS ring causes safe refusal with the GGTT pinned.
-5. Verify no 2D operation writes the BCS or render ring tail and that no
+5. Verify no CPU raster operation writes the BCS or render ring tail and that no
    BCS completion-page or sequence ioctl is present in the ABI.
 6. Measure CPU raster throughput and responsiveness at common modes. CPU-only
    2D may be slower than the former hardware BLT path; correctness and safety

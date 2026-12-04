@@ -62,6 +62,57 @@ main()
 		pixels[0] == 0 && pixels[1] == 1 && pixels[2] == 0
 			&& pixels[3] == 1 && pixels[4] == 2 && pixels[5] == 3);
 
+
+	// Exercise the opposite vertical direction: top-to-bottom row order is
+	// required when the destination is above the source.
+	for (uint32 y = 0; y < 4; y++) {
+		for (uint32 x = 0; x < 8; x++)
+			pixels[y * 8 + x] = (uint8)(y * 10 + x);
+	}
+	CHECK("upward overlapping copy",
+		haswell_cpu_blit_rect(surface, pixels, 1, 0, 1, 0, 0, 3, 1));
+	CHECK("upward copy preserves source row",
+		pixels[0] == 10 && pixels[1] == 11 && pixels[2] == 12
+			&& pixels[3] == 13);
+	CHECK("upward copy leaves following row intact",
+		pixels[8] == 10 && pixels[9] == 11 && pixels[10] == 12
+			&& pixels[11] == 13);
+
+	// Leftward horizontal overlap and diagonal downward/right overlap must
+	// both preserve the original source bytes.
+	for (uint32 x = 0; x < 8; x++)
+		pixels[x] = (uint8)x;
+	CHECK("leftward overlapping copy",
+		haswell_cpu_blit_rect(surface, pixels, 1, 2, 0, 0, 0, 3, 0));
+	CHECK("leftward copy uses memmove semantics",
+		pixels[0] == 2 && pixels[1] == 3 && pixels[2] == 4
+			&& pixels[3] == 5);
+
+	for (uint32 y = 0; y < 4; y++) {
+		for (uint32 x = 0; x < 8; x++)
+			pixels[y * 8 + x] = (uint8)(y * 10 + x);
+	}
+	CHECK("diagonal downward/right overlapping copy",
+		haswell_cpu_blit_rect(surface, pixels, 1, 0, 0, 1, 1, 2, 1));
+	CHECK("diagonal copy preserves both source rows",
+		pixels[9] == 0 && pixels[10] == 1 && pixels[11] == 2
+			&& pixels[17] == 10 && pixels[18] == 11
+			&& pixels[19] == 12);
+
+	// The active pitch may exceed visible row bytes. Raster operations must
+	// not overwrite padding between scanlines.
+	uint8 paddedPixels[12 * 3];
+	memset(paddedPixels, 0x5a, sizeof(paddedPixels));
+	surface = make_surface(8, 8, 3, 12);
+	CHECK("padded-pitch fill",
+		haswell_cpu_fill_rect(surface, paddedPixels, 1, 1, 0, 2, 2,
+			0xa5, false));
+	CHECK("padded-pitch fill leaves row padding intact",
+		paddedPixels[8] == 0x5a && paddedPixels[9] == 0x5a
+			&& paddedPixels[10] == 0x5a && paddedPixels[11] == 0x5a
+			&& paddedPixels[20] == 0x5a && paddedPixels[23] == 0x5a);
+
+
 	CHECK("8-bit rectangle fill",
 		haswell_cpu_fill_rect(surface, pixels, 1, 1, 1, 2, 2, 0xa5, false));
 	CHECK("8-bit fill writes every target pixel",

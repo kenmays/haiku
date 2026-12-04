@@ -673,14 +673,6 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 
 	intel_graphics_allocation* allocation = *link;
 
-	// A display reference is a kernel-owned lifetime hold. The GART range
-	// cannot be returned while any plane/cursor transaction may still fetch it.
-	if (!haswell_display_reference_can_free(
-			allocation->display_references)) {
-		release_sem(info.graphics_allocation_lock);
-		return B_BUSY;
-	}
-
 	if (userRequest) {
 		thread_info threadInfo;
 		if (!allocation->user_freeable
@@ -689,6 +681,14 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 			release_sem(info.graphics_allocation_lock);
 			return B_NOT_ALLOWED;
 		}
+	}
+
+	// A display reference is a kernel-owned lifetime hold. The GART range
+	// cannot be returned while any plane/cursor transaction may still fetch it.
+	if (!haswell_display_reference_can_free(
+			allocation->display_references)) {
+		release_sem(info.graphics_allocation_lock);
+		return B_BUSY;
 	}
 
 	status = gGART->free_memory(info.aperture, base);

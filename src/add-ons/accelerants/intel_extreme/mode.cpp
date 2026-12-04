@@ -418,15 +418,14 @@ intel_set_display_mode(display_mode* mode)
 	}
 
 	// A mode change replaces the framebuffer allocation and its geometry.
-	// Serialize that transition against BCS submissions, then establish a
-	// hardware completion point before changing the shared surface metadata.
+	// Haswell's 2D engine is CPU-only: serialize every framebuffer transition
+	// against CPU raster callbacks using engine_lock, regardless of whether
+	// any legacy BCS ring metadata exists. SFENCE in the idle check drains
+	// write-combining stores before the shared surface metadata is replaced.
 	// The old framebuffer is freed only after dropping engine_lock because
 	// the kernel free ioctl acquires that lock itself.
 	bool engineLockHeld = false;
-	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)
-		&& sharedInfo.blitter_ring_buffer.base != NULL
-		&& sharedInfo.blitter_ring_buffer.size != 0
-		&& sharedInfo.blitter_ring_buffer.register_base != 0) {
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
 		status_t lockStatus = acquire_lock(&sharedInfo.engine_lock);
 		if (lockStatus != B_OK) {
 			restore_cursor_after_failed_modeset();
@@ -437,6 +436,7 @@ intel_set_display_mode(display_mode* mode)
 		status_t idleStatus = intel_wait_engine_idle_status();
 		if (idleStatus != B_OK) {
 			release_lock(&sharedInfo.engine_lock);
+			engineLockHeld = false;
 			restore_cursor_after_failed_modeset();
 			return idleStatus;
 		}
@@ -735,11 +735,11 @@ intel_set_display_mode(display_mode* mode)
 		release_lock(&sharedInfo.engine_lock);
 
 	// The new framebuffer is now active. Retire the previous allocation only
-	// after BCS submissions were blocked across the metadata/mode transition.
+	// after CPU raster work was blocked across the metadata/mode transition.
 	if (oldFrameBuffer != 0) {
 		status_t freeStatus = intel_free_memory_checked(oldFrameBuffer);
 		if (freeStatus != B_OK) {
-			ERROR("%s: old framebuffer retained after failed BCS retirement "
+			ERROR("%s: old framebuffer retained after failed post-modeset release "
 				"(%" B_PRId32 ")\n", __func__, freeStatus);
 		}
 	}

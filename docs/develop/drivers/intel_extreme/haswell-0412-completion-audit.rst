@@ -66,12 +66,14 @@ Files:
 
 Implemented in source:
 * Dedicated Haswell BCS ring selection and BCS post-sync completion sequence.
-* Kernel publication of monotonic submission sequence numbers.
+* Every Haswell BCS batch appends a hardware MI_FLUSH_DW completion record.
+* The kernel records each completion target before the corresponding ring tail
+  is exposed to hardware; a crash in that interval therefore causes a safe
+  timeout/pin rather than an untracked in-flight batch.
 * Conservative allocation retirement sequence tracking for every live registered
   GGTT allocation that could be named by a BCS packet.
 * Kernel-side free serialization against both the accelerant engine lock and
-  the BCS ring lock; the ring lock spans command-tail publication and kernel
-  sequence publication, so retirement waits for the final in-progress batch.
+  the BCS ring lock; retirement cannot overtake an in-progress command batch.
 * Undersized free/publication ioctl structures are rejected before user copies;
   a truncated BCS publication marks the sequence stream untrusted and forces
   subsequent frees/teardown to fail closed.
@@ -84,6 +86,8 @@ Outstanding:
 * Complete the ring setup/teardown audit across every partial-init and
   failure path, including ownership cleanup for allocations made before the
   BCS ring becomes usable.
+* Validate the pre-tail sequence-publication protocol with process termination
+  injected both before and after the MMIO tail write.
 * Verify command queue wraparound, guard space, batch termination, and ring
   disable/recovery after failed publication or timeout.
 * Verify every BCS packet address is within a registered GGTT allocation and

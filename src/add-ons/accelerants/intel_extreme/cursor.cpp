@@ -200,10 +200,13 @@ intel_haswell_cursor_retire(void)
 		haswell_cursor_registers registers;
 		pipe_index pipe;
 		status = get_haswell_cursor_pipe(registers, pipe);
-		if (status == B_ENTRY_NOT_FOUND)
-			status = B_OK;
-		else if (status == B_OK)
+		if (status == B_ENTRY_NOT_FOUND) {
+			// No uniquely routed cursor pipe is discoverable. Disable and
+			// verify every enabled pipe before releasing the shared surface.
+			status = haswell_cursor_disable_all_active_pipes(true);
+		} else if (status == B_OK) {
 			status = haswell_cursor_disable_on_pipe(registers, pipe, true);
+		}
 	}
 
 	if (status == B_OK)

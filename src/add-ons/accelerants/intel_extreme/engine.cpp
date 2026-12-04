@@ -42,8 +42,7 @@ QueueCommands::QueueCommands(ring_buffer &ring)
 	fOriginalPosition(0),
 	fOriginalSpaceLeft(0),
 	fFailed(false),
-	fLockAcquired(false),
-	fFenceSequence(0)
+	fLockAcquired(false)
 {
 	if (fRingBuffer.base == NULL || fRingBuffer.register_base == 0
 		|| fRingBuffer.size < 8

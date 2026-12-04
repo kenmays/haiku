@@ -738,32 +738,19 @@ intel_update_display_reference(intel_info& info, addr_t base, bool acquire)
 		link = &(*link)->next;
 	intel_graphics_allocation* allocation = *link;
 	if (allocation == NULL || !allocation->user_freeable
-		|| (acquire && !haswell_display_reference_can_acquire(
-			allocation->owner_exited))
-		|| (!haswell_display_reference_can_release(allocation->owner_exited,
-			allocation->owner_team, threadInfo.team))) {
+		|| !haswell_display_reference_owner_can_change(
+			allocation->owner_exited, allocation->owner_team,
+			threadInfo.team)) {
 		status = B_NOT_ALLOWED;
 	} else if (acquire) {
-		status = haswell_display_reference_acquire(
-			allocation->display_references) ? B_OK : B_BUSY;
-	} else if (!haswell_display_reference_release(
-			allocation->display_references)) {
-		status = B_BAD_VALUE;
-	} else if (haswell_display_reference_owner_can_reclaim(
-			allocation->owner_exited, allocation->display_references)) {
-		// A dead owner cannot issue FREE. The last authenticated display
-		// retirement therefore performs deferred reclamation.
-		status = gGART->free_memory(info.aperture, allocation->base);
-		if (status == B_OK) {
-			*link = allocation->next;
-			free(allocation);
-		} else {
-			// Preserve a conservative reference if the aperture allocator
-			// refuses the release; a later teardown must keep the GGTT.
-			allocation->display_references = 1;
-		}
-	} else
-		status = B_OK;
+		status = haswell_display_reference_can_acquire(
+			allocation->owner_exited)
+			&& haswell_display_reference_acquire(
+				allocation->display_references) ? B_OK : B_BUSY;
+	} else {
+		status = haswell_display_reference_release(
+			allocation->display_references) ? B_OK : B_BAD_VALUE;
+	}
 
 	release_sem(info.graphics_allocation_lock);
 	return status;

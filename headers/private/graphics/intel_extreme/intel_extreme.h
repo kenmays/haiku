@@ -1676,9 +1676,13 @@ struct intel_brightness_legacy {
 #define PCH_BLC_PWM_CTL					(0x8254 | REGS_NORTH_SHARED) // Linux BLC_PWM_CPU_CTL
 
 // Kaby Lake/Sunrisepoint
-#define BLC_PWM_PCH_CTL1				(0x8250 | REGS_SOUTH_SHARED) // Enable with bit 31
-#define BLM_PCH_OVERRIDE_ENABLE			(1 << 30)
+#define BLC_PWM_PCH_CTL1				(0x8250 | REGS_SOUTH_SHARED) // PCH PWM enable/override
+#define BLM_PCH_PWM_ENABLE				(1UL << 31)
+#define BLM_PCH_OVERRIDE_ENABLE			(1UL << 30)
 #define BLC_PWM_PCH_CTL2				(0x8254 | REGS_SOUTH_SHARED) // Duty Cycle and Period
+
+// Haswell/Lynx Point CPU-side PWM registers (Linux BLC_PWM_CPU_CTL2/CTL).
+#define BLM_PWM_ENABLE					(1UL << 31)
 
 // Devices after Cannonlake have a new register layout, with separate registers for the period
 // and duty cycle instead of having two 16bit values in a 32bit register

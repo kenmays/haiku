@@ -1032,64 +1032,16 @@ intel_extreme_init(intel_info &info)
 		primary.offset = (addr_t)primary.base - info.aperture_base;
 	}
 
-	// This BCS ring/fence path is qualified only for HD Graphics 4600.
-	if (intel_is_hd4600(info)) {
-		ring_buffer &blitter = info.shared_info->blitter_ring_buffer;
-		blitter.base = NULL;
-		blitter.register_base = 0;
-		blitter.offset = 0;
-		blitter.size = 0;
-		blitter.position = 0;
-		blitter.space_left = 0;
-		if (intel_allocate_memory(info, 16 * B_PAGE_SIZE, 0, 0,
-				(addr_t*)&blitter.base) == B_OK) {
-			blitter.register_base = INTEL_BLITTER_RING_BUFFER;
-			blitter.size = 16 * B_PAGE_SIZE;
-			blitter.offset = (addr_t)blitter.base - info.aperture_base;
-
-			// One MI_FLUSH_DW QWord post-sync write publishes the 64-bit
-			// sequence to one QWord-aligned GGTT slot. Keep this
-			// page for the lifetime of the aperture mapping.
-			addr_t syncPageBase = 0;
-			status_t syncStatus = intel_allocate_memory(info, B_PAGE_SIZE,
-				B_PAGE_SIZE, 0, &syncPageBase);
-			bool syncPageValid = false;
-			uint32 syncPageOffset = 0;
-			if (syncStatus == B_OK && syncPageBase >= info.aperture_base) {
-				addr_t offset = syncPageBase - info.aperture_base;
-				syncPageValid = offset <= UINT32_MAX - 8
-					&& intel_haswell_bcs_fence_address_valid(
-						(uint32)offset);
-				if (syncPageValid)
-					syncPageOffset = (uint32)offset;
-			}
-
-			if (syncPageValid) {
-				info.shared_info->blitter_sync_page_offset = syncPageOffset;
-				info.shared_info->blitter_sync_page_allocated = true;
-				info.shared_info->blitter_sync_sequence = 0;
-				// Initialize both DWORDs of the single QWord completion token.
-				volatile uint32* syncWords
-					= (volatile uint32*)syncPageBase;
-				syncWords[0] = 0;
-				syncWords[1] = 0;
-				// Drain the write-combining buffer before the BCS can
-				// publish completion values into this page.
-				int32 memoryBarrier = 0;
-				atomic_add(&memoryBarrier, 0);
-			} else {
-				if (syncStatus == B_OK)
-					intel_free_memory(info, syncPageBase);
-				// The ring and fence record are a single capability. Do not
-				// retain the ring if its completion storage is unavailable.
-				intel_free_memory(info, (addr_t)blitter.base);
-				blitter.base = NULL;
-				blitter.register_base = 0;
-				blitter.size = 0;
-				blitter.offset = 0;
-			}
-		}
-	}
+	// HD Graphics 4600 uses the synchronous CPU 2D engine. Do not allocate
+	// a BCS ring or completion page: there is no userspace command stream and
+	// no GPU work whose lifetime would need a BCS fence.
+	ring_buffer& blitter = info.shared_info->blitter_ring_buffer;
+	blitter.base = NULL;
+	blitter.register_base = 0;
+	blitter.offset = 0;
+	blitter.size = 0;
+	blitter.position = 0;
+	blitter.space_left = 0;
 
 	// Enable clock gating
 	intel_en_gating(info);
@@ -1340,50 +1292,6 @@ static bool haswell_bcs_completion_confirmed(const intel_info& info,
 // Stop the Haswell BCS parser using its documented Stop Ring handshake.
 // This only establishes parser/ring idleness; it is never used as a substitute
 // for the MI_FLUSH_DW completion record when deciding whether memory is safe.
-static bool
-stop_haswell_bcs_ring(const intel_info& info)
-{
-	// MI_MODE uses upper-half write masks. Set only Stop Ring (bit 8);
-	// Ring Idle (bit 9) is read-only and must not be written.
-	write32(info, INTEL_BCS_MI_MODE,
-		INTEL_BCS_MI_MODE_STOP_RING_MASK | INTEL_BCS_MI_MODE_STOP_RING);
-	(void)read32(info, INTEL_BCS_MI_MODE);
-
-	bigtime_t deadline = system_time() + 1000000;
-	while (system_time() < deadline) {
-		if ((read32(info, INTEL_BCS_MI_MODE)
-				& INTEL_BCS_MI_MODE_RING_IDLE) != 0) {
-			return true;
-		}
-		snooze(50);
-	}
-
-	return (read32(info, INTEL_BCS_MI_MODE)
-		& INTEL_BCS_MI_MODE_RING_IDLE) != 0;
-}
-
-
-static bool
-wait_for_haswell_bcs_completion(const intel_info& info)
-{
-	if (info.bcs_sequence_untrusted)
-		return false;
-
-	const uint64 target = info.bcs_submitted_sequence;
-	if (target == 0)
-		return true;
-
-	bigtime_t deadline = system_time() + 1000000;
-	while (system_time() < deadline) {
-		if (haswell_bcs_completion_confirmed(info, target))
-			return true;
-		snooze(50);
-	}
-
-	return haswell_bcs_completion_confirmed(info, target);
-}
-
-
 // The hardware writes the completion token as one QWord. Only this post-sync
 // record proves that all commands
 // before the target sequence have completed. Ring disable/HEAD==TAIL do
@@ -1510,37 +1418,8 @@ intel_extreme_uninit(intel_info &info)
 		}
 	}
 
-	// Disabling BCS is not proof that already-issued commands completed.
-	// If the post-sync record cannot prove completion, pin the entire GGTT
-	// aperture and its mappings. Do not recycle any allocation it contains.
-	if (info.device_type.InGroup(INTEL_GROUP_HAS)
-		&& info.shared_info->blitter_ring_buffer.register_base != 0) {
-		bool completed = wait_for_haswell_bcs_completion(info);
-		bool ringIdle = stop_haswell_bcs_ring(info);
-		if (!ringIdle) {
-			ERROR("Haswell BCS parser did not report Ring Idle after Stop Ring; "
-				"leaving ring enabled and pinning GGTT aperture and mappings\n");
-			info.aperture_pinned = true;
-			return;
-		}
-
-		// Stop Ring + Ring Idle proves the parser is quiescent. Disable the
-		// ring only after that handshake; completion still independently
-		// decides whether any referenced GGTT allocation may be recycled.
-		uint32 control = INTEL_BLITTER_RING_BUFFER + RING_BUFFER_CONTROL;
-		write32(info, control, 0);
-		uint32 controlReadback = read32(info, control);
-		bool ringDisabled
-			= (controlReadback & INTEL_RING_BUFFER_ENABLED) == 0;
-		if (!completed || !ringDisabled) {
-			ERROR("Haswell BCS teardown is not proven safe (completion=%d, "
-				"ringIdle=%d, ringDisabled=%d); pinning GGTT aperture and "
-				"shared/register areas until reset or power-cycle\n",
-				completed, ringIdle, ringDisabled);
-			info.aperture_pinned = true;
-			return;
-		}
-	}
+	// The HD 4600 CPU-only 2D path never enables BCS. With no BCS ring
+	// allocated, there is no command parser or GPU completion state to stop.
 
 	// BCS has now been stopped (or its unconfirmed state returned above).
 	// If sprite ownership required pinning, retain the aperture and areas too.

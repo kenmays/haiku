@@ -1287,3 +1287,14 @@ modern PPGTT assumptions, or later-generation engine/display features.
 Any feature borrowed conceptually from Linux i915 must be translated to the
 Haswell 0412 register model and Haiku kernel interfaces; the Linux feature
 name alone is not evidence that the 0412 hardware supports it.
+
+HD 4600-only BCS sequence qualification
+----------------------------------------
+
+The kernel now has an explicit ``intel_is_hd4600()`` predicate requiring
+PCI vendor/device ``8086:0412``. The BCS sequence-publication ioctl rejects
+all other IDs, and the allocation-retirement wait path applies this sequence
+protocol only to that exact device. This prevents the new sequence accounting
+from being silently generalized to other Haswell GT1/GT2/GT3/Crystalwell
+variants. It does not implement kernel-owned immutable command submission;
+the cooperative-client trust limitation above remains.

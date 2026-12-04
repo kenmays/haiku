@@ -771,9 +771,16 @@ intel_haswell_bind_pipe_overlay_buffer(haswell_overlay_token token,
 	if (!haswell_overlay_validate_pipe_token(record, pipe, token))
 		return B_BAD_VALUE;
 
+	// Pin in the kernel before publishing a shared pipe reference. The
+	// allocation registry lock makes this atomic with a concurrent free ioctl.
+	status_t status = intel_pin_display_allocation(sprite->buffer_base);
+	if (status != B_OK)
+		return status;
+
 	if (!haswell_overlay_pipe_bind_buffer(record, pipe, token,
 			sprite->buffer_base, sprite->buffer_offset,
 			sprite->allocation_size, sprite->buffer.bytes_per_row)) {
+		(void)intel_unpin_display_allocation(sprite->buffer_base);
 		return B_BUSY;
 	}
 	return B_OK;
@@ -823,8 +830,15 @@ intel_haswell_unbind_pipe_overlay_buffer(haswell_overlay_token token,
 		return B_BAD_VALUE;
 
 	// This succeeds only before configure has armed hardware scanout.
+	// Preserve the software binding if the kernel refuses to drop its pin.
+	haswell_overlay_pipe_record previousRecord = record;
 	if (!haswell_overlay_pipe_unbind_buffer(record, pipe, token))
 		return B_BUSY;
+	status_t status = intel_unpin_display_allocation(previousRecord.buffer_base);
+	if (status != B_OK) {
+		record = previousRecord;
+		return status;
+	}
 	return B_OK;
 }
 

@@ -26,6 +26,17 @@ struct intel_bcs_allocation {
 };
 
 
+
+// This workstream's new BCS lifetime protocol is qualified only for the
+// desktop Haswell GT2 device marketed as Intel HD Graphics 4600.
+static inline bool
+intel_is_hd4600(const intel_info& info)
+{
+	return info.pci != NULL && info.pci->vendor_id == 0x8086
+		&& info.pci->device_id == 0x0412;
+}
+
+
 struct intel_info {
 	int32			open_count;
 	status_t		init_status;

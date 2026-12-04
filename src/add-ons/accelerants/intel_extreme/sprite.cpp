@@ -83,9 +83,12 @@ intel_haswell_release_display_power_well(void)
 	for (uint32 i = 0; i < 3 && noSpriteFetchReferences; i++) {
 		const haswell_overlay_pipe_record& record
 			= sharedInfo.haswell_overlay_pipes[i];
-		if (record.state != HASWELL_OVERLAY_PIPE_FREE
-			&& record.state != HASWELL_OVERLAY_PIPE_ALLOCATED
-			&& record.state != HASWELL_OVERLAY_PIPE_BUFFER_BOUND) {
+		bool safeUnprogrammedState
+			= record.state == HASWELL_OVERLAY_PIPE_FREE
+				|| record.state == HASWELL_OVERLAY_PIPE_ALLOCATED
+				|| record.state == HASWELL_OVERLAY_PIPE_BUFFER_BOUND;
+		if (!safeUnprogrammedState || record.pending_surface != 0
+			|| record.retired_surface != 0) {
 			noSpriteFetchReferences = false;
 		}
 	}

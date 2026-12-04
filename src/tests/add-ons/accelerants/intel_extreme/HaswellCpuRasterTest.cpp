@@ -113,6 +113,9 @@ main()
 			&& paddedPixels[20] == 0x5a && paddedPixels[23] == 0x5a);
 
 
+	// Restore the compact-pitch surface for the remaining baseline checks.
+	surface = make_surface(8, 8, 4, 8);
+
 	CHECK("8-bit rectangle fill",
 		haswell_cpu_fill_rect(surface, pixels, 1, 1, 1, 2, 2, 0xa5, false));
 	CHECK("8-bit fill writes every target pixel",

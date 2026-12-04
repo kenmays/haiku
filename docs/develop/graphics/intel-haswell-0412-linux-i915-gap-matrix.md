@@ -132,36 +132,32 @@ unbalanced release, free eligibility, and overflow rejection. A host C++11
 harness compiled the counter helper with warnings-as-errors and passed. This
 is a focused helper test, not a full Haiku build or a hardware test.
 
-## Process-exit allocation cleanup
+## Process-exit allocation cleanup (open implementation item)
 
-User-freeable Haswell allocations now register a Haiku team watcher through
-`start_watching_team()`. The callback is serialized against final device
-close with the driver's `gLock`, then takes the allocation-registry semaphore.
-This ordering keeps the callback from using a registry semaphore after normal
-device teardown has destroyed it. A watcher is detached when its allocation
-is successfully freed by its live owner.
+Haiku exposes private kernel hooks `start_watching_team()` and
+`stop_watching_team()` in `headers/private/kernel/team.h`. The watcher is
+called from `team_delete_team()` after the team has no threads and has been
+removed from the team table, but before its images and address space are
+removed. This provides an owner-exit notification point, but it is not yet
+safe to wire directly into this driver.
 
-When a team exits, allocations with zero display references are returned to
-the GART allocator and removed from the registry. Allocations with outstanding
-display references are marked `owner_exited` and remain pinned. New references
-and unpins are not authorized after owner exit: allowing another process to
-decrement a reference by allocation base alone would let an arbitrary caller
-release memory still being fetched by a display plane. This intentionally
-preserves the fail-closed behavior for active or uncertain display ownership.
+The driver currently destroys its global `gLock` during `uninit_driver()`.
+A team watcher can already have been dequeued from the team's watcher list
+when `stop_watching_team()` is attempted; the API does not provide a
+synchronous cancellation/join guarantee for that in-flight callback. A
+callback could therefore execute after driver teardown has destroyed its lock
+or unloaded its code. Registering it with a raw `intel_info*` would create a
+use-after-free risk. The callback also runs before the exiting team's address
+space is removed, so notification alone is not a mapping-revocation proof.
 
-The remaining limitation is therefore explicit: an exited owner's allocation
-with a nonzero display-reference count cannot yet be reclaimed automatically.
-A future change needs an independently authenticated per-reference retirement
-capability, plus a lifecycle strategy for a callback that races final device
-close. The team watcher runs after the team has no threads but before its
-address space is removed; do not treat watcher notification as proof that
-every possible mapping has already been revoked.
-
-If the callback runs after final close, teardown has retained the aperture and
-registry because the allocation was still present. The callback can reclaim
-unreferenced allocations, but it does not attempt to tear down the already
-quiesced device mappings itself. Any remaining uncertain state stays pinned
-until reset or power-cycle.
+A correct implementation needs a kernel-supported watcher cancellation or
+callback-drain contract (or another lifetime mechanism that pins the driver
+module and callback state), plus authenticated per-display-reference
+retirement so another team cannot decrement a dead owner's reference by
+guessing an allocation base. Until those mechanisms exist, the driver keeps
+the current fail-closed behavior: it retains the GGTT aperture and allocation
+registry when user allocations remain at device teardown. Do not substitute
+an unsynchronized team watcher for this pin.
 
 ## Required validation before calling this complete
 

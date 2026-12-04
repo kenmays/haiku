@@ -242,7 +242,9 @@ intel_haswell_cursor_restore(void)
 	// A hidden cursor has no active fetch. Clear all enabled pipe cursor
 	// controls so a modeset cannot inherit firmware cursor state.
 	if (!sharedInfo.cursor_visible) {
-		status_t status = haswell_cursor_disable_all_active_pipes(false);
+		// Clear the teardown guard only after every enabled pipe has reached
+		// its own vblank and CUR_BASE_SURFLIVE reads back as zero.
+		status_t status = haswell_cursor_disable_all_active_pipes(true);
 		if (status == B_OK)
 			sharedInfo.haswell_cursor_retirement_pending = false;
 		return status;

@@ -503,6 +503,8 @@ struct intel_shared_info {
 	uint32			cursor_buffer_offset;
 	uint32			cursor_format;
 	bool			cursor_visible;
+	// Set while cursor fetch retirement is unconfirmed; kernel teardown pins GGTT.
+	bool			haswell_cursor_retirement_pending;
 	uint16			cursor_hot_x;
 	uint16			cursor_hot_y;
 	uint16			cursor_x;

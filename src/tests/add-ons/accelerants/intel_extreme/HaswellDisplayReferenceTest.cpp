@@ -45,6 +45,23 @@ main()
 			!haswell_display_reference_acquire(references)
 				&& references == 0xffffffffUL));
 
+	CHECK("live owner may acquire a display reference",
+		haswell_display_reference_can_acquire(false));
+	CHECK("exited owner cannot acquire another display reference",
+		!haswell_display_reference_can_acquire(true));
+	CHECK("live owner may release its own reference",
+		haswell_display_reference_can_release(false, 42, 42));
+	CHECK("another team cannot release a live owner's reference",
+		!haswell_display_reference_can_release(false, 42, 43));
+	CHECK("verified retirement may release after owner exit",
+		haswell_display_reference_can_release(true, 42, 43));
+	CHECK("exited owner with no references is reclaimable",
+		haswell_display_reference_owner_can_reclaim(true, 0));
+	CHECK("exited owner remains pinned while a display reference exists",
+		!haswell_display_reference_owner_can_reclaim(true, 1));
+	CHECK("live owner is not reclaimed by exit cleanup",
+		!haswell_display_reference_owner_can_reclaim(false, 0));
+
 	if (sFailures != 0) {
 		printf("%ld Haswell display reference test(s) failed\n",
 			(long)sFailures);

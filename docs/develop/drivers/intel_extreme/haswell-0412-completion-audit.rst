@@ -1359,3 +1359,36 @@ migrated path:
 Until all stages are implemented, built, and exercised on 8086:0412 hardware,
 the existing BCS path remains a cooperative accelerant protocol. It must not
 be described as kernel-authenticated, immutable, or hostile-client-safe.
+
+Mapping and copy primitives confirmed during implementation review
+------------------------------------------------------------------
+
+The kernel driver uses Haiku's ``user_memcpy`` in its existing ioctl path,
+so a future bounded submit ioctl can copy a caller batch into kernel memory
+with a checked copy result. The existing GART allocator exposes
+``allocate_memory``/``free_memory`` and records GGTT allocations, but those
+operations alone do not establish a protected CPU mapping for a ring.
+
+The current initialization stores ``info.aperture_base`` in the shared
+``intel_shared_info.graphics_memory`` field. ``init_common`` clones the
+shared-info area read/write, and the accelerant directly accesses
+``graphics_memory`` for aperture-backed objects. Therefore it is not enough
+to allocate a second GGTT ring and merely omit its descriptor: the aperture
+mapping and pointer exposure must also be examined and constrained so that
+the accelerant cannot write the hardware-consumed ring by deriving its GGTT
+offset. A kernel staging copy followed by a copy into a still user-writable
+ring would retain the same race.
+
+Required design constraint: separate the CPU-visible user aperture mapping
+from the kernel-owned BCS command storage, or introduce a mapping/protection
+mechanism that makes the BCS ring inaccessible to user writes while retaining
+the required display/framebuffer mappings. The kernel must retain a valid
+kernel virtual mapping for command writes and the GPU must fetch only from
+that protected storage. Confirm the GART mapping API's aliasing and protection
+semantics before changing allocation flags or mapping lifetimes.
+
+``user_memcpy`` is the established user-copy primitive in this driver. No
+new submission ioctl or parser should be wired into hardware until the
+protected ring mapping and kernel-owned ring head/tail/MMIO ownership are
+implemented together. This avoids mistaking a checked copy or packet parser
+for a closed GPU command-stream trust boundary.

@@ -1164,3 +1164,102 @@ cooperative in-tree accelerant's normal execution path, but its kernel
 validation and shared-memory lifetime guarantee is not robust against a
 malicious or corrupted userspace writer. No full security or command-stream
 compliance claim is made.
+
+Linux i915 Haswell feature-gap closure plan - 2026-12-04
+========================================================
+
+This section scopes the remaining work against the Haswell/Gen7.5 feature
+set in Linux i915. It is not a promise of modern i915 parity: features
+introduced for later GPU generations, such as GuC submission and newer
+graphics-engine capabilities, are not Haswell requirements.
+
+P0 - Kernel-owned BCS submission and GPU memory safety
+------------------------------------------------------
+
+* Replace userspace writes to the hardware BCS ring with a kernel-mediated
+  bounded-batch submission interface.
+* Copy command batches into kernel-owned storage, validate packet lengths,
+  opcodes, flags, address spaces, pitches, coordinates, and allocation bounds,
+  append completion records in the kernel, and ensure hardware fetches only
+  immutable validated commands.
+* Move completion authority out of user-writable memory. Associate each
+  submitted batch with the exact allocations it references rather than
+  relying indefinitely on whole-registry conservative stamping.
+* Build a real buffer-object layer: allocation handles, references, pinning,
+  residency, eviction policy, CPU/GPU cache-domain transitions, and deferred
+  destruction after GPU completion.
+* Add per-process ownership and authorization. Validate ioctl structures,
+  object handles, mappings, and lifetime transitions independently of the
+  accelerant's cooperation.
+* Add BCS hang detection, bounded reset/reinitialization, error capture, and
+  quarantine when reset cannot prove that memory fetches have stopped.
+
+P1 - 2D acceleration and synchronization
+----------------------------------------
+
+* Complete BCS operations with a tested format/ROP matrix, overlap-safe copy
+  semantics, clipping, pitch constraints, and explicit unsupported-operation
+  fallbacks.
+* Implement cache-coherency transitions for CPU writes, BCS reads/writes,
+  scanout, and cursor/sprite consumers using Haswell-specific rules.
+* Add independent tests for packet construction, command validation, fence
+  ordering, ring wrap, timeout, client termination, reset, and concurrent
+  allocation retirement.
+* Expose accurate engine capabilities only when each advertised operation
+  has a validated implementation and fallback.
+
+P1 - Display pipeline
+---------------------
+
+* Complete Haswell DDI port buffer programming and sequencing, transcoder
+  routing, pipe/port clock selection, and WRPLL allocation/programming.
+* Implement DP AUX transactions and link training, including lane count,
+  link rate, training patterns, retries, and failure rollback.
+* Complete HDMI/DVI port setup, eDP panel power sequencing/backlight, and
+  hotplug detection/notification.
+* Complete pipe/transcoder/plane enable and disable ordering, watermark
+  calculation and programming, framebuffer pinning, and atomic rollback.
+* Add multi-display, MST where supported by the platform path, panel-fitter,
+  low-power watermark, and suspend/resume transition tests.
+
+P2 - Plane, cursor, and color management
+----------------------------------------
+
+* Complete per-pipe sprite formats and color conversion only where the
+  Haswell PRM and Haiku API semantics can be matched exactly.
+* Implement safe plane scaling, clipping, keying, gamma/CSC behavior, and
+  shared watermark arbitration where supported; otherwise reject requests
+  and use a documented software fallback.
+* Complete hardware cursor format/position/visibility tests across pipes,
+  modesets, DPMS, and teardown.
+* Keep legacy overlay behavior explicitly separate from Gen7.5 sprite-plane
+  capabilities; do not advertise unverified overlay extensions.
+
+P2 - Power management and recovery
+----------------------------------
+
+* Establish a documented Haiku kernel/PCI/ACPI suspend-resume notification
+  contract before adding driver callbacks.
+* Implement Haswell GT RC6/RPS only after PRM review and safe forcewake and
+  power-well ownership are available.
+* Add runtime power management, per-domain display/GT power references,
+  reset/recovery coordination, and repeated physical sleep/wake testing.
+
+Cross-cutting acceptance gates
+-------------------------------
+
+* Build all affected kernel, accelerant, and test targets with warnings
+  treated as failures where the tree supports that policy.
+* Run deterministic unit tests, ioctl fault injection, allocation/ring
+  lifetime tests, process-exit tests, and concurrency stress tests.
+* Run real 8086:0412 hardware tests for every register sequence, supported
+  pixel format, display route, BCS operation, timeout, reset, and power
+  transition. Capture register state and verify visible output.
+* Do not mark a feature complete based only on source presence or a successful
+  compile. Keep unsupported capabilities unadvertised until their acceptance
+  gates pass.
+
+Implementation order: P0 kernel submission/memory safety; P1 BCS correctness
+and recovery; P1 complete DDI/modesetting; P2 planes/cursor/color; P2 power
+management. This order addresses the shared-memory trust boundary before
+adding more GPU features that would depend on it.

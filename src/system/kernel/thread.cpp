@@ -392,8 +392,8 @@ Thread::Get(thread_id id)
 
 	InterruptsReadSpinLocker threadHashLocker(sThreadHashLock);
 	Thread* thread = sThreadHash.Lookup(id);
-	if (thread != NULL)
-		thread->AcquireReference();
+	if (thread == NULL || !thread->TryAcquireReference())
+		return NULL;
 	return thread;
 }
 
@@ -411,25 +411,12 @@ Thread::GetAndLock(thread_id id)
 	// look it up and acquire a reference
 	InterruptsReadSpinLocker threadHashLocker(sThreadHashLock);
 	Thread* thread = sThreadHash.Lookup(id);
-	if (thread == NULL)
+	if (thread == NULL || !thread->TryAcquireReference())
 		return NULL;
 
-	thread->AcquireReference();
 	threadHashLocker.Unlock();
-
-	// lock and check, if it is still in the hash table
 	thread->Lock();
-	threadHashLocker.Lock();
-
-	if (sThreadHash.Lookup(id) == thread)
-		return thread;
-
-	threadHashLocker.Unlock();
-
-	// nope, the thread is no longer in the hash table
-	thread->UnlockAndReleaseReference();
-
-	return NULL;
+	return thread;
 }
 
 
@@ -3153,7 +3140,8 @@ user_unblock_thread(thread_id threadID, status_t status)
 	BReference<Thread> threadReference(thread, true);
 	ThreadLocker threadLocker(thread, true);
 
-	if (thread->user_thread == NULL)
+	if (thread->team != thread_get_current_thread()->team
+			|| thread->user_thread == NULL)
 		return B_NOT_ALLOWED;
 	if (status > 0)
 		return B_BAD_VALUE;

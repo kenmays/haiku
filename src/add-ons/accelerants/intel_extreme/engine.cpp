@@ -465,6 +465,7 @@ current_haswell_blt_surface()
 {
 	intel_shared_info& info = *gInfo->shared_info;
 	haswell_blt_surface surface;
+	// Haiku's 15-bit RGB mode is stored in 16-bit framebuffer words.
 	surface.bits_per_pixel = info.bits_per_pixel == 15
 		? 16 : info.bits_per_pixel;
 	surface.virtual_width = info.current_mode.virtual_width;

@@ -673,6 +673,12 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 
 	intel_graphics_allocation* allocation = *link;
 
+	// A display reference is a kernel-owned lifetime hold. The GART range
+	// cannot be returned while any plane/cursor transaction may still fetch it.
+	if (allocation->display_references != 0) {
+		release_sem(info.graphics_allocation_lock);
+		return B_BUSY;
+	}
 
 	if (userRequest) {
 		thread_info threadInfo;
@@ -688,6 +694,51 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 	if (status == B_OK) {
 		*link = allocation->next;
 		free(allocation);
+	}
+
+	release_sem(info.graphics_allocation_lock);
+	return status;
+}
+
+
+/*
+ * Acquire/release a kernel-owned reference to a user graphics allocation.
+ * The allocation registry lock serializes this operation with free_memory(),
+ * so a successful pin makes a concurrent free fail with B_BUSY. Only the
+ * creating team may change references for its own user-freeable allocation.
+ */
+status_t
+intel_update_display_reference(intel_info& info, addr_t base, bool acquire)
+{
+	if (!intel_is_hd4600(info))
+		return B_NOT_SUPPORTED;
+	if (base == 0 || info.graphics_allocation_lock < B_OK)
+		return B_BAD_VALUE;
+
+	thread_info threadInfo;
+	if (get_thread_info(find_thread(NULL), &threadInfo) != B_OK)
+		return B_ERROR;
+
+	status_t status = acquire_sem(info.graphics_allocation_lock);
+	if (status != B_OK)
+		return status;
+
+	intel_graphics_allocation* allocation = find_graphics_allocation(info, base);
+	if (allocation == NULL || !allocation->user_freeable
+		|| allocation->owner_team != threadInfo.team) {
+		status = B_NOT_ALLOWED;
+	} else if (acquire) {
+		if (allocation->display_references == 0xffffffffUL)
+			status = B_BUSY;
+		else {
+			allocation->display_references++;
+			status = B_OK;
+		}
+	} else if (allocation->display_references == 0) {
+		status = B_BAD_VALUE;
+	} else {
+		allocation->display_references--;
+		status = B_OK;
 	}
 
 	release_sem(info.graphics_allocation_lock);
@@ -728,6 +779,7 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 	allocation->size = size;
 	allocation->user_freeable = userFreeable;
 	allocation->owner_team = ownerTeam;
+	allocation->display_references = 0;
 
 	status = acquire_sem(info.graphics_allocation_lock);
 	if (status != B_OK) {

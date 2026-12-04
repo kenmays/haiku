@@ -87,7 +87,7 @@ drain_pending_cursor_vblank_notifications(void)
 
 
 static status_t
-haswell_cursor_disable_all_active_pipes(void)
+haswell_cursor_disable_all_active_pipes(bool waitForLatch)
 {
 	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
 		Pipe* pipe = gInfo->pipes[i];
@@ -101,9 +101,22 @@ haswell_cursor_disable_all_active_pipes(void)
 
 		uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;
 		uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
+		uint32 live = REGS_NORTH_PLANE_CONTROL | registers.live;
 		write32(control, 0);
 		write32(base, 0);
 		(void)read32(base);
+
+		// A posted MMIO read only confirms that the disable was issued. The
+		// live surface must be zero after this pipe's own vblank latch before
+		// callers can overwrite or release cursor backing memory.
+		if (waitForLatch) {
+			status_t status = wait_for_pipe_vblank(
+				(pipe_index)pipe->Index());
+			if (status != B_OK)
+				return status;
+			if (read32(live) != 0)
+				return B_BUSY;
+		}
 	}
 	return B_OK;
 }
@@ -153,7 +166,7 @@ intel_haswell_cursor_retire(void)
 	// No buffer is being retired or overwritten in this case, so this does
 	// not depend on identifying which pipe signalled the shared vblank.
 	if (!sharedInfo.cursor_visible || sharedInfo.cursor_memory == NULL)
-		return haswell_cursor_disable_all_active_pipes();
+		return haswell_cursor_disable_all_active_pipes(true);
 
 	haswell_cursor_registers registers;
 	status_t status = get_haswell_cursor_pipe(registers);
@@ -189,7 +202,7 @@ intel_haswell_cursor_restore(void)
 	// A hidden cursor has no active fetch. Clear all enabled pipe cursor
 	// controls so a modeset cannot inherit firmware cursor state.
 	if (!sharedInfo.cursor_visible)
-		return haswell_cursor_disable_all_active_pipes();
+		return haswell_cursor_disable_all_active_pipes(false);
 
 	haswell_cursor_registers registers;
 	status_t status = get_haswell_cursor_pipe(registers);

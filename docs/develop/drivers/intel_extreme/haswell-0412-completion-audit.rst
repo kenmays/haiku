@@ -966,3 +966,29 @@ and the accelerant owns the route/latch protocol. Clean teardown therefore
 still requires clients to hide and retire all sprites before device removal.
 This is a last-resort safety net, not successful teardown; a pin requires
 reset or power-cycle before those resources can be reclaimed.
+Haswell global display power-well DPMS ownership - 2026-12-03
+-------------------------------------------------------------
+
+The accelerant now reacquires the driver-owned global display power-well
+request before DPMS-on register access. After DPMS-off/standby/suspend has
+disabled the pipes and completed port/panel programming, it may clear only
+its own request bit. Release is refused unless every known pipe reports
+disabled and the legacy plus pipe-qualified sprite state proves there is no
+possible active fetch. BUFFER_BOUND is permitted because it has never been
+programmed to a sprite surface register; its allocation reference remains
+valid and configure must reacquire the well before programming.
+
+The code deliberately does not wait for the well state bit to become zero:
+BIOS, KVMR, or DEBUG may independently hold the well on. It verifies that
+the driver's request bit cleared and leaves the state bit to reflect all
+requesters. If pipe quiescence or readback is uncertain, the request remains
+asserted and DPMS reports failure rather than risking register access while
+the display domain powers down.
+
+This is DPMS power-well ownership, not complete system/runtime PM. The
+current device_hooks table exposes no suspend/resume callbacks, and no
+Haswell-specific system suspend/resume state save/restore path has been
+implemented. GT RC6/RPS remains disabled for Haswell in this driver; the
+existing generic downclock routine is limited to SNB/IVB and must not be
+enabled for Haswell without a separate PRM-reviewed sequence and hardware
+validation.

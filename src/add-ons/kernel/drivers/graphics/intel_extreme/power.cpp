@@ -78,7 +78,7 @@ intel_en_downclock(intel_info &info)
 
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
 		TRACE("%s: Haswell RC6/RPS programming is not implemented; "
-			"leaving firmware policy unchanged.\\n", __func__);
+			"leaving firmware policy unchanged.\n", __func__);
 		return B_NOT_ALLOWED;
 	}
 

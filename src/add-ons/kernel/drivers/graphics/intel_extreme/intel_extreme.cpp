@@ -1379,10 +1379,13 @@ intel_extreme_uninit(intel_info &info)
 		bool completed = wait_for_haswell_bcs_completion(info);
 		uint32 control = INTEL_BLITTER_RING_BUFFER + RING_BUFFER_CONTROL;
 		write32(info, control, 0);
-		(void)read32(info, control);
-		if (!completed) {
-			ERROR("Haswell BCS completion unconfirmed; pinning GGTT aperture "
-				"and shared/register areas until reset or power-cycle\n");
+		uint32 controlReadback = read32(info, control);
+		bool ringDisabled
+			= (controlReadback & INTEL_RING_BUFFER_ENABLED) == 0;
+		if (!completed || !ringDisabled) {
+			ERROR("Haswell BCS teardown is not proven safe (completion=%d, "
+				"ringDisabled=%d); pinning GGTT aperture and shared/register "
+				"areas until reset or power-cycle\n", completed, ringDisabled);
 			info.aperture_pinned = true;
 			return;
 		}

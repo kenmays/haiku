@@ -1455,13 +1455,14 @@ only implemented path.
 Kernel/user virtual-address-space distinction (HD 4600 mapping audit)
 ---------------------------------------------------------------------
 
-The VM trace resolves an important part of the previous open question:
+The source trace narrows, but does not yet completely resolve, the previous open question:
 
 * The Intel GART backend calls AreaKeeper::Map() for the physical aperture
   with B_ANY_KERNEL_BLOCK_ADDRESS. AreaKeeper::Map() is a thin wrapper around
-  map_physical_memory(). This creates the aperture mapping in the kernel
-  address-space region; the B_READ_AREA and B_WRITE_AREA arguments are not
-  evidence that a userspace team can dereference that kernel virtual address.
+  map_physical_memory(). The flag and the B_READ_AREA/B_WRITE_AREA protection
+  arguments alone do not establish which team owns the resulting mapping or
+  whether another team can dereference it; that must be resolved from the
+  map_physical_memory() implementation and area ownership rules.
 * The backend retains the aperture area's ID privately in its
   intel_info.aperture_area. The GART public API returns an aperture_id and
   aperture metadata, not the physical mapping area's ID. The generic manager
@@ -1479,12 +1480,12 @@ The VM trace resolves an important part of the previous open question:
   must be resolved before redesigning the BCS ring.
 
 This means the earlier concern should be stated precisely: source code proves
-that the aperture is mapped in kernel space with read/write kernel access and
-that the accelerant is not given an aperture area ID to clone. It does not
-prove that the accelerant can write every aperture byte. Nor does the source
-trace yet identify a separate user alias that makes the accelerant's direct
-CPU accesses valid. The next investigation must locate that alias, if one
-exists, in the VM/accelerant setup and determine its range and protections.
+that the Intel backend retains the physical-aperture mapping area ID privately
+and that the accelerant is not given that ID to clone. It does not yet prove
+whether the mapping is owned by the kernel team, whether a separate user alias
+exists, or whether the accelerant's direct CPU accesses are valid. The next
+investigation must trace map_physical_memory() and area ownership, then locate
+any alias and determine its range and protections.
 
 Do not treat shared_info.graphics_memory as a user mapping capability.
 Before implementing kernel-owned BCS submission, either establish the existing

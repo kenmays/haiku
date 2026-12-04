@@ -399,8 +399,7 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 static void disable_haswell_blitter(ring_buffer& ring);
 
 
-// Submit ordered low/high Haswell BCS post-sync DWORD writes. The second
-// MI_FLUSH_DW cannot execute until the first post-sync write has completed.
+// Submit a single Haswell BCS QWord post-sync completion record.
 static status_t
 submit_haswell_sync_fence(uint64* _sequence)
 {

@@ -1,0 +1,1008 @@
+Haswell 8086:0412 Driver and Accelerant Completion Audit
+=========================================================
+
+Scope
+-----
+
+Target: Intel Haswell integrated graphics, PCI ID 8086:0412 (HD Graphics 4600).
+Branch reviewed: work/haswell-0412-2d-foundation.
+Review basis: source inspection of the branch at d19df6544d0a66f715ab4f9e4dc7256fc29f9104.
+This is a source-level completion audit, not a build, runtime, or hardware-validation report.
+
+Status vocabulary
+-----------------
+
+* Implemented (source): a code path exists; it is not thereby proven correct.
+* Partial: a code path exists but important functionality or error handling remains.
+* Outstanding: implementation or validation is still required.
+* Hardware gate: cannot be closed without testing on a real Haswell device.
+
+P0 - Display mode-setting must report real success/failure
+-----------------------------------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/mode.cpp
+* src/add-ons/accelerants/intel_extreme/Ports.cpp
+* src/add-ons/accelerants/intel_extreme/Pipes.cpp
+
+Findings:
+* intel_set_display_mode() logs a failed Port::SetDisplayMode() but continues and
+  eventually returns B_OK. This can report a successful mode change when a
+  connected output failed to program.
+* DigitalDisplayInterface::SetPipe() explicitly assumes the BIOS has already
+  routed the port and does not program or verify the DDI/transcoder selection.
+* DisplayPort::SetPipe() also documents an unimplemented route-selection path.
+* Pipe::ConfigureClocks() contains a FIXME that assumes pipe A uses transcoder A
+  and pipe B uses transcoder B.
+* Port::SetPipe() rejects reassignment after its first assignment.
+
+Required work:
+* Define transactional modeset behavior: collect per-output errors, do not report
+  success when the selected output failed, and restore or retain a known-good
+  display state on failure.
+* Implement or explicitly constrain Haswell DDI/transcoder routing. Read back
+  and validate the selected DDI port, transcoder, pipe, and PLL mapping.
+* Remove assumptions that only hold for a BIOS-preconfigured single display.
+* Add tests for failed port programming, route mismatch, and rollback.
+
+Acceptance:
+* Every advertised output mode returns success only when the relevant pipe,
+  transcoder, port, PLL, and plane are programmed and verified.
+* Failed modesets return an error and leave a known-good mode or a safely disabled
+  output; they do not silently return B_OK.
+
+P1 - BCS 2D engine and memory lifetime
+--------------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/engine.cpp
+* src/add-ons/accelerants/intel_extreme/mode.cpp
+* src/add-ons/accelerants/intel_extreme/memory.cpp
+* src/add-ons/kernel/drivers/graphics/intel_extreme/device.cpp
+* src/add-ons/kernel/drivers/graphics/intel_extreme/intel_extreme.cpp
+* headers/private/graphics/intel_extreme/haswell_blt_validation.h
+* src/tests/add-ons/accelerants/intel_extreme/HaswellBlitterFenceTest.cpp
+* src/tests/add-ons/accelerants/intel_extreme/HaswellBlitterValidationTest.cpp
+
+Implemented in source:
+* Dedicated Haswell BCS ring selection and BCS post-sync completion sequence.
+* Kernel publication of monotonic submission sequence numbers.
+* Exact allocation retirement sequence tracking for the BCS ring, completion page,
+  and active framebuffer.
+* Kernel-side wait before freeing tracked allocations.
+* Haswell BLT validation for linear surfaces and overlap coherency requirements.
+* Mode changes serialize framebuffer replacement against BCS submissions.
+* Unit tests cover fence-address/sample validation and BLT bounds, pitch, bpp,
+  and eight overlap directions.
+
+Outstanding:
+* Audit ring setup and teardown against every partial-init and failure path.
+* Verify command queue wraparound, guard space, batch termination, and ring
+  disable/recovery after failed publication or timeout.
+* Verify that the registered allocation base for the ring, completion page, and
+  framebuffer exactly matches the addresses used by command submission.
+* Review CPU/GPU cache visibility for command data, completion writes, and CPU
+  framebuffer accesses.
+* Add a deterministic hardware exerciser that performs fills, invert, spans,
+  copies, overlap cases, and compares framebuffer pixels against a CPU reference.
+* Add stress tests for concurrent submissions, allocation churn, mode switches,
+  timeout injection, and teardown.
+
+Acceptance:
+* Unit tests and clean builds pass.
+* On 8086:0412, completion sequence advances for every submission; no allocation
+  is reused before completion; pixel comparisons match; stress tests produce no
+  timeout, hang, corruption, or leak.
+
+P1 - Display pipe, plane, PLL, and watermark correctness
+--------------------------------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/Pipes.cpp
+* src/add-ons/accelerants/intel_extreme/Ports.cpp
+* src/add-ons/accelerants/intel_extreme/mode.cpp
+* src/add-ons/accelerants/intel_extreme/haswell_watermark.h
+* src/add-ons/accelerants/intel_extreme/haswell_watermark_state.h
+* src/add-ons/accelerants/intel_extreme/haswell_watermark_registers.h
+* src/tests/add-ons/accelerants/intel_extreme/HaswellWatermarkTest.cpp
+* src/tests/add-ons/accelerants/intel_extreme/HaswellWatermarkStateTest.cpp
+* src/tests/add-ons/accelerants/intel_extreme/HaswellWatermarkRegisterTest.cpp
+
+Implemented in source:
+* Haswell watermark calculation/state/register helpers and unit tests exist.
+* Haswell is excluded from legacy CPT watermark programming in Pipe::Enable().
+
+Outstanding:
+* Verify that the Haswell watermark state is actually calculated and programmed
+  on every modeset path before enabling the plane.
+* Audit primary-plane control, stride, surface, tiling, format, pipe routing, and
+  posting-read/latch sequence against Haswell display documentation.
+* Verify pixel clock/PLL limits and lock status; handle failed PLL lock as a
+  modeset failure.
+* Verify timing, bandwidth, plane allocation, and mode validation at all
+  supported resolutions and refresh rates.
+* Exercise single display and supported multi-display combinations.
+
+Acceptance:
+* Register readback and visible output match the selected mode; no plane underrun,
+  blank screen, tearing, or invalid advertised mode.
+
+P1 - DDI, DisplayPort, HDMI, VGA, EDID and DDC
+---------------------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/Ports.cpp
+* src/add-ons/accelerants/intel_extreme/FlexibleDisplayInterface.cpp
+* src/add-ons/accelerants/intel_extreme/PanelFitter.cpp
+* src/add-ons/accelerants/intel_extreme/Pipes.cpp
+* src/tests/add-ons/accelerants/intel_extreme/EdidTest.cpp
+
+Implemented in source:
+* EDID read path uses ddc2_read_edid1().
+* DDI code has AUX-I2C setup and a GPIO/DDC fallback for selected VBT cases.
+* An EDID parser test target is present.
+
+Outstanding:
+* Validate AUX transactions, retries, timeout cleanup, GPIO fallback, and DDC
+  pin selection on Haswell ports.
+* Validate hot-plug detection and re-probe behavior.
+* Validate EDID extension handling and malformed/missing EDID fallback modes.
+* Verify Haswell DDI buffer enable, link training, lane count, link rate, transcoder
+  selection, and panel power sequencing. Do not rely solely on BIOS-initialized
+  links if cold initialization is claimed.
+* Verify internal eDP and external DP/HDMI/VGA separately on actual hardware.
+
+Acceptance:
+* Each claimed connector detects, reads EDID when available, selects a valid mode,
+  trains/enables the link, and recovers from disconnect/reconnect.
+
+P1 - Cursor
+-----------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/cursor.cpp
+* src/add-ons/accelerants/intel_extreme/haswell_cursor.h
+* src/tests/add-ons/accelerants/intel_extreme/HaswellCursorTest.cpp
+
+Implemented in source:
+* Haswell cursor register mapping, allocation alignment/range validation,
+  position encoding, clipping checks, ARGB conversion, and retire/restore paths.
+* A cursor unit-test target exists.
+
+Outstanding:
+* Validate cursor base address alignment and allocation mapping on hardware.
+* Exercise all edges/corners, negative coordinates, hotspot handling, rapid moves,
+  shape replacement, hide/show, mode changes, and shutdown.
+* Confirm cursor MMIO programming and latch/readback behavior for pipes A/B/C.
+* Verify failure paths keep the cursor allocation pinned if disable cannot be
+  confirmed.
+
+Acceptance:
+* Cursor operations are visually correct and repeated shape/mode/lifecycle changes
+  do not leak or prematurely free cursor storage.
+
+P1 - Sprite planes and overlay API
+-----------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/sprite.cpp
+* src/add-ons/accelerants/intel_extreme/overlay.cpp
+* src/add-ons/accelerants/intel_extreme/haswell_sprite_format.h
+* src/add-ons/accelerants/intel_extreme/haswell_sprite_lifecycle.h
+* src/add-ons/accelerants/intel_extreme/haswell_sprite_program.h
+* src/add-ons/accelerants/intel_extreme/sprite_validation.h
+* src/tests/add-ons/accelerants/intel_extreme/HaswellSpriteFormatTest.cpp
+* src/tests/add-ons/accelerants/intel_extreme/HaswellSpriteLifecycleTest.cpp
+* src/tests/add-ons/accelerants/intel_extreme/HaswellSpriteProgramTest.cpp
+* src/tests/add-ons/accelerants/intel_extreme/SpriteValidationTest.cpp
+
+Implemented in source:
+* Haswell native sprite allocation/layout, lifecycle states, A/B/C register
+  program construction, route validation, vblank latch checks, and pinned-state
+  behavior exist.
+* Haswell exposes one conservative sprite overlay and advertises RGB32 and YCbCr422.
+* The native path rejects unsupported scaling/clipping/features.
+
+Outstanding:
+* Verify actual A/B/C surface/control register programming and live-surface readback
+  on hardware; pure register-image tests do not prove hardware routing.
+* Verify exact supported YCbCr byte order, chroma alignment, stride, and color
+  conversion against visible output.
+* Test activation, hide, buffer switch, caller release, mode change, vblank timeout,
+  and teardown with a live plane.
+* Audit lock ordering between overlay allocation/release, sprite configure/hide,
+  modeset, and accelerant teardown.
+* Ensure overlay API constraints exactly match what the hardware path accepts.
+
+Acceptance:
+* Advertised overlay operations work on hardware; unsupported operations fail
+  predictably; no client buffer is freed while SPR_SURFLIVE can still fetch it.
+
+P2 - Legacy overlay compatibility
+---------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/overlay.cpp
+
+Findings:
+* Non-Haswell legacy overlay allocation and release paths still contain explicit
+  "TODO: locking!" comments.
+* Haswell uses the separate native sprite path, so the legacy path should not be
+  enabled for Haswell.
+
+Required work:
+* Either harden legacy overlay locking/lifetime for the generations that use it,
+  or explicitly scope this completion target to Haswell and ensure the legacy path
+  cannot be selected on Haswell.
+* Validate legacy overlay state-buffer and flip sequencing on its supported GPUs.
+
+P2 - Power management and recovery
+----------------------------------
+
+Files:
+* src/add-ons/kernel/drivers/graphics/intel_extreme/power.cpp
+* src/add-ons/kernel/drivers/graphics/intel_extreme/device.cpp
+* src/add-ons/kernel/drivers/graphics/intel_extreme/intel_extreme.cpp
+* src/add-ons/accelerants/intel_extreme/accelerant.cpp
+
+Findings:
+* intel_en_downclock() is limited to Sandy/Ivy groups, so Haswell does not receive
+  this downclock path.
+* The power code contains TODOs for idling each ring and waiting for PCODE mailbox
+  readiness. It also reads gtPerfStatus but the broader power sequence has not
+  been demonstrated on Haswell.
+* A dedicated Haswell suspend/resume and engine-recovery acceptance path is not
+  present in the inspected tests.
+
+Required work:
+* Define supported Haswell RC6/RPS policy; keep unsupported power controls disabled.
+* Add bounded PCODE readiness checks before and after mailbox commands if that
+  control path is enabled.
+* Quiesce all active engines before entering low-power states and restore ring,
+  display, cursor, sprite, and fence state after resume.
+* Add suspend/resume, repeated sleep/wake, and GPU-hang recovery tests.
+
+Acceptance:
+* Power transitions never strand BCS, lose display state, or release active buffers.
+
+P2 - Kernel/accelerant lifecycle and failure paths
+---------------------------------------------------
+
+Files:
+* src/add-ons/accelerants/intel_extreme/accelerant.cpp
+* src/add-ons/accelerants/intel_extreme/memory.cpp
+* src/add-ons/accelerants/intel_extreme/engine.cpp
+* src/add-ons/kernel/drivers/graphics/intel_extreme/device.cpp
+* src/add-ons/kernel/drivers/graphics/intel_extreme/intel_extreme.cpp
+
+Outstanding:
+* Exercise every partial initialization failure after lock, ring, area, aperture,
+  and allocation-registry creation.
+* Verify clone accelerant behavior while primary accelerant is changing modes or
+  shutting down.
+* Verify kernel device teardown waits for BCS retirement before unmapping/releasing
+  GGTT resources on both successful and timed-out shutdown.
+* Audit ioctl structure sizes, magic values, user-copy failures, arithmetic
+  overflow, and invalid/double frees.
+* Add fault injection for allocation failure, semaphore/lock failure, user copy
+  failure, fence timeout, and failed MMIO readback.
+
+Acceptance:
+* No deadlocks, use-after-free, resource leaks, or unsafe GGTT reuse across primary,
+  clone, device removal, or partial initialization.
+
+Build, test and hardware release gates
+--------------------------------------
+
+The test Jamfile includes these Haswell targets:
+* HaswellBlitterFenceTest
+* HaswellBlitterValidationTest
+* HaswellCursorTest
+* HaswellPowerWellTest
+* HaswellSpriteFormatTest
+* HaswellSpriteLifecycleTest
+* HaswellSpriteProgramTest
+* HaswellWatermarkTest
+* HaswellWatermarkStateTest
+* HaswellWatermarkRegisterTest
+
+The presence of a test target is not evidence that it has been built or run.
+
+Release gates:
+1. Build the kernel driver, accelerant, and all Intel accelerant tests from a clean
+   Haiku tree.
+2. Run all test binaries and record exact output.
+3. Boot on the target PCI device and verify the detected device is 8086:0412.
+4. Capture initialization, connector, modeset, BCS submission/completion, cursor,
+   sprite, and teardown logs.
+5. Run deterministic framebuffer pixel tests for every supported BLT operation.
+6. Run display, EDID/DDC, cursor, sprite, vblank, mode-switch, allocation-churn,
+   suspend/resume, and teardown stress tests.
+7. Repeat with BCS disabled to verify safe fallback and truthful capability reporting.
+
+Current conclusion
+------------------
+
+The branch contains significant Haswell-specific implementation and pure unit
+tests, but it is not complete or release-validated. The immediate code-level
+blockers are modeset error propagation and BIOS-assumed DDI/transcoder routing.
+The highest-risk validation blockers are real BCS pixel/fence/lifetime testing,
+display link and plane validation, and cursor/sprite retirement under mode changes.
+No build, test binary, or physical 8086:0412 hardware test was performed as part
+of this source audit.
+
+
+Implementation update - modesetting and DDI routing
+----------------------------------------------------
+
+Commits through 15975164d0f568105c6084e64270bc7c4c362cee:
+
+* Haswell DDI SetPipe now programs and reads back the per-transcoder DDI
+  selection for ports B/C/D/E, and the dedicated eDP input selection for DDI A.
+* PipePreference decodes the eDP input selector rather than treating the eDP
+  transcoder's ignored DDI port-select field as a normal route.
+* DDI A modesetting now addresses the dedicated eDP transcoder timing and M/N
+  registers, independent of the source pipe.
+* Haswell port clock selection is checked for a live LCPLL/SPLL/WRPLL source.
+  For non-eDP routes, the matching A/B/C TRANS_CLK_SEL register is programmed
+  and verified against the selected DDI port. Live route changes fail with
+  B_BUSY. MST-style sharing is rejected because MST is not implemented.
+* DDI modesetting checks the transcoder route, function enable, port clock,
+  transcoder clock selection, and DDI buffer enable before proceeding. An
+  inactive BIOS-preconfigured route returns an error instead of a false B_OK.
+* The DDI M/N helper's status is propagated.
+* The modeset loop now propagates port errors, rejects a modeset when no
+  connected output accepts it, restores the previous mode and framebuffer on
+  confirmed rollback, and retains allocations if rollback cannot be confirmed.
+  Early allocation/validation failures restore DPMS and cursor state.
+
+Still outstanding:
+* Haswell cold-start PLL allocation/programming is not implemented. The current
+  Haswell path still calculates WRPLL dividers without programming a WRPLL or
+  selecting a new port PLL. It relies on an already enabled BIOS/firmware port
+  clock and fails closed if no usable clock source is present.
+* DDI_BUF_CTL enable sequencing, DisplayPort AUX link training/retraining,
+  HDMI buffer/transmitter programming, panel power sequencing, and full
+  transcoder/pipe enable ordering remain incomplete. The new checks intentionally
+  do not claim these paths are implemented.
+* No build, test binary, runtime, or physical 8086:0412 validation was performed
+  for these changes. Register programming and rollback behavior still require
+  build/test review and hardware testing.
+
+
+Modesetting follow-up audit - Haswell clock ownership and transport
+------------------------------------------------------------------
+
+A source review of DigitalDisplayInterface::SetDisplayMode() and
+_SetPortLinkGen8() identified additional cold-start blockers:
+
+* The Haswell branch calls hsw_ddi_calculate_wrpll() but discards r2, n2,
+  and p. No WRPLL1/WRPLL2 register programming, shared-PLL ownership,
+  or PORT_CLK_SEL update is performed by this path.
+* A live PORT_CLK_SEL source is only checked for an enable/lock indication.
+  This does not prove that its frequency is correct for the requested mode,
+  nor that changing it would be safe for another active port.
+* The DP M/N helper currently begins with a fixed 270 MHz link reference for
+  Haswell. The actual trained link rate and lane count must be part of the
+  modeset state; a hard-coded rate is not valid for every DP/eDP link.
+* The current DDI buffer check only verifies DDI_BUF_CTL_ENABLE. It does not
+  establish that the required buffer configuration, training pattern, idle
+  state, or link training sequence has completed.
+* The modeset path still assumes firmware has already enabled the DDI
+  function and buffer. This is a deliberate fail-closed limitation, not
+  complete modesetting.
+* PLL allocation must be shared across ports: WRPLL1/2 cannot be reprogrammed
+  while another active port consumes them. A clock change also has a modeset
+  trigger scope that can include every port/pipe using that source.
+* Do not infer HDMI/DP mode solely from the requested pixel clock. The active
+  PIPE_DDI_FUNC_CTL mode, VBT connector type, DP link configuration, and
+  port-clock source determine the required clock and transport programming.
+
+Required implementation sequence before claiming cold-start support:
+
+1. Introduce a Haswell DDI clock-state object containing connector protocol,
+   requested pixel clock, DP link rate/lanes when applicable, selected PLL,
+   reference source, and encoded divider state.
+2. Add shared WRPLL/SPLL/LCPLL allocation with explicit ownership/refcounts
+   across all active ports. Reuse an identical programmed PLL; reject or
+   coordinate reprogramming when another port depends on it.
+3. Program PLL divider/reference fields only while the source is unused or
+   after every dependent port has been safely quiesced. Poll the documented
+   lock/ready condition with a bounded timeout and read back the programmed
+   fields.
+4. Program PORT_CLK_SEL and the corresponding TRANS_CLK_SEL only in the
+   required modeset window; read back both and verify the source frequency
+   matches the requested protocol and mode.
+5. Implement DDI buffer preparation and protocol-specific sequencing:
+   DP/eDP training through AUX with bounded retries and voltage/pre-emphasis
+   updates; HDMI/DVI buffer/transmitter setup; and eDP panel power/backlight.
+6. Program transcoder timings, M/N/TU, function control, and pipe enable in
+   the documented order. On every failure, unwind in reverse order and
+   preserve any old scanout or clock resources that may still be in use.
+
+Until those steps exist, Haswell modesetting remains BIOS-assisted and cannot
+claim arbitrary cold-start support. In particular, no new WRPLL programming
+was added in this audit update. Source reference: Haswell Display PRM,
+DDI/PLL programming and modeset-trigger sections; Linux i915 Haswell DDI
+clock selection and shared-PLL handling are useful cross-checks, not a
+replacement for the Intel PRM.
+
+
+Overlay and sprite color-format audit - Haswell
+------------------------------------------------
+
+Source review of the native overlay path confirms the following implementation
+scope:
+
+* Haswell is routed away from the legacy overlay engine and into the native
+  A/B/C sprite-plane implementation. The legacy overlay's locking TODOs apply
+  to older generations, not to the Haswell dispatch path.
+* The Haswell API advertises one conservative overlay and only B_RGB32 and
+  B_YCbCr422. Allocation uses a 4 KiB-aligned graphics allocation, a 64-byte
+  aligned stride, checked 32-bit allocation sizing, deterministic zero-fill,
+  and checked free.
+* B_RGB32 is little-endian B,G,R,X memory. It maps to the Haswell RGBX888
+  format field with RGB_ORDER clear, i.e. the hardware BGRX interpretation.
+  The high byte is ignored; this is not an alpha-blended RGBA overlay.
+* Haiku GraphicsDefs.h defines B_YCbCr422 as Y0,Cb0,Y1,Cr0 and specifies
+  video-range sample values. This matches the Haswell YUYV byte-order field.
+  The sprite's default YUV range correction and BT.601 CSC are retained.
+  The overlay API does not provide per-buffer BT.709 or full-range selection.
+* Format tests now explicitly check BGRX ordering, YUYV byte order, and the
+  default limited-range BT.601 control state. RGB15, RGB16, RGBA32,
+  big-endian RGB32, and B_YUV422 remain rejected rather than inferred from
+  bit depth or a superficially similar name.
+* The native path constrains scaling to 1:1 and rejects clipping, nonzero
+  source offsets, and feature flags. This is intentionally a restricted
+  subset, not full legacy overlay feature parity.
+
+Remaining overlay/color-format work:
+
+* Candidate route, geometry, allocation layout, color-space mapping, and
+  register image are now validated before the active sprite is retired. A
+  rejected candidate therefore leaves the current overlay and its ownership
+  metadata untouched. The old surface is disabled/latch-verified only after
+  the replacement has passed validation.
+* Add an end-to-end format test with known BGRX and YUYV test patterns and
+  capture the resulting scanout on Haswell hardware. Confirm color bars,
+  chroma pairing, BT.601 limited-range black/white levels, and byte order.
+* Verify stride and source rectangle behavior for non-full-buffer 1:1 views,
+  and verify all documented constraint alignments against the Haiku overlay
+  caller.
+* Exercise active-buffer replacement, failed replacement, release, hide,
+  modeset, and teardown. Preserve the old surface allocation whenever
+  SPR_SURFLIVE cannot be proven retired.
+* Do not advertise additional formats (RGB15/16, RGBA, YVYU/UYVY/VYUY,
+  YUV444, 10-bit, tiled, or scaled formats) until their API byte layout,
+  register encoding, CSC/range behavior, and hardware output are separately
+  verified.
+
+Completion status:
+* Format-to-register mapping and arithmetic/layout validation are implemented
+  and have pure-source tests.
+* Actual color fidelity, chroma ordering on a live plane, replacement failure
+  behavior, and complete overlay lifecycle remain unvalidated on physical
+  8086:0412 hardware. No build or test binary was run for this audit update.
+
+
+Overlay replacement transaction follow-up
+------------------------------------------
+
+Commit f110ae86 moves Haswell sprite candidate validation ahead of retirement
+of the currently active sprite. Invalid geometry, unsupported format, bad
+stride/layout, route ambiguity, or register-image construction now returns
+without disabling the existing overlay or clearing its lifecycle ownership.
+Only a fully validated replacement proceeds to the old-surface disable/latch
+transaction and new programming reservation. This is a source-level change;
+the replacement/failure sequence still requires runtime and hardware testing.
+
+Haswell sprite-plane strict Intel PRM compliance gate
+=======================================================
+
+Authority
+---------
+
+The normative source for this target is Intel, *2013 Intel Core Processor
+Family (Haswell) Open Source Graphics PRM, Volume 11a: Display*, especially
+section ``Sprite Plane`` (printed pages 231-233; PDF pages 231-233), together
+with the register definitions and applicable Haswell errata. The Intel-hosted
+manual is available at:
+
+https://cdrdv2-public.intel.com/690989/intel-gfx-prm-osrc-hsw-display.pdf
+
+This gate supersedes any informal claim that the current restricted sprite path
+is fully compliant. The current source is **not fully compliant** and must not
+be described as such until every mandatory requirement below is implemented,
+covered by tests, and validated on Haswell hardware.
+
+PRM requirements that the current path does not yet satisfy
+-----------------------------------------------------------
+
+* **Per-pipe sprite instances:** the PRM states that each display pipe has a
+  sprite plane. The current accelerant exposes one device-global overlay slot
+  and requires exactly one enabled pipe/connected owner. Implement independent
+  A, B, and C sprite ownership, register programming, and retirement, subject
+  to the actual device configuration and shared resource constraints.
+* **Complete sprite register set:** audit and implement the applicable
+  ``SPR_CTL``, ``SPR_STRIDE``, ``SPR_POS``, ``SPR_SIZE``, ``SPR_SURF``,
+  ``SPR_LEFT_SURF``, ``SPR_OFFSET``, ``SPR_KEYVAL``, ``SPR_KEYMSK``,
+  ``SPR_KEYMAX``, ``SPR_GAMC`` reference-point format, ``SPR_GAMC`` entries,
+  ``SPR_GAMC16``, ``SPR_GAMC17``, and ``PLANE_SURFLIVE`` semantics. Registers
+  not needed by a supported mode must be explicitly initialized to safe,
+  documented values; reserved/MBZ/PBC fields must follow the PRM exactly.
+* **Pixel-format coverage:** the PRM lists four YUV 4:2:2 byte orders
+  (YUYV/UYVY/YVYU/VYUY), YUV 32-bit 4:4:4, RGB 32-bit 2:10:10:10 BGRX/RGBX,
+  RGB 32-bit 2:8:8:8 BGRX/RGBX, RGB 64-bit 16:16:16:16 BGRX/RGBX, and RGB
+  32-bit XR_BIAS 10:10:10. The Haiku API may expose only formats that can be
+  mapped without ambiguity, but every exposed format must have exact byte-order,
+  bit-field, alignment, stride, and color-pipeline validation. Unsupported API
+  formats must be rejected before any active plane is changed.
+* **Source key and gamma pipeline:** the current Haswell path now clears
+  ``SPR_KEYVAL``, ``SPR_KEYMSK`` and ``SPR_KEYMAX`` before arming every new
+  surface and before arming disable; ``SPR_CTL`` source-key and destination-key
+  enables remain clear because the Haiku overlay contract exposes no keying.
+  Unit coverage checks the register addresses, zero values, and disabled
+  control bits. This is the neutral keying state, not implementation of the
+  optional keying API. The control-bit definitions distinguish pipe gamma
+  (``SPR_CTL`` bit 30) from the sprite's internal gamma LUT enable
+  (``SPR_CTL`` bit 13). The register image intentionally enables pipe gamma
+  while leaving internal sprite gamma disabled; the Haiku overlay API exposes
+  no per-overlay gamma curve. The internal ``SPR_GAMC[0..15]``,
+  ``SPR_GAMC16`` and ``SPR_GAMC17`` tables are therefore bypassed, not claimed
+  as programmed. Their exact Haswell reset/initialization requirements and
+  visible-output behavior remain an open PRM/hardware audit item.
+* **YUV processing:** verify YUV range-correction enable/bypass and YUV-to-RGB
+  CSC enable/bypass and matrix selection against the Haswell register
+  definitions. Verify all supported byte orders and the expected sample range
+  with known color bars on hardware.
+* **Pipe-qualified retrace:** the kernel now publishes A/B/C vblank events
+  through separate shared semaphores in addition to the legacy global retrace
+  semaphore. Semaphore IDs are initialized to invalid before any partial driver
+  initialization path, and all created semaphores are cleaned up on failure and
+  teardown. Haswell sprite arm and retirement waits drain and consume only
+  the selected pipe's event. The Haswell legacy interrupt path now enables and
+  acknowledges Pipe C as well as A/B. This removes the prior false assumption
+  that any enabled pipe's retrace can prove a selected sprite update. Runtime
+  interrupt delivery, missed-event behavior, and multi-pipe stress remain
+  unverified on hardware.
+* **Atomic update and fetch retirement:** every update must follow the PRM
+  double-buffer arming rule: program all dependent state, arm with the surface
+  register as specified, wait for the correct pipe's update point, and verify
+  the active state using the correct live-surface register. Never infer active
+  scanout solely from first-stage register readback. Keep the old allocation
+  pinned until the live plane demonstrably stops fetching it.
+* **Addressing and geometry:** verify base-address alignment, stride encoding
+  and limits, even-pixel constraints for YUV 4:2:2, source offsets, surface
+  bounds, and any left-surface/stereo semantics that the implementation
+  supports. Reject overflow and out-of-range values before MMIO.
+* **Lifecycle and concurrency:** support independent simultaneous pipes and
+  serialize modeset, overlay configure/hide, buffer release, power transitions,
+  and teardown without lock inversion, stale ownership, or premature frees.
+  A failure after MMIO begins must retain enough metadata to retire or pin every
+  potentially scanned allocation.
+
+Strict acceptance criteria
+---------------------------
+
+1. Every Haswell sprite register and field used by the implementation is
+   traced to the Haswell PRM and has a documented reset/programming value.
+2. Every advertised Haiku overlay operation and format has positive tests;
+   every unsupported operation/format has negative tests proving rejection is
+   side-effect-free.
+3. Independent A/B/C planes work concurrently where the device/pipe routing
+   permits, with verified routing and per-pipe vblank/latch tracking.
+4. RGB and YUV test patterns match a CPU reference for all advertised formats;
+   color key and gamma behavior match the API contract.
+5. Reconfigure, replace, hide, release, modeset, timeout, pipe disable, suspend,
+   and teardown tests show no tearing, stale fetch, use-after-free, corruption,
+   deadlock, or leaked pinned allocation.
+6. Clean Haiku builds and all relevant unit/integration tests pass.
+7. On the actual 8086:0412 device, capture before/after register state and run
+   visible-output tests for each pipe, format, and lifecycle transition. Hardware
+   validation is a release requirement, not an optional exception.
+
+Until all seven criteria pass, retain the status **PARTIAL / NOT FULLY
+COMPLIANT**. Do not weaken this gate to accommodate an unimplemented feature.
+
+
+Per-pipe overlay API feasibility review - 2026-12-03
+---------------------------------------------------
+
+The next implementation step is not a safe array-only conversion. Inspection of
+the actual Haiku accelerant overlay entry points shows that the public callbacks
+do not identify a target display pipe:
+
+* intel_allocate_overlay() allocates one device-global token by atomically
+  setting the single overlay_channel_used flag and incrementing the single
+  overlay_token value.
+* intel_overlay_count() reports one Haswell overlay.
+* intel_configure_overlay() receives that token, buffer, window, and view,
+  but no display/pipe selector.
+* intel_haswell_sprite_configure() consequently infers the route from the
+  connected ports and rejects ambiguous multi-pipe routing. The shared sprite
+  ownership fields also describe only one active allocation.
+* Buffer release and token release both retire the one global sprite owner.
+
+This means that simply changing intel_overlay_count() to three, or adding
+three state records while retaining the existing token/configure contract,
+would create ambiguous ownership: the caller cannot say whether a token targets
+pipe A, B, or C. Selecting a pipe by connected-port enumeration would silently
+bind an overlay to an arbitrary display and is not an acceptable correctness
+policy.
+
+Required design decision before enabling concurrent A/B/C overlays:
+
+1. Extend the overlay API contract to carry an explicit target display/pipe
+   identity, including allocation/token ownership and configure/hide/release
+   operations; or
+2. Keep the Haswell public overlay count at one and retain fail-closed route
+   validation until such an API extension is approved.
+
+If the API is extended, the implementation must replace the single
+overlay_channel_used/overlay_token and global sprite ownership tuple with
+per-pipe token and lifecycle records. Each record must independently own its
+allocation, stride, active/live surface, pending latch, retirement state, and
+pin-on-uncertain-fetch status. Token validation must bind a caller to exactly
+one pipe, and hide/release/modeset/teardown must affect only that pipe. Shared
+register access remains serialized by accelerant_lock while the lifetime
+state remains pipe-local.
+
+No multi-pipe API or state conversion is claimed by this review. The existing
+single-overlay behavior is intentionally retained rather than exposing three
+channels with no reliable route identity. The per-pipe vblank semaphore work is
+necessary infrastructure, but is not sufficient to establish independent
+simultaneous sprite ownership.
+
+
+
+Haswell overlay hook exposure correction - 2026-12-03
+----------------------------------------------------
+
+A review of hooks.cpp found that the native Haswell sprite implementation
+was not reachable through the accelerant hook table: B_ALLOCATE_OVERLAY_BUFFER
+classified all INTEL_FAMILY_SER5 devices as unsupported, which includes
+Haswell, and the remaining overlay callbacks explicitly returned NULL for
+INTEL_GROUP_HAS. This contradicted the Haswell-specific implementations in
+overlay.cpp and sprite.cpp.
+
+The hook table now exempts INTEL_GROUP_HAS from the legacy-generation
+unsupported test and dispatches Haswell buffer allocation, buffer release,
+constraints, token allocation/release, and configure callbacks to the native
+sprite implementations. Other affected generations retain their previous
+legacy-overlay exclusions and dispatch.
+
+This correction exposes the existing conservative single-overlay path; it
+does not add pipe selection to the public overlay ABI and does not establish
+simultaneous A/B/C ownership. The existing route inference therefore remains
+fail-closed when connected displays make the target ambiguous. Build, API
+consumer, and physical 8086:0412 tests remain outstanding.
+
+Pipe-qualified overlay extension contract - 2026-12-03
+------------------------------------------------------
+
+The hook audit confirms that the standard Haiku overlay ABI cannot express a
+pipe target. The next API layer must therefore be opt-in and additive; the
+existing callback IDs, function signatures, token behavior, and one-overlay
+semantics must remain unchanged for existing clients.
+
+The extension contract is:
+
+* A version/capability query is required before a client uses any extension
+  callback. Version 1 identifies the target by the Intel pipe enum values
+  A=1, B=2, and C=3; ANY and D are invalid for Haswell sprite allocation.
+* Allocation takes the requested pipe and returns an opaque token permanently
+  bound to that pipe. The token must not be a pointer to clone-local storage.
+  Its identity and generation must be validated against kernel/accelerant
+  shared state on every operation, so stale tokens cannot become valid after
+  reuse or clone teardown.
+* Configure, hide, and release are pipe-qualified operations. A caller cannot
+  change a token's pipe after allocation. A mismatched pipe/token pair returns
+  B_BAD_VALUE without touching MMIO or another pipe's state.
+* Buffer allocation remains separate from plane allocation. A buffer can only
+  be freed after every pipe record which references it has completed verified
+  retirement. A timeout or uncertain live-surface read pins the allocation;
+  it must not be made reusable by invalidating the token.
+* Per-pipe records must own independent lifecycle state, token generation,
+  active buffer base/size/stride, pending surface latch, and retirement state.
+  Register programming remains serialized by accelerant_lock, while waits
+  use the selected pipe's vblank semaphore.
+* The legacy API remains one-overlay and must not alias an extension-owned
+  per-pipe token. Extension clients must not receive simultaneous-plane
+  capability until A/B/C records and register/lifecycle paths are implemented
+  and tested together.
+
+Implementation sequencing is deliberately constrained:
+
+1. Add versioned extension hook IDs and fixed-width public callback types.
+2. Implement shared per-pipe token records and token-generation validation.
+3. Refactor sprite configure/hide/retire to operate on one selected pipe record,
+   without changing the legacy single-owner path.
+4. Add tests for invalid pipe IDs, stale and cross-pipe tokens, simultaneous
+   A/B/C ownership, isolated hide/release, failed latch, and buffer retirement.
+5. Only then advertise concurrent per-pipe capability.
+
+No extension hook or concurrent-plane capability is advertised by this
+documentation-only contract. The current implementation remains one global
+Haswell sprite owner; the existing standard hooks are reachable but cannot
+select a pipe explicitly. This is a design checkpoint, not a completion claim.
+
+Pipe-qualified extension ABI scaffold - 2026-12-03
+--------------------------------------------------
+
+The private overlay header now reserves a separate, non-overlapping hook-ID
+range for a versioned Haswell pipe-qualified extension. It defines the
+version query and fixed-width pipe/token callback signatures for allocate,
+configure, hide, and release. The legacy overlay hook IDs and callback
+signatures are unchanged.
+
+The current implementation intentionally exposes only the extension-version
+query on Haswell. That query returns version 0 (unavailable); all pipe
+operation hooks return NULL. This is a fail-closed ABI scaffold, not an
+advertisement of pipe-qualified operation. It prevents a client from treating
+reserved identifiers as a functioning implementation.
+
+The shared per-pipe token registry, generation/cookie validation, independent
+sprite lifecycle records, and pipe-specific buffer retirement are still
+unimplemented. In particular, the legacy global overlay token and
+haswell_sprite_* owner tuple remain authoritative for the existing single
+overlay. Do not enable extension version 1 until all of those operations are
+implemented together and covered by tests.
+
+
+Pipe-qualified token registry scaffold (2026-12-03)
+--------------------------------------------------
+
+The shared-info ABI now contains three independent Haswell overlay pipe
+records, and ``haswell_overlay_pipe_state.h`` provides generation-safe,
+opaque token allocation, validation, and invalidation primitives. The token
+encodes a generation, a validated A/B/C pipe number, and a fixed tag; it is
+not a pointer and is therefore safe to pass between accelerant clones.
+
+This is scaffolding only. The helpers currently have no callers in the
+accelerant, and the extension version query remains zero. The records are
+not yet the source of truth for hardware ownership; the legacy global sprite
+lifecycle remains active. The new record fields are zero-initialized with the
+existing kernel shared-info initialization.
+
+Remaining before enabling the extension:
+
+* Wire allocation/release/configure/hide callbacks to the records while
+  holding ``accelerant_lock``.
+* Add independent per-pipe sprite lifecycle and buffer-reference accounting;
+  do not alias the legacy global sprite state.
+* Verify live-surface retirement per pipe before dropping a record's buffer
+  reference; pin allocations on uncertain fetch state.
+* Add tests for allocation uniqueness, stale-generation rejection, pipe
+  mismatch, generation wrap, and invalidation only after retirement.
+* Keep the extension version at NONE and all operation hooks unavailable
+  until the complete lifecycle, builds, and physical A/B/C tests pass.
+
+Locked reservation operations (2026-12-03)
+------------------------------------------
+
+The token scaffold now has internal accelerant-side reserve/release helpers.
+Reservation accepts only the actual A/B/C pipe identifiers (``INTEL_PIPE_A``
+through ``INTEL_PIPE_C``), indexes the shared record by ``pipe -
+INTEL_PIPE_A``, and mutates it under ``accelerant_lock``. Release validates
+the exact token and pipe and refuses to invalidate a record unless it is still
+in the allocation-only state with no buffer or pending-surface reference.
+The extension token type is fixed-width ``uint64`` rather than a pointer, so
+it is not truncated on 32-bit builds.
+
+These helpers are intentionally not installed in the hook table, and the
+extension version remains zero. They reserve identity only; they do not
+allocate a graphics buffer, configure or hide a sprite, or establish
+hardware retirement. Active/retiring/pinned tokens cannot be released by
+this path. The next required work is the per-pipe buffer ownership/reference
+model and hardware-backed configure/hide/retire path.
+
+Per-pipe buffer reference binding (2026-12-03)
+----------------------------------------------
+
+The shared pipe record now has a BUFFER_BOUND state. Internal bind/unbind
+helpers associate a validated Haswell overlay allocation with exactly one
+reserved pipe token. Binding verifies the overlay object identity, aperture
+range, offset, DMA address, allocation size, and stride while holding
+``accelerant_lock``. A reservation cannot be released while it has a buffer
+reference; unbinding is permitted only in BUFFER_BOUND, before any configure
+operation can arm SPR_SURF.
+
+Haswell overlay-buffer release now scans all three shared pipe records under
+the same lock and returns ``B_BUSY`` while any record references the buffer.
+This is a derived reference count (one reference per matching pipe record),
+avoiding a separately maintained counter that could drift on partial failure.
+The existing legacy single-sprite owner is still retired through its verified
+live-surface/vblank path before its allocation is freed.
+
+The binding helpers are internal and are not exposed through the extension
+hook table. No pipe-qualified configure/hide path exists yet, so BUFFER_BOUND
+is the only new reference state currently reachable. The extension version
+remains NONE. Next work is per-pipe hardware configure/hide and retirement,
+including transition to ACTIVE/RETIRING/PINNED, followed by concurrent-pipe
+and shared-buffer lifecycle tests.
+
+Buffer lifetime serialization follow-up
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Haswell overlay-buffer object validation is now performed after acquiring
+``accelerant_lock`` in both pipe binding and buffer release. This keeps the
+object metadata check, pipe-reference publication/check, and allocator free
+serialized against competing operations in other accelerant clones.
+
+Pipe-qualified sprite retirement (2026-12-03)
+---------------------------------------------
+
+An internal token-qualified retirement operation now handles one A/B/C
+record independently. It validates the token and retained allocation under
+``accelerant_lock``, confirms the display power well and selected pipe route,
+and checks that both staged ``SPR_SURF`` and live ``SPR_SURFLIVE`` are either
+zero or identify that record's allocation before modifying registers.
+
+The operation clears only the selected pipe's key/control/surface registers,
+waits for that pipe's retrace, and requires the control enable bit, staged
+surface, and live surface all to read back disabled/zero before dropping
+that pipe's buffer reference. A mismatch, timeout, invalid aperture range,
+or failed readback pins the record and preserves the reference. Retiring one
+pipe does not clear another pipe's record even when both share the same
+allocation.
+
+The hide entry point is implemented internally but is not installed in the
+extension hook table. There is not yet a per-pipe configure operation that
+can safely create ACTIVE records, nor is the extension version enabled.
+
+Pipe-disabled overlay retirement proof - 2026-12-03
+--------------------------------------------------
+
+The pipe-qualified retirement path now distinguishes a live routed pipe from
+one already disabled by modeset or teardown. A live pipe still requires the
+normal verified route and selected-pipe vblank sequence. A disabled pipe is
+never written and is never used for a vblank wait; its record can return to
+buffer-free ALLOCATED state only when readback proves all three conditions:
+
+* the sprite enable bit is clear;
+* the staged ``SPR_SURF`` address is zero; and
+* the read-only live surface address is zero.
+
+If any condition fails, or the pipe object cannot be identified uniquely, the
+record remains pinned and its buffer reference is retained. This is a
+conservative post-disable quiescence path, not evidence that the full
+modeset/teardown ordering has been validated. Hardware readback semantics and
+the complete mode-change race still require testing on 8086:0412.
+
+Pipe-qualified sprite activation - 2026-12-03
+---------------------------------------------
+
+An internal configure entry point now activates a caller-selected A/B/C
+sprite plane from a token that has already been bound to an overlay allocation.
+The operation is serialized by ``accelerant_lock`` and performs the following
+checks before arming the plane:
+
+* confirms the Haswell display power well and the selected pipe's connected
+  route;
+* validates the exact token, ``BUFFER_BOUND`` state, overlay object identity,
+  aperture address, DMA address, allocation size, and stride;
+* reads the selected pipe's ``PIPE_SRC`` register for its own active source
+  width and height, rather than using the legacy global ``current_mode``;
+* validates the requested geometry, format, allocation layout, and complete
+  sprite register image before any plane write;
+* refuses to replace a non-disabled or nonzero staged/live plane that is not
+  owned by this transaction;
+* transitions to ``PROGRAMMING``, writes only the selected pipe's sprite
+  registers with ``SPR_SURF`` last, drains stale retrace notifications, waits
+  for that pipe's vblank, and requires staged control/surface and live surface
+  readback before publishing ``ACTIVE``.
+
+Any failure after the first plane write pins the record and retains its buffer
+reference. Reconfiguration is deliberately not implicit: clients must hide
+and retire the active token before binding/configuring another allocation.
+The configure entry point is internal only; the extension version and public
+hook table remain disabled pending ABI review and hardware validation.
+
+The Haswell Volume 2c PRM trace confirms the PIPE_SRCSZ A/B/C register
+addresses (6001Ch/6101Ch/6201Ch), its double-buffered update point, and its
+13-bit horizontal [28:16] and 12-bit vertical [11:0] minus-one fields; reserved
+bits [31:29] and [15:12] are checked as zero. The implementation conservatively
+rejects source dimensions above 4096 until it can prove the applicable FBC and
+panel-fitter restrictions are satisfied. PIPE_SRCSZ is double-buffered, so
+runtime validation must still establish that a concurrent modeset cannot
+leave the readback representing a pending rather than active configuration.
+
+Outstanding validation includes compiling the latest commits and exercising
+simultaneous independent A/B/C planes, per-pipe timing differences, latch
+timeouts, foreign-plane conflicts, mode changes, suspend, and teardown on
+physical 8086:0412 hardware. The extension remains internal and disabled in
+the public hook table. This implementation is not a declaration of full PRM
+compliance.
+
+Per-pipe overlay modeset exclusion - 2026-12-03
+------------------------------------------------
+
+The modeset entry point now checks the independent A/B/C extension records
+under ``accelerant_lock`` before it retires the legacy cursor/sprite or changes
+DPMS, pipe routing, or framebuffer state. A record in FREE, ALLOCATED, or
+BUFFER_BOUND is safe to carry across a modeset because BUFFER_BOUND has never
+been written to ``SPR_SURF``. PROGRAMMING, ACTIVE, RETIRING, PINNED, and unknown
+states fail the modeset with ``B_BUSY``. The owner must hide/retire the plane
+and prove staged/live surface quiescence before retrying.
+
+This is intentionally a gate, not automatic retirement: the public extension
+remains disabled, and the current modeset routine holds ``accelerant_lock``.
+Calling the lock-taking per-pipe retirement entry point from that critical
+section would introduce recursive-lock ambiguity. The gate prevents the
+modeset from disabling a pipe underneath an extension-owned fetch while
+preserving the allocation reference on every uncertain path.
+
+The modeset gate covers ``intel_set_display_mode``. DPMS-off now applies
+the same sprite-ownership guard, and the DPMS path releases only the driver's
+global display-well request after all known pipes are confirmed disabled.
+System suspend/resume, accelerant clone teardown, and full kernel device
+teardown still need a unified lifecycle protocol and physical hardware
+validation. No claim of complete system power-management coverage is made.
+
+DPMS-off exclusion for pipe-qualified sprites - 2026-12-03
+----------------------------------------------------------
+
+The Haswell DPMS-off path now applies the same per-pipe lifecycle guard before
+retiring the legacy cursor or changing display power. Any PROGRAMMING, ACTIVE,
+RETIRING, PINNED, or unknown extension record causes ``B_BUSY``; FREE,
+ALLOCATED, and never-programmed BUFFER_BOUND records are permitted. DPMS-on is
+not blocked because it does not intentionally stop the display fetch path.
+
+This closes the direct DPMS-off path in addition to ``intel_set_display_mode``.
+System suspend/resume, clone teardown, kernel device teardown, and explicit
+power-well ownership still require separate audit and hardware validation.
+Kernel teardown pin for outstanding sprite ownership - 2026-12-03
+-----------------------------------------------------------------
+
+After interrupt handlers and vblank semaphores are shut down, Haswell kernel
+device teardown now checks the legacy sprite allocation tuple and all three
+pipe-qualified records. Any legacy sprite buffer, non-free/non-reservation
+record, buffer reference, pending surface, or retired-surface marker causes
+the driver to pin the GGTT aperture plus register/shared areas and stop normal
+unmapping. This deliberately leaks/pins resources rather than allowing a
+possibly active sprite fetch to reference recycled or unmapped storage.
+
+The kernel teardown path does not attempt sprite register writes or a vblank
+wait: the display pipe may already be stopping, interrupts are being removed,
+and the accelerant owns the route/latch protocol. Clean teardown therefore
+still requires clients to hide and retire all sprites before device removal.
+This is a last-resort safety net, not successful teardown; a pin requires
+reset or power-cycle before those resources can be reclaimed.
+Haswell global display power-well DPMS ownership - 2026-12-03
+-------------------------------------------------------------
+
+The accelerant now reacquires the driver-owned global display power-well
+request before DPMS-on register access. After DPMS-off/standby/suspend has
+disabled the pipes and completed port/panel programming, it may clear only
+its own request bit. Release is refused unless every known pipe reports
+disabled and the legacy plus pipe-qualified sprite state proves there is no
+possible active fetch. BUFFER_BOUND is permitted because it has never been
+programmed to a sprite surface register; its allocation reference remains
+valid and configure must reacquire the well before programming.
+
+The code deliberately does not wait for the well state bit to become zero:
+BIOS, KVMR, or DEBUG may independently hold the well on. It verifies that
+the driver's request bit cleared and leaves the state bit to reflect all
+requesters. If pipe quiescence or readback is uncertain, the request remains
+asserted and DPMS reports failure rather than risking register access while
+the display domain powers down.
+
+This is DPMS power-well ownership, not complete system/runtime PM. The
+current device_hooks table exposes no suspend/resume callbacks, and no
+Haswell-specific system suspend/resume state save/restore path has been
+implemented. GT RC6/RPS remains disabled for Haswell in this driver; the
+existing generic downclock routine is limited to SNB/IVB and must not be
+enabled for Haswell without a separate PRM-reviewed sequence and hardware
+validation.
+Haswell GT power-policy fail-closed guard - 2026-12-03
+------------------------------------------------------
+
+The kernel power initialization path now explicitly declines to apply the
+legacy i965 clock-gating fallback on Haswell. The generic downclock helper
+also explicitly returns ``B_NOT_ALLOWED`` for Haswell before any RC6/RPS
+register writes. This preserves firmware-programmed GT power policy rather
+than reusing a Sandy/Ivy Bridge sequence with incomplete Haswell PCODE mailbox
+completion and interrupt handling. Haswell RC6/RPS is therefore not enabled
+by this driver; implementing it requires a Gen7.5 PRM-derived sequence,
+bounded PCODE ready/completion polling, GT idle/ring checks, interrupt
+serialization, and hardware residency/latency validation.

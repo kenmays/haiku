@@ -11,6 +11,27 @@
 #include "accelerant.h"
 
 
+// Haswell desktop parts can drive an internal eDP panel even though the
+// PCI device is not classified as mobile. Only expose the panel backlight
+// hooks when firmware supplied valid panel timings; external monitors do not
+// have a GPU-controlled backlight.
+static bool
+has_backlight_control()
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL)
+		return false;
+
+	const intel_shared_info& shared = *gInfo->shared_info;
+	if (shared.device_type.IsMobile())
+		return true;
+
+	return shared.device_type.InGroup(INTEL_GROUP_HAS)
+		&& shared.got_vbt
+		&& shared.panel_timing.h_display != 0
+		&& shared.panel_timing.v_display != 0;
+}
+
+
 extern "C" void*
 get_accelerant_hook(uint32 feature, void* data)
 {
@@ -50,10 +71,10 @@ get_accelerant_hook(uint32 feature, void* data)
 
 		/* laptop panel backlight */
 		case B_SET_BRIGHTNESS:
-			if (gInfo->shared_info->device_type.IsMobile())
+			if (has_backlight_control())
 				return (void*)intel_set_brightness;
 		case B_GET_BRIGHTNESS:
-			if (gInfo->shared_info->device_type.IsMobile())
+			if (has_backlight_control())
 				return (void*)intel_get_brightness;
 
 			return NULL;

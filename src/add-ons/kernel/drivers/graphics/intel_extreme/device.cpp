@@ -360,6 +360,24 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 			return intel_free_memory(*info, freeMemory.buffer_base, true);
 		}
 
+		case INTEL_PIN_DISPLAY_ALLOCATION:
+		case INTEL_UNPIN_DISPLAY_ALLOCATION:
+		{
+			if (bufferLength < sizeof(intel_display_allocation_reference))
+				return B_BAD_VALUE;
+
+			intel_display_allocation_reference reference;
+			if (user_memcpy(&reference, buffer, sizeof(reference)) < B_OK)
+				return B_BAD_ADDRESS;
+			if (reference.magic != INTEL_PRIVATE_DATA_MAGIC
+				|| reference.buffer_base == 0) {
+				return B_BAD_VALUE;
+			}
+
+			return intel_update_display_reference(*info,
+				reference.buffer_base, op == INTEL_PIN_DISPLAY_ALLOCATION);
+		}
+
 		case INTEL_GET_BRIGHTNESS_LEGACY:
 		case INTEL_SET_BRIGHTNESS_LEGACY:
 		{

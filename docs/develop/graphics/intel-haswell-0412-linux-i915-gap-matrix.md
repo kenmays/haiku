@@ -149,12 +149,12 @@ is a focused helper test, not a full Haiku build or a hardware test.
    2D may be slower than the former hardware BLT path; correctness and safety
    take precedence.
 
-Current status: the user reports the prior CPU-only pivot build validated.
-The user reports a fresh Haiku build and 8086:0412 hardware validation for the
-current branch. The latest follow-up additionally closes the CPU raster versus
-modeset serialization gap and uses `SFENCE` for write-combining framebuffer
-store completion; this follow-up still requires its own build and hardware
-exercise before it can be considered validated.
+Validation status: the user reported a successful build and
+8086:0412 hardware exercise for an earlier CPU-only revision. The later
+modeset/CPU-raster serialization, write-combining `SFENCE` ordering, cursor
+retirement, and teardown-lifetime changes were committed afterward and still
+require a fresh build and hardware exercise. Source-level review and focused
+host-side helper tests do not substitute for that validation.
 
 
 ## Cursor teardown lifetime guard

@@ -795,6 +795,18 @@ get_bcs_allocation_retirement_sequence(intel_info& info, addr_t base,
 }
 
 
+static void
+unmap_aperture_after_init_failure(intel_info& info)
+{
+	status_t status = gGART->unmap_aperture(info.aperture);
+	if (status != B_OK) {
+		ERROR("Unable to unmap Intel GGTT aperture after init failure (%"
+			B_PRId32 "); retaining device and GART state\n", status);
+		info.aperture_pinned = true;
+	}
+}
+
+
 status_t
 intel_extreme_init(intel_info &info)
 {
@@ -819,7 +831,7 @@ intel_extreme_init(intel_info &info)
 	info.bcs_allocation_lock = create_sem(1,
 		"intel extreme BCS allocation registry");
 	if (info.bcs_allocation_lock < B_OK) {
-		gGART->unmap_aperture(info.aperture);
+		unmap_aperture_after_init_failure(info);
 		return info.bcs_allocation_lock;
 	}
 
@@ -831,7 +843,7 @@ intel_extreme_init(intel_info &info)
 		B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA | B_CLONEABLE_AREA);
 	if (info.shared_area < B_OK) {
 		ERROR("error: could not create shared area!\n");
-		gGART->unmap_aperture(info.aperture);
+		unmap_aperture_after_init_failure(info);
 		delete_sem(info.bcs_allocation_lock);
 		info.bcs_allocation_lock = B_BAD_SEM_ID;
 		return info.shared_area;
@@ -876,7 +888,7 @@ intel_extreme_init(intel_info &info)
 		(void**)&info.registers);
 	if (mmioMapper.InitCheck() < B_OK) {
 		ERROR("error: could not map memory I/O!\n");
-		gGART->unmap_aperture(info.aperture);
+		unmap_aperture_after_init_failure(info);
 		delete_sem(info.bcs_allocation_lock);
 		info.bcs_allocation_lock = B_BAD_SEM_ID;
 		return info.registers_area;

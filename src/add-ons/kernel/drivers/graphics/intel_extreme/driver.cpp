@@ -10,6 +10,7 @@
 #include "driver.h"
 #include "device.h"
 #include "lock.h"
+#include "linux_i915_pci_ids.h"
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -231,6 +232,18 @@ agp_gart_module_info* gGART;
 mutex gLock;
 
 
+static const char*
+linux_i915_platform_for_device(uint16 deviceID)
+{
+	for (uint32 i = 0; i < kLinuxI915PciIdCount; i++) {
+		if (kLinuxI915PciIds[i].device_id == deviceID)
+			return kLinuxI915PciIds[i].platform_info;
+	}
+
+	return NULL;
+}
+
+
 static status_t
 get_next_intel_extreme(int32* _cookie, pci_info &info, uint32 &type)
 {
@@ -254,6 +267,18 @@ get_next_intel_extreme(int32* _cookie, pci_info &info, uint32 &type)
 				ERROR("%s: Intel gfx deviceID: 0x%04x\n", __func__, info.device_id);
 				return B_OK;
 			}
+		}
+
+		// Linux i915 recognizes a wider PCI ID set than this Haiku driver
+		// currently has safe, generation-specific initialization profiles
+		// for. Recognize those IDs for diagnostics, but never route them
+		// through an unrelated chipset's register programming.
+		const char* linuxPlatform
+			= linux_i915_platform_for_device(info.device_id);
+		if (linuxPlatform != NULL) {
+			ERROR("%s: PCI ID 0x%04x (%s) is known to Linux i915 but has no "
+				"validated Haiku device profile; refusing initialization\n",
+				__func__, info.device_id, linuxPlatform);
 		}
 	}
 

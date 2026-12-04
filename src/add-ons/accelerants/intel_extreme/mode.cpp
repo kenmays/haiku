@@ -953,11 +953,11 @@ intel_get_brightness(float* brightness)
 		period = tmp >> 16;
 		if (gInfo->shared_info->pch_info == INTEL_PCH_LPT) {
 			uint32 pchCtl1 = read32(BLC_PWM_PCH_CTL1);
-			uint32 cpuCtl2 = read32(BLC_PWM_CPU_CTL2);
+			uint32 cpuCtl2 = read32(PCH_BLC_PWM_CTL2);
 			bool cpuMode = (pchCtl1 & BLM_PCH_PWM_ENABLE) != 0
 				&& (pchCtl1 & BLM_PCH_OVERRIDE_ENABLE) == 0
 				&& (cpuCtl2 & BLM_PWM_ENABLE) != 0;
-			duty = cpuMode ? read32(BLC_PWM_CPU_CTL) & 0xffff
+			duty = cpuMode ? read32(PCH_BLC_PWM_CTL) & 0xffff
 				: read32(intel_get_backlight_register(false)) & 0xffff;
 		} else
 			duty = read32(intel_get_backlight_register(false)) & 0xffff;

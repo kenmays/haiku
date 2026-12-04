@@ -22,6 +22,7 @@ struct intel_graphics_allocation {
 	size_t			size;
 	bool			user_freeable;
 	team_id			owner_team;
+	uint32			display_references;
 	intel_graphics_allocation* next;
 };
 
@@ -97,6 +98,8 @@ find_reg(const intel_info& info, uint32 target)
 extern bool parse_vbt_from_bios(struct intel_shared_info* info);
 extern status_t intel_free_memory(intel_info& info, addr_t offset,
 	bool userRequest = false);
+extern status_t intel_update_display_reference(intel_info& info,
+	addr_t base, bool acquire);
 extern status_t intel_allocate_memory(intel_info& info, size_t size,
 	size_t alignment, uint32 flags, addr_t* _offset,
 	phys_addr_t* _physicalBase = NULL, bool userFreeable = false);

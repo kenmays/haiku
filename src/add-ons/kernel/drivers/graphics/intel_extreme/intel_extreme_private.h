@@ -22,6 +22,7 @@ struct intel_bcs_allocation {
 	size_t			size;
 	uint64			last_use_sequence;
 	bool			user_freeable;
+	team_id			owner_team;
 	intel_bcs_allocation* next;
 };
 

@@ -755,12 +755,16 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 		= find_bcs_allocation(info, ringBase);
 	intel_bcs_allocation* syncAllocation
 		= find_bcs_allocation(info, syncBase);
+	addr_t frameBufferBase = (addr_t)shared.frame_buffer;
+	intel_bcs_allocation* frameBufferAllocation = frameBufferBase != 0
+		? find_bcs_allocation(info, frameBufferBase) : NULL;
 
 	if (info.bcs_allocations == NULL || ringBase == 0
 		|| shared.blitter_ring_buffer.size == 0 || !syncOffsetValid
 		|| syncBase == 0 || ringAllocation == NULL || syncAllocation == NULL
 		|| ringAllocation->size < shared.blitter_ring_buffer.size
-		|| syncAllocation->size < 16) {
+		|| syncAllocation->size < 16
+		|| (frameBufferBase != 0 && frameBufferAllocation == NULL)) {
 		release_sem(info.bcs_allocation_lock);
 		return B_BAD_DATA;
 	}

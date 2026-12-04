@@ -551,9 +551,12 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 		syncToken->engine_id = engineToken->engine_id;
 		syncToken->counter = 0;
 	}
-	// Haswell rendering is CPU-side: writes are complete before this call
-	// releases engine_lock, so no GPU fence is submitted.
-
+	// Haswell rendering is CPU-side. Drain write-combining stores before
+	// publishing completion by releasing the shared engine lock.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		int32 memoryBarrier = 0;
+		atomic_add(&memoryBarrier, 0);
+	}
 	release_lock(&gInfo->shared_info->engine_lock);
 	return status;
 }

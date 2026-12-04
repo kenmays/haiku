@@ -805,7 +805,7 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 			&& frameBufferBase - info.aperture_base
 				== shared.frame_buffer_offset);
 	uint64 frameBufferRequired = (uint64)shared.bytes_per_row
-		* shared.virtual_height;
+		* shared.current_mode.virtual_height;
 
 	if (info.bcs_allocations == NULL || ringBase == 0
 		|| shared.blitter_ring_buffer.size == 0 || !ringOffsetValid

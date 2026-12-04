@@ -487,8 +487,8 @@ current_haswell_blt_surface()
 // linear framebuffer mapping before touching it; tiled surfaces and formats
 // not covered by the CPU raster routines are rejected rather than guessed.
 static bool
-cpu_framebuffer_is_valid(uint8** _frameBuffer = NULL,
-	uint32* _bytesPerPixel = NULL)
+cpu_framebuffer_is_valid(uint8** _frameBuffer,
+	uint32* _bytesPerPixel)
 {
 	intel_shared_info& info = *gInfo->shared_info;
 	if (info.graphics_memory == NULL || info.frame_buffer == 0)

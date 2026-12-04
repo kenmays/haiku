@@ -73,22 +73,13 @@ buffer, and retires the legacy sprite before freeing its current scanout
 buffer. The cursor allocation is kernel-owned (not user-freeable) and is
 tracked separately.
 
-The kernel `INTEL_FREE_GRAPHICS_MEMORY` path currently validates allocation
-ownership and the caller's team, then frees the GART range. It does not itself
-validate display-plane references. A naive kernel-side read of the shared
-plane records would be racy: those records are protected by the accelerant's
-benaphore, and a normal release ioctl can be issued while that same lock is
-already held. Re-acquiring it in the ioctl would deadlock; reading it without
-serialization would not establish safe retirement.
-
-Do not paper over this with an unlocked shared-state scan. The remaining
-hardening item is a kernel-owned display-reference/pin contract (or equivalent
-lifetime token) whose acquire/release transitions are serialized with plane
-arming and retirement, and whose count is checked atomically by the kernel
-free path. Until that contract exists, the supported Haswell overlay release
-API is reference-safe, but the kernel free ioctl is not independently
-protected against a caller that bypasses that API. This is an explicit
-remaining gap, not a completed feature.
+The kernel `INTEL_FREE_GRAPHICS_MEMORY` path now checks a kernel-owned
+display-reference count under the same allocation-registry semaphore used by
+pin and unpin. It returns `B_BUSY` while any display plane retains the
+allocation. This avoids an unlocked scan of accelerant-shared plane records
+and does not reacquire the accelerant benaphore from inside the ioctl. See
+the kernel-owned reference section below for the transition and failure
+semantics.
 
 ## Kernel-owned display allocation references
 
@@ -113,6 +104,14 @@ The kernel-owned cursor allocation is not user-freeable; device teardown now
 also retains the GGTT mapping if the shared cursor state still says it is
 visible. This complements the per-allocation reference count without exposing
 kernel allocations to user pin ioctls.
+
+The Haswell cursor retirement path now drains the matching pipe's
+vblank semaphore before arming a disable, waits for that pipe's next vblank,
+and verifies the live cursor surface register is zero. This applies both to
+the single active cursor path and to hidden/no-buffer cleanup across active
+pipes. A timeout, missing pipe semaphore, or nonzero live surface is treated
+as failure; callers must not overwrite or release cursor backing memory on
+that result.
 
 HaswellDisplayReferenceTest covers multi-pipe reference accounting,
 unbalanced release, free eligibility, and overflow rejection. A host C++11

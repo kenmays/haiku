@@ -251,8 +251,12 @@ intel_haswell_cursor_restore(void)
 	haswell_cursor_registers registers;
 	pipe_index pipe;
 	status_t status = get_haswell_cursor_pipe(registers, pipe);
-	if (status == B_ENTRY_NOT_FOUND)
-		return B_OK;
+	if (status == B_ENTRY_NOT_FOUND) {
+		// A visible cursor cannot be reported as restored without a unique
+		// active pipe route. Keep the retirement-pending guard set so kernel
+		// teardown retains the backing allocation.
+		return B_ENTRY_NOT_FOUND;
+	}
 	if (status != B_OK)
 		return status;
 

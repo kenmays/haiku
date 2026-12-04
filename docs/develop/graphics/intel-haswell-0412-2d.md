@@ -1,5 +1,15 @@
 # Intel Haswell 8086:0412 2D/display driver work plan
 
+> **CPU-only 2D pivot (2026-12-04):** This plan predates the current implementation.
+> The HD 4600 2D engine now uses synchronous CPU framebuffer operations (copy,
+> fill, invert, and spans); the BCS ring, completion page, and userspace BCS
+> sequence interface have been removed. If initialization detects a stale
+> enabled BCS ring, it stops further fetches where possible, pins the GGTT, and
+> refuses to initialize because old in-flight accesses cannot be authenticated.
+> CPU raster regression tests have been added. This change has not yet been
+> build-validated or hardware-validated; earlier BCS sections below are historical.
+
+
 Status: initial hardening branch; not a claim of completed Haswell overlay support or a tested full driver.
 
 ## Hardware identity

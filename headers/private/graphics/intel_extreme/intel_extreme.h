@@ -757,6 +757,12 @@ struct intel_brightness_legacy {
 
 // ring buffer
 #define INTEL_PRIMARY_RING_BUFFER		0x02030
+// Read-only detection/containment of a stale Haswell BCS ring at driver init.
+#define INTEL_BLITTER_RING_BUFFER		0x22030
+#define INTEL_BCS_MI_MODE				0x2209c
+#define INTEL_BCS_MI_MODE_STOP_RING		(1 << 8)
+#define INTEL_BCS_MI_MODE_RING_IDLE		(1 << 9)
+#define INTEL_BCS_MI_MODE_STOP_RING_MASK	(1 << 24)
 
 #define INTEL_SECONDARY_RING_BUFFER_0	0x02100
 #define INTEL_SECONDARY_RING_BUFFER_1	0x02110

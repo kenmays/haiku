@@ -730,48 +730,24 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 	if (status != B_OK)
 		return status;
 
-	// Haswell's current BCS command set accesses only three allocations:
-	// the command ring (read by BCS), the completion page (written by
-	// MI_FLUSH_DW), and the active linear framebuffer (BLT source/destination).
-	// The mode-setting path holds engine_lock across framebuffer replacement,
-	// so this snapshot cannot race a framebuffer base change.
-	intel_shared_info& shared = *info.shared_info;
-	addr_t ringBase = (addr_t)shared.blitter_ring_buffer.base;
-	uint32 syncOffset = shared.blitter_sync_page_offset;
-	bool syncOffsetValid = shared.graphics_memory != NULL
-		&& shared.graphics_memory_size >= 16
-		&& syncOffset <= shared.graphics_memory_size - 16
-		&& (addr_t)syncOffset <= (addr_t)-1 - info.aperture_base;
-	addr_t syncBase = syncOffsetValid
-		? info.aperture_base + syncOffset : 0;
-	addr_t frameBufferBase = (addr_t)shared.frame_buffer;
-
-	intel_bcs_allocation* ringAllocation
-		= find_bcs_allocation(info, ringBase);
-	intel_bcs_allocation* syncAllocation
-		= find_bcs_allocation(info, syncBase);
-	intel_bcs_allocation* frameBufferAllocation = frameBufferBase != 0
-		? find_bcs_allocation(info, frameBufferBase) : NULL;
-
-	// Missing registry entries mean the kernel cannot prove the lifetime of
-	// a resource the BCS stream may access. Fail publication closed instead
-	// of silently reverting to incomplete accounting.
-	if (ringBase == 0 || !syncOffsetValid || syncBase == 0
-		|| ringAllocation == NULL || syncAllocation == NULL
-		|| (frameBufferBase != 0 && frameBufferAllocation == NULL)) {
+	// The command stream can reference any live GGTT allocation, not only
+	// the current framebuffer. Conservatively stamp the entire allocation
+	// registry so a later free cannot recycle a source/destination buffer
+	// that was named by a BCS packet. This deliberately trades prompt
+	// reclamation for a simple, fail-closed lifetime guarantee.
+	if (info.bcs_allocations == NULL) {
 		release_sem(info.bcs_allocation_lock);
 		return B_BAD_DATA;
 	}
 
-	ringAllocation->last_use_sequence = sequence;
-	syncAllocation->last_use_sequence = sequence;
-	if (frameBufferAllocation != NULL)
-		frameBufferAllocation->last_use_sequence = sequence;
+	for (intel_bcs_allocation* allocation = info.bcs_allocations;
+			allocation != NULL; allocation = allocation->next) {
+		allocation->last_use_sequence = sequence;
+	}
 
 	release_sem(info.bcs_allocation_lock);
 	return B_OK;
 }
-
 
 status_t
 get_bcs_allocation_retirement_sequence(intel_info& info, addr_t base,

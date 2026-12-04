@@ -87,6 +87,26 @@ drain_pending_cursor_vblank_notifications(void)
 
 
 static status_t
+drain_pipe_cursor_vblank_notifications(pipe_index pipe)
+{
+	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
+		return B_BAD_VALUE;
+
+	sem_id sem = gInfo->shared_info->haswell_pipe_vblank_sem[
+		pipe - INTEL_PIPE_A];
+	if (sem < B_OK)
+		return B_NO_INIT;
+
+	while (true) {
+		status_t status = acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 0);
+		if (status == B_OK || status == B_INTERRUPTED)
+			continue;
+		return status == B_TIMED_OUT ? B_OK : status;
+	}
+}
+
+
+static status_t
 haswell_cursor_disable_all_active_pipes(bool waitForLatch)
 {
 	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
@@ -98,6 +118,13 @@ haswell_cursor_disable_all_active_pipes(bool waitForLatch)
 		if (!haswell_cursor_get_registers((uint32)pipe->Index(),
 				registers))
 			return B_NOT_SUPPORTED;
+
+		if (waitForLatch) {
+			status_t status = drain_pipe_cursor_vblank_notifications(
+				(pipe_index)pipe->Index());
+			if (status != B_OK)
+				return status;
+		}
 
 		uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;
 		uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;

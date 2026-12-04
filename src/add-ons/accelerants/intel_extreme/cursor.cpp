@@ -483,8 +483,13 @@ intel_move_cursor(uint16 _x, uint16 _y)
 		Autolock locker(gInfo->shared_info->accelerant_lock);
 		gInfo->shared_info->cursor_x = _x;
 		gInfo->shared_info->cursor_y = _y;
-		if (gInfo->shared_info->cursor_visible)
-			(void)intel_haswell_cursor_restore();
+		if (gInfo->shared_info->cursor_visible) {
+			status_t status = intel_haswell_cursor_restore();
+			if (status != B_OK) {
+				ERROR("%s: Unable to move Haswell cursor (%" B_PRId32
+					")\n", __func__, status);
+			}
+		}
 		return;
 	}
 

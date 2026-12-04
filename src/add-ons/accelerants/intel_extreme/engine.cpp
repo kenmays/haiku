@@ -31,8 +31,8 @@
 
 static engine_token sEngineToken = {1, 0 /*B_2D_ACCELERATION*/, NULL};
 
-static bool cpu_framebuffer_is_valid(uint8** _frameBuffer,
-	uint32* _bytesPerPixel);
+static bool cpu_framebuffer_is_valid(uint8** _frameBuffer = NULL,
+	uint32* _bytesPerPixel = NULL);
 static haswell_blt_surface current_haswell_blt_surface();
 
 
@@ -75,69 +75,18 @@ QueueCommands::~QueueCommands()
 	if (!fLockAcquired)
 		return;
 
-	bool isBlitterRing
-		= &fRingBuffer == &gInfo->shared_info->blitter_ring_buffer;
-	intel_shared_info& info = *gInfo->shared_info;
-	if (isBlitterRing && info.blitter_ring_failed)
-		fFailed = true;
-
-	if (!fFailed && isBlitterRing && fFenceSequence == 0) {
-		// Every visible BCS tail must end with its own QWord completion record.
-		// Do not rely on a later ReleaseEngine call: a client can exit
-		// after publishing this batch's tail.
-		uint64 sequence = info.blitter_sync_sequence + 1;
-		if (sequence == 0) {
-			fFailed = true;
-		} else {
-			mi_flush_dw_qword_command fence(
-				info.blitter_sync_page_offset, sequence);
-			Put(fence, sizeof(fence));
-			if (!fFailed) {
-				fFenceSequence = sequence;
-				info.blitter_sync_sequence = sequence;
-			}
-		}
-	}
-
 	if (!fFailed) {
 		if (fRingBuffer.position & 0x07)
 			Write(COMMAND_NOOP);
 
-		// Flush command writes before the kernel records their lifetime and
-		// before the hardware is given the new tail.
-		int32 flush = 0;
-		atomic_add(&flush, 0);
-
-		// Publish the completion target before exposing the tail. If the
-		// process dies between these operations, teardown waits for a fence
-		// that never executes and pins the aperture instead of freeing live
-		// GPU memory. If publication fails, no new commands reach hardware.
-		if (isBlitterRing && fFenceSequence != 0) {
-			intel_publish_bcs_sequence publish;
-			publish.magic = INTEL_PRIVATE_DATA_MAGIC;
-			publish.sequence = fFenceSequence;
-			bool fencePublished = ioctl(gInfo->device,
-				INTEL_PUBLISH_BCS_SEQUENCE, &publish, sizeof(publish)) == B_OK;
-			if (!fencePublished)
-				fFailed = true;
-		}
-	}
-
-	if (!fFailed) {
+		// Ensure CPU command writes are visible before publishing the tail.
+		int32 memoryBarrier = 0;
+		atomic_add(&memoryBarrier, 0);
 		write32(fRingBuffer.register_base + RING_BUFFER_TAIL,
 			fRingBuffer.position);
 	} else {
-		// No tail was published, so this batch is not visible to the GPU.
 		fRingBuffer.position = fOriginalPosition;
 		fRingBuffer.space_left = fOriginalSpaceLeft;
-		if (isBlitterRing) {
-			info.blitter_ring_failed = true;
-			uint32 control = fRingBuffer.register_base
-				+ RING_BUFFER_CONTROL;
-			write32(control, 0);
-			(void)read32(control);
-			ERROR("unable to publish a safe BCS batch; ring disabled\n");
-		}
 	}
 
 	release_lock(&fRingBuffer.lock);
@@ -334,22 +283,9 @@ static ring_buffer*
 get_2d_ring_buffer()
 {
 	intel_shared_info& info = *gInfo->shared_info;
-	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
-		ring_buffer& blitter = info.blitter_ring_buffer;
-		if (blitter.base == NULL || blitter.size == 0
-			|| !info.blitter_sync_page_allocated
-			|| info.blitter_ring_failed
-			|| info.graphics_memory == NULL
-			|| info.blitter_sync_page_offset == 0
-			// The QWord post-sync destination must be aligned and have
-			// address bit 5 clear on Haswell.
-			|| !intel_haswell_bcs_fence_address_valid(
-				info.blitter_sync_page_offset)
-			|| info.graphics_memory_size < 8
-			|| info.blitter_sync_page_offset > info.graphics_memory_size - 8)
-			return NULL;
-		return &blitter;
-	}
+	// HD 4600's 2D path does not submit BCS commands.
+	if (info.device_type.InGroup(INTEL_GROUP_HAS))
+		return NULL;
 
 	return &info.primary_ring_buffer;
 }
@@ -403,138 +339,6 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 		return B_ERROR;
 
 	*_engineToken = &sEngineToken;
-	return B_OK;
-}
-
-
-static void disable_haswell_blitter(ring_buffer& ring);
-
-
-// Submit a single Haswell BCS QWord post-sync completion record.
-static status_t
-submit_haswell_sync_fence(uint64* _sequence)
-{
-	intel_shared_info& info = *gInfo->shared_info;
-	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
-		return B_NOT_SUPPORTED;
-
-	ring_buffer* ring = get_2d_ring_buffer();
-	if (ring == NULL)
-		return B_NOT_SUPPORTED;
-
-	uint64 sequence = 0;
-	bool queued = false;
-	{
-		QueueCommands queue(*ring);
-		if (queue.IsValid()) {
-			sequence = info.blitter_sync_sequence + 1;
-			if (sequence != 0) {
-				// One MI_FLUSH_DW writes the entire sequence as a QWord.
-				// The hardware completion record cannot expose a half-updated
-				// sequence to the kernel waiter.
-				mi_flush_dw_qword_command fence(
-					info.blitter_sync_page_offset, sequence);
-				queue.Put(fence, sizeof(fence));
-				queued = queue.IsValid();
-				if (queued)
-					queue.SetHaswellFenceSequence(sequence);
-			}
-
-			if (queued) {
-				// Publish the sequence while still holding the same lock
-				// that protects the BCS ring, before readers can snapshot it.
-				info.blitter_sync_sequence = sequence;
-			}
-		}
-	}
-
-	if (!queued) {
-		disable_haswell_blitter(*ring);
-		return B_ERROR;
-	}
-
-	// QueueCommands publishes the sequence before releasing the ring lock.
-	if (info.blitter_ring_failed)
-		return B_ERROR;
-
-	if (_sequence != NULL)
-		*_sequence = sequence;
-	return B_OK;
-}
-
-
-static void
-disable_haswell_blitter(ring_buffer& ring)
-{
-	intel_shared_info& info = *gInfo->shared_info;
-	// Block new QueueCommands owners before waiting for the current owner to
-	// release the ring lock.
-	info.blitter_ring_failed = true;
-	if (acquire_lock(&ring.lock) != B_OK)
-		return;
-
-	// Fail closed instead of allowing later submissions to reuse a ring
-	// whose completion record did not advance.
-	uint32 control = ring.register_base + RING_BUFFER_CONTROL;
-	write32(control, 0);
-	(void)read32(control);
-	release_lock(&ring.lock);
-}
-
-
-// Read the hardware-written QWord without requiring an aligned 64-bit CPU
-// load. MI_FLUSH_DW performs one QWord post-sync store, so high/low/high
-// sampling detects an update that crosses the two 32-bit CPU reads.
-static uint64
-read_haswell_sync_value(const intel_shared_info& info)
-{
-	volatile const uint32* words = (volatile const uint32*)(
-		info.graphics_memory + info.blitter_sync_page_offset);
-	uint32 highBefore;
-	uint32 low;
-	uint32 highAfter;
-	uint64 value;
-	do {
-		highBefore = words[1];
-		low = words[0];
-		highAfter = words[1];
-	} while (!intel_haswell_bcs_sync_value_sample(highBefore, low,
-		highAfter, &value));
-
-	return value;
-}
-
-
-static status_t
-wait_for_haswell_sync_fence(uint64 sequence)
-{
-	intel_shared_info& info = *gInfo->shared_info;
-	ring_buffer* ring = get_2d_ring_buffer();
-	if (ring == NULL)
-		return B_NOT_SUPPORTED;
-	if (sequence == 0)
-		return B_OK;
-
-	// Snapshot the highest sequence that has actually been queued.
-	if (acquire_lock(&ring->lock) != B_OK)
-		return B_ERROR;
-	uint64 submitted = info.blitter_sync_sequence;
-	release_lock(&ring->lock);
-	if (sequence > submitted)
-		return B_BAD_VALUE;
-
-	bigtime_t start = system_time();
-	uint64 completed;
-	while ((completed = read_haswell_sync_value(info)) < sequence) {
-		if (system_time() > start + 1000000LL) {
-			ERROR("BCS sync fence timed out: wanted %" B_PRIu64
-				", completed %" B_PRIu64 "\n", sequence, completed);
-			disable_haswell_blitter(*ring);
-			return B_TIMED_OUT;
-		}
-		spin(10);
-	}
-
 	return B_OK;
 }
 

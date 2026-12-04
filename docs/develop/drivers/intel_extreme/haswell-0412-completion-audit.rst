@@ -1605,3 +1605,27 @@ kernel-only; (5) implement immutable BCS submit and fence publication; (6)
 run multi-team, process-exit, mapping-revoke, allocation-free, and physical
 HD 4600 tests. This supersedes any suggestion that simply mapping the whole
 aperture into user space, or cloning the kernel aperture area, is acceptable.
+
+
+HD 4600 owner-team exit notification investigation
+-------------------------------------------------
+
+Haiku has an internal team watcher mechanism:
+
+* ``headers/private/kernel/team.h`` declares ``start_watching_team(team_id, hook, data)`` and ``stop_watching_team(team_id, hook, data)``.
+* ``src/system/kernel/team.cpp`` registers a watcher against a live ``Team`` and invokes its callback from ``team_delete_team()`` before the team's address space is removed.
+* Registration can fail with ``B_BAD_TEAM_ID`` if the team is already dying. Registration must be coordinated with allocation publication so an allocation is never left untracked.
+* The callback is invoked while ``team_delete_team()`` still holds its ``TeamLocker``. It must not perform operations that can recursively acquire the team lock, wait on a blocking driver semaphore, or otherwise perform unbounded teardown work. A callback that simply takes the allocation lock and calls into VM teardown is not safe without a lock-order proof.
+* The watcher declarations are in a private kernel header and are not present in ``headers/os/drivers/KernelExport.h``. The Intel driver must not include the private header and assume those symbols are linkable from a loadable driver. A driver-facing kernel export or narrow lifecycle service is needed.
+
+The watcher callback timing is useful, but it does not by itself solve safe allocation reclamation. The callback's lock context and the team address-space teardown ordering must be reconciled with area deletion and mapping revocation. Do not add a callback that frees GART allocations or deletes user areas until that ordering is explicitly supported and tested.
+
+Next kernel integration step:
+
+1. Define a small driver-facing team-exit registration API with explicit callback context and documented callback lock constraints, or add a kernel-managed owner-resource object that performs revocation at a safe point.
+2. Ensure registration and allocation publication are atomic with respect to team exit; unwind the GART allocation if registration fails.
+3. At owner exit, revoke all allocation aliases before the team's address space disappears, then wait for or pin outstanding BCS references before returning the GGTT range to the allocator.
+4. On explicit free, unregister or decrement the owner's watch state only after all mappings are revoked and the GPU retirement fence is complete.
+5. Test races between allocation/watch registration, team exit, explicit free, BCS submit, and device teardown.
+
+Until the kernel-facing lifecycle API and lock ordering are implemented, the existing HD 4600 policy remains fail-closed: user allocations surviving device teardown pin the aperture. This is intentional safety behavior, not a complete owner-exit cleanup implementation.

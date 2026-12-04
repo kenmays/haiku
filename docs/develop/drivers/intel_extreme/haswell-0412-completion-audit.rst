@@ -1060,3 +1060,30 @@ power policy are implemented in source. Kernel system suspend/resume,
 runtime power management, GT RC6/RPS, and GPU hang recovery remain
 unimplemented. No build, test, or physical sleep/wake validation is claimed
 by this audit update.
+
+Haiku legacy driver power-hook API verification - 2026-12-03
+-------------------------------------------------------------
+
+The power-event integration prerequisite was checked against Haiku's public
+``headers/os/drivers/Drivers.h`` definition of ``device_hooks`` and the
+``B_CUR_DRIVER_API_VERSION`` declaration. The legacy hook structure contains
+open, close, free, control, read, write, select, deselect, readv, and writev
+callbacks. It defines no suspend, resume, runtime-idle, or device-power-state
+callback. The intel_extreme driver's ``gDeviceHooks`` initializes its optional
+select/vector entries to NULL and has no private power-event registration.
+
+This confirms a boundary in the legacy driver interface, not proof that no
+other kernel subsystem could ever provide a power notification. Before driver
+implementation, the Haiku kernel/PCI/ACPI owners must identify an existing
+system-wide notification with guaranteed callback ordering and lifetime, or
+introduce a documented API. The driver must not repurpose ``device_control``
+for an unsolicited callback, poll ACPI state from the accelerant, or infer
+system suspend from a DPMS request: none provides a reliable ordering point
+against PCI power loss, interrupt shutdown, or device removal.
+
+Implementation decision: no speculative suspend/resume callback was added to
+``device_hooks`` and no userspace-only workaround was added. The next code
+change belongs at the OS power-event boundary; once its contract is established,
+the Haswell driver can register and implement the bounded BCS/display quiesce
+and restore protocol documented above. This is an intentional safety stop,
+not a claim that system power management is complete.

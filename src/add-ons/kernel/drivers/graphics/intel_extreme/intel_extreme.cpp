@@ -812,7 +812,7 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 		|| !syncOffsetValid || syncBase == 0 || ringAllocation == NULL
 		|| syncAllocation == NULL
 		|| ringAllocation->size < shared.blitter_ring_buffer.size
-		|| syncAllocation->size < 16
+		|| syncAllocation->size < 8
 		|| !frameBufferOffsetValid
 		|| (frameBufferBase != 0 && (frameBufferAllocation == NULL
 			|| frameBufferRequired > frameBufferAllocation->size))) {

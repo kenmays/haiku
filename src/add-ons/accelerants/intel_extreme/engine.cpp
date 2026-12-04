@@ -15,6 +15,7 @@
 #include "accelerant_protos.h"
 #include "commands.h"
 #include "haswell_blt_validation.h"
+#include "haswell_cpu_raster.h"
 
 
 #undef TRACE
@@ -519,38 +520,12 @@ cpu_blit(const blit_params& params)
 {
 	uint8* frameBuffer;
 	uint32 bytesPerPixel;
-	if (!cpu_framebuffer_is_valid(&frameBuffer, &bytesPerPixel)
-		|| !haswell_blt_copy_is_valid(current_haswell_blt_surface(),
-			params.src_left, params.src_top, params.dest_left, params.dest_top,
-			params.width, params.height)) {
+	if (!cpu_framebuffer_is_valid(&frameBuffer, &bytesPerPixel))
 		return;
-	}
 
-	uint32 rowBytes = ((uint32)params.width + 1) * bytesPerPixel;
-	uint32 rows = (uint32)params.height + 1;
-	uint8* source = frameBuffer + (uint32)params.src_top
-		* gInfo->shared_info->bytes_per_row
-		+ (uint32)params.src_left * bytesPerPixel;
-	uint8* destination = frameBuffer + (uint32)params.dest_top
-		* gInfo->shared_info->bytes_per_row
-		+ (uint32)params.dest_left * bytesPerPixel;
-
-	// memmove handles horizontal overlap within each row. Reverse row order
-	// when moving a rectangle downward over itself, just like 2D memmove.
-	int32 row = 0;
-	int32 end = (int32)rows;
-	int32 step = 1;
-	if (params.dest_top > params.src_top
-		&& params.dest_top < (uint32)params.src_top + rows) {
-		row = (int32)rows - 1;
-		end = -1;
-		step = -1;
-	}
-
-	for (; row != end; row += step) {
-		memmove(destination + row * gInfo->shared_info->bytes_per_row,
-			source + row * gInfo->shared_info->bytes_per_row, rowBytes);
-	}
+	(void)haswell_cpu_blit_rect(current_haswell_blt_surface(), frameBuffer,
+		bytesPerPixel, params.src_left, params.src_top, params.dest_left,
+		params.dest_top, params.width, params.height);
 }
 
 
@@ -559,34 +534,13 @@ cpu_fill(const fill_rect_params& rect, uint32 color, bool invert)
 {
 	uint8* frameBuffer;
 	uint32 bytesPerPixel;
-	if (!cpu_framebuffer_is_valid(&frameBuffer, &bytesPerPixel)
-		|| !haswell_blt_rectangle_is_valid(current_haswell_blt_surface(),
-			rect.left, rect.top, rect.right, rect.bottom)) {
+	if (!cpu_framebuffer_is_valid(&frameBuffer, &bytesPerPixel))
 		return;
-	}
 
-	uint8* row = frameBuffer + (uint32)rect.top
-		* gInfo->shared_info->bytes_per_row
-		+ (uint32)rect.left * bytesPerPixel;
-	uint32 width = (uint32)rect.right - rect.left + 1;
-	for (uint32 y = rect.top; y <= rect.bottom; y++) {
-		if (bytesPerPixel == 1) {
-			uint8* pixel = (uint8*)row;
-			for (uint32 x = 0; x < width; x++)
-				pixel[x] = invert ? (uint8)~pixel[x] : (uint8)color;
-		} else if (bytesPerPixel == 2) {
-			uint16* pixel = (uint16*)row;
-			for (uint32 x = 0; x < width; x++)
-				pixel[x] = invert ? (uint16)~pixel[x] : (uint16)color;
-		} else {
-			uint32* pixel = (uint32*)row;
-			for (uint32 x = 0; x < width; x++)
-				pixel[x] = invert ? ~pixel[x] : color;
-		}
-		row += gInfo->shared_info->bytes_per_row;
-	}
+	(void)haswell_cpu_fill_rect(current_haswell_blt_surface(), frameBuffer,
+		bytesPerPixel, rect.left, rect.top, rect.right, rect.bottom, color,
+		invert);
 }
-
 
 static void
 cpu_fill_span(uint16 top, uint16 left, uint16 right, uint32 color)

@@ -1337,6 +1337,32 @@ static bool haswell_bcs_completion_confirmed(const intel_info& info,
 // is ending, so the accelerant's engine_lock is deliberately not touched here.
 // Snapshot once and wait for that exact submission boundary while the GGTT
 // completion page is still mapped; timeout leaves the entire aperture pinned.
+// Stop the Haswell BCS parser using its documented Stop Ring handshake.
+// This only establishes parser/ring idleness; it is never used as a substitute
+// for the MI_FLUSH_DW completion record when deciding whether memory is safe.
+static bool
+stop_haswell_bcs_ring(const intel_info& info)
+{
+	// MI_MODE uses upper-half write masks. Set only Stop Ring (bit 8);
+	// Ring Idle (bit 9) is read-only and must not be written.
+	write32(info, INTEL_BCS_MI_MODE,
+		INTEL_BCS_MI_MODE_STOP_RING_MASK | INTEL_BCS_MI_MODE_STOP_RING);
+	(void)read32(info, INTEL_BCS_MI_MODE);
+
+	bigtime_t deadline = system_time() + 1000000;
+	while (system_time() < deadline) {
+		if ((read32(info, INTEL_BCS_MI_MODE)
+				& INTEL_BCS_MI_MODE_RING_IDLE) != 0) {
+			return true;
+		}
+		snooze(50);
+	}
+
+	return (read32(info, INTEL_BCS_MI_MODE)
+		& INTEL_BCS_MI_MODE_RING_IDLE) != 0;
+}
+
+
 static bool
 wait_for_haswell_bcs_completion(const intel_info& info)
 {
@@ -1490,6 +1516,17 @@ intel_extreme_uninit(intel_info &info)
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)
 		&& info.shared_info->blitter_ring_buffer.register_base != 0) {
 		bool completed = wait_for_haswell_bcs_completion(info);
+		bool ringIdle = stop_haswell_bcs_ring(info);
+		if (!ringIdle) {
+			ERROR("Haswell BCS parser did not report Ring Idle after Stop Ring; "
+				"leaving ring enabled and pinning GGTT aperture and mappings\n");
+			info.aperture_pinned = true;
+			return;
+		}
+
+		// Stop Ring + Ring Idle proves the parser is quiescent. Disable the
+		// ring only after that handshake; completion still independently
+		// decides whether any referenced GGTT allocation may be recycled.
 		uint32 control = INTEL_BLITTER_RING_BUFFER + RING_BUFFER_CONTROL;
 		write32(info, control, 0);
 		uint32 controlReadback = read32(info, control);
@@ -1497,8 +1534,9 @@ intel_extreme_uninit(intel_info &info)
 			= (controlReadback & INTEL_RING_BUFFER_ENABLED) == 0;
 		if (!completed || !ringDisabled) {
 			ERROR("Haswell BCS teardown is not proven safe (completion=%d, "
-				"ringDisabled=%d); pinning GGTT aperture and shared/register "
-				"areas until reset or power-cycle\n", completed, ringDisabled);
+				"ringIdle=%d, ringDisabled=%d); pinning GGTT aperture and "
+				"shared/register areas until reset or power-cycle\n",
+				completed, ringIdle, ringDisabled);
 			info.aperture_pinned = true;
 			return;
 		}

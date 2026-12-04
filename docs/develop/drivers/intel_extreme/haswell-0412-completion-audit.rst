@@ -932,10 +932,12 @@ section would introduce recursive-lock ambiguity. The gate prevents the
 modeset from disabling a pipe underneath an extension-owned fetch while
 preserving the allocation reference on every uncertain path.
 
-The gate covers ``intel_set_display_mode`` only. DPMS transitions, suspend,
-accelerant clone teardown, kernel device teardown, and power-well shutdown still
-need a unified lifecycle protocol and hardware validation. No claim of complete
-shutdown ordering is made.
+The modeset gate covers ``intel_set_display_mode``. DPMS-off now applies
+the same sprite-ownership guard, and the DPMS path releases only the driver's
+global display-well request after all known pipes are confirmed disabled.
+System suspend/resume, accelerant clone teardown, and full kernel device
+teardown still need a unified lifecycle protocol and physical hardware
+validation. No claim of complete system power-management coverage is made.
 
 DPMS-off exclusion for pipe-qualified sprites - 2026-12-03
 ----------------------------------------------------------

@@ -738,9 +738,10 @@ intel_update_display_reference(intel_info& info, addr_t base, bool acquire)
 		link = &(*link)->next;
 	intel_graphics_allocation* allocation = *link;
 	if (allocation == NULL || !allocation->user_freeable
-		|| (acquire && allocation->owner_exited)
-		|| (!allocation->owner_exited
-			&& allocation->owner_team != threadInfo.team)) {
+		|| (acquire && !haswell_display_reference_can_acquire(
+			allocation->owner_exited))
+		|| (!haswell_display_reference_can_release(allocation->owner_exited,
+			allocation->owner_team, threadInfo.team))) {
 		status = B_NOT_ALLOWED;
 	} else if (acquire) {
 		status = haswell_display_reference_acquire(
@@ -748,8 +749,8 @@ intel_update_display_reference(intel_info& info, addr_t base, bool acquire)
 	} else if (!haswell_display_reference_release(
 			allocation->display_references)) {
 		status = B_BAD_VALUE;
-	} else if (allocation->owner_exited
-		&& allocation->display_references == 0) {
+	} else if (haswell_display_reference_owner_can_reclaim(
+			allocation->owner_exited, allocation->display_references)) {
 		// A dead owner cannot issue FREE. The last authenticated display
 		// retirement therefore performs deferred reclamation.
 		status = gGART->free_memory(info.aperture, allocation->base);

@@ -74,9 +74,9 @@ main()
 	CHECK("upward copy preserves source row",
 		pixels[0] == 10 && pixels[1] == 11 && pixels[2] == 12
 			&& pixels[3] == 13);
-	CHECK("upward copy leaves following row intact",
-		pixels[8] == 10 && pixels[9] == 11 && pixels[10] == 12
-			&& pixels[11] == 13);
+	CHECK("upward copy copies the second source row",
+		pixels[8] == 20 && pixels[9] == 21 && pixels[10] == 22
+			&& pixels[11] == 23);
 
 	// Leftward horizontal overlap and diagonal downward/right overlap must
 	// both preserve the original source bytes.

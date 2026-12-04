@@ -124,17 +124,17 @@ struct mi_flush_dw_qword_command : command {
 	mi_flush_dw_qword_command(uint32 destination, uint64 value)
 	{
 		// Haswell PRM Vol. 2b, MI_FLUSH_DW (BlitterCS):
-		// Post-Sync Operation = Write Immediate Data; QWord length = 3.
+		// Post-Sync Operation = Write Immediate Data; QWord length = 2 (four DWords total).
 		// Destination must be QWord-aligned, with address bit 5 clear.
-		opcode = 0x13004003;
+		opcode = 0x13004002;
 		address = (destination & 0xfffffff8) | (1 << 2);
 		data_low = (uint32)value;
 		data_high = (uint32)(value >> 32);
 	}
 };
 
-static_assert(sizeof(mi_flush_dw_qword_command) == 5 * sizeof(uint32),
-	"Haswell MI_FLUSH_DW QWord fence must be exactly five DWords");
+static_assert(sizeof(mi_flush_dw_qword_command) == 4 * sizeof(uint32),
+	"Haswell MI_FLUSH_DW QWord fence must be exactly four DWords");
 
 struct xy_setup_mono_pattern_command : xy_command {
 	uint32	background_color;

@@ -653,18 +653,29 @@ intel_uninit_accelerant(void)
 	if (!gInfo->is_clone) {
 		intel_shared_info &info = *gInfo->shared_info;
 		if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
-			Autolock locker(info.accelerant_lock);
-			status_t cursorStatus = intel_haswell_cursor_retire();
-			if (cursorStatus != B_OK) {
-				ERROR("%s: Haswell cursor teardown could not confirm disable (%"
-					B_PRId32 ")\\n", __func__, cursorStatus);
-			}
-			status_t spriteStatus = intel_haswell_sprite_retire();
-			if (spriteStatus != B_OK) {
-				// Do not release a possibly scanned-out sprite allocation.
-				// The retirement path leaves it pinned on uncertain completion.
-				ERROR("%s: Haswell sprite teardown left pinned state (%" B_PRId32 ")\n",
-					__func__, spriteStatus);
+			// Keep the RAII lock object in a narrower scope than lock teardown.
+			// uninit_lock() below destroys the lock; its Autolock must already
+			// have released it before that point.
+			{
+				Autolock locker(info.accelerant_lock);
+				if (!locker.IsLocked()) {
+					ERROR("%s: unable to acquire accelerant lock for Haswell "
+						"plane retirement; display allocations remain pinned\\n",
+						__func__);
+				} else {
+					status_t cursorStatus = intel_haswell_cursor_retire();
+					if (cursorStatus != B_OK) {
+						ERROR("%s: Haswell cursor teardown could not confirm "
+							"disable (%" B_PRId32 ")\\n", __func__, cursorStatus);
+					}
+					status_t spriteStatus = intel_haswell_sprite_retire();
+					if (spriteStatus != B_OK) {
+						// Do not release a possibly scanned-out sprite allocation.
+						// The retirement path leaves it pinned on uncertain completion.
+						ERROR("%s: Haswell sprite teardown left pinned state (%"
+							B_PRId32 ")\\n", __func__, spriteStatus);
+					}
+				}
 			}
 		}
 

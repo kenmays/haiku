@@ -881,8 +881,11 @@ intel_extreme_init(intel_info &info)
 		return info.registers_area;
 	}
 
-	if (intel_is_hd4600(info) && !contain_stale_haswell_bcs(info))
+	if (intel_is_hd4600(info) && !contain_stale_haswell_bcs(info)) {
+		delete_sem(info.graphics_allocation_lock);
+		info.graphics_allocation_lock = B_BAD_SEM_ID;
 		return B_BUSY;
+	}
 
 	bool hasPCH = (info.pch_info != INTEL_PCH_NONE);
 

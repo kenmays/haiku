@@ -1336,7 +1336,8 @@ intel_extreme_uninit(intel_info &info)
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
 		bool spriteMemoryReferenced
 			= info.shared_info->haswell_sprite_buffer_base != 0
-			|| info.shared_info->cursor_visible;
+			|| info.shared_info->cursor_visible
+			|| info.shared_info->haswell_cursor_retirement_pending;
 		for (uint32 i = 0; i < 3; i++) {
 			const haswell_overlay_pipe_record& record
 				= info.shared_info->haswell_overlay_pipes[i];
@@ -1350,7 +1351,7 @@ intel_extreme_uninit(intel_info &info)
 			}
 		}
 		if (spriteMemoryReferenced) {
-			ERROR("Haswell sprite ownership remains at device teardown; "
+			ERROR("Haswell sprite/cursor ownership remains at device teardown; "
 				"pinning GGTT aperture and register/shared areas until "
 				"reset or power-cycle\n");
 			info.aperture_pinned = true;

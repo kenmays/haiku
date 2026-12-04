@@ -731,11 +731,29 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 		return status;
 
 	// The command stream can reference any live GGTT allocation, not only
-	// the current framebuffer. Conservatively stamp the entire allocation
-	// registry so a later free cannot recycle a source/destination buffer
-	// that was named by a BCS packet. This deliberately trades prompt
-	// reclamation for a simple, fail-closed lifetime guarantee.
-	if (info.bcs_allocations == NULL) {
+	// the current framebuffer. First prove that the ring and completion
+	// record themselves are still registered and in range, then conservatively
+	// stamp the entire registry so no possible source/destination allocation
+	// can be recycled before this sequence completes.
+	intel_shared_info& shared = *info.shared_info;
+	addr_t ringBase = (addr_t)shared.blitter_ring_buffer.base;
+	uint32 syncOffset = shared.blitter_sync_page_offset;
+	bool syncOffsetValid = shared.graphics_memory != NULL
+		&& shared.graphics_memory_size >= 16
+		&& syncOffset <= shared.graphics_memory_size - 16
+		&& (addr_t)syncOffset <= (addr_t)-1 - info.aperture_base;
+	addr_t syncBase = syncOffsetValid
+		? info.aperture_base + syncOffset : 0;
+	intel_bcs_allocation* ringAllocation
+		= find_bcs_allocation(info, ringBase);
+	intel_bcs_allocation* syncAllocation
+		= find_bcs_allocation(info, syncBase);
+
+	if (info.bcs_allocations == NULL || ringBase == 0
+		|| shared.blitter_ring_buffer.size == 0 || !syncOffsetValid
+		|| syncBase == 0 || ringAllocation == NULL || syncAllocation == NULL
+		|| ringAllocation->size < shared.blitter_ring_buffer.size
+		|| syncAllocation->size < 16) {
 		release_sem(info.bcs_allocation_lock);
 		return B_BAD_DATA;
 	}

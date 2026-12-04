@@ -1000,8 +1000,8 @@ intel_extreme_init(intel_info &info)
 		primary.offset = (addr_t)primary.base - info.aperture_base;
 	}
 
-	// Haswell's BCS is independent of the render command streamer.
-	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
+	// This BCS ring/fence path is qualified only for HD Graphics 4600.
+	if (intel_is_hd4600(info)) {
 		ring_buffer &blitter = info.shared_info->blitter_ring_buffer;
 		blitter.base = NULL;
 		blitter.register_base = 0;

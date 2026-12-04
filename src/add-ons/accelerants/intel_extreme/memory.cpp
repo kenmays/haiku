@@ -45,6 +45,37 @@ intel_free_memory_checked(addr_t base)
 }
 
 
+static status_t
+update_display_allocation_reference(uint32 operation, addr_t base)
+{
+	if (base == 0)
+		return B_BAD_VALUE;
+
+	intel_display_allocation_reference reference;
+	reference.magic = INTEL_PRIVATE_DATA_MAGIC;
+	reference.buffer_base = base;
+	if (ioctl(gInfo->device, operation, &reference, sizeof(reference)) < 0)
+		return errno;
+	return B_OK;
+}
+
+
+status_t
+intel_pin_display_allocation(addr_t base)
+{
+	return update_display_allocation_reference(INTEL_PIN_DISPLAY_ALLOCATION,
+		base);
+}
+
+
+status_t
+intel_unpin_display_allocation(addr_t base)
+{
+	return update_display_allocation_reference(INTEL_UNPIN_DISPLAY_ALLOCATION,
+		base);
+}
+
+
 void
 intel_free_memory(addr_t base)
 {

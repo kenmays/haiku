@@ -17,19 +17,17 @@
 #include "lock.h"
 
 
-struct intel_bcs_allocation {
+struct intel_graphics_allocation {
 	addr_t			base;
 	size_t			size;
-	uint64			last_use_sequence;
 	bool			user_freeable;
 	team_id			owner_team;
-	intel_bcs_allocation* next;
+	intel_graphics_allocation* next;
 };
 
 
 
-// This workstream's new BCS lifetime protocol is qualified only for the
-// desktop Haswell GT2 device marketed as Intel HD Graphics 4600.
+// Identify the supported desktop Haswell GT2 device, Intel HD Graphics 4600.
 static inline bool
 intel_is_hd4600(const intel_info& info)
 {
@@ -47,11 +45,8 @@ struct intel_info {
 	aperture_id		aperture;
 	// Keep GGTT backing pinned whenever device teardown cannot prove quiescence.
 	bool			aperture_pinned;
-	// Monotonic kernel-owned high-water mark for published BCS fences.
-	uint64			bcs_submitted_sequence;
-	bool			bcs_sequence_untrusted;
-	sem_id			bcs_allocation_lock;
-	intel_bcs_allocation* bcs_allocations;
+	sem_id			graphics_allocation_lock;
+	intel_graphics_allocation* graphics_allocations;
 
 	addr_t			registers;
 
@@ -102,10 +97,6 @@ find_reg(const intel_info& info, uint32 target)
 extern bool parse_vbt_from_bios(struct intel_shared_info* info);
 extern status_t intel_free_memory(intel_info& info, addr_t offset,
 	bool userRequest = false);
-extern status_t publish_bcs_allocation_use(intel_info& info,
-	uint64 sequence);
-extern status_t get_bcs_allocation_retirement_sequence(intel_info& info,
-	addr_t base, uint64* _sequence);
 extern status_t intel_allocate_memory(intel_info& info, size_t size,
 	size_t alignment, uint32 flags, addr_t* _offset,
 	phys_addr_t* _physicalBase = NULL, bool userFreeable = false);

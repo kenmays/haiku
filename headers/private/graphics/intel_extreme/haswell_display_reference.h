@@ -16,6 +16,31 @@ haswell_display_reference_can_free(uint32 references)
 }
 
 
+// A dead owner cannot submit new display pins. Existing pins remain valid
+// until their corresponding display transactions prove retirement.
+inline bool
+haswell_display_reference_can_acquire(bool ownerExited)
+{
+	return !ownerExited;
+}
+
+
+inline bool
+haswell_display_reference_can_release(bool ownerExited, int32 ownerTeam,
+	int32 currentTeam)
+{
+	return ownerExited || ownerTeam == currentTeam;
+}
+
+
+inline bool
+haswell_display_reference_owner_can_reclaim(bool ownerExited,
+	uint32 references)
+{
+	return ownerExited && references == 0;
+}
+
+
 inline bool
 haswell_display_reference_acquire(uint32& references)
 {

@@ -426,8 +426,15 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 
 		case INTEL_PUBLISH_BCS_SEQUENCE:
 		{
-			if (bufferLength < sizeof(intel_publish_bcs_sequence))
+			if (bufferLength < sizeof(intel_publish_bcs_sequence)) {
+				// The ring tail may already be visible when publication is
+				// attempted. A truncated request therefore makes the sequence
+				// stream untrustworthy just like a failed user copy.
+				mutex_lock(&gLock);
+				info->bcs_sequence_untrusted = true;
+				mutex_unlock(&gLock);
 				return B_BAD_VALUE;
+			}
 
 			intel_publish_bcs_sequence publish;
 			if (user_memcpy(&publish, buffer, sizeof(publish)) < B_OK) {

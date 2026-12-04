@@ -303,9 +303,9 @@ wait_for_haswell_bcs_retirement(intel_info& info, addr_t base)
 	bigtime_t deadline = system_time() + 1000000;
 
 	while (system_time() < deadline) {
-		uint32 highBefore = words[2];
+		uint32 highBefore = words[1];
 		uint32 low = words[0];
-		uint32 highAfter = words[2];
+		uint32 highAfter = words[1];
 		if (highBefore == highAfter) {
 			uint64 completed = ((uint64)highAfter << 32) | low;
 			if (completed >= target)

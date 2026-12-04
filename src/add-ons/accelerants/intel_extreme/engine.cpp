@@ -474,10 +474,9 @@ disable_haswell_blitter(ring_buffer& ring)
 }
 
 
-// Read the two hardware-written DWORD slots without a 64-bit CPU load.
-// The BCS writes low first and high second. If a sample crosses a high-DWORD
-// update, retry; if high is still old, the new low value is a conservative
-// (not-yet-complete) value during rollover.
+// Read the hardware-written QWord without requiring an aligned 64-bit CPU
+// load. MI_FLUSH_DW performs one QWord post-sync store, so high/low/high
+// sampling detects an update that crosses the two 32-bit CPU reads.
 static uint64
 read_haswell_sync_value(const intel_shared_info& info)
 {

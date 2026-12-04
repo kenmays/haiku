@@ -1550,3 +1550,58 @@ aperture CPU pointer contract is not proven valid, and kernel-owned BCS
 submission cannot safely be layered on top of it. It also warrants a separate
 regression review of existing framebuffer/cursor/overlay CPU mappings before
 further acceleration features are enabled.
+
+
+HD 4600 mapping design refinement: per-allocation user views
+-----------------------------------------------------------
+
+The VM implementation provides a viable primitive, but not a driver-facing
+API: ``vm_map_physical_memory(team, name, address, addressSpec, size,
+protection, physicalAddress, alreadyWired)`` creates a device-cache mapping
+in the specified address space. The kernel's ``__map_physical_memory_haiku``
+wrapper currently hardcodes ``VMAddressSpace::KernelID()``. The ordinary
+user ``_user_clone_area`` syscall cannot clone the GART aperture's kernel
+area, and no user syscall for mapping arbitrary physical memory was found in
+this VM path.
+
+Prefer per-allocation mappings over mapping the aperture minus a protected
+hole. The kernel should expose a narrow, driver-mediated mapping operation
+that accepts an allocation identity, not an arbitrary physical address or
+GGTT offset. It must:
+
+* Resolve the allocation in the kernel allocation registry and reject ring,
+  completion, status, and any other kernel-owned allocations.
+* Verify the allocation belongs to the requesting device and caller/team,
+  and that the requested subrange is wholly inside the allocation with
+  overflow-safe arithmetic and page-granularity constraints.
+* Derive the physical aperture address from the trusted aperture physical
+  base plus the registered GGTT offset; never trust a user-supplied physical
+  address.
+* Create a user-team device mapping with the intended CPU protection and
+  architecture-appropriate memory type. The mapping must not grant kernel
+  permissions, and cache/WC semantics must match the GART aperture contract.
+* Return an area ID and user virtual base; track both against the owning
+  team and allocation. Revoke mappings before freeing/rebinding allocations,
+  on team death, and during device teardown. If revocation or GPU-idle state
+  is uncertain, pin the allocation and aperture rather than reuse it.
+* Keep the existing kernel aperture mapping private. Accelerant CPU accesses
+  must use the returned user mapping; GPU command addresses remain GGTT
+  offsets/addresses and are not replaced by CPU virtual addresses.
+
+The VM primitive's presence does not establish that it is safe to call from
+an external driver module or that its device-cache memory-type behavior is
+correct for this PCI BAR on all supported architectures. Before implementation,
+verify symbol export/link availability, check_protection() handling of the
+requested user permissions, exact memory-type selection, partial-page and
+mapping-size semantics, and cleanup behavior. Add a focused kernel VM API if
+needed rather than calling a non-exported internal symbol or weakening
+``B_KERNEL_AREA`` protections.
+
+Required implementation sequence: (1) add the narrow VM/kernel mapping API
+and tests; (2) add per-team allocation mapping records and revocation; (3)
+replace every accelerant CPU dereference of ``graphics_memory + offset`` with
+an allocation mapping; (4) reserve BCS ring and completion allocations as
+kernel-only; (5) implement immutable BCS submit and fence publication; (6)
+run multi-team, process-exit, mapping-revoke, allocation-free, and physical
+HD 4600 tests. This supersedes any suggestion that simply mapping the whole
+aperture into user space, or cloning the kernel aperture area, is acceptable.

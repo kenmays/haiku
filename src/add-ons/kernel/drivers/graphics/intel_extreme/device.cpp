@@ -444,6 +444,12 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 
 		case INTEL_PUBLISH_BCS_SEQUENCE:
 		{
+			// The HD 4600 driver no longer exposes a BCS submission path.
+			// Reject legacy sequence publication rather than maintaining a
+			// userspace-controlled completion/lifetime accounting channel.
+			if (intel_is_hd4600(*info))
+				return B_NOT_SUPPORTED;
+
 			if (bufferLength < sizeof(intel_publish_bcs_sequence)) {
 				// Publication is mandatory before the ring tail is exposed.
 				// A malformed request invalidates the sequence stream and

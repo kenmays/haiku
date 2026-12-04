@@ -25,7 +25,7 @@ has_backlight_control()
 	if (shared.device_type.IsMobile())
 		return true;
 
-	return shared.device_type.InGroup(INTEL_GROUP_HAS)
+	return shared.haswell_hd4600
 		&& shared.got_vbt
 		&& shared.panel_timing.h_display != 0
 		&& shared.panel_timing.v_display != 0;

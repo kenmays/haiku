@@ -502,8 +502,18 @@ intel_show_cursor(bool isVisible)
 {
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
 		Autolock locker(gInfo->shared_info->accelerant_lock);
-		if (gInfo->shared_info->cursor_visible == isVisible)
+		if (gInfo->shared_info->cursor_visible == isVisible) {
+			// A previous show may have failed before programming the live
+			// cursor registers. Retry on repeated show requests rather than
+			// treating the requested-visible bit as proof of hardware state.
+			if (isVisible) {
+				status_t status = intel_haswell_cursor_restore();
+				if (status != B_OK)
+					ERROR("%s: Unable to retry Haswell cursor restore (%"
+						B_PRId32 ")\n", __func__, status);
+			}
 			return;
+		}
 
 		if (!isVisible) {
 			// Preserve the requested-visible state if the disable latch
@@ -514,12 +524,10 @@ intel_show_cursor(bool isVisible)
 			gInfo->shared_info->cursor_visible = true;
 			status_t status = intel_haswell_cursor_restore();
 			if (status != B_OK) {
-				// Do not leave the software state claiming that a failed show
-				// completed. This lets a subsequent show request retry after a
-				// transient power-well or pipe-availability failure.
-				gInfo->shared_info->cursor_visible = false;
-				ERROR("%s: Unable to restore Haswell cursor (%" B_PRId32 ")\n",
-					__func__, status);
+				// Keep the requested-visible state so a hide can still retire
+				// potentially active hardware, and a repeated show can retry.
+				ERROR("%s: Unable to restore Haswell cursor (%" B_PRId32
+					")\\n", __func__, status);
 			}
 		}
 		return;

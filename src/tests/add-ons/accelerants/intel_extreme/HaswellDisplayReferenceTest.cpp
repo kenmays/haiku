@@ -49,12 +49,12 @@ main()
 		haswell_display_reference_can_acquire(false));
 	CHECK("exited owner cannot acquire another display reference",
 		!haswell_display_reference_can_acquire(true));
-	CHECK("live owner may release its own reference",
-		haswell_display_reference_can_release(false, 42, 42));
-	CHECK("another team cannot release a live owner's reference",
-		!haswell_display_reference_can_release(false, 42, 43));
-	CHECK("verified retirement may release after owner exit",
-		haswell_display_reference_can_release(true, 42, 43));
+	CHECK("live owner may change its display references",
+		haswell_display_reference_owner_can_change(false, 42, 42));
+	CHECK("another team cannot change a live owner's references",
+		!haswell_display_reference_owner_can_change(false, 42, 43));
+	CHECK("an exited owner cannot authorize reference changes",
+		!haswell_display_reference_owner_can_change(true, 42, 43));
 	CHECK("exited owner with no references is reclaimable",
 		haswell_display_reference_owner_can_reclaim(true, 0));
 	CHECK("exited owner remains pinned while a display reference exists",

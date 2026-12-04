@@ -641,10 +641,10 @@ init_interrupt_handler(intel_info &info)
 //	#pragma mark -
 
 
-static intel_bcs_allocation*
+static intel_graphics_allocation*
 find_bcs_allocation(intel_info& info, addr_t base)
 {
-	for (intel_bcs_allocation* allocation = info.bcs_allocations;
+	for (intel_graphics_allocation* allocation = info.graphics_allocations;
 			allocation != NULL; allocation = allocation->next) {
 		if (allocation->base == base)
 			return allocation;
@@ -656,22 +656,22 @@ find_bcs_allocation(intel_info& info, addr_t base)
 status_t
 intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 {
-	if (info.bcs_allocation_lock < B_OK)
+	if (info.graphics_allocation_lock < B_OK)
 		return B_NO_INIT;
 
-	status_t status = acquire_sem(info.bcs_allocation_lock);
+	status_t status = acquire_sem(info.graphics_allocation_lock);
 	if (status != B_OK)
 		return status;
 
-	intel_bcs_allocation** link = &info.bcs_allocations;
+	intel_graphics_allocation** link = &info.graphics_allocations;
 	while (*link != NULL && (*link)->base != base)
 		link = &(*link)->next;
 	if (*link == NULL) {
-		release_sem(info.bcs_allocation_lock);
+		release_sem(info.graphics_allocation_lock);
 		return B_BAD_VALUE;
 	}
 
-	intel_bcs_allocation* allocation = *link;
+	intel_graphics_allocation* allocation = *link;
 
 
 	if (userRequest) {
@@ -679,7 +679,7 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 		if (!allocation->user_freeable
 			|| get_thread_info(find_thread(NULL), &threadInfo) != B_OK
 			|| allocation->owner_team != threadInfo.team) {
-			release_sem(info.bcs_allocation_lock);
+			release_sem(info.graphics_allocation_lock);
 			return B_NOT_ALLOWED;
 		}
 	}
@@ -690,7 +690,7 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 		free(allocation);
 	}
 
-	release_sem(info.bcs_allocation_lock);
+	release_sem(info.graphics_allocation_lock);
 	return status;
 }
 
@@ -700,7 +700,7 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 	uint32 flags, addr_t* _base, phys_addr_t* _physicalBase,
 	bool userFreeable)
 {
-	if (info.bcs_allocation_lock < B_OK)
+	if (info.graphics_allocation_lock < B_OK)
 		return B_NO_INIT;
 
 	team_id ownerTeam = -1;
@@ -717,8 +717,8 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 	if (status != B_OK)
 		return status;
 
-	intel_bcs_allocation* allocation
-		= (intel_bcs_allocation*)malloc(sizeof(intel_bcs_allocation));
+	intel_graphics_allocation* allocation
+		= (intel_graphics_allocation*)malloc(sizeof(intel_graphics_allocation));
 	if (allocation == NULL) {
 		gGART->free_memory(info.aperture, base);
 		return B_NO_MEMORY;
@@ -729,16 +729,16 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 	allocation->user_freeable = userFreeable;
 	allocation->owner_team = ownerTeam;
 
-	status = acquire_sem(info.bcs_allocation_lock);
+	status = acquire_sem(info.graphics_allocation_lock);
 	if (status != B_OK) {
 		free(allocation);
 		gGART->free_memory(info.aperture, base);
 		return status;
 	}
 
-	allocation->next = info.bcs_allocations;
-	info.bcs_allocations = allocation;
-	release_sem(info.bcs_allocation_lock);
+	allocation->next = info.graphics_allocations;
+	info.graphics_allocations = allocation;
+	release_sem(info.graphics_allocation_lock);
 
 	*_base = base;
 	return B_OK;
@@ -765,8 +765,8 @@ intel_extreme_init(intel_info &info)
 	if (info.aperture_pinned)
 		return B_BUSY;
 
-	info.bcs_allocations = NULL;
-	info.bcs_allocation_lock = B_BAD_SEM_ID;
+	info.graphics_allocations = NULL;
+	info.graphics_allocation_lock = B_BAD_SEM_ID;
 
 	info.aperture = gGART->map_aperture(info.pci->bus, info.pci->device,
 		info.pci->function, 0, &info.aperture_base);
@@ -776,11 +776,11 @@ intel_extreme_init(intel_info &info)
 		return info.aperture;
 	}
 
-	info.bcs_allocation_lock = create_sem(1,
+	info.graphics_allocation_lock = create_sem(1,
 		"intel extreme BCS allocation registry");
-	if (info.bcs_allocation_lock < B_OK) {
+	if (info.graphics_allocation_lock < B_OK) {
 		unmap_aperture_after_init_failure(info);
-		return info.bcs_allocation_lock;
+		return info.graphics_allocation_lock;
 	}
 
 	AreaKeeper sharedCreator;
@@ -792,8 +792,8 @@ intel_extreme_init(intel_info &info)
 	if (info.shared_area < B_OK) {
 		ERROR("error: could not create shared area!\n");
 		unmap_aperture_after_init_failure(info);
-		delete_sem(info.bcs_allocation_lock);
-		info.bcs_allocation_lock = B_BAD_SEM_ID;
+		delete_sem(info.graphics_allocation_lock);
+		info.graphics_allocation_lock = B_BAD_SEM_ID;
 		return info.shared_area;
 	}
 
@@ -837,8 +837,8 @@ intel_extreme_init(intel_info &info)
 	if (mmioMapper.InitCheck() < B_OK) {
 		ERROR("error: could not map memory I/O!\n");
 		unmap_aperture_after_init_failure(info);
-		delete_sem(info.bcs_allocation_lock);
-		info.bcs_allocation_lock = B_BAD_SEM_ID;
+		delete_sem(info.graphics_allocation_lock);
+		info.graphics_allocation_lock = B_BAD_SEM_ID;
 		return info.registers_area;
 	}
 
@@ -1230,7 +1230,7 @@ intel_extreme_uninit(intel_info &info)
 	// This is an intentional fail-closed pin until team-exit cleanup is wired
 	// through a supported kernel lifecycle API.
 	if (intel_is_hd4600(info)) {
-		for (intel_bcs_allocation* allocation = info.bcs_allocations;
+		for (intel_graphics_allocation* allocation = info.graphics_allocations;
 				allocation != NULL; allocation = allocation->next) {
 			if (allocation->user_freeable) {
 				ERROR("HD 4600 user graphics allocations remain at device "
@@ -1291,14 +1291,14 @@ intel_extreme_uninit(intel_info &info)
 		return;
 	}
 
-	while (info.bcs_allocations != NULL) {
-		intel_bcs_allocation* allocation = info.bcs_allocations;
-		info.bcs_allocations = allocation->next;
+	while (info.graphics_allocations != NULL) {
+		intel_graphics_allocation* allocation = info.graphics_allocations;
+		info.graphics_allocations = allocation->next;
 		free(allocation);
 	}
-	if (info.bcs_allocation_lock >= B_OK) {
-		delete_sem(info.bcs_allocation_lock);
-		info.bcs_allocation_lock = B_BAD_SEM_ID;
+	if (info.graphics_allocation_lock >= B_OK) {
+		delete_sem(info.graphics_allocation_lock);
+		info.graphics_allocation_lock = B_BAD_SEM_ID;
 	}
 
 	delete_area(info.registers_area);

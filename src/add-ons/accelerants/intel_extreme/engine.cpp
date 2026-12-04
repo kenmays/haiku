@@ -340,10 +340,8 @@ get_2d_ring_buffer()
 			// bit 5 clear as a conservative guard (required for QW writes).
 			|| !intel_haswell_bcs_fence_address_valid(
 				info.blitter_sync_page_offset)
-			|| info.graphics_memory_size < 16
-			|| info.blitter_sync_page_offset > info.graphics_memory_size - 16
-			|| !intel_haswell_bcs_fence_address_valid(
-				info.blitter_sync_page_offset + 8))
+			|| info.graphics_memory_size < 8
+			|| info.blitter_sync_page_offset > info.graphics_memory_size - 8)
 			return NULL;
 		return &blitter;
 	}

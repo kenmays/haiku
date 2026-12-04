@@ -55,6 +55,12 @@ intel_en_gating(intel_info &info)
 			gateValue |= 1L << 18;
 		}
 		write32(info, 0x6200, gateValue);
+	} else if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
+		// Do not apply the legacy i965 fallback to Haswell. Its display and
+		// GT clock-gating policy needs a separate Gen7.5 PRM-reviewed path;
+		// preserving firmware state is safer than writing unverified bits.
+		TRACE("Haswell clock-gating policy not implemented; preserving firmware state\n");
+		return B_NOT_ALLOWED;
 	} else {
 		TRACE("i965 quirk\n");
 		write32(info, 0x6204, (1L << 29) | (1L << 23));
@@ -70,6 +76,12 @@ intel_en_downclock(intel_info &info)
 {
 	CALLED();
 
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
+		TRACE("%s: Haswell RC6/RPS programming is not implemented; "
+			"leaving firmware policy unchanged.\\n", __func__);
+		return B_NOT_ALLOWED;
+	}
+
 	if (!info.device_type.InGroup(INTEL_GROUP_SNB)
 		&& !info.device_type.InGroup(INTEL_GROUP_IVB)) {
 		TRACE("%s: Downclocking not supported on this chipset.\n", __func__);
@@ -81,10 +93,9 @@ intel_en_downclock(intel_info &info)
 		TRACE("%s: Skip GPU downclocking on non-mobile device.\n", __func__);
 		return B_NOT_ALLOWED;
 	}
-	// TODO: Check for deep RC6
-	// IvyBridge, SandyBridge, and Haswell can do depth 1 atm
-	// Some chipsets can go deeper... but this is safe for now
-	// Haswell should *NOT* do over depth 1;
+	// This implementation is limited to the verified Sandy/Ivy Bridge
+	// path. Haswell exits above until its Gen7.5 PCODE/RPS sequence, mailbox
+	// completion, and RC6 prerequisites are independently validated.
 	int depth = 1;
 
 	// Lets always print this for now incase it causes regressions for someone.

@@ -302,8 +302,9 @@ intel_haswell_bcs_fence_address_valid(uint32 apertureOffset)
 	return apertureOffset != 0 && (apertureOffset & 0x27) == 0;
 }
 
-// A high/low/high sample is valid only when the epoch DWORD did not change
-// around the low-DWORD read. This makes the 64-bit token read safe on x86-32.
+// MI_FLUSH_DW publishes the sequence with one aligned QWord store. A
+// high/low/high CPU sample is therefore valid only when the high DWORD did
+// not change around the low-DWORD read; this also supports x86-32 readers.
 inline bool
 intel_haswell_bcs_sync_value_sample(uint32 highBefore, uint32 low,
 	uint32 highAfter, uint64* value)

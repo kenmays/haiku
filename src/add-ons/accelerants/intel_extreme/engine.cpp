@@ -293,8 +293,8 @@ intel_accelerant_engine_count(void)
 {
 	CALLED();
 
-	// Haswell 2D operations are deliberately CPU-only. They do not depend on
-	// the BCS ring, its command memory, or its completion page.
+	// Haswell 2D operations are synchronous CPU raster work and do not use
+	// a GPU command ring.
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
 		return cpu_framebuffer_is_valid() ? 1 : 0;
 
@@ -375,7 +375,7 @@ wait_for_engine_idle(void)
 		flushQueued = queue.IsValid();
 	}
 	if (!flushQueued) {
-		ERROR("unable to queue BCS flush; engine idle state is unknown\n");
+		ERROR("unable to queue command-ring flush; engine idle state is unknown\n");
 		return B_ERROR;
 	}
 

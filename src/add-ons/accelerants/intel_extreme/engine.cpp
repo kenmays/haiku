@@ -344,15 +344,15 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 		return B_BAD_VALUE;
 
 	status_t status = B_OK;
+	// Haswell rendering is CPU-side. Framebuffer mappings may be
+	// write-combining, so drain those stores before publishing either the
+	// completion token or the unlocked engine state to another thread.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		asm volatile("sfence" ::: "memory");
 	if (syncToken != NULL) {
 		syncToken->engine_id = engineToken->engine_id;
 		syncToken->counter = 0;
 	}
-	// Haswell rendering is CPU-side. Framebuffer mappings may be
-	// write-combining, so an SFENCE is required before publishing completion
-	// by releasing the shared engine lock.
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		asm volatile("sfence" ::: "memory");
 	release_lock(&gInfo->shared_info->engine_lock);
 	return status;
 }

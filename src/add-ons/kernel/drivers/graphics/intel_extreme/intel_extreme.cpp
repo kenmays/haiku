@@ -780,12 +780,10 @@ publish_bcs_allocation_use(intel_info& info, uint64 sequence)
 	addr_t ringBase = (addr_t)shared.blitter_ring_buffer.base;
 	uint32 syncOffset = shared.blitter_sync_page_offset;
 	bool syncOffsetValid = shared.graphics_memory != NULL
-		&& shared.graphics_memory_size >= 16
+		&& shared.graphics_memory_size >= 8
 		&& syncOffset != 0 && syncOffset <= UINT32_MAX - 8
-		&& syncOffset <= shared.graphics_memory_size - 16
-		&& (syncOffset & 0x7) == 0 && (syncOffset & 0x20) == 0
-		&& ((syncOffset + 8) & 0x7) == 0
-		&& ((syncOffset + 8) & 0x20) == 0
+		&& syncOffset <= shared.graphics_memory_size - 8
+		&& intel_haswell_bcs_fence_address_valid(syncOffset)
 		&& (addr_t)syncOffset <= (addr_t)-1 - info.aperture_base;
 	addr_t syncBase = syncOffsetValid
 		? info.aperture_base + syncOffset : 0;
@@ -1050,8 +1048,8 @@ intel_extreme_init(intel_info &info)
 			blitter.offset = (addr_t)blitter.base - info.aperture_base;
 
 			// Two ordered MI_FLUSH_DW DWord post-sync writes publish the
-			// 64-bit sequence to QWord-aligned GGTT slots. Keep this page
-			// for the lifetime of the aperture mapping.
+			// 64-bit sequence to one QWord-aligned GGTT slot. Keep this
+			// page for the lifetime of the aperture mapping.
 			addr_t syncPageBase = 0;
 			status_t syncStatus = intel_allocate_memory(info, B_PAGE_SIZE,
 				B_PAGE_SIZE, 0, &syncPageBase);
@@ -1061,9 +1059,7 @@ intel_extreme_init(intel_info &info)
 				addr_t offset = syncPageBase - info.aperture_base;
 				syncPageValid = offset <= UINT32_MAX - 8
 					&& intel_haswell_bcs_fence_address_valid(
-						(uint32)offset)
-					&& intel_haswell_bcs_fence_address_valid(
-						(uint32)offset + 8);
+						(uint32)offset);
 				if (syncPageValid)
 					syncPageOffset = (uint32)offset;
 			}

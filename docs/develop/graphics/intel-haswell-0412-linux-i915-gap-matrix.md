@@ -33,8 +33,9 @@ framebuffer blitter.
 - Initialization checks for a stale enabled BCS ring. If found, it stops ring
   fetches where possible, pins the GGTT aperture, and refuses initialization:
   an old completion record cannot be authenticated after an unclean teardown.
-- `HaswellCpuRasterTest` covers overlap, fill, invert, bounds rejection, and
-  8/16/32-bit pixel widths.
+- `HaswellCpuRasterTest` covers upward/downward and leftward/rightward
+  overlapping copies, diagonal overlap, padded pitches, fill, invert, bounds
+  rejection, and 8/16/32-bit pixel widths.
 
 ## Deliberate limitations of CPU-only 2D
 

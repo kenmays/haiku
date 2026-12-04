@@ -355,6 +355,9 @@ allocate_haswell_sprite_overlay_buffer(color_space colorSpace, uint16 width,
 	// Give clients deterministic initial contents. The buffer remains
 	// directly CPU-addressable through the accelerant's mapped GART aperture.
 	memset(sprite->buffer.buffer, 0, layout.allocation_size);
+	// The aperture mapping may be write-combining. Publish the cleared
+	// allocation before it can be bound to a display sprite plane.
+	asm volatile("sfence" ::: "memory");
 	return &sprite->buffer;
 }
 

@@ -1114,3 +1114,53 @@ change belongs at the OS power-event boundary; once its contract is established,
 the Haswell driver can register and implement the bounded BCS/display quiesce
 and restore protocol documented above. This is an intentional safety stop,
 not a claim that system power management is complete.
+
+BCS completion trust boundary - 2026-12-03
+------------------------------------------
+
+The latest source review distinguishes crash-safe lifetime tracking from a
+kernel-enforced submission boundary. The current accelerant writes BCS
+commands directly into the shared GGTT ring and publishes a monotonically
+increasing sequence through ``INTEL_PUBLISH_BCS_SEQUENCE`` before writing the
+ring tail. The kernel validates the ring/fence/framebuffer allocation ranges
+and stamps registered allocations with that sequence. This protects against
+ordinary client exit and uncertain completion by retaining allocations.
+
+It does not yet make the sequence a security boundary against a compromised
+or deliberately misbehaving accelerant. The publication ioctl receives the
+sequence number, not a kernel-owned immutable command batch. The kernel does
+not parse and authenticate the actual MI_FLUSH_DW packets, does not own a
+shadow copy of the submitted ring contents, and cannot prevent a process with
+write access to the shared ring from changing commands after publication.
+Consequently, the kernel cannot prove from the ioctl payload alone that the
+published sequence will be written by the GPU after all referenced BLTs.
+The allocation stamping protocol is therefore a cooperative-client crash
+safety mechanism, not a hostile-client-safe GPU fence capability.
+
+The current audit's phrase "forged forward publication can only fail closed
+by waiting for a fence that hardware never writes" is too strong: an ioctl
+caller can publish the next numeric sequence without proving that the
+corresponding completion packet is present and immutable. This must not be
+treated as a verified kernel guarantee.
+
+Required architectural closure:
+
+* Move BCS submission to a kernel-mediated interface that copies a bounded
+  command batch into kernel-owned or otherwise immutable storage, validates
+  every packet/opcode/length/address/pitch/coordinate and all referenced
+  allocation ranges, and appends the completion packet itself.
+* Publish the sequence and stamp allocation lifetimes as one kernel
+  transaction over that validated immutable batch.
+* Ensure hardware consumes only the validated storage. A userspace-writable
+  ring cannot be made safe by validating it once and then allowing mutation
+  before the GPU fetches it.
+* Keep the completion record outside user-writable mappings, or otherwise
+  ensure only the GPU can advance it and userspace cannot forge completion.
+* Retain the existing fail-closed timeout/quarantine behavior for any
+  submission, completion, reset, or teardown ambiguity.
+
+Until this is implemented, the BCS completion fence is genuine for the
+cooperative in-tree accelerant's normal execution path, but its kernel
+validation and shared-memory lifetime guarantee is not robust against a
+malicious or corrupted userspace writer. No full security or command-stream
+compliance claim is made.

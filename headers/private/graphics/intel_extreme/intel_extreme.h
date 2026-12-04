@@ -542,6 +542,8 @@ struct intel_shared_info {
 	uint32			cursor_allocation_size;
 
 	DeviceType		device_type;
+	// True only for PCI 8086:0412; used to gate HD 4600-only features.
+	bool			haswell_hd4600;
 	char			device_identifier[32];
 	struct pll_info	pll_info;
 

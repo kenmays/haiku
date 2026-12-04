@@ -12,7 +12,6 @@
 #include <AGP.h>
 #include <KernelExport.h>
 #include <PCI.h>
-#include <private/kernel/team.h>
 
 #include "intel_extreme.h"
 #include "lock.h"
@@ -25,7 +24,6 @@ struct intel_graphics_allocation {
 	bool			user_freeable;
 	team_id			owner_team;
 	uint32			display_references;
-	bool			owner_exited;
 	intel_graphics_allocation* next;
 };
 
@@ -103,9 +101,6 @@ extern status_t intel_free_memory(intel_info& info, addr_t offset,
 	bool userRequest = false);
 extern status_t intel_update_display_reference(intel_info& info,
 	addr_t base, bool acquire);
-extern status_t intel_cleanup_team_allocations(intel_info& info,
-	team_id ownerTeam);
-extern void intel_graphics_team_deleted(team_id ownerTeam, void* data);
 extern status_t intel_allocate_memory(intel_info& info, size_t size,
 	size_t alignment, uint32 flags, addr_t* _offset,
 	phys_addr_t* _physicalBase = NULL, bool userFreeable = false);

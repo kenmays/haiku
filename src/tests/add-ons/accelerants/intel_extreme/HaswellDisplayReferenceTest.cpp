@@ -14,7 +14,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -46,11 +46,11 @@ main()
 				&& references == 0xffffffffUL));
 
 	if (sFailures != 0) {
-		printf("%ld Haswell display reference test(s) failed\\n",
+		printf("%ld Haswell display reference test(s) failed\n",
 			(long)sFailures);
 		return 1;
 	}
 
-	printf("Haswell display reference tests passed\\n");
+	printf("Haswell display reference tests passed\n");
 	return 0;
 }

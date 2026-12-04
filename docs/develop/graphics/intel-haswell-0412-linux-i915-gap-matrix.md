@@ -167,3 +167,16 @@ exercise before it can be considered validated.
   retains the GGTT aperture plus register/shared areas. This covers the case
   where software visibility is already false but stale or partially programmed
   cursor hardware may still fetch the cursor surface.
+
+
+## Accelerant teardown ordering
+
+- The primary accelerant retires Haswell cursor and legacy sprite planes while
+  holding `accelerant_lock`, then releases the RAII lock scope before
+  destroying the shared lock. Lock-acquisition failure sets the shared cursor
+  retirement-pending guard so kernel teardown retains display mappings.
+- If cursor retirement cannot discover a unique pipe route, it falls back to
+  disabling and verifying every enabled pipe before clearing the pending guard.
+- Pipe-qualified overlay records remain independently pinned unless their own
+  token-qualified retirement confirms staged and live surface addresses are
+  zero and the kernel reference is released.

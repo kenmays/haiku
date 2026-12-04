@@ -641,13 +641,6 @@ init_interrupt_handler(intel_info &info)
 //	#pragma mark -
 
 
-// Defined with the Haswell BCS teardown helpers below. A completion record is
-// the only evidence that allocations referenced by a published batch are no
-// longer being fetched by the blitter.
-static bool haswell_bcs_completion_confirmed(const intel_info& info,
-	uint64 target);
-
-
 static intel_bcs_allocation*
 find_bcs_allocation(intel_info& info, addr_t base)
 {
@@ -680,17 +673,6 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 
 	intel_bcs_allocation* allocation = *link;
 
-	// Never return a Haswell GT2 allocation to GART while a previously
-	// published BCS batch can still reference it. This check is deliberately
-	// fail-closed: an absent, unstable, or stale completion record leaves the
-	// allocation registered and mapped. Kernel-authenticated submission is
-	// still required to close the race with a not-yet-published user batch.
-	if (intel_is_hd4600(info) && allocation->last_use_sequence != 0
-		&& !haswell_bcs_completion_confirmed(info,
-			allocation->last_use_sequence)) {
-		release_sem(info.bcs_allocation_lock);
-		return B_BUSY;
-	}
 
 	if (userRequest) {
 		thread_info threadInfo;
@@ -744,7 +726,6 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 
 	allocation->base = base;
 	allocation->size = size;
-	allocation->last_use_sequence = 0;
 	allocation->user_freeable = userFreeable;
 	allocation->owner_team = ownerTeam;
 
@@ -761,92 +742,6 @@ intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
 
 	*_base = base;
 	return B_OK;
-}
-
-
-status_t
-publish_bcs_allocation_use(intel_info& info, uint64 sequence)
-{
-	status_t status = acquire_sem(info.bcs_allocation_lock);
-	if (status != B_OK)
-		return status;
-
-	// The command stream can reference any live GGTT allocation, not only
-	// the current framebuffer. First prove that the ring and completion
-	// record themselves are still registered and in range, then conservatively
-	// stamp the entire registry so no possible source/destination allocation
-	// can be recycled before this sequence completes.
-	intel_shared_info& shared = *info.shared_info;
-	addr_t ringBase = (addr_t)shared.blitter_ring_buffer.base;
-	uint32 syncOffset = shared.blitter_sync_page_offset;
-	bool syncOffsetValid = shared.graphics_memory != NULL
-		&& shared.graphics_memory_size >= 8
-		&& syncOffset != 0 && syncOffset <= UINT32_MAX - 8
-		&& syncOffset <= shared.graphics_memory_size - 8
-		&& intel_haswell_bcs_fence_address_valid(syncOffset)
-		&& (addr_t)syncOffset <= (addr_t)-1 - info.aperture_base;
-	addr_t syncBase = syncOffsetValid
-		? info.aperture_base + syncOffset : 0;
-	intel_bcs_allocation* ringAllocation
-		= find_bcs_allocation(info, ringBase);
-	intel_bcs_allocation* syncAllocation
-		= find_bcs_allocation(info, syncBase);
-	bool ringOffsetValid = ringBase >= info.aperture_base
-		&& (addr_t)shared.blitter_ring_buffer.offset
-			== ringBase - info.aperture_base
-		&& shared.blitter_ring_buffer.offset <= shared.graphics_memory_size
-		&& shared.blitter_ring_buffer.size
-			<= shared.graphics_memory_size - shared.blitter_ring_buffer.offset;
-	addr_t frameBufferBase = (addr_t)shared.frame_buffer;
-	intel_bcs_allocation* frameBufferAllocation = frameBufferBase != 0
-		? find_bcs_allocation(info, frameBufferBase) : NULL;
-	bool frameBufferOffsetValid = frameBufferBase == 0
-		|| (frameBufferBase >= info.aperture_base
-			&& frameBufferBase - info.aperture_base
-				== shared.frame_buffer_offset);
-	uint64 frameBufferRequired = (uint64)shared.bytes_per_row
-		* shared.current_mode.virtual_height;
-
-	if (info.bcs_allocations == NULL || ringBase == 0
-		|| shared.blitter_ring_buffer.size == 0 || !ringOffsetValid
-		|| !syncOffsetValid || syncBase == 0 || ringAllocation == NULL
-		|| syncAllocation == NULL
-		|| ringAllocation->size < shared.blitter_ring_buffer.size
-		|| syncAllocation->size < 8
-		|| !frameBufferOffsetValid
-		|| (frameBufferBase != 0 && (frameBufferAllocation == NULL
-			|| frameBufferRequired > frameBufferAllocation->size))) {
-		release_sem(info.bcs_allocation_lock);
-		return B_BAD_DATA;
-	}
-
-	for (intel_bcs_allocation* allocation = info.bcs_allocations;
-			allocation != NULL; allocation = allocation->next) {
-		allocation->last_use_sequence = sequence;
-	}
-
-	release_sem(info.bcs_allocation_lock);
-	return B_OK;
-}
-
-status_t
-get_bcs_allocation_retirement_sequence(intel_info& info, addr_t base,
-	uint64* _sequence)
-{
-	status_t status = acquire_sem(info.bcs_allocation_lock);
-	if (status != B_OK)
-		return status;
-
-	intel_bcs_allocation* allocation = find_bcs_allocation(info, base);
-	if (allocation == NULL) {
-		status = B_BAD_VALUE;
-	} else {
-		*_sequence = allocation->last_use_sequence;
-		status = B_OK;
-	}
-
-	release_sem(info.bcs_allocation_lock);
-	return status;
 }
 
 
@@ -870,8 +765,6 @@ intel_extreme_init(intel_info &info)
 	if (info.aperture_pinned)
 		return B_BUSY;
 
-	info.bcs_submitted_sequence = 0;
-	info.bcs_sequence_untrusted = false;
 	info.bcs_allocations = NULL;
 	info.bcs_allocation_lock = B_BAD_SEM_ID;
 
@@ -1280,10 +1173,6 @@ intel_extreme_init(intel_info &info)
 }
 
 
-static bool haswell_bcs_completion_confirmed(const intel_info& info,
-	uint64 target);
-
-
 // The final device_free() runs with gLock held after the last open cookie
 // is released. No new device opens can pass that lock, and the device lifetime
 // is ending, so the accelerant's engine_lock is deliberately not touched here.
@@ -1292,42 +1181,6 @@ static bool haswell_bcs_completion_confirmed(const intel_info& info,
 // Stop the Haswell BCS parser using its documented Stop Ring handshake.
 // This only establishes parser/ring idleness; it is never used as a substitute
 // for the MI_FLUSH_DW completion record when deciding whether memory is safe.
-// The hardware writes the completion token as one QWord. Only this post-sync
-// record proves that all commands
-// before the target sequence have completed. Ring disable/HEAD==TAIL do
-// not provide this guarantee.
-static bool
-haswell_bcs_completion_confirmed(const intel_info& info, uint64 target)
-{
-	const intel_shared_info& shared = *info.shared_info;
-	if (!shared.blitter_sync_page_allocated
-		|| shared.graphics_memory == NULL
-		|| shared.graphics_memory_size < 8
-		|| shared.blitter_sync_page_offset > shared.graphics_memory_size - 8) {
-		return false;
-	}
-
-	if (target == 0)
-		return true;
-
-	volatile const uint32* words = (volatile const uint32*)(
-		shared.graphics_memory + shared.blitter_sync_page_offset);
-	for (uint32 attempt = 0; attempt < 8; attempt++) {
-		uint32 highBefore = words[1];
-		uint32 low = words[0];
-		uint32 highAfter = words[1];
-		if (highBefore != highAfter)
-			continue;
-
-		uint64 completed = ((uint64)highAfter << 32) | low;
-		return completed >= target;
-	}
-
-	// An unstable/torn sample is uncertainty, never permission to free.
-	return false;
-}
-
-
 void
 intel_extreme_uninit(intel_info &info)
 {

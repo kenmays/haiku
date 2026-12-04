@@ -1370,8 +1370,8 @@ haswell_bcs_completion_confirmed(const intel_info& info, uint64 target)
 	const intel_shared_info& shared = *info.shared_info;
 	if (!shared.blitter_sync_page_allocated
 		|| shared.graphics_memory == NULL
-		|| shared.graphics_memory_size < 16
-		|| shared.blitter_sync_page_offset > shared.graphics_memory_size - 16) {
+		|| shared.graphics_memory_size < 8
+		|| shared.blitter_sync_page_offset > shared.graphics_memory_size - 8) {
 		return false;
 	}
 

@@ -675,7 +675,8 @@ intel_free_memory(intel_info &info, addr_t base, bool userRequest)
 
 	// A display reference is a kernel-owned lifetime hold. The GART range
 	// cannot be returned while any plane/cursor transaction may still fetch it.
-	if (allocation->display_references != 0) {
+	if (!haswell_display_reference_can_free(
+			allocation->display_references)) {
 		release_sem(info.graphics_allocation_lock);
 		return B_BUSY;
 	}
@@ -728,17 +729,11 @@ intel_update_display_reference(intel_info& info, addr_t base, bool acquire)
 		|| allocation->owner_team != threadInfo.team) {
 		status = B_NOT_ALLOWED;
 	} else if (acquire) {
-		if (allocation->display_references == 0xffffffffUL)
-			status = B_BUSY;
-		else {
-			allocation->display_references++;
-			status = B_OK;
-		}
-	} else if (allocation->display_references == 0) {
-		status = B_BAD_VALUE;
+		status = haswell_display_reference_acquire(
+			allocation->display_references) ? B_OK : B_BUSY;
 	} else {
-		allocation->display_references--;
-		status = B_OK;
+		status = haswell_display_reference_release(
+			allocation->display_references) ? B_OK : B_BAD_VALUE;
 	}
 
 	release_sem(info.graphics_allocation_lock);

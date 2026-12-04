@@ -336,6 +336,9 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 		// needed to share data between kernel and accelerant
 		case INTEL_GET_PRIVATE_DATA:
 		{
+			if (bufferLength < sizeof(intel_get_private_data))
+				return B_BAD_VALUE;
+
 			intel_get_private_data data;
 			if (user_memcpy(&data, buffer, sizeof(intel_get_private_data)) < B_OK)
 				return B_BAD_ADDRESS;
@@ -358,6 +361,9 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 		// graphics mem manager
 		case INTEL_ALLOCATE_GRAPHICS_MEMORY:
 		{
+			if (bufferLength < sizeof(intel_allocate_graphics_memory))
+				return B_BAD_VALUE;
+
 			intel_allocate_graphics_memory allocMemory;
 			if (user_memcpy(&allocMemory, buffer,
 					sizeof(intel_allocate_graphics_memory)) < B_OK)

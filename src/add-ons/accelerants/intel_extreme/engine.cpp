@@ -336,8 +336,8 @@ get_2d_ring_buffer()
 			|| info.blitter_ring_failed
 			|| info.graphics_memory == NULL
 			|| info.blitter_sync_page_offset == 0
-			// DWord stores require QWord-aligned addresses. Keep address
-			// bit 5 clear as a conservative guard (required for QW writes).
+			// The QWord post-sync destination must be aligned and have
+			// address bit 5 clear on Haswell.
 			|| !intel_haswell_bcs_fence_address_valid(
 				info.blitter_sync_page_offset)
 			|| info.graphics_memory_size < 8

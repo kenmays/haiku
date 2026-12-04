@@ -31,6 +31,10 @@
 
 static engine_token sEngineToken = {1, 0 /*B_2D_ACCELERATION*/, NULL};
 
+static bool cpu_framebuffer_is_valid(uint8** _frameBuffer,
+	uint32* _bytesPerPixel);
+static haswell_blt_surface current_haswell_blt_surface();
+
 
 QueueCommands::QueueCommands(ring_buffer &ring)
 	:
@@ -543,18 +547,12 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 		return B_BAD_VALUE;
 
 	status_t status = B_OK;
-	uint64 sequence = 0;
 	if (syncToken != NULL) {
 		syncToken->engine_id = engineToken->engine_id;
 		syncToken->counter = 0;
 	}
 	// Haswell rendering is CPU-side: writes are complete before this call
 	// releases engine_lock, so no GPU fence is submitted.
-	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		status = B_OK;
-
-	if (status == B_OK && syncToken != NULL)
-		syncToken->counter = sequence;
 
 	release_lock(&gInfo->shared_info->engine_lock);
 	return status;
@@ -669,7 +667,8 @@ current_haswell_blt_surface()
 {
 	intel_shared_info& info = *gInfo->shared_info;
 	haswell_blt_surface surface;
-	surface.bits_per_pixel = info.bits_per_pixel;
+	surface.bits_per_pixel = info.bits_per_pixel == 15
+		? 16 : info.bits_per_pixel;
 	surface.virtual_width = info.current_mode.virtual_width;
 	surface.virtual_height = info.current_mode.virtual_height;
 	surface.pitch = info.bytes_per_row;

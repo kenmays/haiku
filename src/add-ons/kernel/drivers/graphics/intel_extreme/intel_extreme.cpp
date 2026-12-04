@@ -762,7 +762,9 @@ intel_update_display_reference(intel_info& info, addr_t base, bool acquire)
  * Reclaim unreferenced allocations belonging to a team that has exited.
  * The callback is serialized against device teardown by gLock in device.cpp.
  * Allocations still named by display planes remain registered and marked
- * owner_exited so the last verified unpin can reclaim them later.
+ * owner_exited. Their references cannot be released by another team through
+ * the base-only ioctl; they stay pinned until a future authenticated
+ * retirement mechanism or device reset.
  */
 status_t
 intel_cleanup_team_allocations(intel_info& info, team_id ownerTeam)
@@ -1389,8 +1391,8 @@ intel_extreme_uninit(intel_info &info)
 	// can reclaim allocations with no display references because this path
 	// retains the aperture and registry whenever any user allocation remains.
 	// If display references remain, the callback marks the owner exited and
-	// leaves the allocation pinned until a verified display retirement drops
-	// the final reference. Keep the GGTT mapped on every uncertain outcome.
+	// leaves the allocation pinned. The current base-only ioctl cannot safely
+	// authorize another team to release that owner's references.
 	if (intel_is_hd4600(info)) {
 		for (intel_graphics_allocation* allocation = info.graphics_allocations;
 				allocation != NULL; allocation = allocation->next) {

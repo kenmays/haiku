@@ -222,7 +222,8 @@ intel_haswell_cursor_restore(void)
 		return haswell_cursor_disable_all_active_pipes(false);
 
 	haswell_cursor_registers registers;
-	status_t status = get_haswell_cursor_pipe(registers);
+	pipe_index pipe;
+	status_t status = get_haswell_cursor_pipe(registers, pipe);
 	if (status == B_ENTRY_NOT_FOUND)
 		return B_OK;
 	if (status != B_OK)
@@ -242,7 +243,7 @@ intel_haswell_cursor_restore(void)
 			sharedInfo.cursor_hot_y, position)) {
 		// The hardware position fields cannot represent this location.
 		// Keep the requested visibility state; a later move can restore it.
-		return haswell_cursor_disable_on_pipe(registers, false);
+		return haswell_cursor_disable_on_pipe(registers, pipe, false);
 	}
 
 	uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;

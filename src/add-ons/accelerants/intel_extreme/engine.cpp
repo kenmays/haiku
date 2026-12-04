@@ -38,8 +38,7 @@ QueueCommands::QueueCommands(ring_buffer &ring)
 	fOriginalSpaceLeft(0),
 	fFailed(false),
 	fLockAcquired(false),
-	fFenceSequence(0),
-	fFencePublished(false)
+	fFenceSequence(0)
 {
 	if (fRingBuffer.base == NULL || fRingBuffer.register_base == 0
 		|| fRingBuffer.size < 8
@@ -115,9 +114,9 @@ QueueCommands::~QueueCommands()
 			intel_publish_bcs_sequence publish;
 			publish.magic = INTEL_PRIVATE_DATA_MAGIC;
 			publish.sequence = fFenceSequence;
-			fFencePublished = ioctl(gInfo->device, INTEL_PUBLISH_BCS_SEQUENCE,
-				&publish, sizeof(publish)) == B_OK;
-			if (!fFencePublished)
+			bool fencePublished = ioctl(gInfo->device,
+				INTEL_PUBLISH_BCS_SEQUENCE, &publish, sizeof(publish)) == B_OK;
+			if (!fencePublished)
 				fFailed = true;
 		}
 	}

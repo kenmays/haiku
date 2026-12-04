@@ -642,7 +642,7 @@ init_interrupt_handler(intel_info &info)
 
 
 static intel_graphics_allocation*
-find_bcs_allocation(intel_info& info, addr_t base)
+find_graphics_allocation(intel_info& info, addr_t base)
 {
 	for (intel_graphics_allocation* allocation = info.graphics_allocations;
 			allocation != NULL; allocation = allocation->next) {
@@ -761,7 +761,7 @@ status_t
 intel_extreme_init(intel_info &info)
 {
 	CALLED();
-	// Do not remap/reuse storage whose prior BCS execution state is unknown.
+	// Do not remap/reuse GGTT storage after an unclean teardown.
 	if (info.aperture_pinned)
 		return B_BUSY;
 
@@ -777,7 +777,7 @@ intel_extreme_init(intel_info &info)
 	}
 
 	info.graphics_allocation_lock = create_sem(1,
-		"intel extreme BCS allocation registry");
+		"intel extreme graphics allocation registry");
 	if (info.graphics_allocation_lock < B_OK) {
 		unmap_aperture_after_init_failure(info);
 		return info.graphics_allocation_lock;
@@ -1254,11 +1254,9 @@ intel_extreme_uninit(intel_info &info)
 		}
 	}
 
-	// The HD 4600 CPU-only 2D path never enables BCS. With no BCS ring
-	// allocated, there is no command parser or GPU completion state to stop.
-
-	// BCS has now been stopped (or its unconfirmed state returned above).
-	// If sprite ownership required pinning, retain the aperture and areas too.
+	// CPU-side 2D work has no GPU command stream to stop. If display-plane
+	// ownership or outstanding user allocations required pinning, retain the
+	// aperture and mappings until a safe lifecycle cleanup is available.
 	if (info.aperture_pinned) {
 		ERROR("Haswell GGTT aperture remains pinned; retaining mappings and "
 			"register/shared areas until reset or power-cycle\n");

@@ -237,7 +237,8 @@ pci_id_tables_are_unique()
 			if (kSupportedDevices[i].device_id
 					== kSupportedDevices[j].device_id) {
 				ERROR("duplicate supported Intel PCI ID 0x%04x at entries %u "
-					"and %u\\n", kSupportedDevices[i].device_id, (unsigned)i, (unsigned)j);
+					"and %u\\n", kSupportedDevices[i].device_id,
+					(unsigned)i, (unsigned)j);
 				return false;
 			}
 		}
@@ -248,7 +249,7 @@ pci_id_tables_are_unique()
 			if (kLinuxI915PciIds[i].device_id
 					== kLinuxI915PciIds[j].device_id) {
 				ERROR("duplicate Linux i915 catalogue PCI ID 0x%04x at "
-					"entries %u and %u\\n",
+					"entries %u and %u\n",
 					kLinuxI915PciIds[i].device_id, (unsigned)i, (unsigned)j);
 				return false;
 			}

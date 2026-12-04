@@ -411,12 +411,24 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 				if (lockStatus != B_OK)
 					return lockStatus;
 
+				// QueueCommands holds the BCS ring lock from command writes
+				// through tail publication and kernel sequence publication.
+				// Take that same lock before sampling the retirement sequence
+				// so no already-in-progress batch can appear after our fence.
+				lockStatus = acquire_lock(
+					&info->shared_info->blitter_ring_buffer.lock);
+				if (lockStatus != B_OK) {
+					release_lock(&info->shared_info->engine_lock);
+					return lockStatus;
+				}
+
 				status_t fenceStatus
 					= wait_for_haswell_bcs_retirement(*info, freeMemory.buffer_base);
 				if (fenceStatus == B_OK)
 					fenceStatus = intel_free_memory(*info,
 						freeMemory.buffer_base);
 
+				release_lock(&info->shared_info->blitter_ring_buffer.lock);
 				release_lock(&info->shared_info->engine_lock);
 				return fenceStatus;
 			}

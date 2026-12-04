@@ -181,14 +181,14 @@ intel_haswell_cursor_retire(void)
 	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
 		return B_NOT_SUPPORTED;
 
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	// Set this before requesting the power well: even that request can fail,
+	// and teardown must then retain backing for any possibly active cursor.
+	sharedInfo.haswell_cursor_retirement_pending = true;
+
 	status_t powerStatus = intel_haswell_acquire_display_power_well();
 	if (powerStatus != B_OK)
 		return powerStatus;
-
-	intel_shared_info& sharedInfo = *gInfo->shared_info;
-	// A failed power, vblank, or live-register check must survive accelerant
-	// teardown so the kernel will retain the GGTT backing and MMIO mappings.
-	sharedInfo.haswell_cursor_retirement_pending = true;
 
 	status_t status;
 	// With no requested visible cursor, disable every active cursor plane.

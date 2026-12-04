@@ -84,12 +84,9 @@ QueueCommands::~QueueCommands()
 		if (sequence == 0) {
 			fFailed = true;
 		} else {
-			mi_flush_dw_dword_command lowFence(
-				info.blitter_sync_page_offset, (uint32)sequence);
-			mi_flush_dw_dword_command highFence(
-				info.blitter_sync_page_offset + 8, (uint32)(sequence >> 32));
-			Put(lowFence, sizeof(lowFence));
-			Put(highFence, sizeof(highFence));
+			mi_flush_dw_qword_command fence(
+				info.blitter_sync_page_offset, sequence);
+			Put(fence, sizeof(fence));
 			if (!fFailed) {
 				fFenceSequence = sequence;
 				info.blitter_sync_sequence = sequence;
@@ -424,15 +421,12 @@ submit_haswell_sync_fence(uint64* _sequence)
 		if (queue.IsValid()) {
 			sequence = info.blitter_sync_sequence + 1;
 			if (sequence != 0) {
-				// Publish low first, then high. Each MI_FLUSH_DW writes one
-				// naturally atomic DWORD to a separate QWord-aligned slot.
-				mi_flush_dw_dword_command lowFence(
-					info.blitter_sync_page_offset, (uint32)sequence);
-				mi_flush_dw_dword_command highFence(
-					info.blitter_sync_page_offset + 8,
-					(uint32)(sequence >> 32));
-				queue.Put(lowFence, sizeof(lowFence));
-				queue.Put(highFence, sizeof(highFence));
+				// One MI_FLUSH_DW writes the entire sequence as a QWord.
+				// The hardware completion record cannot expose a half-updated
+				// sequence to the kernel waiter.
+				mi_flush_dw_qword_command fence(
+					info.blitter_sync_page_offset, sequence);
+				queue.Put(fence, sizeof(fence));
 				queued = queue.IsValid();
 				if (queued)
 					queue.SetHaswellFenceSequence(sequence);

@@ -325,7 +325,7 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 			if (status == B_OK) {
 				// Copying the allocated base back to userspace can fail after
 				// the GART allocation has succeeded. Since the address has not
-				// been exposed, it cannot have been submitted to BCS; roll it
+				// been exposed, no display or raster operation can reference it; roll it
 				// back immediately instead of leaking an unreachable range.
 				if (user_memcpy(buffer, &allocMemory,
 						sizeof(intel_allocate_graphics_memory)) < B_OK) {

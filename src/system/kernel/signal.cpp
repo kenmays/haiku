@@ -1160,8 +1160,9 @@ handle_signals(Thread* thread)
 					// Suspend the thread, unless there's already a signal to
 					// continue or kill pending.
 					locker.Lock();
+					thread_prepare_suspend();
 					bool resume = (thread->AllPendingSignals()
-								& (CONTINUE_SIGNALS | KILL_SIGNALS)) != 0;
+						& (CONTINUE_SIGNALS | KILL_SIGNALS)) != 0;
 					locker.Unlock();
 
 					if (!resume)
@@ -1450,7 +1451,7 @@ send_signal_to_thread_locked(Thread* thread, uint32 signalNumber,
 				mainThread->AddPendingSignal(SIGKILLTHR);
 
 				// wake up main thread
-				thread->going_to_suspend = false;
+				mainThread->going_to_suspend = false;
 				update_thread_signals_flag(mainThread);
 
 				SpinLocker locker(mainThread->scheduler_lock);

@@ -295,13 +295,12 @@ FragmentPacket::FragmentPacket(const ipv6_packet_key &key)
 FragmentPacket::~FragmentPacket()
 {
 	// cancel the kill timer
-	gStackModule->set_timer(&fTimer, -1);
+	gStackModule->cancel_timer(&fTimer);
 
 	// delete all fragments
 	net_buffer* buffer;
-	while ((buffer = fFragments.RemoveHead()) != NULL) {
+	while ((buffer = fFragments.RemoveHead()) != NULL)
 		gBufferModule->free(buffer);
-	}
 }
 
 
@@ -484,7 +483,8 @@ FragmentPacket::StaleTimer(struct net_timer* timer, void* data)
 	TRACE("Assembling FragmentPacket %p timed out!", packet);
 
 	MutexLocker locker(&sFragmentLock);
-	sFragmentHash.Remove(packet);
+	if (!sFragmentHash.Remove(packet))
+		return;
 	locker.Unlock();
 
 	if (!packet->fFragments.IsEmpty()) {
@@ -561,6 +561,9 @@ reassemble_fragments(const IPv6Header &header, net_buffer** _buffer,
 
 	FragmentPacket* packet = sFragmentHash.Lookup(key);
 	if (packet == NULL) {
+		if (sFragmentHash.CountElements() >= MAX_HASH_FRAGMENTS)
+			return ENOBUFS;
+
 		// New fragment packet
 		packet = new (std::nothrow) FragmentPacket(key);
 		if (packet == NULL)
@@ -1467,7 +1470,7 @@ ipv6_receive_data(net_buffer* buffer)
 	if (header.ProtocolVersion() != IPV6_VERSION)
 		return B_BAD_TYPE;
 
-	uint16 packetLength = header.PayloadLength() + sizeof(ip6_hdr);
+	uint32 packetLength = header.PayloadLength() + sizeof(ip6_hdr);
 	if (packetLength > buffer->size)
 		return B_BAD_DATA;
 

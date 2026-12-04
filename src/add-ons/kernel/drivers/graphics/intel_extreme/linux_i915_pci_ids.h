@@ -7,7 +7,9 @@
  * Imported from Linux:
  *   drivers/gpu/drm/i915/i915_pci.c
  *   include/drm/intel/pciids.h
- * Linux source revision: 84a7dc6ab5dba9a345c0b928596ecb0956488c27
+ * Linux source blob IDs (master at import time):
+ *   i915_pci.c: 84a7dc6ab5dba9a345c0b928596ecb0956488c27
+ *   pciids.h:   32c88a690ad822929f10b841332e2205e3c4cfa1
  *
  * This catalogue is for identification and diagnostics only. Membership
  * does not assert that Haiku has a matching chipset profile or supports
@@ -16,8 +18,8 @@
  * gated by a Haiku-tested platform profile.
  *
  * Linux's Quanta IVB entry is a subsystem-specific match (8086:016a,
- * subsystem 152d:8990); 016a is already represented by the ordinary
- * Ivy Bridge device ID below.
+ * subsystem 152d:8990). This flat device-ID catalogue retains 016a but
+ * intentionally does not encode that subsystem-specific override.
  */
 #ifndef LINUX_I915_PCI_IDS_H
 #define LINUX_I915_PCI_IDS_H

@@ -439,7 +439,7 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 				return fenceStatus;
 			}
 
-			return intel_free_memory(*info, freeMemory.buffer_base);
+			return intel_free_memory(*info, freeMemory.buffer_base, true);
 		}
 
 		case INTEL_PUBLISH_BCS_SEQUENCE:

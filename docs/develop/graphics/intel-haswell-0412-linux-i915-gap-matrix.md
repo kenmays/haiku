@@ -112,7 +112,10 @@ pipe, drains that pipe's vblank semaphore after the MMIO posting read, waits
 for a subsequent pipe-specific vblank, and verifies the live cursor surface
 register is zero. Draining after the disable is armed deliberately discards
 any interrupt that raced with the register writes; the wait therefore cannot
-mistake a pre-disable event for retirement. This applies both to the single
+mistake a pre-disable event for retirement.
+Repeated show and hide requests also retry the corresponding hardware
+transition instead of assuming the shared requested-visibility flag proves
+the cursor's live register state. This applies both to the single
 active cursor path and to hidden/no-buffer cleanup across active pipes. A
 timeout, missing pipe semaphore, or nonzero live surface is treated as
 failure; callers must not overwrite or release cursor backing memory on that

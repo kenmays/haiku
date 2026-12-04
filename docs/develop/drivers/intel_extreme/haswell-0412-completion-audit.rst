@@ -1,6 +1,20 @@
 Haswell 8086:0412 Driver and Accelerant Completion Audit
 =========================================================
 
+CPU-only 2D update (2026-12-04)
+--------------------------------
+
+This audit predates the CPU-only 2D pivot. Its P1 BCS implementation and
+acceptance criteria are historical, not the current driver design. The current
+8086:0412 path uses synchronous CPU framebuffer copy, fill, invert, and span
+operations; it no longer allocates or exposes a BCS ring, completion page, or
+BCS sequence-publication ioctl. Initialization fails closed and pins the GGTT
+if a BCS ring is found enabled by a previous driver instance. The CPU raster
+helpers have dedicated regression tests, but this pivot has not yet been
+build-validated or hardware-validated. The remaining audit sections should be
+read with that change in mind.
+
+
 Scope
 -----
 

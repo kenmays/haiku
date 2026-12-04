@@ -518,7 +518,7 @@ intel_show_cursor(bool isVisible)
 				// completed. This lets a subsequent show request retry after a
 				// transient power-well or pipe-availability failure.
 				gInfo->shared_info->cursor_visible = false;
-				ERROR("%s: Unable to restore Haswell cursor (%" B_PRId32 ")\\n",
+				ERROR("%s: Unable to restore Haswell cursor (%" B_PRId32 ")\n",
 					__func__, status);
 			}
 		}

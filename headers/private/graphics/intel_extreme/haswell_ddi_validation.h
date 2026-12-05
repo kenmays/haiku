@@ -345,4 +345,60 @@ haswell_dpcd_encode_lane_set(uint8 voltageSwing, uint8 preEmphasis,
 }
 
 
+
+ 
+// Haswell DDI PHY translation entries. These are the HSW DP/eDP and FDI
+// tables used by i915. Each entry is a pair of 32-bit DDI_BUF_TRANS words.
+// DDI A-D use the DP/eDP table; DDI E is the FDI-only port on Haswell.
+struct haswell_ddi_translation {
+	uint32 low;
+	uint32 high;
+};
+
+inline bool
+haswell_ddi_get_translation_table(uint32 portIndex,
+	const haswell_ddi_translation** _entries, size_t* _count)
+{
+	static const haswell_ddi_translation dp[] = {
+		{0x00ffffff, 0x0006000e},
+		{0x00d75fff, 0x0005000a},
+		{0x00c30fff, 0x00040006},
+		{0x80aaafff, 0x000b0000},
+		{0x00ffffff, 0x0005000a},
+		{0x00d75fff, 0x000c0004},
+		{0x80c30fff, 0x000b0000},
+		{0x00ffffff, 0x00040006},
+		{0x80d75fff, 0x000b0000}
+	};
+	static const haswell_ddi_translation fdi[] = {
+		{0x00ffffff, 0x0007000e},
+		{0x00d75fff, 0x000f000a},
+		{0x00c30fff, 0x00060006},
+		{0x00aaafff, 0x001e0000},
+		{0x00ffffff, 0x000f000a},
+		{0x00d75fff, 0x00160004},
+		{0x00c30fff, 0x001e0000},
+		{0x00ffffff, 0x00060006},
+		{0x00d75fff, 0x001e0000}
+	};
+
+	if (_entries == NULL || _count == NULL)
+		return false;
+	*_entries = NULL;
+	*_count = 0;
+
+	// portIndex follows enum port_index: ANY=0, A=1 ... E=5.
+	if (portIndex >= 1 && portIndex <= 4) {
+		*_entries = dp;
+		*_count = sizeof(dp) / sizeof(dp[0]);
+		return true;
+	}
+	if (portIndex == 5) {
+		*_entries = fdi;
+		*_count = sizeof(fdi) / sizeof(fdi[0]);
+		return true;
+	}
+	return false;
+}
+
 #endif // HASWELL_DDI_VALIDATION_H

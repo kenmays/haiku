@@ -165,6 +165,26 @@ main()
 			&selectedRate, &selectedLanes));
 
 
+	// DPCD training delay decoding follows DP 1.x interval rules.
+	uint32 crDelay = 0;
+	uint32 eqDelay = 0;
+	CHECK("zero AUX interval uses 100us CR and 400us EQ delays",
+		haswell_dpcd_training_delays(0x12, 0, &crDelay, &eqDelay)
+		&& crDelay == 100 && eqDelay == 400);
+	CHECK("DP 1.2 nonzero AUX interval uses 4ms units",
+		haswell_dpcd_training_delays(0x12, 2, &crDelay, &eqDelay)
+		&& crDelay == 8000 && eqDelay == 8000);
+	CHECK("DP 1.4 keeps 100us CR delay with nonzero interval",
+		haswell_dpcd_training_delays(0x14, 3, &crDelay, &eqDelay)
+		&& crDelay == 100 && eqDelay == 12000);
+	CHECK("reject out-of-range AUX interval",
+		!haswell_dpcd_training_delays(0x12, 5, &crDelay, &eqDelay));
+	CHECK("reject unsupported training-delay revision",
+		!haswell_dpcd_training_delays(0x15, 0, &crDelay, &eqDelay));
+	CHECK("reject null training-delay output",
+		!haswell_dpcd_training_delays(0x12, 0, NULL, &eqDelay));
+
+
 	// Encode sink link configuration independently from source training.
 	uint8 linkConfiguration[2] = {0, 0};
 	CHECK("encode HBR2 four-lane enhanced-framing sink configuration",

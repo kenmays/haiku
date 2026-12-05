@@ -19,8 +19,8 @@ haswell_cpu_rectangle_is_valid(const haswell_blt_surface& surface,
 	uint32 left, uint32 top, uint32 right, uint32 bottom)
 {
 	return haswell_blt_surface_is_valid(surface) && left <= right && top <= bottom
-		&& (uint32)right + 1 <= surface.virtual_width
-		&& (uint32)bottom + 1 <= surface.virtual_height;
+		&& right < surface.virtual_width
+		&& bottom < surface.virtual_height;
 }
 
 

@@ -205,6 +205,31 @@ main()
 	CHECK("reject null DP lane-set output",
 		!haswell_dpcd_encode_lane_set(0, 0, NULL));
 
+
+	// Haswell-specific DDI PHY tables: A-D are DP/eDP; E is FDI.
+	const haswell_ddi_translation* translations = NULL;
+	size_t translationCount = 0;
+	CHECK("DDI A selects Haswell DP/eDP translation table",
+		haswell_ddi_get_translation_table(1, &translations, &translationCount)
+		&& translationCount == 9 && translations[0].low == 0x00ffffff
+		&& translations[0].high == 0x0006000e);
+	CHECK("DDI B selects Haswell DP translation table",
+		haswell_ddi_get_translation_table(2, &translations, &translationCount)
+		&& translationCount == 9 && translations[3].low == 0x80aaafff);
+	CHECK("DDI D selects Haswell DP translation table",
+		haswell_ddi_get_translation_table(4, &translations, &translationCount)
+		&& translationCount == 9 && translations[8].high == 0x000b0000);
+	CHECK("DDI E selects distinct Haswell FDI translation table",
+		haswell_ddi_get_translation_table(5, &translations, &translationCount)
+		&& translationCount == 9 && translations[0].high == 0x0007000e
+		&& translations[3].high == 0x001e0000);
+	CHECK("reject wildcard and non-Haswell DDI ports",
+		!haswell_ddi_get_translation_table(0, &translations, &translationCount)
+		&& !haswell_ddi_get_translation_table(6, &translations, &translationCount));
+	CHECK("reject null translation table outputs",
+		!haswell_ddi_get_translation_table(1, NULL, &translationCount)
+		&& !haswell_ddi_get_translation_table(1, &translations, NULL));
+
 	if (sFailures != 0) {
 		printf("%d Haswell DDI validation test(s) failed\n", sFailures);
 		return 1;

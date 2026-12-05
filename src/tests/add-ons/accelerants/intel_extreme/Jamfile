@@ -88,5 +88,10 @@ SimpleTest HaswellDisplayReferenceTest :
 	:
 	;
 
+SimpleTest HaswellDdiValidationTest :
+	HaswellDdiValidationTest.cpp
+	:
+	;
+
 SEARCH on [ FGristFiles decode_edid.c ] = [
 	FDirName $(HAIKU_TOP) src add-ons accelerants common ] ;

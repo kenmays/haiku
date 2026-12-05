@@ -493,6 +493,8 @@ haswell_dp_tp_ctl_value(uint32 pattern, bool enhancedFraming,
 		&& pattern != HASWELL_DP_TP_CTL_PATTERN_NORMAL))
 		return false;
 	*_value = HASWELL_DP_TP_CTL_ENABLE | pattern
+		| (pattern == HASWELL_DP_TP_CTL_PATTERN_NORMAL ? 0
+			: HASWELL_DP_TP_CTL_SCRAMBLE_DISABLE)
 		| (enhancedFraming ? HASWELL_DP_TP_CTL_ENHANCED_FRAME : 0);
 	return true;
 }

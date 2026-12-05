@@ -91,6 +91,15 @@ main()
 		!haswell_cursor_intersects_display(100, 1080, 0, 0, 64, 1920, 1080));
 	CHECK("reject cursor spanning both horizontal edges",
 		!haswell_cursor_intersects_display(10, 10, 20, 0, 64, 32, 1080));
+	CHECK("128x128 cursor clipping uses selected hardware extent",
+		haswell_cursor_intersects_display(100, 100, 0, 0, 128,
+			1920, 1080));
+	CHECK("256x256 cursor clipping uses selected hardware extent",
+		haswell_cursor_intersects_display(100, 100, 0, 0, 256,
+			1920, 1080));
+	CHECK("reject unsupported cursor clipping extent",
+		!haswell_cursor_intersects_display(100, 100, 0, 0, 96,
+			1920, 1080));
 
 	const uint8_t littleRGBA[4] = {0x33, 0x22, 0x11, 0x44};
 	const uint8_t bigRGBA[4] = {0x44, 0x11, 0x22, 0x33};
@@ -102,7 +111,7 @@ main()
 			== 0x4405090e);
 	CHECK("convert big-endian B_RGBA32_BIG to ARGB word",
 		haswell_cursor_convert_pixel(bigRGBA, true, true)
-			== 0x44112233);
+			== 0x4405090e);
 	CHECK("force opaque alpha for B_RGB32",
 		haswell_cursor_convert_pixel(littleRGB, false, false)
 			== 0xff112233);
@@ -123,20 +132,27 @@ main()
 
 	uint32_t surfaceOffset = 0;
 	CHECK("avoid zero cursor base when aperture allocation starts at zero",
-		haswell_cursor_align_surface_offset(0, 88 * 1024, surfaceOffset)
+		haswell_cursor_align_surface_offset(0,
+			HASWELL_CURSOR_ALLOCATION_BYTES + HASWELL_CURSOR_ALIGNMENT,
+			surfaceOffset)
 			&& surfaceOffset == 0x10000);
 	CHECK("align aperture-relative cursor surface",
-		haswell_cursor_align_surface_offset(0x1234, 88 * 1024, surfaceOffset)
+		haswell_cursor_align_surface_offset(0x1234,
+			HASWELL_CURSOR_ALLOCATION_BYTES + HASWELL_CURSOR_ALIGNMENT,
+			surfaceOffset)
 			&& surfaceOffset == 0x10000);
 	CHECK("align page-offset cursor surface",
-		haswell_cursor_align_surface_offset(0xf000, 88 * 1024, surfaceOffset)
+		haswell_cursor_align_surface_offset(0xf000,
+			HASWELL_CURSOR_ALLOCATION_BYTES + HASWELL_CURSOR_ALIGNMENT,
+			surfaceOffset)
 			&& surfaceOffset == 0x10000);
 	CHECK("reject alignment arithmetic overflow",
-		!haswell_cursor_align_surface_offset(UINT64_MAX, 88 * 1024,
+		!haswell_cursor_align_surface_offset(UINT64_MAX,
+			HASWELL_CURSOR_ALLOCATION_BYTES + HASWELL_CURSOR_ALIGNMENT,
 			surfaceOffset));
 	CHECK("reject insufficient suballocation padding",
-		!haswell_cursor_align_surface_offset(0x1234, 80 * 1024,
-			surfaceOffset));
+		!haswell_cursor_align_surface_offset(0x1234,
+			HASWELL_CURSOR_ALLOCATION_BYTES - 1, surfaceOffset));
 
 	CHECK("accept 64KiB-aligned maximum cursor plus two guard PTEs",
 		haswell_cursor_validate_surface(0x12340000,

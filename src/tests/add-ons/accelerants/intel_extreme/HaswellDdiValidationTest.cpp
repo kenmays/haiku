@@ -230,6 +230,37 @@ main()
 		!haswell_ddi_get_translation_table(1, NULL, &translationCount)
 		&& !haswell_ddi_get_translation_table(1, &translations, NULL));
 
+
+	// Haswell DDI_BUF_TRANS register windows: encoded port index is
+	// ANY=0, A=1 ... E=5. Verify both words and per-port stride.
+	uint32 transOffset = 0;
+	CHECK("DDI A translation low register offset",
+		haswell_ddi_translation_register_offset(1, 0, false, &transOffset)
+		&& transOffset == 0x4e00);
+	CHECK("DDI A translation high register offset",
+		haswell_ddi_translation_register_offset(1, 0, true, &transOffset)
+		&& transOffset == 0x4e04);
+	CHECK("DDI A final translation entry fits its window",
+		haswell_ddi_translation_register_offset(1, 8, true, &transOffset)
+		&& transOffset == 0x4e44);
+	CHECK("DDI B translation window starts at documented offset",
+		haswell_ddi_translation_register_offset(2, 0, false, &transOffset)
+		&& transOffset == 0x4e60);
+	CHECK("DDI C translation window uses 0x60-byte port stride",
+		haswell_ddi_translation_register_offset(3, 0, false, &transOffset)
+		&& transOffset == 0x4ec0);
+	CHECK("DDI D translation window uses 0x60-byte port stride",
+		haswell_ddi_translation_register_offset(4, 0, false, &transOffset)
+		&& transOffset == 0x4f20);
+	CHECK("DDI E translation window uses 0x60-byte port stride",
+		haswell_ddi_translation_register_offset(5, 0, false, &transOffset)
+		&& transOffset == 0x4f80);
+	CHECK("reject invalid translation register coordinates",
+		!haswell_ddi_translation_register_offset(0, 0, false, &transOffset)
+		&& !haswell_ddi_translation_register_offset(6, 0, false, &transOffset)
+		&& !haswell_ddi_translation_register_offset(1, 9, false, &transOffset)
+		&& !haswell_ddi_translation_register_offset(1, 0, false, NULL));
+
 	if (sFailures != 0) {
 		printf("%d Haswell DDI validation test(s) failed\n", sFailures);
 		return 1;

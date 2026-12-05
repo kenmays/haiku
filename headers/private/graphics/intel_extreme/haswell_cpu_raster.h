@@ -82,6 +82,7 @@ haswell_cpu_fill_rect(const haswell_blt_surface& surface, uint8* frameBuffer,
 	if (frameBuffer == NULL
 		|| bytesPerPixel != (surface.bits_per_pixel + 7) / 8
 		|| (bytesPerPixel != 1 && bytesPerPixel != 2 && bytesPerPixel != 4)
+		|| ((addr_t)frameBuffer & (bytesPerPixel - 1)) != 0
 		|| !haswell_cpu_rectangle_is_valid(surface, left, top, right, bottom)) {
 		return false;
 	}

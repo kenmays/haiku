@@ -255,9 +255,7 @@ haswell_dpcd_select_link(uint32 pixelClockKHz, uint32 bitsPerPixel,
 #define HASWELL_DPCD_LANE_SYMBOL_LOCKED	(1u << 2)
 #define HASWELL_DPCD_INTERLANE_ALIGN_DONE	(1u << 0)
 #define HASWELL_DPCD_ADJUST_VOLTAGE_MASK	0x03
-#define HASWELL_DPCD_ADJUST_MAX_SWING_REACHED	0x04
-#define HASWELL_DPCD_ADJUST_PREEMPHASIS_MASK	0x18
-#define HASWELL_DPCD_ADJUST_MAX_PREEMPHASIS_REACHED	0x20
+#define HASWELL_DPCD_ADJUST_PREEMPHASIS_MASK	0x0c
 
 inline uint8
 haswell_dpcd_lane_status(const uint8* status, uint32 lane)
@@ -300,8 +298,6 @@ haswell_dpcd_channel_eq_done(const uint8* status, uint8 alignStatus,
 struct haswell_dp_lane_adjustment {
 	uint8 voltageSwing;
 	uint8 preEmphasis;
-	bool maxVoltageSwingReached;
-	bool maxPreEmphasisReached;
 };
 
 inline bool
@@ -313,16 +309,12 @@ haswell_dpcd_lane_adjustment(const uint8* adjust, uint32 lane,
 	uint8 pair = adjust[lane / 2];
 	uint8 request = (lane & 1) != 0 ? pair >> 4 : pair & 0x0f;
 	uint8 voltage = request & HASWELL_DPCD_ADJUST_VOLTAGE_MASK;
-	uint8 preEmphasis = (request & HASWELL_DPCD_ADJUST_PREEMPHASIS_MASK) >> 3;
+	uint8 preEmphasis = (request & HASWELL_DPCD_ADJUST_PREEMPHASIS_MASK) >> 2;
 	// DP 1.x source limits: voltage swing + pre-emphasis may not exceed 3.
 	if (voltage > 3 || preEmphasis > 3 || voltage + preEmphasis > 3)
 		return false;
 	_adjustment->voltageSwing = voltage;
 	_adjustment->preEmphasis = preEmphasis;
-	_adjustment->maxVoltageSwingReached =
-		(request & HASWELL_DPCD_ADJUST_MAX_SWING_REACHED) != 0;
-	_adjustment->maxPreEmphasisReached =
-		(request & HASWELL_DPCD_ADJUST_MAX_PREEMPHASIS_REACHED) != 0;
 	return true;
 }
 

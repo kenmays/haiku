@@ -2936,6 +2936,40 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 				__func__, PortIndex());
 			return B_NOT_SUPPORTED;
 		}
+
+		if (ddiMode == PIPE_DDI_MODE_DP_SST) {
+			// Native DPCD capabilities are authoritative for the receiver.
+			// Do not trust a BIOS-programmed source link that exceeds the
+			// sink's advertised rate or lane count.
+			uint8 dpcd[3];
+			status_t dpcdStatus = _ReadDpcd(0, dpcd, sizeof(dpcd));
+			haswell_dpcd_capabilities sink;
+			if (dpcdStatus != B_OK
+				|| !haswell_dpcd_parse_capabilities(dpcd, sizeof(dpcd), &sink)) {
+				ERROR("%s: Could not read valid DPCD receiver capabilities on port %d\n",
+					__func__, PortIndex());
+				return B_NOT_SUPPORTED;
+			}
+
+			uint32 sourceLinkClock;
+			if (!haswell_port_link_clock_khz(PortIndex(), &sourceLinkClock))
+				return B_NOT_SUPPORTED;
+			uint32 sinkMaxLinkClock = sink.maxLinkRate
+				== HASWELL_DPCD_LINK_RATE_HBR2 ? 540000
+				: sink.maxLinkRate == HASWELL_DPCD_LINK_RATE_HBR ? 270000
+				: 162000;
+			uint32 sourceLanes = ((function & PIPE_DDI_DP_WIDTH_MASK)
+				>> PIPE_DDI_DP_WIDTH_SHIFT) + 1;
+			if (sourceLinkClock > sinkMaxLinkClock
+				|| sourceLanes > sink.maxLaneCount) {
+				ERROR("%s: Source link exceeds sink DPCD capabilities "
+					"(source %" B_PRIu32 " kHz/%" B_PRIu32 " lanes, "
+					"sink %" B_PRIu32 " kHz/%" B_PRIu32 " lanes)\n",
+					__func__, sourceLinkClock, sourceLanes, sinkMaxLinkClock,
+					sink.maxLaneCount);
+				return B_NOT_SUPPORTED;
+			}
+		}
 		uint32 expectedRoute = 0;
 		uint32 routeMask = PIPE_DDI_SELECT_MASK;
 		if (PortIndex() == INTEL_PORT_A) {

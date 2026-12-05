@@ -109,8 +109,10 @@ haswell_cursor_disable_all_active_pipes(bool waitForLatch)
 			return B_NOT_SUPPORTED;
 
 		uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;
+		uint32 fbcControl = REGS_NORTH_PLANE_CONTROL | registers.fbcControl;
 		uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
 		uint32 live = REGS_NORTH_PLANE_CONTROL | registers.live;
+		write32(fbcControl, 0);
 		write32(control, 0);
 		write32(base, 0);
 		(void)read32(base);
@@ -146,11 +148,13 @@ haswell_cursor_disable_on_pipe(const haswell_cursor_registers& registers,
 	pipe_index pipe, bool waitForLatch)
 {
 	uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;
+	uint32 fbcControl = REGS_NORTH_PLANE_CONTROL | registers.fbcControl;
 	uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
 	uint32 live = REGS_NORTH_PLANE_CONTROL | registers.live;
 
 	// Zero CUR_BASE with CUR_CTL disabled. CUR_SURFLIVE must become zero
 	// after the armed double-buffer update before the image can be overwritten.
+	write32(fbcControl, 0);
 	write32(control, 0);
 	write32(base, 0);
 	(void)read32(base);
@@ -265,8 +269,8 @@ intel_haswell_cursor_restore(void)
 	uint32 position;
 	if (!haswell_cursor_intersects_display(sharedInfo.cursor_x,
 			sharedInfo.cursor_y, sharedInfo.cursor_hot_x,
-			sharedInfo.cursor_hot_y,
-			haswell_cursor_size_for_mode(sharedInfo.cursor_format),
+			sharedInfo.cursor_hot_y, sharedInfo.cursor_width,
+			sharedInfo.cursor_height,
 			sharedInfo.current_mode.timing.h_display,
 			sharedInfo.current_mode.timing.v_display)) {
 		return haswell_cursor_disable_on_pipe(registers, pipe, false);
@@ -281,12 +285,19 @@ intel_haswell_cursor_restore(void)
 	}
 
 	uint32 control = REGS_NORTH_PLANE_CONTROL | registers.control;
+	uint32 fbcControl = REGS_NORTH_PLANE_CONTROL | registers.fbcControl;
 	uint32 base = REGS_NORTH_PLANE_CONTROL | registers.base;
 	uint32 positionRegister = REGS_NORTH_PLANE_CONTROL | registers.position;
 
+	uint32 fbcValue = 0;
+	uint32 effectiveHeight = 0;
+	if (!haswell_cursor_get_fbc_control(sharedInfo.cursor_format,
+			sharedInfo.cursor_height, fbcValue, effectiveHeight))
+		return B_BAD_VALUE;
+	write32(fbcControl, fbcValue);
 	write32(positionRegister, position);
 	write32(control, sharedInfo.cursor_visible
-		? HASWELL_CURSOR_CONTROL_ARGB(sharedInfo.cursor_format) : 0);
+		? HASWELL_CURSOR_CONTROL(sharedInfo.cursor_format) : 0);
 	write32(base, graphicsAddress);
 	(void)read32(base);
 	return B_OK;
@@ -316,8 +327,13 @@ haswell_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
 	if (data == NULL)
 		return B_BAD_DATA;
 
-	uint32 cursorSize = haswell_cursor_size_for_mode(
-		haswell_cursor_mode_for_size(width, height));
+	uint32 cursorMode = haswell_cursor_and_invert_mode_for_size(width, height);
+	uint32 cursorSize = haswell_cursor_size_for_mode(cursorMode);
+	uint32 fbcValue = 0;
+	uint32 effectiveHeight = 0;
+	if (cursorMode == 0 || !haswell_cursor_get_fbc_control(cursorMode,
+			height, fbcValue, effectiveHeight))
+		return B_BAD_VALUE;
 	if (cursorSize == 0)
 		return B_BAD_VALUE;
 
@@ -344,7 +360,9 @@ haswell_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
 	sharedInfo.cursor_hot_x = hotX;
 	sharedInfo.cursor_hot_y = hotY;
-	sharedInfo.cursor_format = haswell_cursor_mode_for_size(width, height);
+	sharedInfo.cursor_format = cursorMode;
+	sharedInfo.cursor_width = cursorSize;
+	sharedInfo.cursor_height = effectiveHeight;
 
 	return intel_haswell_cursor_restore();
 }
@@ -396,8 +414,13 @@ haswell_set_cursor_bitmap(uint16 width, uint16 height, uint16 hotX,
 	if (data == NULL)
 		return B_BAD_DATA;
 
-	uint32 cursorSize = haswell_cursor_size_for_mode(
-		haswell_cursor_mode_for_size(width, height));
+	uint32 cursorMode = haswell_cursor_mode_for_size(width, height);
+	uint32 cursorSize = haswell_cursor_size_for_mode(cursorMode);
+	uint32 fbcValue = 0;
+	uint32 effectiveHeight = 0;
+	if (cursorMode == 0 || !haswell_cursor_get_fbc_control(cursorMode,
+			height, fbcValue, effectiveHeight))
+		return B_BAD_VALUE;
 	if (cursorSize == 0)
 		return B_BAD_VALUE;
 
@@ -419,7 +442,9 @@ haswell_set_cursor_bitmap(uint16 width, uint16 height, uint16 hotX,
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
 	sharedInfo.cursor_hot_x = hotX;
 	sharedInfo.cursor_hot_y = hotY;
-	sharedInfo.cursor_format = haswell_cursor_mode_for_size(width, height);
+	sharedInfo.cursor_format = cursorMode;
+	sharedInfo.cursor_width = cursorSize;
+	sharedInfo.cursor_height = effectiveHeight;
 	return intel_haswell_cursor_restore();
 }
 

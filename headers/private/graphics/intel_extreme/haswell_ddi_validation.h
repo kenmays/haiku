@@ -17,7 +17,8 @@ haswell_ddi_dp_bandwidth_is_valid(uint32 pixel_clock_khz, uint32 bits_per_pixel,
 {
 	if (pixel_clock_khz == 0 || bits_per_pixel == 0
 		|| (lanes != 1 && lanes != 2 && lanes != 4)
-		|| link_clock_khz == 0 || link_clock_khz > 810000) {
+		|| (link_clock_khz != 162000 && link_clock_khz != 270000
+			&& link_clock_khz != 540000)) {
 		return false;
 	}
 

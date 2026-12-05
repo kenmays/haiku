@@ -45,6 +45,10 @@ main()
 	}
 
 	haswell_blt_surface surface = make_surface(8, 8, 4, 8);
+	CHECK("reject maximum unsigned right coordinate",
+		!haswell_cpu_rectangle_is_valid(surface, 0, 0, UINT32_MAX, 0));
+	CHECK("reject maximum unsigned bottom coordinate",
+		!haswell_cpu_rectangle_is_valid(surface, 0, 0, 0, UINT32_MAX));
 	CHECK("downward overlapping copy",
 		haswell_cpu_blit_rect(surface, pixels, 1, 0, 0, 0, 1, 3, 1));
 	CHECK("downward copy preserves first source row",

@@ -45,6 +45,17 @@ main()
 	}
 
 	haswell_blt_surface surface = make_surface(8, 8, 4, 8);
+	CHECK("valid 8-bit surface alignment",
+		haswell_blt_surface_is_valid(surface));
+	surface = make_surface(16, 4, 3, 8);
+	surface.frame_buffer_offset = 1;
+	CHECK("reject unaligned 16-bit framebuffer offset",
+		!haswell_blt_surface_is_valid(surface));
+	surface = make_surface(32, 2, 2, 8);
+	surface.frame_buffer_offset = 2;
+	CHECK("reject unaligned 32-bit framebuffer offset",
+		!haswell_blt_surface_is_valid(surface));
+	surface = make_surface(8, 8, 4, 8);
 	CHECK("reject maximum unsigned right coordinate",
 		!haswell_cpu_rectangle_is_valid(surface, 0, 0, 0xffffffffU, 0));
 	CHECK("reject maximum unsigned bottom coordinate",

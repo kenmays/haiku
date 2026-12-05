@@ -349,7 +349,7 @@ haswell_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
 			bool xorBit = (xorMask[y * byteWidth + (x >> 3)] & bit) != 0;
 
 			((uint32*)data)[y * cursorSize + x]
-				= haswell_cursor_mask_to_argb(andBit, xorBit);
+				= haswell_cursor_mask_to_and_invert(andBit, xorBit);
 		}
 	}
 

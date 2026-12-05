@@ -2691,28 +2691,13 @@ DigitalDisplayInterface::IsConnected()
 		}
 	}
 
+	// A successful EDID read proves that a sink is attached. Do not make
+	// physical connection detection depend on whether an unrelated pipe is
+	// currently enabled: a connected monitor may be powered down or not yet
+	// assigned to a transcoder.
 	if (edidDetected) {
-		for (uint32 pipeCnt = 0; pipeCnt < 3; pipeCnt++) {
-			uint32 pipeReg = 0;
-			switch (pipeCnt) {
-				case 1:
-					pipeReg = PIPE_DDI_FUNC_CTL_B;
-					break;
-				case 2:
-					pipeReg = PIPE_DDI_FUNC_CTL_C;
-					break;
-				default:
-					pipeReg = PIPE_DDI_FUNC_CTL_A;
-					break;
-			}
-			pipeState = read32(pipeReg);
-			if ((pipeState & PIPE_DDI_FUNC_CTL_ENABLE) == 0) {
-				TRACE("%s: Connected but port down\n", __func__);
-				return false;
-			}
-			return true;
-		}
-		TRACE("%s: No pipe available, ignoring connected screen\n", __func__);
+		TRACE("%s: EDID sink detected\\n", __func__);
+		return true;
 	}
 
 	TRACE("%s: Not connected\n", __func__);

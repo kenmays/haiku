@@ -900,6 +900,27 @@ Port::_DpAuxTransfer(dp_aux_msg* message)
 }
 
 
+status_t
+Port::_ReadDpcd(uint32 address, uint8* buffer, size_t length)
+{
+	if (buffer == NULL || length == 0 || length > 16
+		|| address > 0xfffff || length - 1 > 0xfffff - address)
+		return B_BAD_VALUE;
+
+	dp_aux_msg message;
+	memset(&message, 0, sizeof(message));
+	message.address = address;
+	message.buffer = buffer;
+	message.request = DP_AUX_NATIVE_READ;
+	message.size = length;
+
+	ssize_t result = _DpAuxTransfer(&message);
+	if (result < B_OK)
+		return (status_t)result;
+	return B_OK;
+}
+
+
 ssize_t
 Port::_DpAuxTransfer(uint8* transmitBuffer, uint8 transmitSize,
 	uint8* receiveBuffer, uint8 receiveSize)

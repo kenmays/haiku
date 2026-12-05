@@ -148,4 +148,100 @@ haswell_ddi_link_clock_khz(uint32 portClockSelection, uint32 lcpllControl,
 }
 
 
+// Native DPCD receiver capability bytes (DisplayPort 1.x).
+#define HASWELL_DPCD_REVISION_1_0		0x10
+#define HASWELL_DPCD_REVISION_1_4		0x14
+#define HASWELL_DPCD_MAX_LINK_RATE		0x01
+#define HASWELL_DPCD_MAX_LANE_COUNT		0x02
+#define HASWELL_DPCD_ENHANCED_FRAME_CAP	(1u << 7)
+#define HASWELL_DPCD_LANE_COUNT_MASK		0x1f
+#define HASWELL_DPCD_LINK_RATE_RBR		0x06
+#define HASWELL_DPCD_LINK_RATE_HBR		0x0a
+#define HASWELL_DPCD_LINK_RATE_HBR2		0x14
+
+struct haswell_dpcd_capabilities {
+	uint8 revision;
+	uint8 maxLinkRate;
+	uint8 maxLaneCount;
+	bool enhancedFraming;
+};
+
+// Parse the first three bytes returned by a native DPCD read at address 0.
+// Unknown revisions, rate codes, and lane encodings fail closed.
+inline bool
+haswell_dpcd_parse_capabilities(const uint8* data, size_t length,
+	haswell_dpcd_capabilities* _capabilities)
+{
+	if (data == NULL || _capabilities == NULL || length < 3)
+		return false;
+	if (data[0] < HASWELL_DPCD_REVISION_1_0
+		|| data[0] > HASWELL_DPCD_REVISION_1_4)
+		return false;
+	if (data[1] != HASWELL_DPCD_LINK_RATE_RBR
+		&& data[1] != HASWELL_DPCD_LINK_RATE_HBR
+		&& data[1] != HASWELL_DPCD_LINK_RATE_HBR2)
+		return false;
+
+	uint8 lanes = data[2] & HASWELL_DPCD_LANE_COUNT_MASK;
+	if (lanes != 1 && lanes != 2 && lanes != 4)
+		return false;
+
+	_capabilities->revision = data[0];
+	_capabilities->maxLinkRate = data[1];
+	_capabilities->maxLaneCount = lanes;
+	_capabilities->enhancedFraming =
+		(data[2] & HASWELL_DPCD_ENHANCED_FRAME_CAP) != 0;
+	return true;
+}
+
+// Select the least expensive legal standard DP configuration that satisfies
+// the requested payload, bounded by both source and sink capabilities.
+// sourceMaxLinkRate is a DPCD-style rate code (0x06/0x0a/0x14).
+inline bool
+haswell_dpcd_select_link(uint32 pixelClockKHz, uint32 bitsPerPixel,
+	uint8 sourceMaxLinkRate, uint8 sourceMaxLanes,
+	const haswell_dpcd_capabilities& sink, uint32* _linkClockKHz,
+	uint32* _lanes)
+{
+	if (pixelClockKHz == 0 || bitsPerPixel == 0 || _linkClockKHz == NULL
+		|| _lanes == NULL)
+		return false;
+
+	uint32 sourceRate = sourceMaxLinkRate == HASWELL_DPCD_LINK_RATE_HBR2
+		? 540000 : sourceMaxLinkRate == HASWELL_DPCD_LINK_RATE_HBR
+		? 270000 : sourceMaxLinkRate == HASWELL_DPCD_LINK_RATE_RBR
+		? 162000 : 0;
+	uint32 sinkRate = sink.maxLinkRate == HASWELL_DPCD_LINK_RATE_HBR2
+		? 540000 : sink.maxLinkRate == HASWELL_DPCD_LINK_RATE_HBR
+		? 270000 : sink.maxLinkRate == HASWELL_DPCD_LINK_RATE_RBR
+		? 162000 : 0;
+	if (sourceRate == 0 || sinkRate == 0
+		|| (sourceMaxLanes != 1 && sourceMaxLanes != 2 && sourceMaxLanes != 4)
+		|| (sink.maxLaneCount != 1 && sink.maxLaneCount != 2
+			&& sink.maxLaneCount != 4))
+		return false;
+
+	uint32 maxRate = sourceRate < sinkRate ? sourceRate : sinkRate;
+	uint32 maxLanes = sourceMaxLanes < sink.maxLaneCount
+		? sourceMaxLanes : sink.maxLaneCount;
+	const uint32 rates[] = {162000, 270000, 540000};
+	const uint32 laneCounts[] = {1, 2, 4};
+	for (size_t r = 0; r < sizeof(rates) / sizeof(rates[0]); r++) {
+		if (rates[r] > maxRate)
+			continue;
+		for (size_t l = 0; l < sizeof(laneCounts) / sizeof(laneCounts[0]); l++) {
+			if (laneCounts[l] > maxLanes)
+				continue;
+			if (haswell_ddi_dp_bandwidth_is_valid(pixelClockKHz,
+				bitsPerPixel, laneCounts[l], rates[r])) {
+				*_linkClockKHz = rates[r];
+				*_lanes = laneCounts[l];
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+
 #endif // HASWELL_DDI_VALIDATION_H

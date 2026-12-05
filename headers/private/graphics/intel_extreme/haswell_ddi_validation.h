@@ -442,6 +442,26 @@ haswell_dpcd_lane_adjustment(const uint8* adjust, uint32 lane,
 #define HASWELL_DPCD_TRAINING_PREEMPHASIS_MASK	0x18
 #define HASWELL_DPCD_TRAINING_MAX_PREEMPHASIS	0x20
 
+// Encode the source's DP_TRAINING_LANE*_SET byte. The max flags describe
+// the source level being driven, not bits returned in ADJUST_REQUEST.
+inline bool
+haswell_dpcd_encode_lane_set(uint8 voltageSwing, uint8 preEmphasis,
+	uint8* _laneSet)
+{
+	if (_laneSet == NULL || voltageSwing > 3 || preEmphasis > 3
+		|| voltageSwing + preEmphasis > 3)
+		return false;
+	uint8 value = voltageSwing
+		| (preEmphasis << HASWELL_DPCD_TRAINING_PREEMPHASIS_SHIFT);
+	if (voltageSwing == 3)
+		value |= HASWELL_DPCD_TRAINING_MAX_SWING;
+	if (voltageSwing + preEmphasis == 3)
+		value |= HASWELL_DPCD_TRAINING_MAX_PREEMPHASIS;
+	*_laneSet = value;
+	return true;
+}
+
+
 // Convert the sink's packed ADJUST_REQUEST_LANE0_1/LANE2_3 bytes into
 // the consecutive TRAINING_LANE*_SET bytes. The caller supplies the two
 // adjustment bytes in lane-pair order and must only publish output on success.
@@ -465,25 +485,6 @@ haswell_dpcd_encode_lane_adjustments(const uint8* adjust, uint32 lanes,
 	return true;
 }
 
-
-// Encode the source's DP_TRAINING_LANE*_SET byte. The max flags describe
-// the source level being driven, not bits returned in ADJUST_REQUEST.
-inline bool
-haswell_dpcd_encode_lane_set(uint8 voltageSwing, uint8 preEmphasis,
-	uint8* _laneSet)
-{
-	if (_laneSet == NULL || voltageSwing > 3 || preEmphasis > 3
-		|| voltageSwing + preEmphasis > 3)
-		return false;
-	uint8 value = voltageSwing
-		| (preEmphasis << HASWELL_DPCD_TRAINING_PREEMPHASIS_SHIFT);
-	if (voltageSwing == 3)
-		value |= HASWELL_DPCD_TRAINING_MAX_SWING;
-	if (voltageSwing + preEmphasis == 3)
-		value |= HASWELL_DPCD_TRAINING_MAX_PREEMPHASIS;
-	*_laneSet = value;
-	return true;
-}
 
 
 

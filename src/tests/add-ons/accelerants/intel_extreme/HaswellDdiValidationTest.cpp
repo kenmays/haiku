@@ -185,6 +185,41 @@ main()
 		!haswell_dpcd_training_delays(0x12, 0, NULL, &eqDelay));
 
 
+	// Select the legal sink/source channel-equalization pattern pair.
+	uint8 sinkPattern = 0;
+	uint32 sourcePattern = 0;
+	CHECK("clock recovery always selects TPS1",
+		haswell_dpcd_training_pattern(540000, true, true,
+			&sinkPattern, &sourcePattern)
+		&& sinkPattern == (HASWELL_DPCD_TRAINING_PATTERN_1
+			| HASWELL_DPCD_TRAINING_SCRAMBLING_DISABLE)
+		&& sourcePattern == HASWELL_DP_TP_CTL_PATTERN_1);
+	CHECK("HBR2 selects TPS3 when sink advertises it",
+		haswell_dpcd_training_pattern(540000, true, false,
+			&sinkPattern, &sourcePattern)
+		&& sinkPattern == (HASWELL_DPCD_TRAINING_PATTERN_3
+			| HASWELL_DPCD_TRAINING_SCRAMBLING_DISABLE)
+		&& sourcePattern == HASWELL_DP_TP_CTL_PATTERN_3);
+	CHECK("HBR2 falls back to TPS2 without TPS3 capability",
+		haswell_dpcd_training_pattern(540000, false, false,
+			&sinkPattern, &sourcePattern)
+		&& sinkPattern == (HASWELL_DPCD_TRAINING_PATTERN_2
+			| HASWELL_DPCD_TRAINING_SCRAMBLING_DISABLE)
+		&& sourcePattern == HASWELL_DP_TP_CTL_PATTERN_2);
+	CHECK("RBR channel equalization uses TPS2",
+		haswell_dpcd_training_pattern(162000, true, false,
+			&sinkPattern, &sourcePattern)
+		&& sinkPattern == (HASWELL_DPCD_TRAINING_PATTERN_2
+			| HASWELL_DPCD_TRAINING_SCRAMBLING_DISABLE)
+		&& sourcePattern == HASWELL_DP_TP_CTL_PATTERN_2);
+	CHECK("reject unsupported link rate for training pattern",
+		!haswell_dpcd_training_pattern(300000, false, false,
+			&sinkPattern, &sourcePattern));
+	CHECK("reject null training pattern output",
+		!haswell_dpcd_training_pattern(270000, false, false,
+			NULL, &sourcePattern));
+
+
 	// Encode sink link configuration independently from source training.
 	uint8 linkConfiguration[2] = {0, 0};
 	CHECK("encode HBR2 four-lane enhanced-framing sink configuration",

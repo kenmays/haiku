@@ -2905,7 +2905,7 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 		// scheduling. Do not treat an MST transcoder as an SST link: the M/N
 		// programming below is only valid for a single-stream transport.
 		if (ddiMode == PIPE_DDI_MODE_DP_MST) {
-			ERROR("%s: Haswell DDI MST is not supported on port %d\\n",
+			ERROR("%s: Haswell DDI MST is not supported on port %d\n",
 				__func__, PortIndex());
 			return B_NOT_SUPPORTED;
 		}

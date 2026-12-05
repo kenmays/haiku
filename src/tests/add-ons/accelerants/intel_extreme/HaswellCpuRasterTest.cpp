@@ -182,6 +182,9 @@ main()
 	CHECK("reject mismatched pixel width",
 		!haswell_cpu_fill_rect(surface, (uint8*)pixels32, 2,
 			0, 0, 1, 1, 0, false));
+	CHECK("reject unaligned 32-bit framebuffer pointer",
+		!haswell_cpu_fill_rect(surface, (uint8*)pixels32 + 1, 4,
+			0, 0, 1, 1, 0, false));
 
 	if (sFailures != 0) {
 		printf("%" B_PRId32 " Haswell CPU raster test(s) failed\n",

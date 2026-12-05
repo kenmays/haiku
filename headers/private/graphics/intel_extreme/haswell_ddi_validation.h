@@ -319,4 +319,30 @@ haswell_dpcd_lane_adjustment(const uint8* adjust, uint32 lane,
 }
 
 
+#define HASWELL_DPCD_TRAINING_VOLTAGE_MASK	0x03
+#define HASWELL_DPCD_TRAINING_MAX_SWING		0x04
+#define HASWELL_DPCD_TRAINING_PREEMPHASIS_SHIFT	3
+#define HASWELL_DPCD_TRAINING_PREEMPHASIS_MASK	0x18
+#define HASWELL_DPCD_TRAINING_MAX_PREEMPHASIS	0x20
+
+// Encode the source's DP_TRAINING_LANE*_SET byte. The max flags describe
+// the source level being driven, not bits returned in ADJUST_REQUEST.
+inline bool
+haswell_dpcd_encode_lane_set(uint8 voltageSwing, uint8 preEmphasis,
+	uint8* _laneSet)
+{
+	if (_laneSet == NULL || voltageSwing > 3 || preEmphasis > 3
+		|| voltageSwing + preEmphasis > 3)
+		return false;
+	uint8 value = voltageSwing
+		| (preEmphasis << HASWELL_DPCD_TRAINING_PREEMPHASIS_SHIFT);
+	if (voltageSwing == 3)
+		value |= HASWELL_DPCD_TRAINING_MAX_SWING;
+	if (voltageSwing + preEmphasis == 3)
+		value |= HASWELL_DPCD_TRAINING_MAX_PREEMPHASIS;
+	*_laneSet = value;
+	return true;
+}
+
+
 #endif // HASWELL_DDI_VALIDATION_H

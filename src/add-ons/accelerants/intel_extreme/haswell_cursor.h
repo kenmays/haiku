@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-#define HASWELL_CURSOR_SIZE 64
+#define HASWELL_CURSOR_SIZE 256
 #define HASWELL_CURSOR_BYTES (HASWELL_CURSOR_SIZE * HASWELL_CURSOR_SIZE * 4)
 #define HASWELL_CURSOR_ALIGNMENT 65536
 #define HASWELL_CURSOR_PAGE_SIZE 4096
@@ -18,9 +18,11 @@
 
 #define HASWELL_CURSOR_MODE_MASK 0x00000027
 #define HASWELL_CURSOR_MODE_64_ARGB 0x00000027
+#define HASWELL_CURSOR_MODE_128_ARGB 0x00000022
+#define HASWELL_CURSOR_MODE_256_ARGB 0x00000023
 #define HASWELL_CURSOR_GAMMA_ENABLE (1u << 26)
 #define HASWELL_CURSOR_PIPE_CSC_ENABLE (1u << 24)
-#define HASWELL_CURSOR_CONTROL_ARGB (HASWELL_CURSOR_MODE_64_ARGB \
+#define HASWELL_CURSOR_CONTROL_ARGB(mode) ((mode) \
 	| HASWELL_CURSOR_GAMMA_ENABLE | HASWELL_CURSOR_PIPE_CSC_ENABLE)
 #define HASWELL_CURSOR_X_MASK 0x00001fff
 #define HASWELL_CURSOR_Y_MASK 0x00000fff
@@ -96,12 +98,15 @@ haswell_cursor_encode_position(int32_t x, int32_t y, uint16_t hotX,
 
 static inline bool
 haswell_cursor_intersects_display(int32_t x, int32_t y, uint16_t hotX,
-	uint16_t hotY, uint32_t displayWidth, uint32_t displayHeight)
+	uint16_t hotY, uint32_t cursorSize, uint32_t displayWidth,
+	uint32_t displayHeight)
 {
+	if (cursorSize != 64 && cursorSize != 128 && cursorSize != 256)
+		return false;
 	int32_t left = x - hotX;
 	int32_t top = y - hotY;
-	int32_t right = left + HASWELL_CURSOR_SIZE;
-	int32_t bottom = top + HASWELL_CURSOR_SIZE;
+	int32_t right = left + (int32_t)cursorSize;
+	int32_t bottom = top + (int32_t)cursorSize;
 
 	if (displayWidth == 0 || displayHeight == 0)
 		return false;
@@ -117,6 +122,30 @@ haswell_cursor_intersects_display(int32_t x, int32_t y, uint16_t hotX,
 	return true;
 }
 
+
+static inline uint32_t
+haswell_cursor_mode_for_size(uint32_t width, uint32_t height)
+{
+	uint32_t size = width > height ? width : height;
+	if (size == 0 || size > 256)
+		return 0;
+	if (size <= 64)
+		return HASWELL_CURSOR_MODE_64_ARGB;
+	if (size <= 128)
+		return HASWELL_CURSOR_MODE_128_ARGB;
+	return HASWELL_CURSOR_MODE_256_ARGB;
+}
+
+static inline uint32_t
+haswell_cursor_size_for_mode(uint32_t mode)
+{
+	switch (mode & HASWELL_CURSOR_MODE_MASK) {
+		case HASWELL_CURSOR_MODE_64_ARGB: return 64;
+		case HASWELL_CURSOR_MODE_128_ARGB: return 128;
+		case HASWELL_CURSOR_MODE_256_ARGB: return 256;
+		default: return 0;
+	}
+}
 
 static inline uint32_t
 haswell_cursor_mask_to_argb(bool andBit, bool xorBit)
@@ -154,6 +183,10 @@ haswell_cursor_convert_pixel(const uint8_t* source, bool sourceBigEndian,
 
 	if (alpha == 0)
 		return 0;
+	// Haswell ARGB cursor channels must be premultiplied by alpha.
+	red = (uint8_t)(((uint32_t)red * alpha + 127) / 255);
+	green = (uint8_t)(((uint32_t)green * alpha + 127) / 255);
+	blue = (uint8_t)(((uint32_t)blue * alpha + 127) / 255);
 	return ((uint32_t)alpha << 24) | ((uint32_t)red << 16)
 		| ((uint32_t)green << 8) | blue;
 }

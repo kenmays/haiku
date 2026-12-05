@@ -40,6 +40,15 @@ main()
 		!haswell_cursor_get_registers(4, registers));
 
 	uint32_t position = 0;
+	CHECK("Haswell 64x64 AND/INVERT cursor control includes gamma and pipe CSC",
+		HASWELL_CURSOR_CONTROL(HASWELL_CURSOR_MODE_64_AND_INVERT)
+			== 0x05000007);
+	CHECK("Haswell 128x128 AND/INVERT cursor control",
+		HASWELL_CURSOR_CONTROL(HASWELL_CURSOR_MODE_128_AND_INVERT)
+			== 0x05000002);
+	CHECK("Haswell 256x256 AND/INVERT cursor control",
+		HASWELL_CURSOR_CONTROL(HASWELL_CURSOR_MODE_256_AND_INVERT)
+			== 0x05000003);
 	CHECK("Haswell 64x64 ARGB cursor control includes gamma and pipe CSC",
 		HASWELL_CURSOR_CONTROL_ARGB(HASWELL_CURSOR_MODE_64_ARGB)
 			== 0x05000027);
@@ -110,6 +119,15 @@ main()
 			1920, 1080));
 	CHECK("256x256 cursor clipping uses selected hardware extent",
 		haswell_cursor_intersects_display(100, 100, 0, 0, 256, 256,
+			1920, 1080));
+	CHECK("rectangular cursor clips at its reduced bottom edge",
+		haswell_cursor_intersects_display(100, 1075, 0, 0, 64, 8,
+			1920, 1080));
+	CHECK("rectangular cursor below reduced bottom edge is hidden",
+		!haswell_cursor_intersects_display(100, 1080, 0, 0, 64, 8,
+			1920, 1080));
+	CHECK("reject cursor height greater than hardware width",
+		!haswell_cursor_intersects_display(100, 100, 0, 0, 64, 65,
 			1920, 1080));
 	CHECK("reject unsupported cursor clipping extent",
 		!haswell_cursor_intersects_display(100, 100, 0, 0, 96, 96,

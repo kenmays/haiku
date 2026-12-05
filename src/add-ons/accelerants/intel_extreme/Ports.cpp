@@ -2899,6 +2899,16 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 			}
 		}
 		uint32 function = read32(functionRegister);
+		uint32 ddiMode = (function & PIPE_DDI_MODESEL_MASK)
+			>> PIPE_DDI_MODESEL_SHIFT;
+		// This accelerant has no DisplayPort MST payload allocation or VC
+		// scheduling. Do not treat an MST transcoder as an SST link: the M/N
+		// programming below is only valid for a single-stream transport.
+		if (ddiMode == PIPE_DDI_MODE_DP_MST) {
+			ERROR("%s: Haswell DDI MST is not supported on port %d\\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
 		uint32 expectedRoute = 0;
 		uint32 routeMask = PIPE_DDI_SELECT_MASK;
 		if (PortIndex() == INTEL_PORT_A) {

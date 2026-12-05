@@ -509,6 +509,8 @@ struct intel_shared_info {
 	uint16			cursor_hot_y;
 	uint16			cursor_x;
 	uint16			cursor_y;
+	uint16			cursor_width;
+	uint16			cursor_height;
 	addr_t			cursor_allocation_base;
 	uint32			cursor_allocation_size;
 

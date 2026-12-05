@@ -116,6 +116,12 @@ main()
 	uint8 dpcdHbr2[] = {0x12, HASWELL_DPCD_LINK_RATE_HBR2,
 		(uint8)(4 | HASWELL_DPCD_ENHANCED_FRAME_CAP)};
 	haswell_dpcd_capabilities sink;
+	uint8 dpcdHbr2Tps3[] = {0x12, HASWELL_DPCD_LINK_RATE_HBR2,
+		(uint8)(4 | HASWELL_DPCD_ENHANCED_FRAME_CAP
+			| HASWELL_DPCD_TPS3_SUPPORTED)};
+	CHECK("parse TPS3 capability bit",
+		haswell_dpcd_parse_capabilities(dpcdHbr2Tps3,
+			sizeof(dpcdHbr2Tps3), &sink) && sink.tps3Supported);
 	CHECK("parse DPCD 1.2 HBR2 four-lane capabilities",
 		haswell_dpcd_parse_capabilities(dpcdHbr2, sizeof(dpcdHbr2), &sink)
 		&& sink.revision == 0x12 && sink.maxLinkRate == HASWELL_DPCD_LINK_RATE_HBR2
@@ -314,6 +320,11 @@ main()
 		&& trainingControl == (HASWELL_DP_TP_CTL_ENABLE
 			| HASWELL_DP_TP_CTL_PATTERN_2
 			| HASWELL_DP_TP_CTL_ENHANCED_FRAME));
+	CHECK("build Haswell TP3 SST control word",
+		haswell_dp_tp_ctl_value(HASWELL_DP_TP_CTL_PATTERN_3, false,
+			&trainingControl)
+		&& trainingControl == (HASWELL_DP_TP_CTL_ENABLE
+			| HASWELL_DP_TP_CTL_PATTERN_3));
 	CHECK("build normal SST control word",
 		haswell_dp_tp_ctl_value(HASWELL_DP_TP_CTL_PATTERN_NORMAL, false,
 			&trainingControl)

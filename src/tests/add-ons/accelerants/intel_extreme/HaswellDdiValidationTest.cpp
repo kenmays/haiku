@@ -159,6 +159,28 @@ main()
 			&selectedRate, &selectedLanes));
 
 
+	// Encode sink link configuration independently from source training.
+	uint8 linkConfiguration[2] = {0, 0};
+	CHECK("encode HBR2 four-lane enhanced-framing sink configuration",
+		haswell_dpcd_link_configuration(540000, 4, true,
+			linkConfiguration)
+		&& linkConfiguration[0] == HASWELL_DPCD_LINK_RATE_HBR2
+		&& linkConfiguration[1] == (4 | HASWELL_DPCD_ENHANCED_FRAME_ENABLE));
+	CHECK("encode RBR one-lane sink configuration",
+		haswell_dpcd_link_configuration(162000, 1, false,
+			linkConfiguration)
+		&& linkConfiguration[0] == HASWELL_DPCD_LINK_RATE_RBR
+		&& linkConfiguration[1] == 1);
+	CHECK("reject unsupported sink link clock",
+		!haswell_dpcd_link_configuration(300000, 4, false,
+			linkConfiguration));
+	CHECK("reject unsupported sink lane count",
+		!haswell_dpcd_link_configuration(270000, 3, false,
+			linkConfiguration));
+	CHECK("reject null sink link configuration",
+		!haswell_dpcd_link_configuration(270000, 2, false, NULL));
+
+
 	// DPCD training-status and per-lane adjustment parsing.
 	uint8 crStatus[] = {0x11, 0x01};
 	CHECK("clock recovery requires every active lane",

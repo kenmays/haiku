@@ -44,6 +44,8 @@ main()
 		!haswell_ddi_dp_bandwidth_is_valid(148500, 24, 4, 0));
 	CHECK("reject link clock outside supported validation range",
 		!haswell_ddi_dp_bandwidth_is_valid(148500, 24, 4, 810001));
+	CHECK("reject nonstandard Haswell DP link rate",
+		!haswell_ddi_dp_bandwidth_is_valid(148500, 24, 4, 300000));
 
 
 	// Live Haswell DDI clock-source decoding. The result is the effective

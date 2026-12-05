@@ -350,6 +350,39 @@ haswell_dpcd_encode_lane_set(uint8 voltageSwing, uint8 preEmphasis,
 // Haswell DDI PHY translation entries. These are the HSW DP/eDP and FDI
 // tables used by i915. Each entry is a pair of 32-bit DDI_BUF_TRANS words.
 // DDI A-D use the DP/eDP table; DDI E is the FDI-only port on Haswell.
+
+#define HASWELL_DP_TP_CTL_ENABLE			(1U << 31)
+#define HASWELL_DP_TP_CTL_ENHANCED_FRAME	(1U << 18)
+#define HASWELL_DP_TP_CTL_FDI_AUTOTRAIN	(1U << 15)
+#define HASWELL_DP_TP_CTL_PATTERN_MASK		(7U << 8)
+#define HASWELL_DP_TP_CTL_PATTERN_1		(0U << 8)
+#define HASWELL_DP_TP_CTL_PATTERN_2		(1U << 8)
+#define HASWELL_DP_TP_CTL_PATTERN_NORMAL	(3U << 8)
+#define HASWELL_DP_TP_CTL_SCRAMBLE_DISABLE	(1U << 7)
+
+inline bool
+haswell_dp_tp_ctl_register_offset(uint32 portIndex, bool status,
+	uint32* _offset)
+{
+	if (_offset == NULL || portIndex < 1 || portIndex > 5)
+		return false;
+	*_offset = 0x4040 + (portIndex - 1) * 0x100 + (status ? 4 : 0);
+	return true;
+}
+
+inline bool
+haswell_dp_tp_ctl_value(uint32 pattern, bool enhancedFraming,
+	uint32* _value)
+{
+	if (_value == NULL || (pattern != HASWELL_DP_TP_CTL_PATTERN_1
+		&& pattern != HASWELL_DP_TP_CTL_PATTERN_2
+		&& pattern != HASWELL_DP_TP_CTL_PATTERN_NORMAL))
+		return false;
+	*_value = HASWELL_DP_TP_CTL_ENABLE | pattern
+		| (enhancedFraming ? HASWELL_DP_TP_CTL_ENHANCED_FRAME : 0);
+	return true;
+}
+
 struct haswell_ddi_translation {
 	uint32 low;
 	uint32 high;

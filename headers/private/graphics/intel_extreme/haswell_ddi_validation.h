@@ -244,4 +244,87 @@ haswell_dpcd_select_link(uint32 pixelClockKHz, uint32 bitsPerPixel,
 }
 
 
+// DPCD link-status register block and lane-status fields (DP 1.x).
+#define HASWELL_DPCD_LANE0_1_STATUS		0x202
+#define HASWELL_DPCD_LANE2_3_STATUS		0x203
+#define HASWELL_DPCD_LANE_ALIGN_STATUS_UPDATED	0x204
+#define HASWELL_DPCD_ADJUST_REQUEST_LANE0_1	0x206
+#define HASWELL_DPCD_ADJUST_REQUEST_LANE2_3	0x207
+#define HASWELL_DPCD_LANE_CR_DONE		(1u << 0)
+#define HASWELL_DPCD_LANE_CHANNEL_EQ_DONE	(1u << 1)
+#define HASWELL_DPCD_LANE_SYMBOL_LOCKED	(1u << 2)
+#define HASWELL_DPCD_INTERLANE_ALIGN_DONE	(1u << 0)
+#define HASWELL_DPCD_ADJUST_VOLTAGE_MASK	0x03
+#define HASWELL_DPCD_ADJUST_MAX_SWING_REACHED	0x04
+#define HASWELL_DPCD_ADJUST_PREEMPHASIS_MASK	0x18
+#define HASWELL_DPCD_ADJUST_MAX_PREEMPHASIS_REACHED	0x20
+
+inline uint8
+haswell_dpcd_lane_status(const uint8* status, uint32 lane)
+{
+	if (status == NULL || lane >= 4)
+		return 0;
+	uint8 pair = status[lane / 2];
+	return (lane & 1) != 0 ? pair >> 4 : pair & 0x0f;
+}
+
+inline bool
+haswell_dpcd_clock_recovery_done(const uint8* status, uint32 lanes)
+{
+	if (status == NULL || (lanes != 1 && lanes != 2 && lanes != 4))
+		return false;
+	for (uint32 lane = 0; lane < lanes; lane++) {
+		if ((haswell_dpcd_lane_status(status, lane)
+			& HASWELL_DPCD_LANE_CR_DONE) == 0)
+			return false;
+	}
+	return true;
+}
+
+inline bool
+haswell_dpcd_channel_eq_done(const uint8* status, uint8 alignStatus,
+	uint32 lanes)
+{
+	if (!haswell_dpcd_clock_recovery_done(status, lanes)
+		|| (alignStatus & HASWELL_DPCD_INTERLANE_ALIGN_DONE) == 0)
+		return false;
+	const uint8 required = HASWELL_DPCD_LANE_CHANNEL_EQ_DONE
+		| HASWELL_DPCD_LANE_SYMBOL_LOCKED;
+	for (uint32 lane = 0; lane < lanes; lane++) {
+		if ((haswell_dpcd_lane_status(status, lane) & required) != required)
+			return false;
+	}
+	return true;
+}
+
+struct haswell_dp_lane_adjustment {
+	uint8 voltageSwing;
+	uint8 preEmphasis;
+	bool maxVoltageSwingReached;
+	bool maxPreEmphasisReached;
+};
+
+inline bool
+haswell_dpcd_lane_adjustment(const uint8* adjust, uint32 lane,
+	haswell_dp_lane_adjustment* _adjustment)
+{
+	if (adjust == NULL || _adjustment == NULL || lane >= 4)
+		return false;
+	uint8 pair = adjust[lane / 2];
+	uint8 request = (lane & 1) != 0 ? pair >> 4 : pair & 0x0f;
+	uint8 voltage = request & HASWELL_DPCD_ADJUST_VOLTAGE_MASK;
+	uint8 preEmphasis = (request & HASWELL_DPCD_ADJUST_PREEMPHASIS_MASK) >> 3;
+	// DP 1.x source limits: voltage swing + pre-emphasis may not exceed 3.
+	if (voltage > 3 || preEmphasis > 3 || voltage + preEmphasis > 3)
+		return false;
+	_adjustment->voltageSwing = voltage;
+	_adjustment->preEmphasis = preEmphasis;
+	_adjustment->maxVoltageSwingReached =
+		(request & HASWELL_DPCD_ADJUST_MAX_SWING_REACHED) != 0;
+	_adjustment->maxPreEmphasisReached =
+		(request & HASWELL_DPCD_ADJUST_MAX_PREEMPHASIS_REACHED) != 0;
+	return true;
+}
+
+
 #endif // HASWELL_DDI_VALIDATION_H

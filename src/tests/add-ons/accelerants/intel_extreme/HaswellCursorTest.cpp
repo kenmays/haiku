@@ -37,8 +37,31 @@ main()
 		!haswell_cursor_get_registers(4, registers));
 
 	uint32_t position = 0;
-	CHECK("Haswell ARGB cursor control includes gamma and pipe CSC",
-		HASWELL_CURSOR_CONTROL_ARGB == 0x05000027);
+	CHECK("Haswell 64x64 ARGB cursor control includes gamma and pipe CSC",
+		HASWELL_CURSOR_CONTROL_ARGB(HASWELL_CURSOR_MODE_64_ARGB)
+			== 0x05000027);
+	CHECK("Haswell 128x128 ARGB cursor control",
+		HASWELL_CURSOR_CONTROL_ARGB(HASWELL_CURSOR_MODE_128_ARGB)
+			== 0x05000022);
+	CHECK("Haswell 256x256 ARGB cursor control",
+		HASWELL_CURSOR_CONTROL_ARGB(HASWELL_CURSOR_MODE_256_ARGB)
+			== 0x05000023);
+	CHECK("select cursor mode at size boundaries",
+		haswell_cursor_mode_for_size(64, 64) == HASWELL_CURSOR_MODE_64_ARGB
+			&& haswell_cursor_mode_for_size(65, 64)
+				== HASWELL_CURSOR_MODE_128_ARGB
+			&& haswell_cursor_mode_for_size(128, 128)
+				== HASWELL_CURSOR_MODE_128_ARGB
+			&& haswell_cursor_mode_for_size(129, 128)
+				== HASWELL_CURSOR_MODE_256_ARGB
+			&& haswell_cursor_mode_for_size(256, 256)
+				== HASWELL_CURSOR_MODE_256_ARGB
+			&& haswell_cursor_mode_for_size(257, 1) == 0);
+	CHECK("decode cursor mode to square hardware size",
+		haswell_cursor_size_for_mode(HASWELL_CURSOR_MODE_64_ARGB) == 64
+			&& haswell_cursor_size_for_mode(HASWELL_CURSOR_MODE_128_ARGB) == 128
+			&& haswell_cursor_size_for_mode(HASWELL_CURSOR_MODE_256_ARGB) == 256
+			&& haswell_cursor_size_for_mode(0) == 0);
 
 	CHECK("independent positive X and Y hotspot offsets",
 		haswell_cursor_encode_position(100, 80, 5, 9, position)
@@ -59,15 +82,15 @@ main()
 		!haswell_cursor_encode_position(8192, 0, 0, 0, position));
 
 	CHECK("cursor intersects display at normal position",
-		haswell_cursor_intersects_display(100, 100, 0, 0, 1920, 1080));
+		haswell_cursor_intersects_display(100, 100, 0, 0, 64, 1920, 1080));
 	CHECK("cursor may be partially clipped at top-left",
-		haswell_cursor_intersects_display(10, 10, 20, 20, 1920, 1080));
+		haswell_cursor_intersects_display(10, 10, 20, 20, 64, 1920, 1080));
 	CHECK("cursor fully left of display is hidden",
-		!haswell_cursor_intersects_display(0, 100, 64, 0, 1920, 1080));
+		!haswell_cursor_intersects_display(0, 100, 64, 0, 64, 1920, 1080));
 	CHECK("cursor fully below display is hidden",
-		!haswell_cursor_intersects_display(100, 1080, 0, 0, 1920, 1080));
+		!haswell_cursor_intersects_display(100, 1080, 0, 0, 64, 1920, 1080));
 	CHECK("reject cursor spanning both horizontal edges",
-		!haswell_cursor_intersects_display(10, 10, 20, 0, 32, 1080));
+		!haswell_cursor_intersects_display(10, 10, 20, 0, 64, 32, 1080));
 
 	const uint8_t littleRGBA[4] = {0x33, 0x22, 0x11, 0x44};
 	const uint8_t bigRGBA[4] = {0x44, 0x11, 0x22, 0x33};
@@ -76,7 +99,7 @@ main()
 	const uint8_t transparentRGBA[4] = {0x33, 0x22, 0x11, 0x00};
 	CHECK("convert little-endian B_RGBA32 to ARGB word",
 		haswell_cursor_convert_pixel(littleRGBA, false, true)
-			== 0x44112233);
+			== 0x4405090e);
 	CHECK("convert big-endian B_RGBA32_BIG to ARGB word",
 		haswell_cursor_convert_pixel(bigRGBA, true, true)
 			== 0x44112233);
@@ -115,14 +138,18 @@ main()
 		!haswell_cursor_align_surface_offset(0x1234, 80 * 1024,
 			surfaceOffset));
 
-	CHECK("accept 64KiB-aligned cursor plus two guard PTEs",
-		haswell_cursor_validate_surface(0x12340000, 24576));
+	CHECK("accept 64KiB-aligned maximum cursor plus two guard PTEs",
+		haswell_cursor_validate_surface(0x12340000,
+			HASWELL_CURSOR_ALLOCATION_BYTES));
 	CHECK("reject cursor surface not 64KiB aligned",
-		!haswell_cursor_validate_surface(0x12341000, 24576));
+		!haswell_cursor_validate_surface(0x12341000,
+			HASWELL_CURSOR_ALLOCATION_BYTES));
 	CHECK("reject surface without two guard PTEs",
-		!haswell_cursor_validate_surface(0x12340000, 24575));
+		!haswell_cursor_validate_surface(0x12340000,
+			HASWELL_CURSOR_ALLOCATION_BYTES - 1));
 	CHECK("reject address above 32-bit graphics address space",
-		!haswell_cursor_validate_surface(0x100000000ULL, 24576));
+		!haswell_cursor_validate_surface(0x100000000ULL,
+			HASWELL_CURSOR_ALLOCATION_BYTES));
 
 	if (sFailures != 0) {
 		printf("%d Haswell cursor test(s) failed\n", sFailures);

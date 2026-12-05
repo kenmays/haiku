@@ -244,6 +244,13 @@ haswell_dpcd_link_configuration(uint32 linkClockKHz, uint32 lanes,
 
 // DPCD TRAINING_PATTERN_SET uses bit 5 to disable scrambling during
 // TPS1/2/3. The source DP_TP_CTL pattern encoding is a separate field.
+// Haswell DP_TP_CTL pattern field encodings. PAT3 is 4, unlike the
+// sink's DPCD TRAINING_PATTERN_3 value of 3.
+#define HASWELL_DP_TP_CTL_PATTERN_1		(0U << 8)
+#define HASWELL_DP_TP_CTL_PATTERN_2		(1U << 8)
+#define HASWELL_DP_TP_CTL_PATTERN_3		(4U << 8)
+#define HASWELL_DP_TP_CTL_PATTERN_NORMAL	(3U << 8)
+
 #define HASWELL_DPCD_TRAINING_SCRAMBLING_DISABLE (1u << 5)
 
 inline bool
@@ -273,9 +280,6 @@ haswell_dpcd_training_pattern(uint32 linkClockKHz, bool tps3Supported,
 	return true;
 }
 
-
-// Haswell DP_TP_CTL uses PAT3 encoding 4 (not DPCD's PATTERN_3 value 3).
-#define HASWELL_DP_TP_CTL_PATTERN_3		(4U << 8)
 
 // Parse the first three bytes returned by a native DPCD read at address 0.
 // Unknown revisions, rate codes, and lane encodings fail closed.

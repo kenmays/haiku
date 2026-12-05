@@ -261,6 +261,46 @@ main()
 		&& !haswell_ddi_translation_register_offset(1, 9, false, &transOffset)
 		&& !haswell_ddi_translation_register_offset(1, 0, false, NULL));
 
+
+	// Haswell DP_TP_CTL/STATUS are per-port registers at 0x64040/44,
+	// with 0x100-byte port spacing.
+	CHECK("DP_TP_CTL A offset",
+		haswell_dp_tp_ctl_register_offset(1, false, &transOffset)
+		&& transOffset == 0x4040);
+	CHECK("DP_TP_STATUS A offset",
+		haswell_dp_tp_ctl_register_offset(1, true, &transOffset)
+		&& transOffset == 0x4044);
+	CHECK("DP_TP_CTL B offset",
+		haswell_dp_tp_ctl_register_offset(2, false, &transOffset)
+		&& transOffset == 0x4140);
+	CHECK("DP_TP_CTL E offset",
+		haswell_dp_tp_ctl_register_offset(5, false, &transOffset)
+		&& transOffset == 0x4440);
+	CHECK("reject invalid DP training register port",
+		!haswell_dp_tp_ctl_register_offset(0, false, &transOffset)
+		&& !haswell_dp_tp_ctl_register_offset(6, true, &transOffset)
+		&& !haswell_dp_tp_ctl_register_offset(1, false, NULL));
+
+	uint32 trainingControl = 0;
+	CHECK("build Haswell TP1 SST control word",
+		haswell_dp_tp_ctl_value(HASWELL_DP_TP_CTL_PATTERN_1, false,
+			&trainingControl)
+		&& trainingControl == HASWELL_DP_TP_CTL_ENABLE);
+	CHECK("build enhanced-framing TP2 control word",
+		haswell_dp_tp_ctl_value(HASWELL_DP_TP_CTL_PATTERN_2, true,
+			&trainingControl)
+		&& trainingControl == (HASWELL_DP_TP_CTL_ENABLE
+			| HASWELL_DP_TP_CTL_PATTERN_2
+			| HASWELL_DP_TP_CTL_ENHANCED_FRAME));
+	CHECK("build normal SST control word",
+		haswell_dp_tp_ctl_value(HASWELL_DP_TP_CTL_PATTERN_NORMAL, false,
+			&trainingControl)
+		&& trainingControl == (HASWELL_DP_TP_CTL_ENABLE
+			| HASWELL_DP_TP_CTL_PATTERN_NORMAL));
+	CHECK("reject unsupported training pattern",
+		!haswell_dp_tp_ctl_value(2U << 8, false, &trainingControl)
+		&& !haswell_dp_tp_ctl_value(HASWELL_DP_TP_CTL_PATTERN_1, false, NULL));
+
 	if (sFailures != 0) {
 		printf("%d Haswell DDI validation test(s) failed\n", sFailures);
 		return 1;

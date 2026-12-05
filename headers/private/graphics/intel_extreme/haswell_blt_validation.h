@@ -40,6 +40,7 @@ haswell_blt_surface_is_valid(const haswell_blt_surface& surface)
 	if (surface.virtual_width == 0 || surface.virtual_height == 0
 		|| surface.pitch == 0 || surface.pitch > 32768
 		|| (surface.pitch & 3) != 0
+		|| (surface.frame_buffer_offset & (bytesPerPixel - 1)) != 0
 		|| (uint64)surface.virtual_width * bytesPerPixel > surface.pitch) {
 		return false;
 	}

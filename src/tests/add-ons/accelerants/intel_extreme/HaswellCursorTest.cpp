@@ -24,15 +24,18 @@ main()
 	CHECK("pipe A cursor register bank",
 		haswell_cursor_get_registers(HASWELL_CURSOR_PIPE_A, registers)
 			&& registers.control == 0x0080 && registers.base == 0x0084
-			&& registers.position == 0x0088 && registers.live == 0x00ac);
+			&& registers.position == 0x0088 && registers.fbcControl == 0x00a0
+			&& registers.live == 0x00ac);
 	CHECK("pipe B cursor register bank",
 		haswell_cursor_get_registers(HASWELL_CURSOR_PIPE_B, registers)
 			&& registers.control == 0x1080 && registers.base == 0x1084
-			&& registers.position == 0x1088 && registers.live == 0x10ac);
+			&& registers.position == 0x1088 && registers.fbcControl == 0x10a0
+			&& registers.live == 0x10ac);
 	CHECK("pipe C cursor register bank",
 		haswell_cursor_get_registers(HASWELL_CURSOR_PIPE_C, registers)
 			&& registers.control == 0x2080 && registers.base == 0x2084
-			&& registers.position == 0x2088 && registers.live == 0x20ac);
+			&& registers.position == 0x2088 && registers.fbcControl == 0x20a0
+			&& registers.live == 0x20ac);
 	CHECK("reject unsupported pipe D",
 		!haswell_cursor_get_registers(4, registers));
 
@@ -57,10 +60,20 @@ main()
 			&& haswell_cursor_mode_for_size(256, 256)
 				== HASWELL_CURSOR_MODE_256_ARGB
 			&& haswell_cursor_mode_for_size(257, 1) == 0);
+	CHECK("native AND/INVERT cursor mode selection",
+		haswell_cursor_and_invert_mode_for_size(64, 64)
+			== HASWELL_CURSOR_MODE_64_AND_INVERT
+			&& haswell_cursor_and_invert_mode_for_size(65, 64)
+			== HASWELL_CURSOR_MODE_128_AND_INVERT
+			&& haswell_cursor_and_invert_mode_for_size(129, 128)
+			== HASWELL_CURSOR_MODE_256_AND_INVERT);
 	CHECK("decode cursor mode to square hardware size",
 		haswell_cursor_size_for_mode(HASWELL_CURSOR_MODE_64_ARGB) == 64
 			&& haswell_cursor_size_for_mode(HASWELL_CURSOR_MODE_128_ARGB) == 128
 			&& haswell_cursor_size_for_mode(HASWELL_CURSOR_MODE_256_ARGB) == 256
+			&& haswell_cursor_size_for_mode(HASWELL_CURSOR_MODE_64_AND_INVERT) == 64
+			&& haswell_cursor_size_for_mode(HASWELL_CURSOR_MODE_128_AND_INVERT) == 128
+			&& haswell_cursor_size_for_mode(HASWELL_CURSOR_MODE_256_AND_INVERT) == 256
 			&& haswell_cursor_size_for_mode(0) == 0);
 
 	CHECK("independent positive X and Y hotspot offsets",
@@ -82,23 +95,24 @@ main()
 		!haswell_cursor_encode_position(8192, 0, 0, 0, position));
 
 	CHECK("cursor intersects display at normal position",
-		haswell_cursor_intersects_display(100, 100, 0, 0, 64, 1920, 1080));
+		haswell_cursor_intersects_display(100, 100, 0, 0, 64, 64,
+			1920, 1080));
 	CHECK("cursor may be partially clipped at top-left",
-		haswell_cursor_intersects_display(10, 10, 20, 20, 64, 1920, 1080));
+		haswell_cursor_intersects_display(10, 10, 20, 20, 64, 64, 1920, 1080));
 	CHECK("cursor fully left of display is hidden",
-		!haswell_cursor_intersects_display(0, 100, 64, 0, 64, 1920, 1080));
+		!haswell_cursor_intersects_display(0, 100, 64, 0, 64, 64, 1920, 1080));
 	CHECK("cursor fully below display is hidden",
-		!haswell_cursor_intersects_display(100, 1080, 0, 0, 64, 1920, 1080));
+		!haswell_cursor_intersects_display(100, 1080, 0, 0, 64, 64, 1920, 1080));
 	CHECK("reject cursor spanning both horizontal edges",
-		!haswell_cursor_intersects_display(10, 10, 20, 0, 64, 32, 1080));
+		!haswell_cursor_intersects_display(10, 10, 20, 0, 64, 64, 32, 1080));
 	CHECK("128x128 cursor clipping uses selected hardware extent",
-		haswell_cursor_intersects_display(100, 100, 0, 0, 128,
+		haswell_cursor_intersects_display(100, 100, 0, 0, 128, 128,
 			1920, 1080));
 	CHECK("256x256 cursor clipping uses selected hardware extent",
-		haswell_cursor_intersects_display(100, 100, 0, 0, 256,
+		haswell_cursor_intersects_display(100, 100, 0, 0, 256, 256,
 			1920, 1080));
 	CHECK("reject unsupported cursor clipping extent",
-		!haswell_cursor_intersects_display(100, 100, 0, 0, 96,
+		!haswell_cursor_intersects_display(100, 100, 0, 0, 96, 96,
 			1920, 1080));
 
 	const uint8_t littleRGBA[4] = {0x33, 0x22, 0x11, 0x44};
@@ -122,13 +136,33 @@ main()
 		haswell_cursor_convert_pixel(transparentRGBA, false, true) == 0);
 
 	CHECK("transparent AND=1 XOR=0 pixel",
-		haswell_cursor_mask_to_argb(true, false) == 0x00000000);
+		haswell_cursor_mask_to_and_invert(true, false) == 0x00000000);
 	CHECK("black AND=0 XOR=0 pixel",
-		haswell_cursor_mask_to_argb(false, false) == 0xff000000);
+		haswell_cursor_mask_to_and_invert(false, false) == 0xff000000);
 	CHECK("white AND=0 XOR=1 pixel",
-		haswell_cursor_mask_to_argb(false, true) == 0xffffffff);
-	CHECK("invert fallback AND=1 XOR=1 pixel",
-		haswell_cursor_mask_to_argb(true, true) == 0xffffffff);
+		haswell_cursor_mask_to_and_invert(false, true) == 0xffffffff);
+	CHECK("native AND=1 XOR=1 destination invert pixel",
+		haswell_cursor_mask_to_and_invert(true, true) == 0x01000000);
+
+	uint32_t fbcControl = 0;
+	uint32_t effectiveHeight = 0;
+	CHECK("square cursor does not require size reduction",
+		haswell_cursor_get_fbc_control(HASWELL_CURSOR_MODE_64_ARGB,
+			64, fbcControl, effectiveHeight)
+			&& fbcControl == 0 && effectiveHeight == 64);
+	CHECK("rectangular cursor programs FBC reduced height",
+		haswell_cursor_get_fbc_control(HASWELL_CURSOR_MODE_128_ARGB,
+			48, fbcControl, effectiveHeight)
+			&& fbcControl == (HASWELL_CURSOR_FBC_ENABLE | 47)
+			&& effectiveHeight == 48);
+	CHECK("FBC height enforces eight-line minimum",
+		haswell_cursor_get_fbc_control(HASWELL_CURSOR_MODE_64_ARGB,
+			1, fbcControl, effectiveHeight)
+			&& fbcControl == (HASWELL_CURSOR_FBC_ENABLE | 7)
+			&& effectiveHeight == 8);
+	CHECK("reject FBC height larger than cursor width",
+		!haswell_cursor_get_fbc_control(HASWELL_CURSOR_MODE_64_ARGB,
+			65, fbcControl, effectiveHeight));
 
 	uint32_t surfaceOffset = 0;
 	CHECK("avoid zero cursor base when aperture allocation starts at zero",

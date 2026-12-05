@@ -191,6 +191,20 @@ main()
 	CHECK("reject invalid lane adjustment index",
 		!haswell_dpcd_lane_adjustment(adjustBytes, 4, &adjustment));
 
+
+	uint8 laneSet = 0xff;
+	CHECK("encode DP lane-set voltage and pre-emphasis",
+		haswell_dpcd_encode_lane_set(2, 1, &laneSet)
+		&& laneSet == (uint8)(2 | (1 << 3)));
+	CHECK("set maximum swing and pre-emphasis flags at limits",
+		haswell_dpcd_encode_lane_set(3, 0, &laneSet)
+		&& laneSet == (uint8)(3 | HASWELL_DPCD_TRAINING_MAX_SWING
+			| HASWELL_DPCD_TRAINING_MAX_PREEMPHASIS));
+	CHECK("reject invalid DP lane-set level combination",
+		!haswell_dpcd_encode_lane_set(2, 2, &laneSet));
+	CHECK("reject null DP lane-set output",
+		!haswell_dpcd_encode_lane_set(0, 0, NULL));
+
 	if (sFailures != 0) {
 		printf("%d Haswell DDI validation test(s) failed\n", sFailures);
 		return 1;

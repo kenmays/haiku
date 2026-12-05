@@ -2815,7 +2815,7 @@ DigitalDisplayInterface::_SetPortLinkGen8(const display_timing& timing, uint32 p
 			bitsPerPixel, lanes, linkBandwidth)) {
 		ERROR("%s: Haswell DP mode exceeds configured link capacity "
 			"(clock %" B_PRIu32 " kHz, %" B_PRIu32 " bpp, %" B_PRIu32
-			" lanes, %" B_PRIu32 " kHz link)\\n", __func__,
+			" lanes, %" B_PRIu32 " kHz link)\n", __func__,
 			timing.pixel_clock, bitsPerPixel, lanes, linkBandwidth);
 		return B_NOT_SUPPORTED;
 	}

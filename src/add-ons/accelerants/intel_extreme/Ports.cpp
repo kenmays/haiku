@@ -2381,6 +2381,62 @@ haswell_port_link_clock_khz(port_index port, uint32* _linkClockKHz)
 }
 
 
+
+static status_t
+haswell_prepare_ddi_translations(port_index port)
+{
+	const haswell_ddi_translation* entries = NULL;
+	size_t count = 0;
+	if (!haswell_ddi_get_translation_table((uint32)port, &entries, &count)
+		|| entries == NULL || count != 9)
+		return B_NOT_SUPPORTED;
+
+	addr_t bufferRegister = 0;
+	switch (port) {
+		case INTEL_PORT_A: bufferRegister = DDI_BUF_CTL_A; break;
+		case INTEL_PORT_B: bufferRegister = DDI_BUF_CTL_B; break;
+		case INTEL_PORT_C: bufferRegister = DDI_BUF_CTL_C; break;
+		case INTEL_PORT_D: bufferRegister = DDI_BUF_CTL_D; break;
+		case INTEL_PORT_E: bufferRegister = DDI_BUF_CTL_E; break;
+		default: return B_NOT_SUPPORTED;
+	}
+
+	// Never rewrite PHY translation registers under an enabled DDI buffer.
+	// If firmware left the buffer active, require its table to match the
+	// Haswell DP/eDP or FDI table before adopting the port.
+	bool bufferEnabled = (read32(bufferRegister) & DDI_BUF_CTL_ENABLE) != 0;
+	for (uint32 i = 0; i < count; i++) {
+		uint32 lowOffset, highOffset;
+		if (!haswell_ddi_translation_register_offset((uint32)port, i,
+				false, &lowOffset)
+			|| !haswell_ddi_translation_register_offset((uint32)port, i,
+					true, &highOffset))
+			return B_BAD_DATA;
+
+		addr_t lowRegister = lowOffset | REGS_NORTH_PIPE_AND_PORT;
+		addr_t highRegister = highOffset | REGS_NORTH_PIPE_AND_PORT;
+		if (bufferEnabled) {
+			if (read32(lowRegister) != entries[i].low
+				|| read32(highRegister) != entries[i].high) {
+				ERROR("%s: active Haswell DDI %d translation entry %"
+					B_PRIu32 " differs from required table\n",
+					__func__, port, i);
+				return B_NOT_SUPPORTED;
+			}
+		} else {
+			write32(lowRegister, entries[i].low);
+			write32(highRegister, entries[i].high);
+			if (read32(lowRegister) != entries[i].low
+				|| read32(highRegister) != entries[i].high) {
+				ERROR("%s: Haswell DDI %d translation readback failed "
+					"at entry %" B_PRIu32 "\n", __func__, port, i);
+				return B_ERROR;
+			}
+		}
+	}
+	return B_OK;
+}
+
 static bool
 haswell_port_clock_is_ready(port_index port)
 {
@@ -2429,6 +2485,10 @@ DigitalDisplayInterface::SetPipe(Pipe* pipe)
 					pipe->Index());
 				return B_NOT_SUPPORTED;
 		}
+
+		status_t translationStatus = haswell_prepare_ddi_translations(PortIndex());
+		if (translationStatus != B_OK)
+			return translationStatus;
 
 		if (!haswell_port_clock_is_ready(PortIndex())) {
 			ERROR("%s: Haswell DDI %d has no enabled port clock source\n",

@@ -2341,27 +2341,24 @@ haswell_port_clock_register(port_index port)
 
 
 static bool
-haswell_port_clock_is_ready(port_index port)
+haswell_port_link_clock_khz(port_index port, uint32* _linkClockKHz)
 {
 	addr_t registerAddress = haswell_port_clock_register(port);
-	if (registerAddress == 0)
+	if (registerAddress == 0 || _linkClockKHz == NULL)
 		return false;
 
-	uint32 selection = read32(registerAddress) & PORT_CLK_SEL_MASK;
-	switch (selection) {
-		case PORT_CLK_SEL_LCPLL_2700:
-		case PORT_CLK_SEL_LCPLL_1350:
-		case PORT_CLK_SEL_LCPLL_810:
-			return (read32(LCPLL_CTL) & LCPLL_PLL_LOCK) != 0;
-		case PORT_CLK_SEL_SPLL:
-			return (read32(INTEL_SPLL_CTL) & SPLL_PLL_ENABLE) != 0;
-		case PORT_CLK_SEL_WRPLL1:
-			return (read32(INTEL_WRPLL_CTL_1_DPLL2) & WRPLL_PLL_ENABLE) != 0;
-		case PORT_CLK_SEL_WRPLL2:
-			return (read32(INTEL_WRPLL_CTL_2_DPLL3) & WRPLL_PLL_ENABLE) != 0;
-		default:
-			return false;
-	}
+	uint32 selection = read32(registerAddress);
+	return haswell_ddi_link_clock_khz(selection, read32(LCPLL_CTL),
+		read32(INTEL_SPLL_CTL), read32(INTEL_WRPLL_CTL_1_DPLL2),
+		read32(INTEL_WRPLL_CTL_2_DPLL3), _linkClockKHz);
+}
+
+
+static bool
+haswell_port_clock_is_ready(port_index port)
+{
+	uint32 linkClockKHz;
+	return haswell_port_link_clock_khz(port, &linkClockKHz);
 }
 
 
@@ -2709,9 +2706,18 @@ status_t
 DigitalDisplayInterface::_SetPortLinkGen8(const display_timing& timing, uint32 pllSel)
 {
 	//fixme: always so on pre gen 9?
-	uint32 linkBandwidth = 270000; //khz
+	uint32 linkBandwidth = 270000; // kHz
 
-	if (gInfo->shared_info->device_type.Generation() >= 11) {
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		// Read the actual per-port source and its PLL dividers. The former
+		// fixed-HBR fallback could incorrectly approve a mode on an RBR or
+		// HBR2 link, or program M/N against a clock that was not selected.
+		if (!haswell_port_link_clock_khz(PortIndex(), &linkBandwidth)) {
+			ERROR("%s: Haswell DDI %d has an invalid or disabled link clock\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
+	} else if (gInfo->shared_info->device_type.Generation() >= 11) {
 		ERROR("%s: DDI PLL selection not implemented for Gen11, "
 			"assuming default DP-link reference\n", __func__);
 	} else if (gInfo->shared_info->device_type.Generation() >= 9) {

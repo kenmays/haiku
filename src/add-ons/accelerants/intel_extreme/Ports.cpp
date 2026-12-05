@@ -2696,7 +2696,7 @@ DigitalDisplayInterface::IsConnected()
 	// currently enabled: a connected monitor may be powered down or not yet
 	// assigned to a transcoder.
 	if (edidDetected) {
-		TRACE("%s: EDID sink detected\\n", __func__);
+		TRACE("%s: EDID sink detected\n", __func__);
 		return true;
 	}
 

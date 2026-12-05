@@ -45,6 +45,70 @@ main()
 	CHECK("reject link clock outside supported validation range",
 		!haswell_ddi_dp_bandwidth_is_valid(148500, 24, 4, 810001));
 
+
+	// Live Haswell DDI clock-source decoding. The result is the effective
+	// DisplayPort symbol clock (RBR=162 MHz, HBR=270 MHz, HBR2=540 MHz).
+	uint32 linkClockKHz = 0;
+	CHECK("LCPLL 810 selects RBR clock",
+		haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_LCPLL_810,
+			HASWELL_DDI_LCPLL_LOCK, 0, 0, 0, &linkClockKHz)
+		&& linkClockKHz == 162000);
+	CHECK("LCPLL 1350 selects HBR clock",
+		haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_LCPLL_1350,
+			HASWELL_DDI_LCPLL_LOCK, 0, 0, 0, &linkClockKHz)
+		&& linkClockKHz == 270000);
+	CHECK("LCPLL 2700 selects HBR2 clock",
+		haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_LCPLL_2700,
+			HASWELL_DDI_LCPLL_LOCK, 0, 0, 0, &linkClockKHz)
+		&& linkClockKHz == 540000);
+	CHECK("reject unlocked LCPLL",
+		!haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_LCPLL_1350,
+			0, 0, 0, 0, &linkClockKHz));
+	CHECK("SPLL 810 decodes RBR",
+		haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_SPLL,
+			0, HASWELL_DDI_PLL_ENABLE | HASWELL_DDI_SPLL_FREQ_810,
+			0, 0, &linkClockKHz) && linkClockKHz == 162000);
+	CHECK("SPLL 1350 decodes HBR",
+		haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_SPLL,
+			0, HASWELL_DDI_PLL_ENABLE | HASWELL_DDI_SPLL_FREQ_1350,
+			0, 0, &linkClockKHz) && linkClockKHz == 270000);
+	CHECK("SPLL 2700 decodes HBR2",
+		haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_SPLL,
+			0, HASWELL_DDI_PLL_ENABLE | HASWELL_DDI_SPLL_FREQ_2700,
+			0, 0, &linkClockKHz) && linkClockKHz == 540000);
+	CHECK("reject disabled SPLL",
+		!haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_SPLL,
+			0, HASWELL_DDI_SPLL_FREQ_1350, 0, 0, &linkClockKHz));
+	uint32 wrpllLCPLL = HASWELL_DDI_PLL_ENABLE
+		| HASWELL_DDI_WRPLL_REF_LCPLL | 2 | (2 << 8) | (2 << 16);
+	CHECK("WRPLL with LCPLL reference decodes HBR",
+		haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_WRPLL1,
+			0, 0, wrpllLCPLL, 0, &linkClockKHz)
+		&& linkClockKHz == 270000);
+	uint32 wrpllSSC = HASWELL_DDI_PLL_ENABLE
+		| HASWELL_DDI_WRPLL_REF_SSC | 2 | (2 << 8) | (40 << 16);
+	CHECK("WRPLL with SSC reference decodes HBR",
+		haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_WRPLL2,
+			0, 0, 0, wrpllSSC, &linkClockKHz)
+		&& linkClockKHz == 270000);
+	CHECK("reject disabled WRPLL",
+		!haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_WRPLL1,
+			0, 0, wrpllLCPLL & ~HASWELL_DDI_PLL_ENABLE, 0, &linkClockKHz));
+	CHECK("reject unknown port clock source",
+		!haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_NONE,
+			0, 0, 0, 0, &linkClockKHz));
+	CHECK("reject zero WRPLL divider",
+		!haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_WRPLL1,
+			0, 0, HASWELL_DDI_PLL_ENABLE | HASWELL_DDI_WRPLL_REF_LCPLL
+				| (2 << 8) | (2 << 16), 0, &linkClockKHz));
+	CHECK("reject null link clock output",
+		!haswell_ddi_link_clock_khz(HASWELL_DDI_PORT_CLK_SEL_LCPLL_1350,
+			HASWELL_DDI_LCPLL_LOCK, 0, 0, 0, NULL));
+	CHECK("HBR2 bandwidth accepts 4K60 RGB",
+		haswell_ddi_dp_bandwidth_is_valid(594000, 24, 4, 540000));
+	CHECK("HBR2 bandwidth rejects 4K60 10bpc RGB",
+		!haswell_ddi_dp_bandwidth_is_valid(594000, 30, 4, 540000));
+
 	if (sFailures != 0) {
 		printf("%d Haswell DDI validation test(s) failed\n", sFailures);
 		return 1;

@@ -175,6 +175,7 @@ struct haswell_dpcd_capabilities {
 	uint8 maxLinkRate;
 	uint8 maxLaneCount;
 	bool enhancedFraming;
+	bool tps3Supported;
 };
 
 // Build the two-byte sink LINK_BW_SET / LANE_COUNT_SET payload. This helper
@@ -235,6 +236,8 @@ haswell_dpcd_parse_capabilities(const uint8* data, size_t length,
 	_capabilities->maxLaneCount = lanes;
 	_capabilities->enhancedFraming =
 		(data[2] & HASWELL_DPCD_ENHANCED_FRAME_CAP) != 0;
+	_capabilities->tps3Supported =
+		(data[2] & HASWELL_DPCD_TPS3_SUPPORTED) != 0;
 	return true;
 }
 
@@ -420,6 +423,7 @@ haswell_dp_tp_ctl_value(uint32 pattern, bool enhancedFraming,
 {
 	if (_value == NULL || (pattern != HASWELL_DP_TP_CTL_PATTERN_1
 		&& pattern != HASWELL_DP_TP_CTL_PATTERN_2
+		&& pattern != HASWELL_DP_TP_CTL_PATTERN_3
 		&& pattern != HASWELL_DP_TP_CTL_PATTERN_NORMAL))
 		return false;
 	*_value = HASWELL_DP_TP_CTL_ENABLE | pattern

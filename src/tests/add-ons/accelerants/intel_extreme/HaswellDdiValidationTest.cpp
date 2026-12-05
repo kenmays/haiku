@@ -12,7 +12,7 @@ static int sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -46,9 +46,9 @@ main()
 		!haswell_ddi_dp_bandwidth_is_valid(148500, 24, 4, 810001));
 
 	if (sFailures != 0) {
-		printf("%d Haswell DDI validation test(s) failed\\n", sFailures);
+		printf("%d Haswell DDI validation test(s) failed\n", sFailures);
 		return 1;
 	}
-	printf("All Haswell DDI validation tests passed.\\n");
+	printf("All Haswell DDI validation tests passed.\n");
 	return 0;
 }

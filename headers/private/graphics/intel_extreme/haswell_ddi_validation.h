@@ -442,6 +442,30 @@ haswell_dpcd_lane_adjustment(const uint8* adjust, uint32 lane,
 #define HASWELL_DPCD_TRAINING_PREEMPHASIS_MASK	0x18
 #define HASWELL_DPCD_TRAINING_MAX_PREEMPHASIS	0x20
 
+// Convert the sink's packed ADJUST_REQUEST_LANE0_1/LANE2_3 bytes into
+// the consecutive TRAINING_LANE*_SET bytes. The caller supplies the two
+// adjustment bytes in lane-pair order and must only publish output on success.
+inline bool
+haswell_dpcd_encode_lane_adjustments(const uint8* adjust, uint32 lanes,
+	uint8* _laneSets)
+{
+	if (adjust == NULL || _laneSets == NULL
+		|| (lanes != 1 && lanes != 2 && lanes != 4))
+		return false;
+
+	uint8 laneSets[4] = {0, 0, 0, 0};
+	for (uint32 lane = 0; lane < lanes; lane++) {
+		haswell_dp_lane_adjustment adjustment;
+		if (!haswell_dpcd_lane_adjustment(adjust, lane, &adjustment)
+			|| !haswell_dpcd_encode_lane_set(adjustment.voltageSwing,
+				adjustment.preEmphasis, &laneSets[lane]))
+			return false;
+	}
+	memcpy(_laneSets, laneSets, lanes);
+	return true;
+}
+
+
 // Encode the source's DP_TRAINING_LANE*_SET byte. The max flags describe
 // the source level being driven, not bits returned in ADJUST_REQUEST.
 inline bool

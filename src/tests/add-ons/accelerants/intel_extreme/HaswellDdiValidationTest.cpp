@@ -145,7 +145,7 @@ main()
 			&selectedRate, &selectedLanes)
 		&& selectedRate == 270000 && selectedLanes == 2);
 	CHECK("do not exceed sink HBR capability",
-		haswell_dpcd_select_link(297000, 24,
+		haswell_dpcd_select_link(165000, 24,
 			HASWELL_DPCD_LINK_RATE_HBR2, 4, sink,
 			&selectedRate, &selectedLanes)
 		&& selectedRate == 270000 && selectedLanes == 2);

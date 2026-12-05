@@ -84,6 +84,7 @@ static	status_t					_SetI2CSignals(void* cookie, int clock,
 		status_t					_SetupDpAuxI2c(struct i2c_bus *bus);
 
 		ssize_t						_DpAuxTransfer(dp_aux_msg* message);
+		status_t					_ReadDpcd(uint32 address, uint8* buffer, size_t length);
 		ssize_t						_DpAuxTransfer(uint8* transmitBuffer, uint8 transmitSize,
 										uint8* receiveBuffer, uint8 receiveSize);
 		status_t					_DpAuxSendReceive(uint32 slave_address,

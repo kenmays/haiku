@@ -17,13 +17,19 @@
 	+ HASWELL_CURSOR_EXTRA_PTES * HASWELL_CURSOR_PAGE_SIZE)
 
 #define HASWELL_CURSOR_MODE_MASK 0x00000027
+#define HASWELL_CURSOR_MODE_64_AND_INVERT 0x00000007
+#define HASWELL_CURSOR_MODE_128_AND_INVERT 0x00000002
+#define HASWELL_CURSOR_MODE_256_AND_INVERT 0x00000003
 #define HASWELL_CURSOR_MODE_64_ARGB 0x00000027
 #define HASWELL_CURSOR_MODE_128_ARGB 0x00000022
 #define HASWELL_CURSOR_MODE_256_ARGB 0x00000023
+#define HASWELL_CURSOR_FBC_ENABLE (1u << 31)
+#define HASWELL_CURSOR_FBC_HEIGHT_MASK 0x000000ff
 #define HASWELL_CURSOR_GAMMA_ENABLE (1u << 26)
 #define HASWELL_CURSOR_PIPE_CSC_ENABLE (1u << 24)
-#define HASWELL_CURSOR_CONTROL_ARGB(mode) ((mode) \
+#define HASWELL_CURSOR_CONTROL(mode) ((mode) \
 	| HASWELL_CURSOR_GAMMA_ENABLE | HASWELL_CURSOR_PIPE_CSC_ENABLE)
+#define HASWELL_CURSOR_CONTROL_ARGB(mode) HASWELL_CURSOR_CONTROL(mode)
 #define HASWELL_CURSOR_X_MASK 0x00001fff
 #define HASWELL_CURSOR_Y_MASK 0x00000fff
 #define HASWELL_CURSOR_X_SIGN 0x00008000
@@ -42,6 +48,7 @@ struct haswell_cursor_registers {
 	uint32_t control;
 	uint32_t base;
 	uint32_t position;
+	uint32_t fbcControl;
 	uint32_t live;
 };
 
@@ -69,6 +76,7 @@ haswell_cursor_get_registers(uint32_t pipe,
 	registers.control = 0x0080 + offset;
 	registers.base = 0x0084 + offset;
 	registers.position = 0x0088 + offset;
+	registers.fbcControl = 0x00a0 + offset;
 	registers.live = 0x00ac + offset;
 	return true;
 }
@@ -98,15 +106,16 @@ haswell_cursor_encode_position(int32_t x, int32_t y, uint16_t hotX,
 
 static inline bool
 haswell_cursor_intersects_display(int32_t x, int32_t y, uint16_t hotX,
-	uint16_t hotY, uint32_t cursorSize, uint32_t displayWidth,
-	uint32_t displayHeight)
+	uint16_t hotY, uint32_t cursorWidth, uint32_t cursorHeight,
+	uint32_t displayWidth, uint32_t displayHeight)
 {
-	if (cursorSize != 64 && cursorSize != 128 && cursorSize != 256)
+	if ((cursorWidth != 64 && cursorWidth != 128 && cursorWidth != 256)
+		|| cursorHeight == 0 || cursorHeight > cursorWidth)
 		return false;
 	int32_t left = x - hotX;
 	int32_t top = y - hotY;
-	int32_t right = left + (int32_t)cursorSize;
-	int32_t bottom = top + (int32_t)cursorSize;
+	int32_t right = left + (int32_t)cursorWidth;
+	int32_t bottom = top + (int32_t)cursorHeight;
 
 	if (displayWidth == 0 || displayHeight == 0)
 		return false;
@@ -137,26 +146,64 @@ haswell_cursor_mode_for_size(uint32_t width, uint32_t height)
 }
 
 static inline uint32_t
+haswell_cursor_and_invert_mode_for_size(uint32_t width, uint32_t height)
+{
+	uint32_t size = width > height ? width : height;
+	if (size == 0 || size > 256)
+		return 0;
+	if (size <= 64)
+		return HASWELL_CURSOR_MODE_64_AND_INVERT;
+	if (size <= 128)
+		return HASWELL_CURSOR_MODE_128_AND_INVERT;
+	return HASWELL_CURSOR_MODE_256_AND_INVERT;
+}
+
+static inline uint32_t
 haswell_cursor_size_for_mode(uint32_t mode)
 {
 	switch (mode & HASWELL_CURSOR_MODE_MASK) {
+		case HASWELL_CURSOR_MODE_64_AND_INVERT:
 		case HASWELL_CURSOR_MODE_64_ARGB: return 64;
+		case HASWELL_CURSOR_MODE_128_AND_INVERT:
 		case HASWELL_CURSOR_MODE_128_ARGB: return 128;
+		case HASWELL_CURSOR_MODE_256_AND_INVERT:
 		case HASWELL_CURSOR_MODE_256_ARGB: return 256;
 		default: return 0;
 	}
 }
 
-static inline uint32_t
-haswell_cursor_mask_to_argb(bool andBit, bool xorBit)
+static inline bool
+haswell_cursor_get_fbc_control(uint32_t mode, uint32_t height,
+	uint32_t& control, uint32_t& effectiveHeight)
 {
-	// ARGB cannot represent destination inversion; map that legacy state to
-	// opaque white while preserving transparent, black and white pixels.
+	uint32_t width = haswell_cursor_size_for_mode(mode);
+	if (width == 0 || height == 0 || height > width)
+		return false;
+	// CUR_FBC_CTL cannot reduce below eight lines. The cleared image rows
+	// after the logical height remain transparent.
+	effectiveHeight = height < 8 ? 8 : height;
+	if (effectiveHeight >= width) {
+		control = 0;
+		return true;
+	}
+	// Size reduction is not supported for 2bpp cursor formats. All modes
+	// accepted here are 32bpp ARGB or AND/INVERT.
+	control = HASWELL_CURSOR_FBC_ENABLE | (effectiveHeight - 1);
+	return true;
+}
+
+static inline uint32_t
+haswell_cursor_mask_to_and_invert(bool andBit, bool xorBit)
+{
+	// 32bpp AND/INVERT cursor format: alpha FF is opaque, 00 is
+	// transparent, and any other alpha value requests destination invert.
 	if (andBit && !xorBit)
 		return 0x00000000;
 	if (!andBit && !xorBit)
 		return 0xff000000;
-	return 0xffffffff;
+	if (!andBit && xorBit)
+		return 0xffffffff;
+	return 0x01000000;
 }
 
 

@@ -111,6 +111,53 @@ main()
 	CHECK("HBR2 bandwidth rejects 4K60 10bpc RGB",
 		!haswell_ddi_dp_bandwidth_is_valid(594000, 30, 4, 540000));
 
+
+	// Native DPCD receiver capability parsing and source/sink link selection.
+	uint8 dpcdHbr2[] = {0x12, HASWELL_DPCD_LINK_RATE_HBR2,
+		(uint8)(4 | HASWELL_DPCD_ENHANCED_FRAME_CAP)};
+	haswell_dpcd_capabilities sink;
+	CHECK("parse DPCD 1.2 HBR2 four-lane capabilities",
+		haswell_dpcd_parse_capabilities(dpcdHbr2, sizeof(dpcdHbr2), &sink)
+		&& sink.revision == 0x12 && sink.maxLinkRate == HASWELL_DPCD_LINK_RATE_HBR2
+		&& sink.maxLaneCount == 4 && sink.enhancedFraming);
+	uint8 dpcdHbr[] = {0x11, HASWELL_DPCD_LINK_RATE_HBR, 2};
+	CHECK("parse DPCD HBR two-lane capabilities",
+		haswell_dpcd_parse_capabilities(dpcdHbr, sizeof(dpcdHbr), &sink)
+		&& sink.maxLaneCount == 2 && !sink.enhancedFraming);
+	CHECK("reject truncated DPCD capabilities",
+		!haswell_dpcd_parse_capabilities(dpcdHbr, 2, &sink));
+	uint8 dpcdUnknownRate[] = {0x12, 0x0c, 4};
+	CHECK("reject unknown DPCD link-rate code",
+		!haswell_dpcd_parse_capabilities(dpcdUnknownRate,
+			sizeof(dpcdUnknownRate), &sink));
+	uint8 dpcdInvalidLanes[] = {0x12, HASWELL_DPCD_LINK_RATE_HBR, 3};
+	CHECK("reject invalid DPCD lane count",
+		!haswell_dpcd_parse_capabilities(dpcdInvalidLanes,
+			sizeof(dpcdInvalidLanes), &sink));
+	CHECK("reject null DPCD capability output",
+		!haswell_dpcd_parse_capabilities(dpcdHbr, sizeof(dpcdHbr), NULL));
+
+	uint32 selectedRate = 0;
+	uint32 selectedLanes = 0;
+	CHECK("select HBR two-lane for 1080p60 with HBR2 source",
+		haswell_dpcd_select_link(148500, 24,
+			HASWELL_DPCD_LINK_RATE_HBR2, 4, sink,
+			&selectedRate, &selectedLanes)
+		&& selectedRate == 270000 && selectedLanes == 2);
+	CHECK("do not exceed sink HBR capability",
+		haswell_dpcd_select_link(297000, 24,
+			HASWELL_DPCD_LINK_RATE_HBR2, 4, sink,
+			&selectedRate, &selectedLanes)
+		&& selectedRate == 270000 && selectedLanes == 2);
+	CHECK("reject mode beyond sink HBR two-lane payload",
+		!haswell_dpcd_select_link(594000, 24,
+			HASWELL_DPCD_LINK_RATE_HBR2, 4, sink,
+			&selectedRate, &selectedLanes));
+	CHECK("reject invalid source lane count",
+		!haswell_dpcd_select_link(148500, 24,
+			HASWELL_DPCD_LINK_RATE_HBR2, 3, sink,
+			&selectedRate, &selectedLanes));
+
 	if (sFailures != 0) {
 		printf("%d Haswell DDI validation test(s) failed\n", sFailures);
 		return 1;

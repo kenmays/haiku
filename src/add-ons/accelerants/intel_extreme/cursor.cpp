@@ -266,6 +266,7 @@ intel_haswell_cursor_restore(void)
 	if (!haswell_cursor_intersects_display(sharedInfo.cursor_x,
 			sharedInfo.cursor_y, sharedInfo.cursor_hot_x,
 			sharedInfo.cursor_hot_y,
+			haswell_cursor_size_for_mode(sharedInfo.cursor_format),
 			sharedInfo.current_mode.timing.h_display,
 			sharedInfo.current_mode.timing.v_display)) {
 		return haswell_cursor_disable_on_pipe(registers, pipe, false);
@@ -285,7 +286,7 @@ intel_haswell_cursor_restore(void)
 
 	write32(positionRegister, position);
 	write32(control, sharedInfo.cursor_visible
-		? HASWELL_CURSOR_CONTROL_ARGB : 0);
+		? HASWELL_CURSOR_CONTROL_ARGB(sharedInfo.cursor_format) : 0);
 	write32(base, graphicsAddress);
 	(void)read32(base);
 	return B_OK;
@@ -315,8 +316,13 @@ haswell_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
 	if (data == NULL)
 		return B_BAD_DATA;
 
-	// Clear the complete fixed-size ARGB surface. Pixels outside the supplied
-	// shape are transparent, as required by the 64x64 cursor mode.
+	uint32 cursorSize = haswell_cursor_size_for_mode(
+		haswell_cursor_mode_for_size(width, height));
+	if (cursorSize == 0)
+		return B_BAD_VALUE;
+
+	// Clear the maximum allocation; the selected hardware mode determines
+	// the square surface stride and transparent padding.
 	memset(data, 0, HASWELL_CURSOR_BYTES);
 
 	uint32 byteWidth = (width + 7) / 8;
@@ -326,7 +332,7 @@ haswell_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
 			bool andBit = (andMask[y * byteWidth + (x >> 3)] & bit) != 0;
 			bool xorBit = (xorMask[y * byteWidth + (x >> 3)] & bit) != 0;
 
-			((uint32*)data)[y * HASWELL_CURSOR_SIZE + x]
+			((uint32*)data)[y * cursorSize + x]
 				= haswell_cursor_mask_to_argb(andBit, xorBit);
 		}
 	}
@@ -338,7 +344,7 @@ haswell_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
 	sharedInfo.cursor_hot_x = hotX;
 	sharedInfo.cursor_hot_y = hotY;
-	sharedInfo.cursor_format = HASWELL_CURSOR_MODE_64_ARGB;
+	sharedInfo.cursor_format = haswell_cursor_mode_for_size(width, height);
 
 	return intel_haswell_cursor_restore();
 }
@@ -390,11 +396,16 @@ haswell_set_cursor_bitmap(uint16 width, uint16 height, uint16 hotX,
 	if (data == NULL)
 		return B_BAD_DATA;
 
+	uint32 cursorSize = haswell_cursor_size_for_mode(
+		haswell_cursor_mode_for_size(width, height));
+	if (cursorSize == 0)
+		return B_BAD_VALUE;
+
 	memset(data, 0, HASWELL_CURSOR_BYTES);
 	for (uint32 y = 0; y < height; y++) {
 		const uint8* sourceRow = bitmapData + y * bytesPerRow;
 		uint32* destinationRow = (uint32*)data
-			+ y * HASWELL_CURSOR_SIZE;
+			+ y * cursorSize;
 		for (uint32 x = 0; x < width; x++) {
 			destinationRow[x] = haswell_cursor_convert_pixel(
 				sourceRow + x * 4, sourceBigEndian, sourceHasAlpha);
@@ -408,7 +419,7 @@ haswell_set_cursor_bitmap(uint16 width, uint16 height, uint16 hotX,
 	intel_shared_info& sharedInfo = *gInfo->shared_info;
 	sharedInfo.cursor_hot_x = hotX;
 	sharedInfo.cursor_hot_y = hotY;
-	sharedInfo.cursor_format = HASWELL_CURSOR_MODE_64_ARGB;
+	sharedInfo.cursor_format = haswell_cursor_mode_for_size(width, height);
 	return intel_haswell_cursor_restore();
 }
 

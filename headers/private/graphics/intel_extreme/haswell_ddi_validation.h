@@ -153,6 +153,17 @@ haswell_ddi_link_clock_khz(uint32 portClockSelection, uint32 lcpllControl,
 #define HASWELL_DPCD_REVISION_1_4		0x14
 #define HASWELL_DPCD_MAX_LINK_RATE		0x01
 #define HASWELL_DPCD_MAX_LANE_COUNT		0x02
+#define HASWELL_DPCD_TRAINING_AUX_RD_INTERVAL	0x0e
+#define HASWELL_DPCD_LINK_BW_SET			0x100
+#define HASWELL_DPCD_LANE_COUNT_SET		0x101
+#define HASWELL_DPCD_TRAINING_PATTERN_SET	0x102
+#define HASWELL_DPCD_TRAINING_LANE0_SET	0x103
+#define HASWELL_DPCD_TPS3_SUPPORTED		(1u << 6)
+#define HASWELL_DPCD_ENHANCED_FRAME_ENABLE	(1u << 7)
+#define HASWELL_DPCD_TRAINING_PATTERN_DISABLE	0
+#define HASWELL_DPCD_TRAINING_PATTERN_1		1
+#define HASWELL_DPCD_TRAINING_PATTERN_2		2
+#define HASWELL_DPCD_TRAINING_PATTERN_3		3
 #define HASWELL_DPCD_ENHANCED_FRAME_CAP	(1u << 7)
 #define HASWELL_DPCD_LANE_COUNT_MASK		0x1f
 #define HASWELL_DPCD_LINK_RATE_RBR		0x06
@@ -165,6 +176,39 @@ struct haswell_dpcd_capabilities {
 	uint8 maxLaneCount;
 	bool enhancedFraming;
 };
+
+// Build the two-byte sink LINK_BW_SET / LANE_COUNT_SET payload. This helper
+// only encodes standard 1.x rates; it does not imply that link training ran.
+inline bool
+haswell_dpcd_link_configuration(uint32 linkClockKHz, uint32 lanes,
+	bool enhancedFraming, uint8* _configuration)
+{
+	if (_configuration == NULL || (lanes != 1 && lanes != 2 && lanes != 4))
+		return false;
+
+	uint8 rate;
+	switch (linkClockKHz) {
+		case 162000:
+			rate = HASWELL_DPCD_LINK_RATE_RBR;
+			break;
+		case 270000:
+			rate = HASWELL_DPCD_LINK_RATE_HBR;
+			break;
+		case 540000:
+			rate = HASWELL_DPCD_LINK_RATE_HBR2;
+			break;
+		default:
+			return false;
+	}
+	_configuration[0] = rate;
+	_configuration[1] = (uint8)lanes
+		| (enhancedFraming ? HASWELL_DPCD_ENHANCED_FRAME_ENABLE : 0);
+	return true;
+}
+
+
+// Haswell DP_TP_CTL uses PAT3 encoding 4 (not DPCD's PATTERN_3 value 3).
+#define HASWELL_DP_TP_CTL_PATTERN_3		(4U << 8)
 
 // Parse the first three bytes returned by a native DPCD read at address 0.
 // Unknown revisions, rate codes, and lane encodings fail closed.

@@ -289,6 +289,41 @@ main()
 		!haswell_dpcd_encode_lane_set(0, 0, NULL));
 
 
+	uint8 encodedLaneSets[4] = {0xaa, 0xaa, 0xaa, 0xaa};
+	uint8 laneAdjustments[] = {
+		(uint8)(2 | (1 << 2)), (uint8)(1 | (2 << 2))
+	};
+	CHECK("encode two-lane sink adjustment requests",
+		haswell_dpcd_encode_lane_adjustments(laneAdjustments, 2,
+			encodedLaneSets)
+		&& encodedLaneSets[0] == (uint8)(2 | (1 << 3))
+		&& encodedLaneSets[1] == (uint8)(1 | (2 << 3))
+		&& encodedLaneSets[2] == 0xaa);
+	uint8 fourLaneAdjustments[] = {
+		(uint8)(3 | (0 << 2) | (1 << 4)),
+		(uint8)(0 | (3 << 2) | (2 << 4) | (1 << 6))
+	};
+	CHECK("encode four-lane requests with maximum-level flags",
+		haswell_dpcd_encode_lane_adjustments(fourLaneAdjustments, 4,
+			encodedLaneSets)
+		&& encodedLaneSets[0] == (uint8)(3
+			| HASWELL_DPCD_TRAINING_MAX_SWING
+			| HASWELL_DPCD_TRAINING_MAX_PREEMPHASIS)
+		&& encodedLaneSets[1] == (uint8)(1 | (3 << 3))
+		&& encodedLaneSets[2] == (uint8)(2 | (1 << 3))
+		&& encodedLaneSets[3] == (uint8)(1 | (2 << 3)));
+	uint8 invalidLaneAdjustments[] = {(uint8)(3 | (1 << 2)), 0};
+	encodedLaneSets[0] = 0xaa;
+	CHECK("reject impossible adjustment without partially publishing lane set",
+		!haswell_dpcd_encode_lane_adjustments(invalidLaneAdjustments, 2,
+			encodedLaneSets) && encodedLaneSets[0] == 0xaa);
+	CHECK("reject invalid lane count for adjustment encoding",
+		!haswell_dpcd_encode_lane_adjustments(laneAdjustments, 3,
+			encodedLaneSets));
+	CHECK("reject null lane adjustment input",
+		!haswell_dpcd_encode_lane_adjustments(NULL, 2, encodedLaneSets));
+
+
 	// Haswell-specific DDI PHY tables: A-D are DP/eDP; E is FDI.
 	const haswell_ddi_translation* translations = NULL;
 	size_t translationCount = 0;

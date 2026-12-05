@@ -1142,11 +1142,11 @@ intel_extreme_init(intel_info &info)
 	}
 	if (hardwareCursor) {
 		bool haswellCursor = info.device_type.InGroup(INTEL_GROUP_HAS);
-		// Haswell needs 16KiB of ARGB pixels plus two guard PTEs. Reserve
-		// another 64KiB so a 64KiB-aligned GGTT subrange can be selected
-		// even when the aperture's virtual base has a nonzero 64KiB phase.
+		// Haswell supports up to a 256x256 ARGB cursor (256KiB), plus
+		// two guard PTEs. Reserve another 64KiB for worst-case alignment
+		// padding when selecting the 64KiB-aligned GGTT surface.
 		size_t cursorSize = haswellCursor
-			? 64 * 1024 + 6 * B_PAGE_SIZE : B_PAGE_SIZE;
+			? 64 * 1024 + 66 * B_PAGE_SIZE : B_PAGE_SIZE;
 		uint32 cursorFlags = haswellCursor
 			? B_APERTURE_NON_RESERVED : B_APERTURE_NEED_PHYSICAL;
 		addr_t cursorAllocationBase = 0;
@@ -1165,9 +1165,9 @@ intel_extreme_init(intel_info &info)
 					if (cursorOffset == 0)
 						cursorOffset = 64 * 1024;
 					addr_t padding = cursorOffset - allocationOffset;
-					if (padding + 6 * B_PAGE_SIZE <= cursorSize
+					if (padding + 66 * B_PAGE_SIZE <= cursorSize
 						&& cursorOffset <= UINT32_MAX
-						&& cursorOffset + 6 * B_PAGE_SIZE
+						&& cursorOffset + 66 * B_PAGE_SIZE
 							<= info.aperture_size) {
 						info.shared_info->cursor_allocation_base
 							= cursorAllocationBase;

@@ -177,17 +177,15 @@ main()
 			HASWELL_DPCD_INTERLANE_ALIGN_DONE, 4));
 	CHECK("reject invalid training lane count",
 		!haswell_dpcd_clock_recovery_done(crStatus, 3));
-	uint8 adjustBytes[] = { (uint8)(2 | (1 << 3) | (1 << 4)),
-		(uint8)(1 | (1 << 2)) };
+	uint8 adjustBytes[] = { (uint8)(2 | (1 << 2) | (1 << 4)), 0 };
 	haswell_dp_lane_adjustment adjustment;
 	CHECK("decode lane zero voltage and pre-emphasis request",
 		haswell_dpcd_lane_adjustment(adjustBytes, 0, &adjustment)
 		&& adjustment.voltageSwing == 2 && adjustment.preEmphasis == 1);
-	CHECK("decode lane one maximum-swing request",
+	CHECK("decode lane one voltage request",
 		haswell_dpcd_lane_adjustment(adjustBytes, 1, &adjustment)
-		&& adjustment.voltageSwing == 1
-		&& adjustment.maxVoltageSwingReached);
-	uint8 invalidAdjust[] = { (uint8)(3 | (3 << 3)), 0 };
+		&& adjustment.voltageSwing == 1 && adjustment.preEmphasis == 0);
+	uint8 invalidAdjust[] = { (uint8)(3 | (1 << 2)), 0 };
 	CHECK("reject impossible combined voltage/pre-emphasis request",
 		!haswell_dpcd_lane_adjustment(invalidAdjust, 0, &adjustment));
 	CHECK("reject invalid lane adjustment index",

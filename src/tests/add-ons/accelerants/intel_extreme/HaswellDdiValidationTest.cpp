@@ -368,18 +368,21 @@ main()
 	CHECK("build Haswell TP1 SST control word",
 		haswell_dp_tp_ctl_value(HASWELL_DP_TP_CTL_PATTERN_1, false,
 			&trainingControl)
-		&& trainingControl == HASWELL_DP_TP_CTL_ENABLE);
+		&& trainingControl == (HASWELL_DP_TP_CTL_ENABLE
+			| HASWELL_DP_TP_CTL_SCRAMBLE_DISABLE));
 	CHECK("build enhanced-framing TP2 control word",
 		haswell_dp_tp_ctl_value(HASWELL_DP_TP_CTL_PATTERN_2, true,
 			&trainingControl)
 		&& trainingControl == (HASWELL_DP_TP_CTL_ENABLE
 			| HASWELL_DP_TP_CTL_PATTERN_2
+			| HASWELL_DP_TP_CTL_SCRAMBLE_DISABLE
 			| HASWELL_DP_TP_CTL_ENHANCED_FRAME));
 	CHECK("build Haswell TP3 SST control word",
 		haswell_dp_tp_ctl_value(HASWELL_DP_TP_CTL_PATTERN_3, false,
 			&trainingControl)
 		&& trainingControl == (HASWELL_DP_TP_CTL_ENABLE
-			| HASWELL_DP_TP_CTL_PATTERN_3));
+			| HASWELL_DP_TP_CTL_PATTERN_3
+			| HASWELL_DP_TP_CTL_SCRAMBLE_DISABLE));
 	CHECK("build normal SST control word",
 		haswell_dp_tp_ctl_value(HASWELL_DP_TP_CTL_PATTERN_NORMAL, false,
 			&trainingControl)

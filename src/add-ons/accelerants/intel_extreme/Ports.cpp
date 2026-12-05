@@ -843,17 +843,16 @@ Port::_DpAuxTransfer(dp_aux_msg* message)
 			case DP_AUX_NATIVE_WRITE:
 			case DP_AUX_I2C_WRITE:
 			case DP_AUX_I2C_WRITE_STATUS_UPDATE:
-				receiveSize = 2;
+				// AUX write replies contain only the reply code byte. The
+				// byte-count field is present on read replies, not writes.
+				receiveSize = 1;
 				if (message->buffer != NULL)
 					memcpy(transmitBuffer + 4, message->buffer, message->size);
 				result = _DpAuxTransfer(transmitBuffer,
 					transmitSize, receiveBuffer, receiveSize);
 				if (result > 0) {
 					message->reply = receiveBuffer[0] >> 4;
-					if (result > 1)
-						result = min_c(receiveBuffer[1], message->size);
-					else
-						result = message->size;
+					result = message->size;
 				}
 				break;
 			case DP_AUX_NATIVE_READ:

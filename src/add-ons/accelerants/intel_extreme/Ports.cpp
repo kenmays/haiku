@@ -864,6 +864,12 @@ Port::_DpAuxTransfer(dp_aux_msg* message)
 				if (result > 0) {
 					message->reply = receiveBuffer[0] >> 4;
 					result--;
+					// Native DPCD reads are fixed-length register transfers.
+					// A short ACK must not be treated as a valid capability
+					// block with uninitialized trailing bytes.
+					if ((message->request & ~DP_AUX_I2C_MOT)
+						== DP_AUX_NATIVE_READ && result != message->size)
+						return B_IO_ERROR;
 					if (message->buffer != NULL)
 						memcpy(message->buffer, receiveBuffer + 1, result);
 				}

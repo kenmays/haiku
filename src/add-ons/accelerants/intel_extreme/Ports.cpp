@@ -22,6 +22,7 @@
 #include "accelerant.h"
 #include "accelerant_protos.h"
 #include "intel_extreme.h"
+#include "haswell_ddi_validation.h"
 
 #include "FlexibleDisplayInterface.h"
 #include "PanelFitter.h"
@@ -2793,13 +2794,30 @@ DigitalDisplayInterface::_SetPortLinkGen8(const display_timing& timing, uint32 p
 	TRACE("%s: DDI Link Colordepth: %" B_PRIu32 "\n", __func__, bitsPerPixel);
 
 	uint32 lanes = 4;
-	// Only DP modes supports less than 4 lanes: read current config
-	if (((pipeFunc & PIPE_DDI_MODESEL_MASK) >> PIPE_DDI_MODESEL_SHIFT) >= PIPE_DDI_MODE_DP_SST) {
+	uint32 mode = (pipeFunc & PIPE_DDI_MODESEL_MASK) >> PIPE_DDI_MODESEL_SHIFT;
+	bool isDisplayPort = mode >= PIPE_DDI_MODE_DP_SST;
+	// Only DP modes support fewer than four lanes: read the active config.
+	if (isDisplayPort) {
 		// On gen 9.5 IceLake 3x mode exists (DSI only), earlier models: reserved value.
 		lanes = ((pipeFunc & PIPE_DDI_DP_WIDTH_MASK) >> PIPE_DDI_DP_WIDTH_SHIFT) + 1;
 		TRACE("%s: DDI in DP mode with %" B_PRIx32 " lane(s) in use\n", __func__, lanes);
 	} else {
 		TRACE("%s: DDI in non-DP mode with %" B_PRIx32 " lane(s) in use\n", __func__, lanes);
+	}
+
+	// Haswell's DDI link M/N registers cannot make an over-subscribed DP
+	// stream fit on the physical link. Reject it before programming any M/N
+	// values. Keep this check Haswell-specific: later generations have
+	// additional link modes and lane encodings.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+		&& isDisplayPort
+		&& !haswell_ddi_dp_bandwidth_is_valid(timing.pixel_clock,
+			bitsPerPixel, lanes, linkBandwidth)) {
+		ERROR("%s: Haswell DP mode exceeds configured link capacity "
+			"(clock %" B_PRIu32 " kHz, %" B_PRIu32 " bpp, %" B_PRIu32
+			" lanes, %" B_PRIu32 " kHz link)\\n", __func__,
+			timing.pixel_clock, bitsPerPixel, lanes, linkBandwidth);
+		return B_NOT_SUPPORTED;
 	}
 
 	//Setup Data M/N

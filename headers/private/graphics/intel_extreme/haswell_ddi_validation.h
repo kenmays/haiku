@@ -178,6 +178,40 @@ struct haswell_dpcd_capabilities {
 	bool tps3Supported;
 };
 
+// TRAINING_AUX_RD_INTERVAL is expressed in 4 ms units for nonzero
+// values. Zero has legacy 100 us clock-recovery and 400 us channel-EQ
+// delays. DP 1.4 keeps the 100 us clock-recovery delay even when nonzero.
+#define HASWELL_DPCD_TRAINING_AUX_RD_INTERVAL_MASK 0x7f
+#define HASWELL_DP_TRAINING_CR_DELAY_US 100
+#define HASWELL_DP_TRAINING_EQ_DELAY_US 400
+
+inline bool
+haswell_dpcd_training_delays(uint8 revision, uint8 auxReadInterval,
+	uint32* _clockRecoveryDelayUs, uint32* _channelEqDelayUs)
+{
+	if (_clockRecoveryDelayUs == NULL || _channelEqDelayUs == NULL
+		|| revision < HASWELL_DPCD_REVISION_1_0
+		|| revision > HASWELL_DPCD_REVISION_1_4)
+		return false;
+
+	uint8 interval = auxReadInterval
+		& HASWELL_DPCD_TRAINING_AUX_RD_INTERVAL_MASK;
+	if (interval > 4)
+		return false;
+
+	if (interval == 0) {
+		*_clockRecoveryDelayUs = HASWELL_DP_TRAINING_CR_DELAY_US;
+		*_channelEqDelayUs = HASWELL_DP_TRAINING_EQ_DELAY_US;
+		return true;
+	}
+
+	*_clockRecoveryDelayUs = revision >= 0x14
+		? HASWELL_DP_TRAINING_CR_DELAY_US : interval * 4000;
+	*_channelEqDelayUs = interval * 4000;
+	return true;
+}
+
+
 // Build the two-byte sink LINK_BW_SET / LANE_COUNT_SET payload. This helper
 // only encodes standard 1.x rates; it does not imply that link training ran.
 inline bool

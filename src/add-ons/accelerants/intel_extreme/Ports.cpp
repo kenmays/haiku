@@ -2486,15 +2486,15 @@ DigitalDisplayInterface::SetPipe(Pipe* pipe)
 				return B_NOT_SUPPORTED;
 		}
 
-		status_t translationStatus = haswell_prepare_ddi_translations(PortIndex());
-		if (translationStatus != B_OK)
-			return translationStatus;
-
 		if (!haswell_port_clock_is_ready(PortIndex())) {
 			ERROR("%s: Haswell DDI %d has no enabled port clock source\n",
 				__func__, PortIndex());
 			return B_NOT_SUPPORTED;
 		}
+
+		status_t translationStatus = haswell_prepare_ddi_translations(PortIndex());
+		if (translationStatus != B_OK)
+			return translationStatus;
 
 		if (edp) {
 			functionRegister = PIPE_DDI_FUNC_CTL_EDP;

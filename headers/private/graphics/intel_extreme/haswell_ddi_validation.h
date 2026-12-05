@@ -355,6 +355,22 @@ struct haswell_ddi_translation {
 	uint32 high;
 };
 
+
+inline bool
+haswell_ddi_translation_register_offset(uint32 portIndex, uint32 entry,
+	bool high, uint32* _offset)
+{
+	if (_offset == NULL || portIndex < 1 || portIndex > 5 || entry >= 9)
+		return false;
+
+	// Intel i915 _PORT() mapping: A=0x64e00, B=0x64e60, then
+	// 0x60-byte per-port windows. Haiku's north pipe/port block starts
+	// at 0x60000, so return the block-relative register offset.
+	*_offset = 0x4e00 + (portIndex - 1) * 0x60 + entry * 8
+		+ (high ? 4 : 0);
+	return true;
+}
+
 inline bool
 haswell_ddi_get_translation_table(uint32 portIndex,
 	const haswell_ddi_translation** _entries, size_t* _count)

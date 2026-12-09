@@ -2305,7 +2305,7 @@ _vm_map_file(team_id team, const char* name, void** _address,
 	// The FD must open for reading at any rate. For shared mapping with write
 	// access, additionally the FD must be open for writing.
 	if ((openMode & O_ACCMODE) == O_WRONLY
-		|| (mapping == REGION_NO_PRIVATE_MAP
+		|| ((protection & B_SHARED_AREA) != 0
 			&& (protection & (B_WRITE_AREA | B_KERNEL_WRITE_AREA)) != 0
 			&& (openMode & O_ACCMODE) == O_RDONLY)) {
 		return EACCES;
@@ -2786,8 +2786,17 @@ delete_area(VMAddressSpace* addressSpace, VMArea* area,
 			deletingAddressSpace, ignoreTopCachePageFlags);
 	}
 
-	if (!area->cache->temporary)
-		area->cache->WriteModified();
+	if (!area->cache->temporary) {
+		// Write modified pages from this area only, and skip invoking
+		// vm_test_map_modification(), as we don't care about modifications
+		// in other address spaces.
+		area->cache->Lock();
+		vm_page_write_modified_page_range(area->cache,
+			area->cache_offset / B_PAGE_SIZE,
+			(area->cache_offset + area->Size()) / B_PAGE_SIZE,
+			false);
+		area->cache->Unlock();
+	}
 
 	uint32 allocationFlags = addressSpace == VMAddressSpace::Kernel()
 		? HEAP_DONT_WAIT_FOR_MEMORY | HEAP_DONT_LOCK_KERNEL_SPACE : 0;

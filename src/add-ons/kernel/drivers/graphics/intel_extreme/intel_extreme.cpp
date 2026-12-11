@@ -1197,6 +1197,9 @@ intel_extreme_init(intel_info &info)
 
 	init_interrupt_handler(info);
 
+	// Keep unknown clocks explicit; some pre-PCH platforms require a
+	// platform-specific clock source rather than PCH_RAWCLK_FREQ.
+	info.shared_info->hraw_clock = 0;
 	if (hasPCH) {
 		if (info.device_type.Generation() == 5) {
 			info.shared_info->fdi_link_frequency = (read32(info, FDI_PLL_BIOS_0)
@@ -1205,15 +1208,20 @@ intel_extreme_init(intel_info &info)
 		} else {
 			info.shared_info->fdi_link_frequency = 2700;
 		}
-		if (info.shared_info->pch_info >= INTEL_PCH_CNP) {
-			// TODO read/write info.shared_info->hraw_clock
+		if (info.shared_info->pch_info >= INTEL_PCH_CNP
+			&& info.shared_info->pch_info <= INTEL_PCH_ADP) {
+			// Cannon Lake through Alder Lake select a 24 MHz or 19.2 MHz
+			// display raw clock using the SFUSE strap.
+			info.shared_info->hraw_clock
+				= (read32(info, SFUSE_STRAP) & SFUSE_STRAP_RAW_FREQUENCY)
+					? 24000000 : 19200000;
 		} else {
 			info.shared_info->hraw_clock = (read32(info, PCH_RAWCLK_FREQ)
 				& RAWCLK_FREQ_MASK) * 1000;
-			TRACE("%s: rawclk rate: %" B_PRIu32 " Hz\n", __func__, info.shared_info->hraw_clock);
 		}
+		TRACE("%s: rawclk rate: %" B_PRIu32 " Hz\n", __func__,
+			info.shared_info->hraw_clock);
 	} else {
-		// TODO read info.shared_info->hraw_clock
 		info.shared_info->fdi_link_frequency = 0;
 	}
 

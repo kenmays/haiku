@@ -1043,6 +1043,8 @@ intel_extreme_init(intel_info &info)
 	info.shared_info->min_brightness = 2;
 	info.shared_info->internal_crt_support = true;
 	info.shared_info->pch_info = info.pch_info;
+	info.shared_info->backlight_pch_high_performance
+		= info.pch_high_performance;
 	info.shared_info->device_type = info.device_type;
 	info.shared_info->haswell_hd4600 = info.pci != NULL
 		&& info.pci->vendor_id == 0x8086 && info.pci->device_id == 0x0412;

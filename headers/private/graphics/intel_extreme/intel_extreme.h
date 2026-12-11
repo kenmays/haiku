@@ -1699,6 +1699,9 @@ struct intel_brightness_legacy {
 
 // Devices after Cannonlake have a new register layout, with separate registers for the period
 // and duty cycle instead of having two 16bit values in a 32bit register
+#define BLM_BXT_PWM_ENABLE				(1UL << 31)
+#define BLM_BXT_PWM_POLARITY			(1UL << 29)
+#define BLM_BXT_PWM_VALUE_MASK			0xffff
 #define PCH_SOUTH_BLC_PWM_CONTROL		(0x8250 | REGS_SOUTH_SHARED) // Linux _BXT_BLC_PWM_CTL1
 #define PCH_SOUTH_BLC_PWM_PERIOD		(0x8254 | REGS_SOUTH_SHARED) // Linux _BXT_BLC_PWM_FREQ1
 #define PCH_SOUTH_BLC_PWM_DUTY_CYCLE	(0x8258 | REGS_SOUTH_SHARED) // Linux _BXT_BLC_PWM_DUTY1

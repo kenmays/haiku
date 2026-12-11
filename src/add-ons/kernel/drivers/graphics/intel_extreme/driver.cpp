@@ -323,8 +323,10 @@ get_next_intel_extreme(int32* _cookie, pci_info &info, uint32 &type)
 
 
 static enum pch_info
-detect_intel_pch()
+detect_intel_pch(bool* highPerformance)
 {
+	if (highPerformance != NULL)
+		*highPerformance = false;
 	pci_info info;
 
 	// find devices
@@ -466,7 +468,8 @@ init_driver(void)
 	mutex_init(&gLock, "intel extreme ksync");
 
 	// find the PCH device (if any)
-	enum pch_info pchInfo = detect_intel_pch();
+	bool pchHighPerformance = false;
+	enum pch_info pchInfo = detect_intel_pch(&pchHighPerformance);
 
 	// find devices
 
@@ -511,6 +514,7 @@ init_driver(void)
 		gDeviceInfo[found]->device_identifier = kSupportedDevices[type].name;
 		gDeviceInfo[found]->device_type = kSupportedDevices[type].type;
 		gDeviceInfo[found]->pch_info = pchInfo;
+		gDeviceInfo[found]->pch_high_performance = pchHighPerformance;
 
 		dprintf(DEVICE_NAME ": (%" B_PRId32 ") %s, revision = 0x%x\n", found,
 			kSupportedDevices[type].name, info->revision);

@@ -29,8 +29,9 @@ has_backlight_control()
 	if (!shared.device_type.HasDDI() || !shared.got_vbt)
 		return false;
 
-	const uint32 configCount = std::min(shared.device_config_count,
-		(uint32)B_COUNT_OF(shared.device_configs));
+	uint32 configCount = shared.device_config_count;
+	if (configCount > B_COUNT_OF(shared.device_configs))
+		configCount = B_COUNT_OF(shared.device_configs);
 	for (uint32 i = 0; i < configCount; i++) {
 		const child_device_config& config = shared.device_configs[i];
 		const uint16 internalDisplayPort = DEVICE_TYPE_INTERNAL_CONNECTOR

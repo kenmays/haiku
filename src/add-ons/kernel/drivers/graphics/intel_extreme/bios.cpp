@@ -498,6 +498,14 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 	display_timing* panelTiming = &info->panel_timing;
 	uint16* minBrightness = &info->min_brightness;
 
+	// Clear parsed panel/backlight state before attempting a fresh VBT parse.
+	*minBrightness = 0;
+	info->backlight_pwm_frequency = 0;
+	info->backlight_control_method = 0;
+	info->backlight_controller = 0;
+	info->backlight_active_low_pwm = false;
+	info->backlight_config_valid = false;
+
 	int vbtOffset = 0;
 	if (!get_bios(&vbtOffset))
 		return false;
@@ -763,6 +771,18 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 				const struct bdb_lfp_backlight_data_entry* entry = &backlightData->data[panelType];
 
 				if (entry->type == BDB_BACKLIGHT_TYPE_PWM) {
+					info->backlight_pwm_frequency = entry->pwm_freq_hz;
+					info->backlight_active_low_pwm = entry->active_low_pwm;
+					const uint32 controlEnd = offsetof(bdb_lfp_backlight_data,
+						backlight_control)
+						+ sizeof(backlightData->backlight_control[0]) * (panelType + 1);
+					if (blockSize >= controlEnd) {
+						info->backlight_control_method
+							= backlightData->backlight_control[panelType].type;
+						info->backlight_controller
+							= backlightData->backlight_control[panelType].controller;
+					}
+					info->backlight_config_valid = true;
 					uint16 minLevel;
 					if (bdb->version < 234) {
 						minLevel = entry->min_brightness;

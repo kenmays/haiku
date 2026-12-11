@@ -609,6 +609,10 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 			}
 			case BDB_LVDS_OPTIONS:
 			{
+				if (blockSize < sizeof(lvds_bdb1)) {
+					TRACE((DEVICE_NAME ": truncated LVDS options block\n"));
+					break;
+				}
 				struct lvds_bdb1 *lvds1;
 				lvds1 = (struct lvds_bdb1 *)(vbios.memory + start);
 				panelType = lvds1->panel_type;
@@ -633,6 +637,11 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 				struct lvds_bdb2 *lvds2;
 				struct lvds_bdb2_lfp_info *lvds2_lfp_info;
 
+				if (blockSize < offsetof(lvds_bdb2, panels)
+						+ (panelType + 1) * sizeof(lvds_bdb2_entry)) {
+					TRACE((DEVICE_NAME ": truncated LFP data pointer table\n"));
+					break;
+				}
 				lvds2 = (struct lvds_bdb2 *)(vbios.memory + start);
 				lvds2_lfp_info = (struct lvds_bdb2_lfp_info *)
 					(vbios.memory + bdbOffset
@@ -716,6 +725,11 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 				if (panelType == -1)
 					break;
 
+				if (blockSize < offsetof(bdb_lfp_backlight_data, data)
+						+ sizeof(bdb_lfp_backlight_data_entry) * (panelType + 1)) {
+					TRACE((DEVICE_NAME ": truncated backlight data entries\n"));
+					break;
+				}
 				bdb_lfp_backlight_data* backlightData
 					= (bdb_lfp_backlight_data*)(vbios.memory + start);
 				if (backlightData->entry_size != sizeof(backlightData->data[0])) {
@@ -724,6 +738,11 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 					break;
 				}
 
+				if (blockSize < offsetof(bdb_lfp_backlight_data, data)
+						+ sizeof(backlightData->data[0]) * (panelType + 1)) {
+					TRACE((DEVICE_NAME ": backlight panel entry exceeds block\n"));
+					break;
+				}
 				const struct bdb_lfp_backlight_data_entry* entry = &backlightData->data[panelType];
 
 				if (entry->type == BDB_BACKLIGHT_TYPE_PWM) {
@@ -731,6 +750,13 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 					if (bdb->version < 234) {
 						minLevel = entry->min_brightness;
 					} else {
+						const uint32 minLevelEnd = offsetof(bdb_lfp_backlight_data,
+							brightness_min_level)
+							+ sizeof(backlightData->brightness_min_level[0]) * (panelType + 1);
+						if (blockSize < minLevelEnd) {
+							TRACE((DEVICE_NAME ": truncated extended backlight levels\n"));
+							break;
+						}
 						minLevel = backlightData->brightness_min_level[panelType].level;
 						if (bdb->version >= 236
 							&& backlightData->brightness_precision_bits[panelType] == 16) {

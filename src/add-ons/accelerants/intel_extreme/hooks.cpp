@@ -30,7 +30,11 @@ has_backlight_control()
 	// currently use the legacy/BXT register paths. Require a complete PWM VBT
 	// entry so a connector without usable panel PWM metadata is not advertised.
 	if (!shared.device_type.HasDDI() || !shared.got_vbt
-		|| !shared.backlight_config_valid || shared.backlight_pwm_frequency == 0)
+		|| !shared.backlight_config_valid || shared.backlight_pwm_frequency == 0
+		// The current register accessor addresses controller 0 only. Do not
+		// advertise brightness hooks for a VBT-selected secondary controller
+		// until its register window and pin mux are implemented and validated.
+		|| shared.backlight_controller != 0)
 		return false;
 
 	uint32 configCount = shared.device_config_count;

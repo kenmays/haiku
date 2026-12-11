@@ -464,6 +464,7 @@ struct intel_shared_info {
 	uint8			backlight_controller;
 	bool			backlight_active_low_pwm;
 	bool			backlight_config_valid;
+	bool			backlight_pch_high_performance;
 
 	area_id			registers_area;		// area of memory mapped registers
 	uint32			register_blocks[REGISTER_BLOCK_COUNT];

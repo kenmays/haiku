@@ -478,8 +478,8 @@ struct intel_shared_info {
 	uint32			frame_buffer_offset;
 
 	uint32			fdi_link_frequency;	// In Mhz
-	uint32			hraw_clock;
-	uint32			hw_cdclk;
+	uint32			hraw_clock;		// display raw clock in Hz (0 if unknown)
+	uint32			hw_cdclk;		// display core clock in kHz (0 if unknown)
 
 	bool			got_vbt;
 	bool			single_head_locked;

@@ -1210,7 +1210,7 @@ intel_extreme_init(intel_info &info)
 		} else {
 			info.shared_info->hraw_clock = (read32(info, PCH_RAWCLK_FREQ)
 				& RAWCLK_FREQ_MASK) * 1000;
-			TRACE("%s: rawclk rate: %" B_PRIu32 " kHz\n", __func__, info.shared_info->hraw_clock);
+			TRACE("%s: rawclk rate: %" B_PRIu32 " Hz\n", __func__, info.shared_info->hraw_clock);
 		}
 	} else {
 		// TODO read info.shared_info->hraw_clock

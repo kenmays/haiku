@@ -9,6 +9,7 @@
 #define INTEL_BACKLIGHT_PWM_H
 
 #include <SupportDefs.h>
+#include <stddef.h>
 
 
 /*
@@ -25,7 +26,7 @@ intel_backlight_pwm_period_scaled(uint32 clockHz, uint32 frequencyHz,
 	uint32 multiplier, uint32 maximumPeriod, uint32* period)
 {
 	if (period == NULL || clockHz == 0 || frequencyHz == 0
-		|| multiplier == 0 || maximumPeriod == 0) {
+		|| frequencyHz > clockHz || multiplier == 0 || maximumPeriod == 0) {
 		return false;
 	}
 

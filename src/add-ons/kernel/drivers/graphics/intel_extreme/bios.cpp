@@ -771,6 +771,13 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 				const struct bdb_lfp_backlight_data_entry* entry = &backlightData->data[panelType];
 
 				if (entry->type == BDB_BACKLIGHT_TYPE_PWM) {
+					// A zero frequency cannot describe a usable PWM generator.
+					// Keep the entry invalid rather than advertising brightness
+					// hooks that would later divide by an unconfigured period.
+					if (entry->pwm_freq_hz == 0) {
+						TRACE((DEVICE_NAME ": invalid zero backlight PWM frequency\\n"));
+						break;
+					}
 					info->backlight_pwm_frequency = entry->pwm_freq_hz;
 					info->backlight_active_low_pwm = entry->active_low_pwm;
 					const uint32 controlEnd = offsetof(bdb_lfp_backlight_data,

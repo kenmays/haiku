@@ -11,10 +11,11 @@
 #include "accelerant.h"
 
 
-// Haswell desktop parts can drive an internal eDP panel even though the
-// PCI device is not classified as mobile. Only expose the panel backlight
-// hooks when firmware supplied valid panel timings; external monitors do not
-// have a GPU-controlled backlight.
+// Backlight hooks are meaningful only for an internal panel. Legacy
+// platforms identify LVDS during port probing; DDI platforms may expose an
+// internal eDP panel even when the PCI device is classified as desktop. A
+// valid VBT panel timing is the firmware evidence for that DDI panel. External
+// HDMI/DP monitors do not have a GPU-controlled backlight.
 static bool
 has_backlight_control()
 {
@@ -22,10 +23,11 @@ has_backlight_control()
 		return false;
 
 	const intel_shared_info& shared = *gInfo->shared_info;
-	if (shared.device_type.IsMobile())
+	if (shared.device_type.IsMobile()
+		|| (gInfo->head_mode & HEAD_MODE_LVDS_PANEL) != 0)
 		return true;
 
-	return shared.haswell_hd4600
+	return shared.device_type.HasDDI()
 		&& shared.got_vbt
 		&& shared.panel_timing.h_display != 0
 		&& shared.panel_timing.v_display != 0;

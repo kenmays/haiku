@@ -771,6 +771,11 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 				const struct bdb_lfp_backlight_data_entry* entry = &backlightData->data[panelType];
 
 				if (entry->type == BDB_BACKLIGHT_TYPE_PWM) {
+					// Linux i915 treats Display DDI as the default control method
+					// when the versioned VBT method field is absent.
+					info->backlight_control_method
+						= INTEL_BACKLIGHT_CONTROL_DISPLAY_DDI;
+
 					// A zero frequency cannot describe a usable PWM generator.
 					// Keep the entry invalid rather than advertising brightness
 					// hooks that would later divide by an unconfigured period.
@@ -783,7 +788,7 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 					const uint32 controlEnd = offsetof(bdb_lfp_backlight_data,
 						backlight_control)
 						+ sizeof(backlightData->backlight_control[0]) * (panelType + 1);
-					if (blockSize >= controlEnd) {
+					if (bdb->version >= 191 && blockSize >= controlEnd) {
 						info->backlight_control_method
 							= backlightData->backlight_control[panelType].type;
 						info->backlight_controller

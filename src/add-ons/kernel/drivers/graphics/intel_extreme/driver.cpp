@@ -352,12 +352,20 @@ detect_intel_pch(bool* highPerformance)
 				ERROR("%s: Found PantherPoint PCH\n", __func__);
 				return INTEL_PCH_CPT;
 			case INTEL_PCH_LPT_DEVICE_ID:
+				if (highPerformance != NULL)
+					*highPerformance = true;
+				ERROR("%s: Found LynxPoint-H PCH\n", __func__);
+				return INTEL_PCH_LPT;
 			case INTEL_PCH_LPT_LP_DEVICE_ID:
-				ERROR("%s: Found LynxPoint PCH\n", __func__);
+				ERROR("%s: Found LynxPoint-LP PCH\n", __func__);
 				return INTEL_PCH_LPT;
 			case INTEL_PCH_WPT_DEVICE_ID:
+				if (highPerformance != NULL)
+					*highPerformance = true;
+				ERROR("%s: Found WildcatPoint-H PCH\n", __func__);
+				return INTEL_PCH_LPT;
 			case INTEL_PCH_WPT_LP_DEVICE_ID:
-				ERROR("%s: Found WildcatPoint PCH\n", __func__);
+				ERROR("%s: Found WildcatPoint-LP PCH\n", __func__);
 				return INTEL_PCH_LPT;
 			case INTEL_PCH_SPT_DEVICE_ID:
 			case INTEL_PCH_SPT_LP_DEVICE_ID:

@@ -33,6 +33,11 @@ SimpleTest EdidTest :
 	:
 	;
 
+SimpleTest BacklightPwmTest :
+	BacklightPwmTest.cpp
+	:
+	;
+
 SimpleTest HaswellWatermarkTest :
 	HaswellWatermarkTest.cpp
 	:

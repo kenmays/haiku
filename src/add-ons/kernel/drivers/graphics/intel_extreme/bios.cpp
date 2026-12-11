@@ -239,7 +239,7 @@ struct bdb_lfp_backlight_data {
 static struct vbios {
 	area_id			area;
 	uint8*			memory;
-	size_t			size;
+	uint32			size;
 	uint16_t ReadWord(off_t address)
 	{
 		return memory[address] | memory[address + 1] << 8;

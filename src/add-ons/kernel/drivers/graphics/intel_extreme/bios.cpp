@@ -782,7 +782,6 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 						info->backlight_controller
 							= backlightData->backlight_control[panelType].controller;
 					}
-					info->backlight_config_valid = true;
 					uint16 minLevel;
 					if (bdb->version < 234) {
 						minLevel = entry->min_brightness;
@@ -810,6 +809,7 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 					}
 
 					*minBrightness = minLevel;
+					info->backlight_config_valid = true;
 					TRACE((DEVICE_NAME ": display %d min brightness level is %u\n", panelType,
 						minLevel));
 				} else {

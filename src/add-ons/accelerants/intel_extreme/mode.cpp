@@ -844,6 +844,53 @@ intel_backlight_minimum_duty(uint32_t period)
 }
 
 
+/*
+ * Validate the VBT PWM frequency against the clock/increment variants used
+ * by Lynx Point/Wildcat Point and Sunrise Point. The active firmware period
+ * remains authoritative; we report candidate periods but never reprogram it.
+ */
+static status_t
+intel_validate_legacy_pch_pwm_period(uint32_t activePeriod)
+{
+	if (activePeriod == 0)
+		return B_NOT_SUPPORTED;
+
+	uint32_t defaultPeriod = 0;
+	uint32_t alternatePeriod = 0;
+	bool defaultValid = false;
+	bool alternateValid = false;
+	uint32_t frequency = gInfo->shared_info->backlight_pwm_frequency;
+
+	switch (gInfo->shared_info->pch_info) {
+		case INTEL_PCH_LPT:
+			defaultValid = intel_lpt_backlight_pwm_period(
+				gInfo->shared_info->backlight_pch_high_performance,
+				frequency, false, &defaultPeriod);
+			alternateValid = intel_lpt_backlight_pwm_period(
+				gInfo->shared_info->backlight_pch_high_performance,
+				frequency, true, &alternatePeriod);
+			break;
+		case INTEL_PCH_SPT:
+			defaultValid = intel_spt_backlight_pwm_period(frequency,
+				false, &defaultPeriod);
+			alternateValid = intel_spt_backlight_pwm_period(frequency,
+				true, &alternatePeriod);
+			break;
+		default:
+			return B_OK;
+	}
+
+	if (!defaultValid && !alternateValid)
+		return B_NOT_SUPPORTED;
+
+	TRACE("%s: PWM period active=%" B_PRIu32 " default=%" B_PRIu32
+		" alternate=%" B_PRIu32 "\\n", __func__, activePeriod,
+		defaultValid ? defaultPeriod : 0,
+		alternateValid ? alternatePeriod : 0);
+	return B_OK;
+}
+
+
 status_t
 intel_set_brightness(float brightness)
 {
@@ -897,7 +944,7 @@ intel_set_brightness(float brightness)
 		write32(intel_get_backlight_register(false), duty);
 	} else if (gInfo->shared_info->pch_info >= INTEL_PCH_LPT) {
 		uint32_t period = read32(intel_get_backlight_register(true)) >> 16;
-		if (period == 0)
+		if (intel_validate_legacy_pch_pwm_period(period) != B_OK)
 			return B_NOT_SUPPORTED;
 
 		if (gInfo->shared_info->pch_info == INTEL_PCH_LPT) {
@@ -1011,6 +1058,11 @@ intel_get_brightness(float* brightness)
 			legacyMode = (tmp & BLM_LEGACY_MODE) != 0;
 		}
 		period = tmp >> 16;
+		if ((gInfo->shared_info->pch_info == INTEL_PCH_LPT
+				|| gInfo->shared_info->pch_info == INTEL_PCH_SPT)
+			&& intel_validate_legacy_pch_pwm_period(period) != B_OK) {
+			return B_NOT_SUPPORTED;
+		}
 		if (gInfo->shared_info->pch_info == INTEL_PCH_LPT) {
 			uint32 pchCtl1 = read32(BLC_PWM_PCH_CTL1);
 			uint32 cpuCtl2 = read32(PCH_BLC_PWM_CTL2);

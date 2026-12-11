@@ -16,7 +16,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\n", name); \
+			printf("FAIL: %s\\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -35,6 +35,39 @@ main()
 	CHECK("CNP uses detected 19.2 MHz raw clock",
 		intel_cnp_backlight_pwm_period(19200000, 2000, &period)
 			&& period == 9600);
+	CHECK("Gen2/3 applies divide-by-32 time base",
+		intel_i9xx_backlight_pwm_period(200000000, 1000, &period)
+			&& period == 6250);
+	CHECK("Gen4 applies divide-by-128 time base",
+		intel_i965_backlight_pwm_period(200000000, 1000, &period)
+			&& period == 1562);
+	CHECK("PCH legacy period uses raw clock divided by 128",
+		intel_pch_backlight_pwm_period(24000000, 1000, &period)
+			&& period == 188);
+	CHECK("SPT default increment is 16",
+		intel_spt_backlight_pwm_period(1000, false, &period)
+			&& period == 1500);
+	CHECK("SPT alternate increment is 128",
+		intel_spt_backlight_pwm_period(1000, true, &period)
+			&& period == 188);
+	CHECK("LPT-H default increment is 128",
+		intel_lpt_backlight_pwm_period(true, 1000, false, &period)
+			&& period == 1055);
+	CHECK("LPT-H alternate increment is 16",
+		intel_lpt_backlight_pwm_period(true, 1000, true, &period)
+			&& period == 8438);
+	CHECK("LPT-LP uses 24 MHz clock",
+		intel_lpt_backlight_pwm_period(false, 1000, false, &period)
+			&& period == 188);
+	CHECK("VLV mux-clear uses 25 MHz and increment 16",
+		intel_vlv_backlight_pwm_period(false, false, 0, 1000, &period)
+			&& period == 1562);
+	CHECK("CHV mux-clear uses 19.2 MHz and increment 16",
+		intel_vlv_backlight_pwm_period(true, false, 0, 1000, &period)
+			&& period == 1200);
+	CHECK("VLV mux-set uses raw clock and increment 128",
+		intel_vlv_backlight_pwm_period(false, true, 24000000, 1000, &period)
+			&& period == 188);
 	CHECK("period calculation rounds to nearest count",
 		intel_backlight_pwm_period(1001, 2, 1000, &period)
 			&& period == 501);
@@ -52,6 +85,9 @@ main()
 		!intel_backlight_pwm_period(0, 1000, 0xffff, &period));
 	CHECK("zero frequency is rejected",
 		!intel_backlight_pwm_period(19200000, 0, 0xffff, &period));
+	CHECK("zero multiplier is rejected",
+		!intel_backlight_pwm_period_scaled(19200000, 1000, 0,
+			0xffff, &period));
 	CHECK("zero maximum field is rejected",
 		!intel_backlight_pwm_period(19200000, 1000, 0, &period));
 	CHECK("null result pointer is rejected",
@@ -62,11 +98,11 @@ main()
 				&& period == 1234));
 
 	if (sFailures != 0) {
-		printf("%ld Intel backlight PWM test(s) failed\n",
+		printf("%ld Intel backlight PWM test(s) failed\\n",
 			(long)sFailures);
 		return 1;
 	}
 
-	printf("Intel backlight PWM period tests passed\n");
+	printf("Intel backlight PWM period tests passed\\n");
 	return 0;
 }

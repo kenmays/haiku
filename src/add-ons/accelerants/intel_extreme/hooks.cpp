@@ -26,7 +26,11 @@ has_backlight_control()
 	if ((gInfo->head_mode & HEAD_MODE_LVDS_PANEL) != 0)
 		return true;
 
-	if (!shared.device_type.HasDDI() || !shared.got_vbt)
+	// DDI panel presence alone is not enough: the brightness callbacks below
+	// currently use the legacy/BXT register paths. Require a complete PWM VBT
+	// entry so a connector without usable panel PWM metadata is not advertised.
+	if (!shared.device_type.HasDDI() || !shared.got_vbt
+		|| !shared.backlight_config_valid || shared.backlight_pwm_frequency == 0)
 		return false;
 
 	uint32 configCount = shared.device_config_count;

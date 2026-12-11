@@ -848,7 +848,10 @@ intel_set_brightness(float brightness)
 {
 	CALLED();
 
-	if (brightness < 0 || brightness > 1)
+	// Use a positive range test so NaN is rejected as well. Comparisons
+	// against NaN are false, which would otherwise let it reach the float-to-
+	// integer conversion used for the hardware duty-cycle value.
+	if (!(brightness >= 0 && brightness <= 1))
 		return B_BAD_VALUE;
 
 	// The "duty cycle" is a proportion of the period (0 = backlight off,

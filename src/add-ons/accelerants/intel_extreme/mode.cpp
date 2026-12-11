@@ -983,6 +983,13 @@ intel_get_brightness(float* brightness)
 	uint32_t period;
 
 	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
+		uint32_t expectedPeriod;
+		if (!intel_cnp_backlight_pwm_period(gInfo->shared_info->hraw_clock,
+				gInfo->shared_info->backlight_pwm_frequency,
+				&expectedPeriod)) {
+			return B_NOT_SUPPORTED;
+		}
+
 		uint32_t control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
 		if ((control & BLM_BXT_PWM_ENABLE) == 0)
 			return B_NOT_SUPPORTED;
@@ -991,6 +998,10 @@ intel_get_brightness(float* brightness)
 			& BLM_BXT_PWM_VALUE_MASK;
 		duty = read32(intel_get_backlight_register(false))
 			& BLM_BXT_PWM_VALUE_MASK;
+		if (period == 0)
+			return B_NOT_SUPPORTED;
+		TRACE("%s: PWM period expected=%" B_PRIu32 " active=%" B_PRIu32 "\n",
+			__func__, expectedPeriod, period);
 	} else {
 		uint32 tmp = read32(intel_get_backlight_register(true));
 		bool legacyMode = false;

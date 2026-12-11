@@ -449,6 +449,7 @@ get_bios(int* vbtOffset)
 			|| vbt->header_size < sizeof(vbt_header)
 			|| vbt->vbt_size < vbt->header_size
 			|| vbt->vbt_size > vbios.size - (uint32)*vbtOffset
+			|| vbt->bdb_offset < vbt->header_size
 			|| vbt->bdb_offset > vbt->vbt_size
 			|| sizeof(bdb_header) > vbt->vbt_size - vbt->bdb_offset) {
 			TRACE((DEVICE_NAME": bad VBT signature: %20s\n", vbt->signature));
@@ -541,8 +542,15 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 		blockSize = vbios.ReadWord(start + 1) + 3;
 		// BDB MIPI Sequence block version 3+ carries a 32-bit payload
 		// length after its 3-byte legacy header and version byte.
-		if (id == 53 && bdb->bdb_size - bdbBlockOffset >= 8
-			&& vbios.memory[start + 3] >= 3) {
+		if (id == 53 && bdb->bdb_size - bdbBlockOffset < 4) {
+			TRACE((DEVICE_NAME ": truncated MIPI sequence block header\n"));
+			break;
+		}
+		if (id == 53 && vbios.memory[start + 3] >= 3) {
+			if (bdb->bdb_size - bdbBlockOffset < 8) {
+				TRACE((DEVICE_NAME ": truncated extended MIPI sequence header\n"));
+				break;
+			}
 			uint32 payloadSize = vbios.memory[start + 4]
 				| ((uint32)vbios.memory[start + 5] << 8)
 				| ((uint32)vbios.memory[start + 6] << 16)

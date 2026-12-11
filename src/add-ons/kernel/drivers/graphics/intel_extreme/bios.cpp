@@ -239,6 +239,7 @@ struct bdb_lfp_backlight_data {
 static struct vbios {
 	area_id			area;
 	uint8*			memory;
+	size_t			size;
 	uint16_t ReadWord(off_t address)
 	{
 		return memory[address] | memory[address + 1] << 8;
@@ -421,6 +422,8 @@ get_bios(int* vbtOffset)
 			}
 		}
 
+		vbios.size = kVBIOSSize;
+
 		// dump ROM to file if selected in settings file
 		if (read_settings_dumpRom())
 			dumprom(vbios.memory, kVBIOSSize, info);
@@ -434,14 +437,20 @@ get_bios(int* vbtOffset)
 			}
 		}
 
-		if ((*vbtOffset + (uint32)sizeof(vbt_header)) >= kVBIOSSize) {
+		if (*vbtOffset < 0 || (uint32)*vbtOffset > vbios.size
+			|| sizeof(vbt_header) > vbios.size - (uint32)*vbtOffset) {
 			TRACE((DEVICE_NAME": bad VBT offset : 0x%x\n", *vbtOffset));
 			delete_area(vbios.area);
 			continue;
 		}
 
 		struct vbt_header* vbt = (struct vbt_header*)(vbios.memory + *vbtOffset);
-		if (memcmp(vbt->signature, "$VBT", 4) != 0) {
+		if (memcmp(vbt->signature, "$VBT", 4) != 0
+			|| vbt->header_size < sizeof(vbt_header)
+			|| vbt->vbt_size < vbt->header_size
+			|| vbt->vbt_size > vbios.size - (uint32)*vbtOffset
+			|| vbt->bdb_offset > vbt->vbt_size
+			|| sizeof(bdb_header) > vbt->vbt_size - vbt->bdb_offset) {
 			TRACE((DEVICE_NAME": bad VBT signature: %20s\n", vbt->signature));
 			delete_area(vbios.area);
 			continue;
@@ -495,10 +504,23 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 	struct vbt_header* vbt = (struct vbt_header*)(vbios.memory + vbtOffset);
 	int bdbOffset = vbtOffset + vbt->bdb_offset;
 
-	struct bdb_header* bdb = (struct bdb_header*)(vbios.memory + bdbOffset);
-	if (memcmp(bdb->signature, "BIOS_DATA_BLOCK ", 16) != 0) {
-		TRACE((DEVICE_NAME": bad BDB signature\n"));
+	if (vbt->bdb_offset > vbt->vbt_size
+		|| sizeof(bdb_header) > vbt->vbt_size - vbt->bdb_offset) {
+		TRACE((DEVICE_NAME ": invalid BDB offset\n"));
 		delete_area(vbios.area);
+		vbios.area = -1;
+		return false;
+	}
+
+	struct bdb_header* bdb = (struct bdb_header*)(vbios.memory + bdbOffset);
+	if (memcmp(bdb->signature, "BIOS_DATA_BLOCK ", 16) != 0
+		|| bdb->header_size < sizeof(bdb_header)
+		|| bdb->bdb_size < bdb->header_size
+		|| bdb->bdb_size > vbt->vbt_size - vbt->bdb_offset) {
+		TRACE((DEVICE_NAME": invalid BDB header\n"));
+		delete_area(vbios.area);
+		vbios.area = -1;
+		return false;
 	}
 	TRACE((DEVICE_NAME ": VBT signature \"%.*s\", BDB version %d\n",
 			(int)sizeof(vbt->signature), vbt->signature, bdb->version));
@@ -507,12 +529,20 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 	int panelType = -1;
 	bool panelTimingFound = false;
 
-	for (int bdbBlockOffset = bdb->header_size; bdbBlockOffset < bdb->bdb_size;
+	for (uint32 bdbBlockOffset = bdb->header_size; bdbBlockOffset < bdb->bdb_size;
 			bdbBlockOffset += blockSize) {
-		int start = bdbOffset + bdbBlockOffset;
+		if (bdb->bdb_size - bdbBlockOffset < 3) {
+			TRACE((DEVICE_NAME ": truncated BDB block header\n"));
+			break;
+		}
 
+		int start = bdbOffset + bdbBlockOffset;
 		int id = vbios.memory[start];
 		blockSize = vbios.ReadWord(start + 1) + 3;
+		if (blockSize < 3 || blockSize > bdb->bdb_size - bdbBlockOffset) {
+			TRACE((DEVICE_NAME ": invalid BDB block size %d for block %d\n", blockSize, id));
+			break;
+		}
 		switch (id) {
 			case BDB_GENERAL_FEATURES:
 			{
@@ -534,6 +564,10 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 				if (bdb->version < 111)
 					break;
 				defs = (struct bdb_general_definitions*)(vbios.memory + start);
+				if (blockSize < sizeof(*defs) || defs->child_device_size == 0) {
+					TRACE((DEVICE_NAME ": invalid child device table size\n"));
+					break;
+				}
 				uint8 childDeviceSize = defs->child_device_size;
 				uint32 device_config_count = (blockSize - sizeof(*defs)) / childDeviceSize;
 				for (uint32 i = 0; i < device_config_count; i++) {

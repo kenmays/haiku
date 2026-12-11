@@ -66,6 +66,7 @@ struct intel_info {
 	DeviceType		device_type;
 
 	enum pch_info	pch_info;
+	bool			pch_high_performance;
 };
 
 

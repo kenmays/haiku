@@ -16,7 +16,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -40,7 +40,7 @@ main()
 			&& period == 6250);
 	CHECK("Gen4 applies divide-by-128 time base",
 		intel_i965_backlight_pwm_period(200000000, 1000, &period)
-			&& period == 1562);
+			&& period == 1563);
 	CHECK("PCH legacy period uses raw clock divided by 128",
 		intel_pch_backlight_pwm_period(24000000, 1000, &period)
 			&& period == 188);
@@ -61,7 +61,7 @@ main()
 			&& period == 188);
 	CHECK("VLV mux-clear uses 25 MHz and increment 16",
 		intel_vlv_backlight_pwm_period(false, false, 0, 1000, &period)
-			&& period == 1562);
+			&& period == 1563);
 	CHECK("CHV mux-clear uses 19.2 MHz and increment 16",
 		intel_vlv_backlight_pwm_period(true, false, 0, 1000, &period)
 			&& period == 1200);
@@ -98,11 +98,11 @@ main()
 				&& period == 1234));
 
 	if (sFailures != 0) {
-		printf("%ld Intel backlight PWM test(s) failed\\n",
+		printf("%ld Intel backlight PWM test(s) failed\n",
 			(long)sFailures);
 		return 1;
 	}
 
-	printf("Intel backlight PWM period tests passed\\n");
+	printf("Intel backlight PWM period tests passed\n");
 	return 0;
 }

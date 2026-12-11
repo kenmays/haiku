@@ -537,7 +537,7 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 		}
 
 		int start = bdbOffset + bdbBlockOffset;
-			int id = vbios.memory[start];
+		int id = vbios.memory[start];
 		blockSize = vbios.ReadWord(start + 1) + 3;
 		// BDB MIPI Sequence block version 3+ carries a 32-bit payload
 		// length after its 3-byte legacy header and version byte.
@@ -547,12 +547,12 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 				| ((uint32)vbios.memory[start + 5] << 8)
 				| ((uint32)vbios.memory[start + 6] << 16)
 				| ((uint32)vbios.memory[start + 7] << 24);
-			if (payloadSize > bdb->bdb_size - bdbBlockOffset - 8) {
+			if (payloadSize > bdb->bdb_size - bdbBlockOffset - 3) {
 				TRACE((DEVICE_NAME ": invalid MIPI sequence block size %"
-					B_PRIu32 "\\n", payloadSize));
+					B_PRIu32 "\n", payloadSize));
 				break;
 			}
-			blockSize = payloadSize + 8;
+			blockSize = payloadSize + 3;
 		}
 		if (blockSize < 3 || blockSize > bdb->bdb_size - bdbBlockOffset) {
 			TRACE((DEVICE_NAME ": invalid BDB block size %d for block %d\n", blockSize, id));

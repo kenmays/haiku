@@ -691,7 +691,7 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 					break;
 
 				if (blockSize < sizeof(bdb_generic_dtd)) {
-					TRACE((DEVICE_NAME ": truncated generic DTD block\\n"));
+					TRACE((DEVICE_NAME ": truncated generic DTD block\n"));
 					break;
 				}
 				bdb_generic_dtd* generic_dtd = (bdb_generic_dtd*)(vbios.memory + start);
@@ -776,16 +776,16 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 						}
 						minLevel = backlightData->brightness_min_level[panelType].level;
 						if (bdb->version >= 236) {
-						const uint32 precisionEnd = offsetof(bdb_lfp_backlight_data,
-							brightness_precision_bits) + panelType + 1;
-						if (blockSize < precisionEnd) {
-							TRACE((DEVICE_NAME ": truncated backlight precision data\\n"));
-							break;
-						}
-						if (backlightData->brightness_precision_bits[panelType] == 16) {
-							TRACE((DEVICE_NAME ": divide level by 255\n"));
-							minLevel /= 255;
-						}
+							const uint32 precisionEnd = offsetof(bdb_lfp_backlight_data,
+								brightness_precision_bits) + panelType + 1;
+							if (blockSize < precisionEnd) {
+								TRACE((DEVICE_NAME ": truncated backlight precision data\n"));
+								break;
+							}
+							if (backlightData->brightness_precision_bits[panelType] == 16) {
+								TRACE((DEVICE_NAME ": divide level by 255\n"));
+								minLevel /= 255;
+							}
 						}
 					}
 

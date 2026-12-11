@@ -12,24 +12,26 @@
 
 
 /*
- * Convert a PWM clock and requested output frequency into the nearest
- * representable period count. The caller supplies the hardware field limit.
+ * Convert a PWM clock, requested output frequency, and hardware increment
+ * multiplier into the nearest representable period count.
  *
- * Use 64-bit intermediate arithmetic for the rounding addition and reject
- * zero inputs, frequencies above the source clock, and periods outside the field.
+ * The multiplier is part of the hardware time-base definition on several
+ * generations (for example, 32 on Gen2/3 and 128 on Gen4/PCH). Use 64-bit
+ * intermediate arithmetic for the denominator and rounding addition.
  * This helper calculates a candidate only; it does not program hardware.
  */
 static inline bool
-intel_backlight_pwm_period(uint32 clockHz, uint32 frequencyHz,
-	uint32 maximumPeriod, uint32* period)
+intel_backlight_pwm_period_scaled(uint32 clockHz, uint32 frequencyHz,
+	uint32 multiplier, uint32 maximumPeriod, uint32* period)
 {
 	if (period == NULL || clockHz == 0 || frequencyHz == 0
-		|| frequencyHz > clockHz || maximumPeriod == 0) {
+		|| multiplier == 0 || maximumPeriod == 0) {
 		return false;
 	}
 
-	uint64 roundedPeriod = ((uint64)clockHz + frequencyHz / 2)
-		/ frequencyHz;
+	uint64 denominator = (uint64)frequencyHz * multiplier;
+	uint64 roundedPeriod = ((uint64)clockHz + denominator / 2)
+		/ denominator;
 	if (roundedPeriod == 0 || roundedPeriod > maximumPeriod)
 		return false;
 
@@ -38,7 +40,17 @@ intel_backlight_pwm_period(uint32 clockHz, uint32 frequencyHz,
 }
 
 
-/* BXT uses a fixed 19.2 MHz PWM clock. */
+/* Increment-one period fields, including BXT and CNP. */
+static inline bool
+intel_backlight_pwm_period(uint32 clockHz, uint32 frequencyHz,
+	uint32 maximumPeriod, uint32* period)
+{
+	return intel_backlight_pwm_period_scaled(clockHz, frequencyHz, 1,
+		maximumPeriod, period);
+}
+
+
+/* BXT uses a fixed 19.2 MHz PWM clock and an increment-one field. */
 static inline bool
 intel_bxt_backlight_pwm_period(uint32 frequencyHz, uint32* period)
 {
@@ -52,6 +64,83 @@ intel_cnp_backlight_pwm_period(uint32 rawClockHz, uint32 frequencyHz,
 	uint32* period)
 {
 	return intel_backlight_pwm_period(rawClockHz, frequencyHz, 0xffff, period);
+}
+
+
+/* Gen2/Gen3: display core clock, or Pineview raw clock, divided by 32. */
+static inline bool
+intel_i9xx_backlight_pwm_period(uint32 clockHz, uint32 frequencyHz,
+	uint32* period)
+{
+	return intel_backlight_pwm_period_scaled(clockHz, frequencyHz, 32,
+		0xffff, period);
+}
+
+
+/* Gen4: display core clock, or G4x raw clock, divided by 128. */
+static inline bool
+intel_i965_backlight_pwm_period(uint32 clockHz, uint32 frequencyHz,
+	uint32* period)
+{
+	return intel_backlight_pwm_period_scaled(clockHz, frequencyHz, 128,
+		0xffff, period);
+}
+
+
+/* Ironlake/Sandy Bridge/Ivy Bridge PCH PWM uses raw clock / 128. */
+static inline bool
+intel_pch_backlight_pwm_period(uint32 rawClockHz, uint32 frequencyHz,
+	uint32* period)
+{
+	return intel_i965_backlight_pwm_period(rawClockHz, frequencyHz, period);
+}
+
+
+/* Sunrise Point: 24 MHz with increment 16, or 128 when alternate is set. */
+static inline bool
+intel_spt_backlight_pwm_period(uint32 frequencyHz, bool alternateIncrement,
+	uint32* period)
+{
+	return intel_backlight_pwm_period_scaled(24000000, frequencyHz,
+		alternateIncrement ? 128 : 16, 0xffff, period);
+}
+
+
+/*
+ * Lynx Point: LPT-H uses 135 MHz, LPT-LP uses 24 MHz. The alternate increment
+ * reverses the default 128 multiplier to 16.
+ */
+static inline bool
+intel_lpt_backlight_pwm_period(bool highPerformancePch,
+	uint32 frequencyHz, bool alternateIncrement, uint32* period)
+{
+	uint32 clockHz = highPerformancePch ? 135000000 : 24000000;
+	return intel_backlight_pwm_period_scaled(clockHz, frequencyHz,
+		alternateIncrement ? 16 : 128, 0xffff, period);
+}
+
+
+/*
+ * Valley View/Cherryview clock mux:
+ * mux clear selects 25 MHz (VLV) or 19.2 MHz (CHV), multiplier 16;
+ * mux set selects display raw clock, multiplier 128.
+ */
+static inline bool
+intel_vlv_backlight_pwm_period(bool cherryview, bool rawClockSelected,
+	uint32 rawClockHz, uint32 frequencyHz, uint32* period)
+{
+	uint32 clockHz;
+	uint32 multiplier;
+	if (rawClockSelected) {
+		clockHz = rawClockHz;
+		multiplier = 128;
+	} else {
+		clockHz = cherryview ? 19200000 : 25000000;
+		multiplier = 16;
+	}
+
+	return intel_backlight_pwm_period_scaled(clockHz, frequencyHz,
+		multiplier, 0xffff, period);
 }
 
 #endif // INTEL_BACKLIGHT_PWM_H

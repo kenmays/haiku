@@ -140,6 +140,13 @@
 // ValleyView MMIO offset
 #define VLV_DISPLAY_BASE		0x180000
 
+// VBT BDB_LFP_BACKLIGHT control-method values (BDB version 191+).
+#define INTEL_BACKLIGHT_CONTROL_PMIC		0
+#define INTEL_BACKLIGHT_CONTROL_LPSS		1
+#define INTEL_BACKLIGHT_CONTROL_DISPLAY_DDI	2
+#define INTEL_BACKLIGHT_CONTROL_DSI_DCS		3
+#define INTEL_BACKLIGHT_CONTROL_PANEL		4
+
 #define DEVICE_NAME				"intel_extreme"
 #define INTEL_ACCELERANT_NAME	"intel_extreme.accelerant"
 

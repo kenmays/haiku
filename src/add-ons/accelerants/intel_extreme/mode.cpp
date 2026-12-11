@@ -831,6 +831,18 @@ intel_get_backlight_register(bool period)
 }
 
 
+// VBT stores minimum brightness as a 0..255 coefficient, not as a
+// hardware PWM count. Keep the same conservative cap used by i915 (64/255)
+// and scale it to the active controller period before comparing it with duty.
+static uint32_t
+intel_backlight_minimum_duty(uint32_t period)
+{
+	uint32_t minimum = std::min((uint32_t)gInfo->shared_info->min_brightness,
+		(uint32_t)64);
+	return (uint32_t)(((uint64)minimum * period) / 255);
+}
+
+
 status_t
 intel_set_brightness(float brightness)
 {
@@ -852,7 +864,7 @@ intel_set_brightness(float brightness)
 			return B_NOT_SUPPORTED;
 
 		uint32_t duty = (uint32_t)(period * brightness);
-		duty = std::max(duty, (uint32_t)gInfo->shared_info->min_brightness);
+		duty = std::max(duty, intel_backlight_minimum_duty(period));
 		if (duty > period)
 			duty = period;
 
@@ -875,7 +887,7 @@ intel_set_brightness(float brightness)
 		}
 
 		uint32_t duty = (uint32_t)(period * brightness) & 0xffff;
-		duty = std::max(duty, (uint32_t)gInfo->shared_info->min_brightness);
+		duty = std::max(duty, intel_backlight_minimum_duty(period));
 		if (duty > period)
 			duty = period;
 
@@ -923,7 +935,7 @@ intel_set_brightness(float brightness)
 				sizeof(brightnessLegacy));
 		}
 
-		duty = std::max(duty, (uint32_t)gInfo->shared_info->min_brightness);
+		duty = std::max(duty, intel_backlight_minimum_duty(period));
 		duty <<= shift;
 
 		write32(intel_get_backlight_register(false), (duty & mask) | (tmp & ~mask));

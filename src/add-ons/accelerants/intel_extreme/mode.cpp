@@ -859,7 +859,16 @@ intel_set_brightness(float brightness)
 	// at least a little bit on for now.
 
 	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
-		uint32_t period = read32(intel_get_backlight_register(true));
+		// BXT/CNP-style PWM must already be enabled by firmware or a
+		// platform-specific initialization path. Updating duty while disabled
+		// does not turn the controller on and can leave brightness callbacks
+		// reporting success without affecting the panel.
+		uint32_t control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
+		if ((control & BLM_BXT_PWM_ENABLE) == 0)
+			return B_NOT_SUPPORTED;
+
+		uint32_t period = read32(intel_get_backlight_register(true))
+			& BLM_BXT_PWM_VALUE_MASK;
 		if (period == 0)
 			return B_NOT_SUPPORTED;
 
@@ -957,8 +966,14 @@ intel_get_brightness(float* brightness)
 	uint32_t period;
 
 	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
-		period = read32(intel_get_backlight_register(true));
-		duty = read32(intel_get_backlight_register(false));
+		uint32_t control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
+		if ((control & BLM_BXT_PWM_ENABLE) == 0)
+			return B_NOT_SUPPORTED;
+
+		period = read32(intel_get_backlight_register(true))
+			& BLM_BXT_PWM_VALUE_MASK;
+		duty = read32(intel_get_backlight_register(false))
+			& BLM_BXT_PWM_VALUE_MASK;
 	} else {
 		uint32 tmp = read32(intel_get_backlight_register(true));
 		bool legacyMode = false;

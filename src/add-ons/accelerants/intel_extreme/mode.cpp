@@ -886,7 +886,7 @@ intel_set_brightness(float brightness)
 		if (period == 0)
 			return B_NOT_SUPPORTED;
 
-		TRACE("%s: PWM period expected=%" B_PRIu32 " active=%" B_PRIu32 "\\n",
+		TRACE("%s: PWM period expected=%" B_PRIu32 " active=%" B_PRIu32 "\n",
 			__func__, expectedPeriod, period);
 
 		uint32_t duty = (uint32_t)(period * brightness);

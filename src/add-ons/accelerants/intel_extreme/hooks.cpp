@@ -12,10 +12,10 @@
 
 
 // Backlight hooks are meaningful only for an internal panel. Legacy
-// platforms identify LVDS during port probing; DDI platforms may expose an
-// internal eDP panel even when the PCI device is classified as desktop. A
-// valid VBT panel timing is the firmware evidence for that DDI panel. External
-// HDMI/DP monitors do not have a GPU-controlled backlight.
+// platforms identify LVDS during port probing. DDI platforms use the VBT child
+// device table to identify an internal DisplayPort/eDP connector. Do not infer
+// a panel from the mobile SKU bit or panel timings alone: either can be present
+// without a PWM-controlled internal panel.
 static bool
 has_backlight_control()
 {
@@ -23,14 +23,24 @@ has_backlight_control()
 		return false;
 
 	const intel_shared_info& shared = *gInfo->shared_info;
-	if (shared.device_type.IsMobile()
-		|| (gInfo->head_mode & HEAD_MODE_LVDS_PANEL) != 0)
+	if ((gInfo->head_mode & HEAD_MODE_LVDS_PANEL) != 0)
 		return true;
 
-	return shared.device_type.HasDDI()
-		&& shared.got_vbt
-		&& shared.panel_timing.h_display != 0
-		&& shared.panel_timing.v_display != 0;
+	if (!shared.device_type.HasDDI() || !shared.got_vbt)
+		return false;
+
+	const uint32 configCount = std::min(shared.device_config_count,
+		(uint32)B_COUNT_OF(shared.device_configs));
+	for (uint32 i = 0; i < configCount; i++) {
+		const child_device_config& config = shared.device_configs[i];
+		const uint16 internalDisplayPort = DEVICE_TYPE_INTERNAL_CONNECTOR
+			| DEVICE_TYPE_DISPLAYPORT_OUTPUT;
+		if ((config.device_type & internalDisplayPort) == internalDisplayPort
+			&& config.dvo_port <= DVO_PORT_HDMII)
+			return true;
+	}
+
+	return false;
 }
 
 

@@ -27,6 +27,7 @@
 #include "pll.h"
 #include "Ports.h"
 #include "utility.h"
+#include "intel_backlight_pwm.h"
 
 
 #undef TRACE
@@ -862,10 +863,20 @@ intel_set_brightness(float brightness)
 	// at least a little bit on for now.
 
 	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
-		// BXT/CNP-style PWM must already be enabled by firmware or a
+		// CNP and later PCH platforms derive their PWM period from the
+		// detected display raw clock. Validate the VBT frequency against the
+		// 16-bit period field, but retain the firmware-programmed period as
+		// the source of truth; this path never changes the controller period.
+		uint32_t expectedPeriod;
+		if (!intel_cnp_backlight_pwm_period(gInfo->shared_info->hraw_clock,
+				gInfo->shared_info->backlight_pwm_frequency,
+				&expectedPeriod)) {
+			return B_NOT_SUPPORTED;
+		}
+
+		// The controller must already be enabled by firmware or a
 		// platform-specific initialization path. Updating duty while disabled
-		// does not turn the controller on and can leave brightness callbacks
-		// reporting success without affecting the panel.
+		// does not turn the controller on.
 		uint32_t control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
 		if ((control & BLM_BXT_PWM_ENABLE) == 0)
 			return B_NOT_SUPPORTED;
@@ -874,6 +885,9 @@ intel_set_brightness(float brightness)
 			& BLM_BXT_PWM_VALUE_MASK;
 		if (period == 0)
 			return B_NOT_SUPPORTED;
+
+		TRACE("%s: PWM period expected=%" B_PRIu32 " active=%" B_PRIu32 "\\n",
+			__func__, expectedPeriod, period);
 
 		uint32_t duty = (uint32_t)(period * brightness);
 		duty = std::max(duty, intel_backlight_minimum_duty(period));

@@ -643,14 +643,26 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 					break;
 				}
 				lvds2 = (struct lvds_bdb2 *)(vbios.memory + start);
+				const lvds_bdb2_entry& panel = lvds2->panels[panelType];
+				if (panel.lfp_info_offset < bdb->header_size
+						|| panel.lfp_info_offset > bdb->bdb_size
+						|| panel.lfp_info_size < sizeof(lvds_bdb2_lfp_info)
+						|| panel.lfp_info_size > bdb->bdb_size - panel.lfp_info_offset
+						|| panel.lfp_edid_dtd_offset < bdb->header_size
+						|| panel.lfp_edid_dtd_offset > bdb->bdb_size
+						|| panel.lfp_edid_dtd_size < 12
+						|| panel.lfp_edid_dtd_size
+							> bdb->bdb_size - panel.lfp_edid_dtd_offset) {
+					TRACE((DEVICE_NAME ": invalid LFP panel data offsets or sizes\n"));
+					break;
+				}
 				lvds2_lfp_info = (struct lvds_bdb2_lfp_info *)
-					(vbios.memory + bdbOffset
-					+ lvds2->panels[panelType].lfp_info_offset);
+					(vbios.memory + bdbOffset + panel.lfp_info_offset);
 				/* Show terminator: Check not done in drm i915 driver: Assuming chk not valid. */
 				TRACE((DEVICE_NAME ": LFP info terminator %x\n", lvds2_lfp_info->terminator));
 
 				uint8_t* timing_data = vbios.memory + bdbOffset
-					+ lvds2->panels[panelType].lfp_edid_dtd_offset;
+					+ panel.lfp_edid_dtd_offset;
 				TRACE((DEVICE_NAME ": found LFP of size %d x %d "
 					"in BIOS VBT tables\n",
 					lvds2_lfp_info->x_res, lvds2_lfp_info->y_res));
@@ -678,8 +690,13 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 				if (panelType == -1)
 					break;
 
+				if (blockSize < sizeof(bdb_generic_dtd)) {
+					TRACE((DEVICE_NAME ": truncated generic DTD block\\n"));
+					break;
+				}
 				bdb_generic_dtd* generic_dtd = (bdb_generic_dtd*)(vbios.memory + start);
-				if (generic_dtd->gdtd_size < sizeof(bdb_generic_dtd)) {
+				if (generic_dtd->gdtd_size < sizeof(bdb_generic_dtd)
+						|| generic_dtd->gdtd_size > blockSize) {
 					TRACE((DEVICE_NAME ": invalid gdtd_size %d\n", generic_dtd->gdtd_size));
 					break;
 				}

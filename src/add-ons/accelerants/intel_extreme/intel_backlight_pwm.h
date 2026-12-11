@@ -16,7 +16,7 @@
  * representable period count. The caller supplies the hardware field limit.
  *
  * Use 64-bit intermediate arithmetic for the rounding addition and reject
- * zero inputs, sub-clock output frequencies, and periods outside the field.
+ * zero inputs, frequencies above the source clock, and periods outside the field.
  * This helper calculates a candidate only; it does not program hardware.
  */
 static inline bool
@@ -24,7 +24,7 @@ intel_backlight_pwm_period(uint32 clockHz, uint32 frequencyHz,
 	uint32 maximumPeriod, uint32* period)
 {
 	if (period == NULL || clockHz == 0 || frequencyHz == 0
-		|| maximumPeriod == 0) {
+		|| frequencyHz > clockHz || maximumPeriod == 0) {
 		return false;
 	}
 

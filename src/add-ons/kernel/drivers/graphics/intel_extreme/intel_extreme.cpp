@@ -1322,6 +1322,52 @@ intel_extreme_init(intel_info &info)
 	} else {
 		info.shared_info->fdi_link_frequency = 0;
 
+		// Gen3+ HRAWCLK is one quarter of the FSB strap frequency.
+		// CLKCFG lives in the MCHBAR mirror at graphics MMIO + 0x10c00.
+		if (info.device_type.Generation() >= 3) {
+			uint16 hostBridgeVendor = gPCI->read_pci_config(0, 0, 0,
+				0x00, 2);
+			uint16 mchbarOffset = 0x44;
+			uint32 enableMask = 1;
+			if (info.device_type.IsModel(INTEL_MODEL_915)
+				|| info.device_type.IsModel(INTEL_MODEL_915M)) {
+				// 915G/GM use DEVEN.MCHBAR_EN instead of MCHBAREN.
+				mchbarOffset = 0x54;
+				enableMask = 1 << 28;
+			} else if (info.device_type.Generation() >= 4) {
+				mchbarOffset = 0x48;
+			}
+
+			uint32 mchbarConfig = 0xffffffff;
+			if (hostBridgeVendor == 0x8086) {
+				mchbarConfig = gPCI->read_pci_config(0, 0, 0,
+					mchbarOffset, 4);
+			}
+
+			const uint32 clkcfgOffset = 0x10000 + 0xc00;
+			const uint32 mmioSize = info.pci->u.h0.base_register_sizes[0];
+			if (intel_legacy_mchbar_enabled(mchbarConfig, enableMask)
+				&& info.registers != 0
+				&& mmioSize >= clkcfgOffset + sizeof(uint32)) {
+				uint32 clkcfg = *(volatile uint32*)(info.registers
+					+ clkcfgOffset);
+				uint32 hrawClock = 0;
+				if (intel_i9xx_hrawclk(clkcfg, info.device_type.IsMobile(),
+						&hrawClock)) {
+					info.shared_info->hraw_clock = hrawClock;
+					TRACE("%s: CLKCFG 0x%08" B_PRIx32 " selects HRAWCLK "
+						"%" B_PRIu32 " Hz\n", __func__, clkcfg, hrawClock);
+				} else {
+					ERROR("%s: unable to decode HRAWCLK from CLKCFG "
+						"0x%08" B_PRIx32 "; keeping HRAWCLK unknown\n",
+						__func__, clkcfg);
+				}
+			} else {
+				TRACE("%s: Gen3+ MCHBAR mirror unavailable; keeping "
+					"HRAWCLK unknown\n", __func__);
+			}
+		}
+
 		// i830 has a fixed display clock. The i845G shares the old
 		// 83x device group but does not use the i830 fixed-clock profile.
 		if (info.pci->device_id == 0x3582

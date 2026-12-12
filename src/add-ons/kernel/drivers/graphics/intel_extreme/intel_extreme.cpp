@@ -1386,10 +1386,10 @@ intel_extreme_init(intel_info &info)
 			if (validClock) {
 				info.shared_info->hw_cdclk = cdclk;
 				TRACE("%s: legacy GCFGC 0x%04x selects CDCLK %" B_PRIu32
-					" kHz\\n", __func__, gcfgc, cdclk);
+					" kHz\n", __func__, gcfgc, cdclk);
 			} else {
 				ERROR("%s: unable to decode legacy GCFGC 0x%04x; "
-					"keeping CDCLK unknown\\n", __func__, gcfgc);
+					"keeping CDCLK unknown\n", __func__, gcfgc);
 			}
 		} else if (info.device_type.IsModel(INTEL_MODEL_G33)
 			|| info.device_type.IsModel(INTEL_MODEL_965M)
@@ -1412,11 +1412,11 @@ intel_extreme_init(intel_info &info)
 			if (validClock) {
 				info.shared_info->hw_cdclk = cdclk;
 				TRACE("%s: legacy HPLL VCO %" B_PRIu32 " kHz and GCFGC "
-					"0x%04x select CDCLK %" B_PRIu32 " kHz\\n", __func__,
+					"0x%04x select CDCLK %" B_PRIu32 " kHz\n", __func__,
 					hpllVco, gcfgc, cdclk);
 			} else {
 				ERROR("%s: unable to validate legacy HPLL/GCFGC clock "
-					"(GCFGC=0x%04x); keeping CDCLK unknown\\n", __func__,
+					"(GCFGC=0x%04x); keeping CDCLK unknown\n", __func__,
 					gcfgc);
 			}
 		}

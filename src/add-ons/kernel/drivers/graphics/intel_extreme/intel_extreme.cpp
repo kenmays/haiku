@@ -866,11 +866,10 @@ intel_vlv_cck_read_locked(intel_info& info, uint32 address, uint32* _value)
 	if (_value == NULL)
 		return B_BAD_VALUE;
 
-	// Do not sleep after issuing a mailbox request. The doorbell transaction
-	// is a short MMIO protocol operation protected by sideband_lock; sleeping
-	// here would unnecessarily suspend the only thread responsible for
-	// observing completion and could leave the mailbox busy across a context
-	// switch. Use bounded, monotonic-time polling instead.
+	// Keep the mailbox transaction non-blocking once the sideband semaphore
+	// is held. Voluntarily sleeping while polling only delays completion
+	// observation and extends the time other sideband users wait for the
+	// serialized mailbox. Use bounded, monotonic-time polling instead.
 	const bigtime_t idleDeadline = system_time() + 5000;
 	while ((read32(info, requestRegister) & 1) != 0) {
 		if (system_time() >= idleDeadline)

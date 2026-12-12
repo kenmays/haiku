@@ -919,9 +919,59 @@ intel_validate_legacy_pch_pwm_period(uint32_t activePeriod)
 
 /*
  * VLV/CHV select either the S0ix reference clock or the display raw clock
- * through CBR1_VLV. The S0ix source is fixed; the raw clock is not yet
- * initialized by this driver, so raw-clock mode must fail closed.
+ * through CBR1_VLV. The S0ix source is fixed; raw-clock mode uses the
+ * CCK-derived HRAWCLK and fails closed if that clock is unavailable.
  */
+/*
+ * Gen2/3 PWM uses CDCLK/32, except Pineview which uses HRAWCLK/32.
+ * Gen4 uses CDCLK/128, except G4x which uses HRAWCLK/128. If a valid VBT
+ * frequency is available, verify the firmware-programmed period before
+ * changing duty. Keep the firmware period untouched.
+ */
+static status_t
+intel_validate_legacy_backlight_pwm_period(uint32_t activePeriod)
+{
+	const intel_shared_info& shared = *gInfo->shared_info;
+	const int generation = shared.device_type.Generation();
+	if (generation < 2 || generation > 4 || !shared.backlight_config_valid
+		|| shared.backlight_pwm_frequency == 0) {
+		return B_OK;
+	}
+
+	if (activePeriod == 0)
+		return B_NOT_SUPPORTED;
+
+	uint32_t clockHz = 0;
+	bool valid = false;
+	uint32_t expectedPeriod = 0;
+	if (generation < 4) {
+		if (shared.device_type.InGroup(INTEL_GROUP_PIN)) {
+			clockHz = shared.hraw_clock;
+		} else if (shared.hw_cdclk <= 0xffffffffU / 1000) {
+			clockHz = shared.hw_cdclk * 1000;
+		}
+		valid = intel_i9xx_backlight_pwm_period(clockHz,
+			shared.backlight_pwm_frequency, &expectedPeriod);
+	} else {
+		if (shared.device_type.InGroup(INTEL_GROUP_G4x)) {
+			clockHz = shared.hraw_clock;
+		} else if (shared.hw_cdclk <= 0xffffffffU / 1000) {
+			clockHz = shared.hw_cdclk * 1000;
+		}
+		valid = intel_i965_backlight_pwm_period(clockHz,
+			shared.backlight_pwm_frequency, &expectedPeriod);
+	}
+
+	if (!valid || expectedPeriod == 0)
+		return B_NOT_SUPPORTED;
+
+	TRACE("%s: legacy PWM period active=%" B_PRIu32 " expected=%" B_PRIu32
+		" clock=%" B_PRIu32 " Hz\n", __func__, activePeriod,
+		expectedPeriod, clockHz);
+	return activePeriod == expectedPeriod ? B_OK : B_NOT_SUPPORTED;
+}
+
+
 static status_t
 intel_validate_vlv_backlight_pwm_period(uint32_t activePeriod)
 {
@@ -1049,6 +1099,9 @@ intel_set_brightness(float brightness)
 			period = tmp >> 17;
 		}
 
+		if (intel_validate_legacy_backlight_pwm_period(period) != B_OK)
+			return B_NOT_SUPPORTED;
+
 		if (period == 0)
 			return B_ERROR;
 
@@ -1119,6 +1172,11 @@ intel_get_brightness(float* brightness)
 			legacyMode = (tmp & BLM_LEGACY_MODE) != 0;
 		}
 		period = tmp >> 16;
+		uint32 activePeriod = period;
+		if (gInfo->shared_info->device_type.Generation() < 4)
+			activePeriod >>= 1;
+		if (intel_validate_legacy_backlight_pwm_period(activePeriod) != B_OK)
+			return B_NOT_SUPPORTED;
 		if ((gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
 				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV))
 			&& intel_validate_vlv_backlight_pwm_period(period) != B_OK) {

@@ -44,6 +44,11 @@ main()
 			&& legacyCdclk == 133333);
 	CHECK("i85x rejects failed HPLLCC read",
 		!intel_i85x_cdclk(0xffff, 2, &legacyCdclk));
+	uint32 i865Clock = 0;
+	CHECK("i865G uses fixed 266.667 MHz display clock",
+		intel_i865_cdclk(&i865Clock) && i865Clock == 266667);
+	CHECK("i865G clock decoder rejects null output",
+		!intel_i865_cdclk(NULL));
 	uint32 legacyVco = 0;
 	CHECK("i965GM HPLL selector zero is 3.2 GHz",
 		intel_legacy_hpll_vco(0, INTEL_LEGACY_HPLL_I965GM, &legacyVco)

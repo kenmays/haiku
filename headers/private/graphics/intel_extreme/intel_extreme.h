@@ -1541,6 +1541,12 @@ struct intel_brightness_legacy {
 #define DREF_SSC4_ENABLE					(1 << 0)
 
 #define PCH_RAWCLK_FREQ						(0x6204 | REGS_SOUTH_SHARED)
+
+// PCH PWM increment selection (Lynx Point and Sunrise Point).
+#define INTEL_SOUTH_CHICKEN1				(0xc2000 | REGS_SOUTH_SHARED)
+#define INTEL_SPT_PWM_GRANULARITY		(1UL << 0)
+#define INTEL_SOUTH_CHICKEN2				(0xc2004 | REGS_SOUTH_SHARED)
+#define INTEL_LPT_PWM_GRANULARITY		(1UL << 5)
 #define RAWCLK_FREQ_MASK					0x3ff
 
 // PLL registers

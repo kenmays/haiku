@@ -1328,6 +1328,8 @@ intel_extreme_init(intel_info &info)
 			&& info.device_type.Generation() <= 4) {
 			uint16 hostBridgeVendor = gPCI->read_pci_config(0, 0, 0,
 				0x00, 2);
+			// 945/Pineview use MCHBAR 0x44; G33 and Gen4 use 0x48.
+			// 915G/GM instead gate MCHBAR through DEVEN bit 28.
 			uint16 mchbarOffset = 0x44;
 			uint32 enableMask = 1;
 			if (info.device_type.IsModel(INTEL_MODEL_915)

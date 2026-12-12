@@ -280,6 +280,7 @@ enum pch_info {
 	INTEL_PCH_LPT,			// Lynxpoint
 	INTEL_PCH_SPT,			// SunrisePoint
 	INTEL_PCH_CNP,			// CannonLake
+	INTEL_PCH_APL,			// Apollo Lake (BXT PWM)
 	INTEL_PCH_ICP,			// IceLake
 	INTEL_PCH_JSP,			// JasperLake
 	INTEL_PCH_MCC,			// Mule Creek Canyon
@@ -1723,6 +1724,18 @@ struct intel_brightness_legacy {
 #define PCH_SOUTH_BLC_PWM_CONTROL		(0x8250 | REGS_SOUTH_SHARED) // Linux _BXT_BLC_PWM_CTL1
 #define PCH_SOUTH_BLC_PWM_PERIOD		(0x8254 | REGS_SOUTH_SHARED) // Linux _BXT_BLC_PWM_FREQ1
 #define PCH_SOUTH_BLC_PWM_DUTY_CYCLE	(0x8258 | REGS_SOUTH_SHARED) // Linux _BXT_BLC_PWM_DUTY1
+#define BXT_BLC_PWM_CONTROL2				(0x8350 | REGS_SOUTH_SHARED)
+#define BXT_BLC_PWM_PERIOD2				(0x8354 | REGS_SOUTH_SHARED)
+#define BXT_BLC_PWM_DUTY_CYCLE2			(0x8358 | REGS_SOUTH_SHARED)
+
+// BXT controller 1 (the VBT secondary controller) is routed through
+// the utility pin. Preserve the firmware-selected route and polarity.
+#define UTIL_PIN_CTL					(0x8400 | REGS_NORTH_SHARED)
+#define UTIL_PIN_ENABLE					(1UL << 31)
+#define UTIL_PIN_PIPE_MASK				(3UL << 29)
+#define UTIL_PIN_MODE_MASK				(0xfUL << 24)
+#define UTIL_PIN_MODE_PWM				(1UL << 24)
+#define UTIL_PIN_POLARITY				(1UL << 22)
 
 // ValleyView/CherryView have separate PWM controllers for pipes A and B.
 #define VLV_BLC_PWM_CTL2_A				(0x1250 | REGS_NORTH_PIPE_AND_PORT)

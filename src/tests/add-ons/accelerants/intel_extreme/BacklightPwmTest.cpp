@@ -6,6 +6,7 @@
  */
 
 #include "intel_backlight_pwm.h"
+#include "intel_vlv_cck_clock.h"
 
 #include <stdio.h>
 
@@ -26,6 +27,28 @@ int
 main()
 {
 	uint32 period = 0;
+	uint32 hrawClock = 0;
+
+	CHECK("VLV CCK HRAW clock decodes 800 MHz HPLL with divider 3",
+		intel_vlv_cck_hraw_clock(0, 3 | (3 << 8), &hrawClock)
+			&& hrawClock == 400000000);
+	CHECK("VLV CCK HRAW clock decodes 1600 MHz HPLL with divider 7",
+		intel_vlv_cck_hraw_clock(1, 7 | (7 << 8), &hrawClock)
+			&& hrawClock == 400000000);
+	CHECK("VLV CCK HRAW clock decodes 2000 MHz HPLL with divider 9",
+		intel_vlv_cck_hraw_clock(2, 9 | (9 << 8), &hrawClock)
+			&& hrawClock == 400000000);
+	CHECK("VLV CCK HRAW clock decodes 2400 MHz HPLL with divider 11",
+		intel_vlv_cck_hraw_clock(3, 11 | (11 << 8), &hrawClock)
+			&& hrawClock == 400000000);
+	CHECK("VLV CCK rejects a divider transition in progress",
+		!intel_vlv_cck_hraw_clock(0, 3 | (4 << 8), &hrawClock));
+	CHECK("VLV CCK rejects a null output pointer",
+		!intel_vlv_cck_hraw_clock(0, 3 | (3 << 8), NULL));
+	CHECK("VLV CCK failure leaves output unchanged",
+		(hrawClock = 1234,
+			!intel_vlv_cck_hraw_clock(0, 3 | (4 << 8), &hrawClock)
+				&& hrawClock == 1234));
 
 	CHECK("BXT uses fixed 19.2 MHz clock",
 		intel_bxt_backlight_pwm_period(2000, &period) && period == 9600);

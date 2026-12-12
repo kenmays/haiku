@@ -381,7 +381,7 @@ intel_set_display_mode(display_mode* mode)
 	if (gInfo != NULL && gInfo->shared_info != NULL
 		&& gInfo->shared_info->pch_info == INTEL_PCH_APL) {
 		ERROR("%s: Apollo Lake modesetting is not supported by the legacy "
-			"PLL path\\n", __func__);
+			"PLL path\n", __func__);
 		return B_NOT_SUPPORTED;
 	}
 

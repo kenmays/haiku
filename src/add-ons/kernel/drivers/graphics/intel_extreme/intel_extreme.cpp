@@ -919,42 +919,6 @@ intel_read_vlv_hraw_clock(intel_info& info, uint32* _clockHz)
 }
 
 
-static bool
-intel_read_legacy_hpll_vco(intel_info& info, uint64 barSize, uint32* _vcoKHz)
-{
-	if (_vcoKHz == NULL)
-		return false;
-
-	intel_legacy_hpll_platform platform;
-	uint32 registerOffset;
-	bool mobileRegister;
-	if (info.device_type.IsModel(INTEL_MODEL_G33)) {
-		platform = INTEL_LEGACY_HPLL_G33;
-		registerOffset = 0x10000 + 0xc38;
-		mobileRegister = false;
-	} else if (info.device_type.IsModel(INTEL_MODEL_965M)) {
-		platform = INTEL_LEGACY_HPLL_I965GM;
-		registerOffset = 0x10000 + 0xc0c;
-		mobileRegister = true;
-	} else if (info.device_type.IsModel(INTEL_MODEL_GM45)) {
-		platform = INTEL_LEGACY_HPLL_GM45;
-		registerOffset = 0x10000 + 0xc0c;
-		mobileRegister = true;
-	} else {
-		return false;
-	}
-
-	// The MCHBAR mirror is inside the graphics MMIO BAR. Check the complete
-	// aligned dword before touching it; never map or reprogram MCHBAR here.
-	if (barSize < (uint64)registerOffset + sizeof(uint32))
-		return false;
-
-	uint32 value = read32(info, registerOffset);
-	uint8 selector = mobileRegister ? (value >> 24) & 0x7 : value & 0x7;
-	return intel_legacy_hpll_vco(selector, platform, _vcoKHz);
-}
-
-
 status_t
 intel_extreme_init(intel_info &info)
 {
@@ -1405,34 +1369,6 @@ intel_extreme_init(intel_info &info)
 			} else {
 				ERROR("%s: unable to decode legacy GCFGC 0x%04x; "
 					"keeping CDCLK unknown\n", __func__, gcfgc);
-			}
-		} else if (info.device_type.IsModel(INTEL_MODEL_G33)
-			|| info.device_type.IsModel(INTEL_MODEL_965M)
-			|| info.device_type.IsModel(INTEL_MODEL_GM45)) {
-			uint16 gcfgc = get_pci_config(info.pci, 0xf0, 2);
-			uint32 hpllVco = 0;
-			uint32 cdclk = 0;
-			bool validClock = intel_read_legacy_hpll_vco(info, barSize,
-				&hpllVco);
-			if (validClock) {
-				if (info.device_type.IsModel(INTEL_MODEL_G33)) {
-					validClock = intel_g33_cdclk(hpllVco, gcfgc, &cdclk);
-				} else if (info.device_type.IsModel(INTEL_MODEL_965M)) {
-					validClock = intel_i965gm_cdclk(hpllVco, gcfgc,
-						&cdclk);
-				} else {
-					validClock = intel_gm45_cdclk(hpllVco, gcfgc, &cdclk);
-				}
-			}
-			if (validClock) {
-				info.shared_info->hw_cdclk = cdclk;
-				TRACE("%s: legacy HPLL VCO %" B_PRIu32 " kHz and GCFGC "
-					"0x%04x select CDCLK %" B_PRIu32 " kHz\n", __func__,
-					hpllVco, gcfgc, cdclk);
-			} else {
-				ERROR("%s: unable to validate legacy HPLL/GCFGC clock "
-					"(GCFGC=0x%04x); keeping CDCLK unknown\n", __func__,
-					gcfgc);
 			}
 		}
 	}

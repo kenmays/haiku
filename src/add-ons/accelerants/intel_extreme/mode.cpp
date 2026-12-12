@@ -1042,10 +1042,11 @@ intel_set_brightness(float brightness)
 			return B_NOT_SUPPORTED;
 		}
 
-		uint32_t duty = (uint32_t)(period * brightness);
-		duty = std::max(duty, intel_backlight_minimum_duty(period));
-		if (duty > period)
-			duty = period;
+		uint32_t logicalDuty = (uint32_t)(period * brightness);
+		logicalDuty = std::max(logicalDuty,
+			intel_backlight_minimum_duty(period));
+		uint32_t duty = intel_backlight_pwm_duty(logicalDuty, period,
+			(control & BLM_BXT_PWM_POLARITY) != 0);
 
 		write32(intel_get_backlight_register(false), duty);
 	} else if (gInfo->shared_info->pch_info >= INTEL_PCH_LPT) {
@@ -1154,6 +1155,7 @@ intel_get_brightness(float* brightness)
 		uint32_t control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
 		if ((control & BLM_BXT_PWM_ENABLE) == 0)
 			return B_NOT_SUPPORTED;
+		bool activeLow = (control & BLM_BXT_PWM_POLARITY) != 0;
 
 		period = read32(intel_get_backlight_register(true))
 			& BLM_BXT_PWM_VALUE_MASK;
@@ -1221,6 +1223,12 @@ intel_get_brightness(float* brightness)
 	// Report a bounded user-space value rather than brightness > 100%.
 	if (duty > period)
 		duty = period;
+
+	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
+		uint32 control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
+		duty = intel_backlight_pwm_logical_duty(duty, period,
+			(control & BLM_BXT_PWM_POLARITY) != 0);
+	}
 
 	*brightness = (float)duty / period;
 

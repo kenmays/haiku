@@ -29,6 +29,7 @@ main()
 {
 	uint32 period = 0;
 	uint32 hrawClock = 0;
+	uint32 cdclkKHz = 0;
 
 	CHECK("active-high PWM preserves logical duty",
 		intel_backlight_pwm_duty(25, 100, false) == 25);
@@ -332,6 +333,27 @@ main()
 
 	CHECK("BXT uses fixed 19.2 MHz clock",
 		intel_bxt_backlight_pwm_period(2000, &period) && period == 9600);
+	CHECK("BXT CDCLK falls back to 19.2 MHz when DE PLL is disabled",
+		intel_bxt_cdclk(0, 0, 0, &cdclkKHz) && cdclkKHz == 19200);
+	CHECK("BXT CDCLK rejects enabled but unlocked DE PLL",
+		!intel_bxt_cdclk(1UL << 31, 65, 0, &cdclkKHz));
+	CHECK("BXT CDCLK rejects zero DE PLL ratio",
+		!intel_bxt_cdclk((1UL << 31) | (1UL << 30), 0, 0,
+			&cdclkKHz));
+	CHECK("BXT CDCLK decodes divide-by-two",
+		intel_bxt_cdclk((1UL << 31) | (1UL << 30), 65, 0,
+			&cdclkKHz) && cdclkKHz == 624000);
+	CHECK("BXT CDCLK decodes divide-by-three",
+		intel_bxt_cdclk((1UL << 31) | (1UL << 30), 65, 1UL << 22,
+			&cdclkKHz) && cdclkKHz == 416000);
+	CHECK("BXT CDCLK decodes divide-by-four",
+		intel_bxt_cdclk((1UL << 31) | (1UL << 30), 65, 2UL << 22,
+			&cdclkKHz) && cdclkKHz == 312000);
+	CHECK("BXT CDCLK decodes divide-by-eight",
+		intel_bxt_cdclk((1UL << 31) | (1UL << 30), 65, 3UL << 22,
+			&cdclkKHz) && cdclkKHz == 156000);
+	CHECK("BXT CDCLK rejects null output",
+		!intel_bxt_cdclk(0, 0, 0, NULL));
 	CHECK("CNP uses detected 24 MHz raw clock",
 		intel_cnp_backlight_pwm_period(24000000, 2000, &period)
 			&& period == 12000);

@@ -1037,9 +1037,9 @@ intel_validate_vlv_backlight_pwm_period(uint32_t activePeriod)
 /*
  * Read polarity from the register that owns it on each legacy controller.
  * Pineview stores it in the low bit of BLC_PWM_CTL; Gen4 uses the companion
- * BLC_PWM_CTL2 register; split-PCH platforms use the PCH control register. Valley
- * View/Cherryview have pipe-qualified control registers and are intentionally
- * left unchanged until the active pipe is available in this API.
+ * BLC_PWM_CTL2 register; split-PCH platforms use the PCH control register.
+ * VLV/CHV select their pipe-qualified control block from the unique enabled
+ * PWM controller before entering the brightness path.
  */
 static bool
 intel_legacy_backlight_active_low()
@@ -1048,7 +1048,8 @@ intel_legacy_backlight_active_low()
 
 	if (gInfo->shared_info->pch_info > INTEL_PCH_NONE
 		&& gInfo->shared_info->pch_info < INTEL_PCH_CNP) {
-		return intel_backlight_pwm_active_low(read32(BLC_PWM_PCH_CTL1), BLM_PCH_POLARITY);
+		return intel_backlight_pwm_active_low(
+			read32(BLC_PWM_PCH_CTL1), BLM_PCH_POLARITY);
 	}
 
 	if (deviceType.InGroup(INTEL_GROUP_PIN)) {

@@ -917,6 +917,36 @@ intel_validate_legacy_pch_pwm_period(uint32_t activePeriod)
 }
 
 
+/*
+ * VLV/CHV select either the S0ix reference clock or the display raw clock
+ * through CBR1_VLV. The S0ix source is fixed; the raw clock is not yet
+ * initialized by this driver, so raw-clock mode must fail closed.
+ */
+static status_t
+intel_validate_vlv_backlight_pwm_period(uint32_t activePeriod)
+{
+	if (activePeriod == 0)
+		return B_NOT_SUPPORTED;
+
+	bool rawClockSelected = (read32(INTEL_CBR1_VLV)
+		& INTEL_CBR_PWM_CLOCK_MUX_SELECT) != 0;
+	uint32_t expectedPeriod = 0;
+	if (!intel_vlv_backlight_pwm_period(
+			gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV),
+			rawClockSelected, gInfo->shared_info->hraw_clock,
+			gInfo->shared_info->backlight_pwm_frequency, &expectedPeriod)
+		|| expectedPeriod == 0) {
+		return B_NOT_SUPPORTED;
+	}
+
+	TRACE("%s: PWM period active=%" B_PRIu32 " expected=%" B_PRIu32
+		" clock=%s\\n", __func__, activePeriod, expectedPeriod,
+		rawClockSelected ? "raw" : "S0ix");
+
+	return activePeriod == expectedPeriod ? B_OK : B_NOT_SUPPORTED;
+}
+
+
 status_t
 intel_set_brightness(float brightness)
 {
@@ -1002,6 +1032,11 @@ intel_set_brightness(float brightness)
 		}
 
 		uint32_t period = tmp >> 16;
+		if ((gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV))
+			&& intel_validate_vlv_backlight_pwm_period(period) != B_OK) {
+			return B_NOT_SUPPORTED;
+		}
 
 		uint32_t mask = 0xffff;
 		uint32_t shift = 0;
@@ -1084,6 +1119,11 @@ intel_get_brightness(float* brightness)
 			legacyMode = (tmp & BLM_LEGACY_MODE) != 0;
 		}
 		period = tmp >> 16;
+		if ((gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV))
+			&& intel_validate_vlv_backlight_pwm_period(period) != B_OK) {
+			return B_NOT_SUPPORTED;
+		}
 		if ((gInfo->shared_info->pch_info == INTEL_PCH_LPT
 				|| gInfo->shared_info->pch_info == INTEL_PCH_SPT)
 			&& intel_validate_legacy_pch_pwm_period(period) != B_OK) {

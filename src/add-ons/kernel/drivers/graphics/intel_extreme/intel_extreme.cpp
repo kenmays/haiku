@@ -1352,7 +1352,9 @@ intel_extreme_init(intel_info &info)
 				uint32 clkcfg = *(volatile uint32*)(info.registers
 					+ clkcfgOffset);
 				uint32 hrawClock = 0;
-				if (intel_i9xx_hrawclk(clkcfg, info.device_type.IsMobile(),
+				if (intel_i9xx_hrawclk(clkcfg,
+						info.device_type.IsMobile()
+							|| info.device_type.InGroup(INTEL_GROUP_PIN),
 						&hrawClock)) {
 					info.shared_info->hraw_clock = hrawClock;
 					TRACE("%s: CLKCFG 0x%08" B_PRIx32 " selects HRAWCLK "

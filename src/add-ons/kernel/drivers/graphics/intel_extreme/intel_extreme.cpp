@@ -1335,7 +1335,10 @@ intel_extreme_init(intel_info &info)
 				// 915G/GM use DEVEN.MCHBAR_EN instead of MCHBAREN.
 				mchbarOffset = 0x54;
 				enableMask = 1 << 28;
-			} else if (info.device_type.Generation() >= 4) {
+			} else if (info.device_type.Generation() >= 4
+				|| info.device_type.IsModel(INTEL_MODEL_G33)) {
+				// G33 uses the 965-style MCHBAR config location despite its
+				// Gen3 display engine classification.
 				mchbarOffset = 0x48;
 			}
 
@@ -1455,10 +1458,9 @@ intel_extreme_init(intel_info &info)
 			const uint32 hpllOffset = 0x10000
 				+ (info.device_type.IsMobile() ? 0xc0f : 0xc38);
 
-			// Gen3 MCHBAR is at host-bridge config 0x44; Gen4 uses
-			// 0x48. Both enable decode with bit 0.
-			uint16 mchbarOffset = info.device_type.Generation() >= 4
-				? 0x48 : 0x44;
+			// These HPLL platforms use the 965-style MCHBAR config
+			// register at 0x48, including G33.
+			uint16 mchbarOffset = 0x48;
 			uint16 hostBridgeVendor = gPCI->read_pci_config(0, 0, 0, 0x00, 2);
 			uint32 mchbarConfig = 0xffffffff;
 			if (hostBridgeVendor == 0x8086) {

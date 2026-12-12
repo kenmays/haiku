@@ -1542,6 +1542,10 @@ struct intel_brightness_legacy {
 
 #define PCH_RAWCLK_FREQ						(0x6204 | REGS_SOUTH_SHARED)
 
+// Valleyview/Cherryview PWM clock source selection.
+#define INTEL_CBR1_VLV						(0x70400 | REGS_SOUTH_SHARED)
+#define INTEL_CBR_PWM_CLOCK_MUX_SELECT	(1UL << 30)
+
 // PCH PWM increment selection (Lynx Point and Sunrise Point).
 #define INTEL_SOUTH_CHICKEN1				(0xc2000 | REGS_SOUTH_SHARED)
 #define INTEL_SPT_PWM_GRANULARITY		(1UL << 0)

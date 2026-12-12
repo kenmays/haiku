@@ -27,6 +27,7 @@
 
 #include "driver.h"
 #include "power.h"
+#include "intel_vlv_cck_clock.h"
 #include "utility.h"
 
 
@@ -1283,18 +1284,18 @@ intel_extreme_init(intel_info &info)
 
 	// Keep unknown clocks explicit; some pre-PCH platforms require a
 	// platform-specific clock source rather than PCH_RAWCLK_FREQ.
-		info.shared_info->hraw_clock = 0;
+	info.shared_info->hraw_clock = 0;
 	if (info.device_type.InGroup(INTEL_GROUP_VLV)
 		|| info.device_type.InGroup(INTEL_GROUP_CHV)) {
 		uint32 hrawClock = 0;
 		status_t clockStatus = intel_read_vlv_hraw_clock(info, &hrawClock);
 		if (clockStatus == B_OK) {
 			info.shared_info->hraw_clock = hrawClock;
-			TRACE("%s: VLV/CHV CCK rawclk rate: %" B_PRIu32 " Hz\\n",
+			TRACE("%s: VLV/CHV CCK rawclk rate: %" B_PRIu32 " Hz\n",
 				__func__, hrawClock);
 		} else {
 			ERROR("%s: unable to validate VLV/CHV CCK raw clock (%" B_PRId32
-				"); keeping it unknown\\n", __func__, clockStatus);
+				"); keeping it unknown\n", __func__, clockStatus);
 		}
 	}
 	if (hasPCH) {
@@ -1458,7 +1459,7 @@ intel_extreme_uninit(intel_info &info)
 		}
 	}
 
-		if (info.sideband_lock >= B_OK) {
+	if (info.sideband_lock >= B_OK) {
 		delete_sem(info.sideband_lock);
 		info.sideband_lock = B_BAD_SEM_ID;
 	}

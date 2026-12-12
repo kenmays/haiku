@@ -897,7 +897,7 @@ intel_validate_vlv_backlight_pwm_period(uint32_t activePeriod)
 	}
 
 	TRACE("%s: PWM period active=%" B_PRIu32 " expected=%" B_PRIu32
-		" clock=%s\\n", __func__, activePeriod, expectedPeriod,
+		" clock=%s\n", __func__, activePeriod, expectedPeriod,
 		rawClockSelected ? "raw" : "S0ix");
 
 	return activePeriod == expectedPeriod ? B_OK : B_NOT_SUPPORTED;

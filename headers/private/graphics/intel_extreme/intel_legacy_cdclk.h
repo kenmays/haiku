@@ -64,14 +64,17 @@ intel_legacy_hpll_vco(uint8 selector, intel_legacy_hpll_platform platform,
 static inline bool
 intel_i85x_cdclk(uint16 hpllcc, uint8 revision, uint32* _clockKHz)
 {
-	if (_clockKHz == NULL || hpllcc == 0xffff)
+	if (_clockKHz == NULL)
 		return false;
 
-	// 852GM/852GMV revision 1 parts support only the 133 MHz clock.
+	// 852GM/852GMV revision 1 parts support only the 133 MHz clock and
+	// do not require a valid HPLLCC read.
 	if (revision == 1) {
 		*_clockKHz = 133333;
 		return true;
 	}
+	if (hpllcc == 0xffff)
+		return false;
 
 	uint32 clockKHz;
 	switch (hpllcc & 0x7) {

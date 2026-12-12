@@ -1360,7 +1360,22 @@ intel_extreme_init(intel_info &info)
 
 		// i830 has a fixed display clock. The i845G shares the old
 		// 83x device group but does not use the i830 fixed-clock profile.
-		if (info.pci->device_id == 0x3577) {
+		if (info.pci->device_id == 0x3582
+			|| info.pci->device_id == 0x358e) {
+			// HPLLCC belongs to host-bridge function 3, not the graphics
+			// function. Match Linux i85x's read-only PCI config access.
+			uint16 hpllcc = gPCI->read_pci_config(info.pci->bus, 0, 3,
+				0xc0, 2);
+			uint32 cdclk = 0;
+			if (intel_i85x_cdclk(hpllcc, info.pci->revision, &cdclk)) {
+				info.shared_info->hw_cdclk = cdclk;
+				TRACE("%s: i85x HPLLCC 0x%04x selects CDCLK %" B_PRIu32
+					" kHz\\n", __func__, hpllcc, cdclk);
+			} else {
+				ERROR("%s: unable to decode i85x HPLLCC 0x%04x; "
+					"keeping CDCLK unknown\\n", __func__, hpllcc);
+			}
+		} else if (info.pci->device_id == 0x3577) {
 			uint32 cdclk = 0;
 			if (intel_i830_cdclk(&cdclk))
 				info.shared_info->hw_cdclk = cdclk;

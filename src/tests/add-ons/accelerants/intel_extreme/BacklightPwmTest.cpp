@@ -31,6 +31,19 @@ main()
 	uint32 hrawClock = 0;
 
 	uint32 legacyCdclk = 0;
+	CHECK("i85x HPLLCC selector zero selects 200 MHz",
+		intel_i85x_cdclk(0, 2, &legacyCdclk) && legacyCdclk == 200000);
+	CHECK("i85x HPLLCC selector two selects 133.333 MHz",
+		intel_i85x_cdclk(2, 2, &legacyCdclk) && legacyCdclk == 133333);
+	CHECK("i85x HPLLCC selector three selects 266.667 MHz",
+		intel_i85x_cdclk(3, 2, &legacyCdclk) && legacyCdclk == 266667);
+	CHECK("i85x HPLLCC selector seven selects 250 MHz",
+		intel_i85x_cdclk(7, 2, &legacyCdclk) && legacyCdclk == 250000);
+	CHECK("852GM revision one forces 133.333 MHz",
+		intel_i85x_cdclk(0xffff, 1, &legacyCdclk)
+			&& legacyCdclk == 133333);
+	CHECK("i85x rejects failed HPLLCC read",
+		!intel_i85x_cdclk(0xffff, 2, &legacyCdclk));
 	uint32 legacyVco = 0;
 	CHECK("i965GM HPLL selector zero is 3.2 GHz",
 		intel_legacy_hpll_vco(0, INTEL_LEGACY_HPLL_I965GM, &legacyVco)

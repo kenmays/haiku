@@ -65,6 +65,14 @@ intel_backlight_pwm_duty(uint32 logicalDuty, uint32 period, bool activeLow)
 }
 
 
+/* Decode an active-low flag using the mask defined by that platform. */
+static inline bool
+intel_backlight_pwm_active_low(uint32 control, uint32 polarityMask)
+{
+	return (control & polarityMask) != 0;
+}
+
+
 /*
  * Select the one enabled controller when a platform exposes independent
  * per-pipe PWM blocks. Ambiguous (both enabled or both disabled) state must

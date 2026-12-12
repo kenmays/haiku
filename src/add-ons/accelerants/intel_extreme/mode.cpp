@@ -918,11 +918,6 @@ intel_validate_legacy_pch_pwm_period(uint32_t activePeriod)
 
 
 /*
- * VLV/CHV select either the S0ix reference clock or the display raw clock
- * through CBR1_VLV. The S0ix source is fixed; raw-clock mode uses the
- * CCK-derived HRAWCLK and fails closed if that clock is unavailable.
- */
-/*
  * Gen2/3 PWM uses CDCLK/32, except Pineview which uses HRAWCLK/32.
  * Gen4 uses CDCLK/128, except G4x which uses HRAWCLK/128. If a valid VBT
  * frequency is available, verify the firmware-programmed period before
@@ -972,6 +967,11 @@ intel_validate_legacy_backlight_pwm_period(uint32_t activePeriod)
 }
 
 
+/*
+ * VLV/CHV select either the S0ix reference clock or the display raw clock
+ * through CBR1_VLV. The S0ix source is fixed; raw-clock mode uses the
+ * CCK-derived HRAWCLK and fails closed if that clock is unavailable.
+ */
 static status_t
 intel_validate_vlv_backlight_pwm_period(uint32_t activePeriod)
 {

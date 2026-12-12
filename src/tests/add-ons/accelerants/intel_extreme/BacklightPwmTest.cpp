@@ -47,6 +47,24 @@ main()
 	CHECK("PWM read conversion clamps stale hardware duty",
 		intel_backlight_pwm_logical_duty(101, 100, true) == 0);
 
+	uint32 selectedPipe = 99;
+	CHECK("VLV selects pipe A when only A PWM is enabled",
+		intel_backlight_select_enabled_pipe(true, false, &selectedPipe)
+			&& selectedPipe == 0);
+	CHECK("VLV selects pipe B when only B PWM is enabled",
+		intel_backlight_select_enabled_pipe(false, true, &selectedPipe)
+			&& selectedPipe == 1);
+	CHECK("VLV rejects ambiguous dual-enabled PWM controllers",
+		(selectedPipe = 99,
+			!intel_backlight_select_enabled_pipe(true, true, &selectedPipe)
+				&& selectedPipe == 99));
+	CHECK("VLV rejects disabled PWM controllers",
+		(selectedPipe = 99,
+			!intel_backlight_select_enabled_pipe(false, false, &selectedPipe)
+				&& selectedPipe == 99));
+	CHECK("VLV pipe selection rejects null output",
+		!intel_backlight_select_enabled_pipe(true, false, NULL));
+
 	uint32 legacyCdclk = 0;
 	CHECK("i85x HPLLCC selector zero selects 200 MHz",
 		intel_i85x_cdclk(0, 2, &legacyCdclk) && legacyCdclk == 200000);

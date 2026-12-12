@@ -85,16 +85,16 @@ main()
 		intel_bxt_util_pin_pwm_route_valid(
 			INTEL_BXT_UTIL_PIN_ENABLE | INTEL_BXT_UTIL_PIN_MODE_PWM
 				| (1UL << 22)));
+	CHECK("BXT utility pin accepts enabled PWM on pipe C",
+		intel_bxt_util_pin_pwm_route_valid(
+			INTEL_BXT_UTIL_PIN_ENABLE | INTEL_BXT_UTIL_PIN_MODE_PWM
+				| (2UL << 29)));
 	CHECK("BXT utility pin rejects a disabled route",
 		!intel_bxt_util_pin_pwm_route_valid(
 			INTEL_BXT_UTIL_PIN_MODE_PWM));
 	CHECK("BXT utility pin rejects a non-PWM mode",
 		!intel_bxt_util_pin_pwm_route_valid(
 			INTEL_BXT_UTIL_PIN_ENABLE));
-	CHECK("BXT utility pin rejects reserved pipe selector two",
-		!intel_bxt_util_pin_pwm_route_valid(
-			INTEL_BXT_UTIL_PIN_ENABLE | INTEL_BXT_UTIL_PIN_MODE_PWM
-				| (2UL << 29)));
 	CHECK("BXT utility pin rejects reserved pipe selector three",
 		!intel_bxt_util_pin_pwm_route_valid(
 			INTEL_BXT_UTIL_PIN_ENABLE | INTEL_BXT_UTIL_PIN_MODE_PWM

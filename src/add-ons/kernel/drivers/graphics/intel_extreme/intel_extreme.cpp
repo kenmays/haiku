@@ -1505,7 +1505,21 @@ intel_extreme_init(intel_info &info)
 		}
 	}
 
-	if (info.device_type.InGroup(INTEL_GROUP_BDW)) {
+	if (info.shared_info->pch_info == INTEL_PCH_APL) {
+		// Apollo Lake/Broxton uses the DE PLL and CDCLK_CTL divider,
+		// not the Haswell/Broadwell LCPLL frequency straps.
+		uint32 cdclk = 0;
+		if (intel_bxt_cdclk(read32(info, BXT_DE_PLL_ENABLE),
+				read32(info, BXT_DE_PLL_CTL),
+				read32(info, BXT_CDCLK_CTL), &cdclk)) {
+			info.shared_info->hw_cdclk = cdclk;
+			TRACE("%s: BXT DE PLL selects CDCLK %" B_PRIu32
+				" kHz\\n", __func__, cdclk);
+		} else {
+			ERROR("%s: unable to decode BXT DE PLL/CDCLK state; "
+				"keeping CDCLK unknown\\n", __func__);
+		}
+	} else if (info.device_type.InGroup(INTEL_GROUP_BDW)) {
 		uint32 lcpll = read32(info, LCPLL_CTL);
 		if ((lcpll & LCPLL_CD_SOURCE_FCLK) != 0)
 			info.shared_info->hw_cdclk = 800000;

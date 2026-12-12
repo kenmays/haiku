@@ -993,11 +993,11 @@ intel_get_vlv_backlight_registers(int32_t* periodRegister,
 	if (pipe == 0) {
 		*periodRegister = VLV_BLC_PWM_CTL_A;
 		*dutyRegister = VLV_BLC_PWM_CTL_A;
-		*activeLow = (controlA & BLM_POLARITY_I965) != 0;
+		*activeLow = intel_backlight_pwm_active_low(controlA, BLM_POLARITY_I965);
 	} else {
 		*periodRegister = VLV_BLC_PWM_CTL_B;
 		*dutyRegister = VLV_BLC_PWM_CTL_B;
-		*activeLow = (controlB & BLM_POLARITY_I965) != 0;
+		*activeLow = intel_backlight_pwm_active_low(controlB, BLM_POLARITY_I965);
 	}
 
 	return B_OK;
@@ -1048,15 +1048,15 @@ intel_legacy_backlight_active_low()
 
 	if (gInfo->shared_info->pch_info > INTEL_PCH_NONE
 		&& gInfo->shared_info->pch_info < INTEL_PCH_CNP) {
-		return (read32(BLC_PWM_PCH_CTL1) & BLM_PCH_POLARITY) != 0;
+		return intel_backlight_pwm_active_low(read32(BLC_PWM_PCH_CTL1), BLM_PCH_POLARITY);
 	}
 
 	if (deviceType.InGroup(INTEL_GROUP_PIN)) {
-		return (read32(MCH_BLC_PWM_CTL) & BLM_POLARITY_PNV) != 0;
+		return intel_backlight_pwm_active_low(read32(MCH_BLC_PWM_CTL), BLM_POLARITY_PNV);
 	}
 
 	if (deviceType.Generation() == 4) {
-		return (read32(MCH_BLC_PWM_CTL2) & BLM_POLARITY_I965) != 0;
+		return intel_backlight_pwm_active_low(read32(MCH_BLC_PWM_CTL2), BLM_POLARITY_I965);
 	}
 
 	return false;
@@ -1109,7 +1109,7 @@ intel_set_brightness(float brightness)
 		uint32_t control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
 		if ((control & BLM_BXT_PWM_ENABLE) == 0)
 			return B_NOT_SUPPORTED;
-		activeLow = (control & BLM_BXT_PWM_POLARITY) != 0;
+		activeLow = intel_backlight_pwm_active_low(control, BLM_BXT_PWM_POLARITY);
 
 		uint32_t period = read32(periodRegister)
 			& BLM_BXT_PWM_VALUE_MASK;
@@ -1123,7 +1123,7 @@ intel_set_brightness(float brightness)
 		logicalDuty = std::max(logicalDuty,
 			intel_backlight_minimum_duty(period));
 		uint32_t duty = intel_backlight_pwm_duty(logicalDuty, period,
-			(control & BLM_BXT_PWM_POLARITY) != 0);
+			intel_backlight_pwm_active_low(control, BLM_BXT_PWM_POLARITY));
 
 		write32(dutyRegister, duty);
 	} else if (gInfo->shared_info->pch_info >= INTEL_PCH_LPT) {
@@ -1253,7 +1253,7 @@ intel_get_brightness(float* brightness)
 		uint32_t control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
 		if ((control & BLM_BXT_PWM_ENABLE) == 0)
 			return B_NOT_SUPPORTED;
-		activeLow = (control & BLM_BXT_PWM_POLARITY) != 0;
+		activeLow = intel_backlight_pwm_active_low(control, BLM_BXT_PWM_POLARITY);
 
 		period = read32(periodRegister)
 			& BLM_BXT_PWM_VALUE_MASK;
@@ -1298,7 +1298,7 @@ intel_get_brightness(float* brightness)
 				: read32(dutyRegister) & 0xffff;
 			// The PCH control owns output polarity in both CPU-PWM and
 			// PCH-override routing modes.
-			activeLow = (pchCtl1 & BLM_PCH_POLARITY) != 0;
+			activeLow = intel_backlight_pwm_active_low(pchCtl1, BLM_PCH_POLARITY);
 		} else
 			duty = read32(dutyRegister) & 0xffff;
 		if (legacyMode) {

@@ -1389,7 +1389,7 @@ intel_extreme_init(intel_info &info)
 			|| info.device_type.IsModel(INTEL_MODEL_G45)
 			|| info.device_type.IsModel(INTEL_MODEL_GM45)) {
 			// Gen4 HPLL VCO is exposed through the read-only MCHBAR mirror
-			// in the graphics MMIO BAR. Do not remap or enable host MCHBAR.
+			// in the graphics MMIO BAR. Never enable or reprogram MCHBAR.
 			intel_legacy_hpll_platform platform;
 			if (info.device_type.IsModel(INTEL_MODEL_965M)) {
 				platform = INTEL_LEGACY_HPLL_I965GM;
@@ -1401,17 +1401,23 @@ intel_extreme_init(intel_info &info)
 				platform = INTEL_LEGACY_HPLL_GM45;
 			}
 
-			// Generation 4 devices use BAR 0 for graphics MMIO. Account
-			// for a possible 64-bit BAR and validate the byte access.
-			uint64 mmioSize = info.pci->u.h0.base_register_sizes[0];
-			if ((info.pci->u.h0.base_register_flags[0] & PCI_address_type)
-					== PCI_address_type_64) {
-				mmioSize |= (uint64)info.pci->u.h0.base_register_sizes[1] << 32;
-			}
-
+			// Haiku reports each BAR size as a uint32; BAR0 alone is the
+			// graphics MMIO aperture size, not a 64-bit size pair.
+			const uint32 mmioSize = info.pci->u.h0.base_register_sizes[0];
 			const uint32 hpllOffset = 0x10000
 				+ (info.device_type.IsMobile() ? 0xc0f : 0xc38);
-			if (info.registers != 0 && mmioSize >= (uint64)hpllOffset + 1) {
+
+			// Gen4 MCHBAR is host-bridge config dword 0x48, bit 0.
+			// The mirror is not valid while host-bridge decode is disabled.
+			uint16 hostBridgeVendor = gPCI->read_pci_config(0, 0, 0, 0x00, 2);
+			uint32 mchbarConfig = gPCI->read_pci_config(0, 0, 0, 0x48, 4);
+			if (hostBridgeVendor != 0x8086
+				|| !intel_legacy_mchbar_enabled(mchbarConfig)) {
+				ERROR("%s: host MCHBAR is absent or disabled (vendor 0x%04x, "
+					"config 0x%08" B_PRIx32 "); keeping CDCLK unknown\n",
+					__func__, hostBridgeVendor, mchbarConfig);
+			} else if (info.registers != 0
+				&& mmioSize >= hpllOffset + 1) {
 				// HPLLVCO_MOBILE is byte-aligned at 0xc0f. Use an 8-bit
 				// volatile access for both register variants.
 				uint8 hpll = *(volatile uint8*)(info.registers + hpllOffset);

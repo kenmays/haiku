@@ -31,6 +31,26 @@ main()
 	uint32 hrawClock = 0;
 
 	uint32 legacyCdclk = 0;
+	uint32 legacyVco = 0;
+	CHECK("i965GM HPLL selector zero is 3.2 GHz",
+		intel_legacy_hpll_vco(0, INTEL_LEGACY_HPLL_I965GM, &legacyVco)
+			&& legacyVco == 3200000);
+	CHECK("i965GM HPLL selector six is 4.266667 GHz",
+		intel_legacy_hpll_vco(6, INTEL_LEGACY_HPLL_I965GM, &legacyVco)
+			&& legacyVco == 4266667);
+	CHECK("G33 HPLL selector four is 6.4 GHz",
+		intel_legacy_hpll_vco(4, INTEL_LEGACY_HPLL_G33, &legacyVco)
+			&& legacyVco == 6400000);
+	CHECK("GM45 HPLL selector four is 2.666667 GHz",
+		intel_legacy_hpll_vco(4, INTEL_LEGACY_HPLL_GM45, &legacyVco)
+			&& legacyVco == 2666667);
+	CHECK("legacy HPLL rejects reserved selector",
+		!intel_legacy_hpll_vco(7, INTEL_LEGACY_HPLL_G33, &legacyVco));
+	CHECK("legacy HPLL rejects out-of-range selector",
+		!intel_legacy_hpll_vco(8, INTEL_LEGACY_HPLL_GM45, &legacyVco));
+	CHECK("legacy HPLL rejects null output",
+		!intel_legacy_hpll_vco(0, INTEL_LEGACY_HPLL_G33, NULL));
+
 	CHECK("i830 uses fixed 133.333 MHz display clock",
 		intel_i830_cdclk(&legacyCdclk) && legacyCdclk == 133333);
 	CHECK("i965GM decodes 3.2 GHz HPLL with divisor 16",

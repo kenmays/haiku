@@ -1009,8 +1009,8 @@ intel_legacy_backlight_active_low()
 {
 	const DeviceType& deviceType = gInfo->shared_info->device_type;
 
-	if (gInfo->shared_info->pch_info == INTEL_PCH_LPT
-		|| gInfo->shared_info->pch_info == INTEL_PCH_SPT) {
+	if (gInfo->shared_info->pch_info > INTEL_PCH_NONE
+		&& gInfo->shared_info->pch_info < INTEL_PCH_CNP) {
 		return (read32(BLC_PWM_PCH_CTL1) & BLM_PCH_POLARITY) != 0;
 	}
 

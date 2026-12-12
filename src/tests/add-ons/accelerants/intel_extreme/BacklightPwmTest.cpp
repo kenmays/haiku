@@ -29,20 +29,20 @@ main()
 	uint32 period = 0;
 	uint32 hrawClock = 0;
 
-	CHECK("VLV CCK HRAW clock decodes 800 MHz HPLL with divider 3",
-		intel_vlv_cck_hraw_clock(0, 3 | (3 << 8), &hrawClock)
-			&& hrawClock == 400000000);
-	CHECK("VLV CCK HRAW clock decodes 1600 MHz HPLL with divider 7",
-		intel_vlv_cck_hraw_clock(1, 7 | (7 << 8), &hrawClock)
-			&& hrawClock == 400000000);
-	CHECK("VLV CCK HRAW clock decodes 2000 MHz HPLL with divider 9",
-		intel_vlv_cck_hraw_clock(2, 9 | (9 << 8), &hrawClock)
-			&& hrawClock == 400000000);
-	CHECK("VLV CCK HRAW clock decodes 2400 MHz HPLL with divider 11",
-		intel_vlv_cck_hraw_clock(3, 11 | (11 << 8), &hrawClock)
-			&& hrawClock == 400000000);
+	CHECK("VLV CCK HRAW clock decodes 800 MHz HPLL at 200 MHz",
+		intel_vlv_cck_hraw_clock(0, 7 | (7 << 8), &hrawClock)
+			&& hrawClock == 200000000);
+	CHECK("VLV CCK HRAW clock decodes 1600 MHz HPLL at 200 MHz",
+		intel_vlv_cck_hraw_clock(1, 15 | (15 << 8), &hrawClock)
+			&& hrawClock == 200000000);
+	CHECK("VLV CCK HRAW clock decodes 2000 MHz HPLL at 200 MHz",
+		intel_vlv_cck_hraw_clock(2, 19 | (19 << 8), &hrawClock)
+			&& hrawClock == 200000000);
+	CHECK("VLV CCK HRAW clock decodes 2400 MHz HPLL at 200 MHz",
+		intel_vlv_cck_hraw_clock(3, 23 | (23 << 8), &hrawClock)
+			&& hrawClock == 200000000);
 	CHECK("VLV CCK rejects a divider transition in progress",
-		!intel_vlv_cck_hraw_clock(0, 3 | (4 << 8), &hrawClock));
+		!intel_vlv_cck_hraw_clock(0, 7 | (8 << 8), &hrawClock));
 	CHECK("VLV CCK rejects a null output pointer",
 		!intel_vlv_cck_hraw_clock(0, 3 | (3 << 8), NULL));
 	CHECK("VLV CCK failure leaves output unchanged",

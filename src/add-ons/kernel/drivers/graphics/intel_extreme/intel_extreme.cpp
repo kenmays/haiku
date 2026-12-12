@@ -1437,8 +1437,8 @@ intel_extreme_init(intel_info &info)
 			|| info.device_type.IsModel(INTEL_MODEL_G33)
 			|| info.device_type.IsModel(INTEL_MODEL_G45)
 			|| info.device_type.IsModel(INTEL_MODEL_GM45)) {
-			// Gen4 HPLL VCO is exposed through the MCHBAR mirror in the
-			// graphics MMIO BAR. This path only reads it; never reprogram MCHBAR.
+			// G33 and Gen4 HPLL VCO straps are exposed through the MCHBAR
+			// mirror in graphics MMIO. This path only reads; never reprogram it.
 			intel_legacy_hpll_platform platform;
 			if (info.device_type.IsModel(INTEL_MODEL_965M)) {
 				platform = INTEL_LEGACY_HPLL_I965GM;

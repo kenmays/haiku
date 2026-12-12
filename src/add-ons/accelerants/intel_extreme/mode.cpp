@@ -1036,11 +1036,11 @@ intel_set_brightness(float brightness)
 
 		uint32_t period = read32(intel_get_backlight_register(true))
 			& BLM_BXT_PWM_VALUE_MASK;
-		if (period == 0)
+		if (period == 0 || period != expectedPeriod) {
+			TRACE("%s: refusing brightness update: PWM period active=%" B_PRIu32
+				" expected=%" B_PRIu32 "\n", __func__, period, expectedPeriod);
 			return B_NOT_SUPPORTED;
-
-		TRACE("%s: PWM period expected=%" B_PRIu32 " active=%" B_PRIu32 "\n",
-			__func__, expectedPeriod, period);
+		}
 
 		uint32_t duty = (uint32_t)(period * brightness);
 		duty = std::max(duty, intel_backlight_minimum_duty(period));
@@ -1159,10 +1159,11 @@ intel_get_brightness(float* brightness)
 			& BLM_BXT_PWM_VALUE_MASK;
 		duty = read32(intel_get_backlight_register(false))
 			& BLM_BXT_PWM_VALUE_MASK;
-		if (period == 0)
+		if (period == 0 || period != expectedPeriod) {
+			TRACE("%s: refusing brightness read: PWM period active=%" B_PRIu32
+				" expected=%" B_PRIu32 "\n", __func__, period, expectedPeriod);
 			return B_NOT_SUPPORTED;
-		TRACE("%s: PWM period expected=%" B_PRIu32 " active=%" B_PRIu32 "\n",
-			__func__, expectedPeriod, period);
+		}
 	} else {
 		uint32 tmp = read32(intel_get_backlight_register(true));
 		bool legacyMode = false;

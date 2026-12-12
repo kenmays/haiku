@@ -849,6 +849,76 @@ contain_stale_haswell_bcs(intel_info& info)
 }
 
 
+/*
+ * Valleyview/Cherryview CCK reads use the IOSF sideband mailbox. Keep the
+ * mailbox transaction in the kernel, serialize it, and never expose an
+ * unverified clock to the accelerant.
+ */
+static status_t
+intel_vlv_cck_read_locked(intel_info& info, uint32 address, uint32* _value)
+{
+	const uint32 requestRegister = 0x2100 | REGS_SOUTH_SHARED;
+	const uint32 dataRegister = 0x2104 | REGS_SOUTH_SHARED;
+	const uint32 addressRegister = 0x2108 | REGS_SOUTH_SHARED;
+	const uint32 request = (0x06 << 16) | (0x14 << 8) | (0xf << 4) | 1;
+
+	if (_value == NULL)
+		return B_BAD_VALUE;
+
+	bool idle = false;
+	for (uint32 i = 0; i < 100; i++) {
+		if ((read32(info, requestRegister) & 1) == 0) {
+			idle = true;
+			break;
+		}
+		snooze(50);
+	}
+	if (!idle)
+		return B_TIMED_OUT;
+
+	write32(info, addressRegister, address);
+	write32(info, dataRegister, 0);
+	write32(info, requestRegister, request);
+
+	for (uint32 i = 0; i < 200; i++) {
+		if ((read32(info, requestRegister) & 1) == 0) {
+			*_value = read32(info, dataRegister);
+			return B_OK;
+		}
+		snooze(50);
+	}
+
+	return B_TIMED_OUT;
+}
+
+
+static status_t
+intel_read_vlv_hraw_clock(intel_info& info, uint32* _clockHz)
+{
+	if (_clockHz == NULL || info.sideband_lock < B_OK)
+		return B_BAD_VALUE;
+
+	status_t status = acquire_sem(info.sideband_lock);
+	if (status != B_OK)
+		return status;
+
+	uint32 fuseValue = 0;
+	uint32 clockControl = 0;
+	status = intel_vlv_cck_read_locked(info, 0x08, &fuseValue);
+	if (status == B_OK)
+		status = intel_vlv_cck_read_locked(info, 0x6c, &clockControl);
+
+	release_sem(info.sideband_lock);
+	if (status != B_OK)
+		return status;
+
+	if (!intel_vlv_cck_hraw_clock(fuseValue, clockControl, _clockHz))
+		return B_BUSY;
+
+	return B_OK;
+}
+
+
 status_t
 intel_extreme_init(intel_info &info)
 {
@@ -859,6 +929,7 @@ intel_extreme_init(intel_info &info)
 
 	info.graphics_allocations = NULL;
 	info.graphics_allocation_lock = B_BAD_SEM_ID;
+	info.sideband_lock = B_BAD_SEM_ID;
 
 	info.aperture = gGART->map_aperture(info.pci->bus, info.pci->device,
 		info.pci->function, 0, &info.aperture_base);
@@ -942,6 +1013,17 @@ intel_extreme_init(intel_info &info)
 		delete_sem(info.graphics_allocation_lock);
 		info.graphics_allocation_lock = B_BAD_SEM_ID;
 		return B_BUSY;
+	}
+
+	if (info.device_type.InGroup(INTEL_GROUP_VLV)
+		|| info.device_type.InGroup(INTEL_GROUP_CHV)) {
+		info.sideband_lock = create_sem(1, "intel extreme IOSF sideband");
+		if (info.sideband_lock < B_OK) {
+			unmap_aperture_after_init_failure(info);
+			delete_sem(info.graphics_allocation_lock);
+			info.graphics_allocation_lock = B_BAD_SEM_ID;
+			return info.sideband_lock;
+		}
 	}
 
 	bool hasPCH = (info.pch_info != INTEL_PCH_NONE);
@@ -1201,7 +1283,20 @@ intel_extreme_init(intel_info &info)
 
 	// Keep unknown clocks explicit; some pre-PCH platforms require a
 	// platform-specific clock source rather than PCH_RAWCLK_FREQ.
-	info.shared_info->hraw_clock = 0;
+		info.shared_info->hraw_clock = 0;
+	if (info.device_type.InGroup(INTEL_GROUP_VLV)
+		|| info.device_type.InGroup(INTEL_GROUP_CHV)) {
+		uint32 hrawClock = 0;
+		status_t clockStatus = intel_read_vlv_hraw_clock(info, &hrawClock);
+		if (clockStatus == B_OK) {
+			info.shared_info->hraw_clock = hrawClock;
+			TRACE("%s: VLV/CHV CCK rawclk rate: %" B_PRIu32 " Hz\\n",
+				__func__, hrawClock);
+		} else {
+			ERROR("%s: unable to validate VLV/CHV CCK raw clock (%" B_PRId32
+				"); keeping it unknown\\n", __func__, clockStatus);
+		}
+	}
 	if (hasPCH) {
 		if (info.device_type.Generation() == 5) {
 			info.shared_info->fdi_link_frequency = (read32(info, FDI_PLL_BIOS_0)
@@ -1361,6 +1456,11 @@ intel_extreme_uninit(intel_info &info)
 				"reset or power-cycle\n");
 			info.aperture_pinned = true;
 		}
+	}
+
+		if (info.sideband_lock >= B_OK) {
+		delete_sem(info.sideband_lock);
+		info.sideband_lock = B_BAD_SEM_ID;
 	}
 
 	// CPU-side 2D work has no GPU command stream to stop. If display-plane

@@ -1401,18 +1401,19 @@ intel_extreme_init(intel_info &info)
 				platform = INTEL_LEGACY_HPLL_GM45;
 			}
 
-			// Haiku reports each BAR size as a uint32; BAR0 alone is the
-			// graphics MMIO aperture size, not a 64-bit size pair.
+			// The Haiku PCI API reports BAR sizes as uint32 values.
 			const uint32 mmioSize = info.pci->u.h0.base_register_sizes[0];
 			const uint32 hpllOffset = 0x10000
 				+ (info.device_type.IsMobile() ? 0xc0f : 0xc38);
 
 			// Gen4 MCHBAR is host-bridge config dword 0x48, bit 0.
-			// The mirror is not valid while host-bridge decode is disabled.
+			// Read config only after confirming the root host bridge exists.
 			uint16 hostBridgeVendor = gPCI->read_pci_config(0, 0, 0, 0x00, 2);
-			uint32 mchbarConfig = gPCI->read_pci_config(0, 0, 0, 0x48, 4);
-			if (hostBridgeVendor != 0x8086
-				|| !intel_legacy_mchbar_enabled(mchbarConfig)) {
+			uint32 mchbarConfig = 0xffffffff;
+			if (hostBridgeVendor == 0x8086) {
+				mchbarConfig = gPCI->read_pci_config(0, 0, 0, 0x48, 4);
+			}
+			if (!intel_legacy_mchbar_enabled(mchbarConfig)) {
 				ERROR("%s: host MCHBAR is absent or disabled (vendor 0x%04x, "
 					"config 0x%08" B_PRIx32 "); keeping CDCLK unknown\n",
 					__func__, hostBridgeVendor, mchbarConfig);

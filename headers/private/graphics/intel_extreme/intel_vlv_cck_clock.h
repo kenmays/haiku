@@ -9,6 +9,7 @@
 
 
 #include <SupportDefs.h>
+#include <stddef.h>
 
 
 #define INTEL_VLV_CCK_FUSE_HPLL_FREQ_MASK 0x3

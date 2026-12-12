@@ -1411,16 +1411,16 @@ intel_extreme_init(intel_info &info)
 						&cdclk)) {
 					info.shared_info->hw_cdclk = cdclk;
 					TRACE("%s: Gen4 HPLLVCO 0x%02x / GCFGC 0x%04x "
-						"select CDCLK %" B_PRIu32 " kHz\\n", __func__,
+						"select CDCLK %" B_PRIu32 " kHz\n", __func__,
 						hpll, gcfgc, cdclk);
 				} else {
 					ERROR("%s: unable to decode Gen4 HPLLVCO 0x%02x / "
-						"GCFGC 0x%04x; keeping CDCLK unknown\\n",
+						"GCFGC 0x%04x; keeping CDCLK unknown\n",
 						__func__, hpll, gcfgc);
 				}
 			} else {
 				ERROR("%s: Gen4 graphics BAR is too small for the "
-					"MCHBAR HPLL mirror; keeping CDCLK unknown\\n",
+					"MCHBAR HPLL mirror; keeping CDCLK unknown\n",
 					__func__);
 			}
 		}

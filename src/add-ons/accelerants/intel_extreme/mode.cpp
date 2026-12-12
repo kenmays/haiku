@@ -874,6 +874,36 @@ intel_get_legacy_pch_pwm_increment(bool* alternate)
  * Validate the VBT PWM frequency against the clock and increment selected
  * by firmware. The active period remains authoritative and is never changed.
  */
+/*
+ * Validate Valleyview/Cherryview against the clock selected by CBR1_VLV.
+ * CBR1 is in the display register window; the shared-register block mapping
+ * adds VLV_DISPLAY_BASE for these SoCs.
+ */
+static status_t
+intel_validate_vlv_backlight_pwm_period(uint32_t activePeriod)
+{
+	if (activePeriod == 0)
+		return B_NOT_SUPPORTED;
+
+	bool rawClockSelected = (read32(INTEL_CBR1_VLV)
+		& INTEL_CBR_PWM_CLOCK_MUX_SELECT) != 0;
+	bool cherryview = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV);
+	uint32_t expectedPeriod = 0;
+	if (!intel_vlv_backlight_pwm_period(cherryview, rawClockSelected,
+			gInfo->shared_info->hraw_clock,
+			gInfo->shared_info->backlight_pwm_frequency, &expectedPeriod)
+		|| expectedPeriod == 0) {
+		return B_NOT_SUPPORTED;
+	}
+
+	TRACE("%s: PWM period active=%" B_PRIu32 " expected=%" B_PRIu32
+		" clock=%s\\n", __func__, activePeriod, expectedPeriod,
+		rawClockSelected ? "raw" : "S0ix");
+
+	return activePeriod == expectedPeriod ? B_OK : B_NOT_SUPPORTED;
+}
+
+
 static status_t
 intel_validate_legacy_pch_pwm_period(uint32_t activePeriod)
 {
@@ -1002,6 +1032,11 @@ intel_set_brightness(float brightness)
 		}
 
 		uint32_t period = tmp >> 16;
+		if ((gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV))
+			&& intel_validate_vlv_backlight_pwm_period(period) != B_OK) {
+			return B_NOT_SUPPORTED;
+		}
 
 		uint32_t mask = 0xffff;
 		uint32_t shift = 0;
@@ -1084,6 +1119,11 @@ intel_get_brightness(float* brightness)
 			legacyMode = (tmp & BLM_LEGACY_MODE) != 0;
 		}
 		period = tmp >> 16;
+		if ((gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV))
+			&& intel_validate_vlv_backlight_pwm_period(period) != B_OK) {
+			return B_NOT_SUPPORTED;
+		}
 		if ((gInfo->shared_info->pch_info == INTEL_PCH_LPT
 				|| gInfo->shared_info->pch_info == INTEL_PCH_SPT)
 			&& intel_validate_legacy_pch_pwm_period(period) != B_OK) {

@@ -8,6 +8,7 @@
 #include "intel_backlight_pwm.h"
 #include "intel_vlv_cck_clock.h"
 #include "intel_legacy_cdclk.h"
+#include "intel_bxt_pll.h"
 
 #include <stdio.h>
 
@@ -30,6 +31,44 @@ main()
 	uint32 period = 0;
 	uint32 hrawClock = 0;
 	uint32 cdclkKHz = 0;
+
+	intel_bxt_dp_pll_parameters bxtPll;
+	CHECK("BXT DP 1.62 GHz link rate selects a 6.48 GHz VCO",
+		intel_bxt_dp_pll_parameters_for_link_rate(162000, &bxtPll)
+			&& bxtPll.p1 == 4 && bxtPll.p2 == 2
+			&& bxtPll.vco_khz == 6480000
+			&& bxtPll.m2_fraction_enabled);
+	CHECK("BXT DP 2.70 GHz link rate selects the 5.40 GHz VCO",
+		intel_bxt_dp_pll_parameters_for_link_rate(270000, &bxtPll)
+			&& bxtPll.p1 == 4 && bxtPll.p2 == 1
+			&& bxtPll.vco_khz == 5400000
+			&& bxtPll.proportional_coefficient == 3
+			&& bxtPll.integral_coefficient == 8);
+	CHECK("BXT DP 5.40 GHz link rate uses the divide-by-two preset",
+		intel_bxt_dp_pll_parameters_for_link_rate(540000, &bxtPll)
+			&& bxtPll.p1 == 2 && bxtPll.p2 == 1
+			&& bxtPll.vco_khz == 5400000);
+	CHECK("BXT DP 2.16 GHz link rate selects its fractional preset",
+		intel_bxt_dp_pll_parameters_for_link_rate(216000, &bxtPll)
+			&& bxtPll.p1 == 3 && bxtPll.p2 == 2
+			&& bxtPll.m2_fraction == 1677722);
+	CHECK("BXT DP 2.43 GHz link rate selects its fractional preset",
+		intel_bxt_dp_pll_parameters_for_link_rate(243000, &bxtPll)
+			&& bxtPll.p1 == 4 && bxtPll.p2 == 1
+			&& bxtPll.vco_khz == 4860000
+			&& bxtPll.m2_fraction == 1258291);
+	CHECK("BXT DP 3.24 GHz link rate selects its fractional preset",
+		intel_bxt_dp_pll_parameters_for_link_rate(324000, &bxtPll)
+			&& bxtPll.p1 == 4 && bxtPll.p2 == 1
+			&& bxtPll.vco_khz == 6480000);
+	CHECK("BXT DP 4.32 GHz link rate selects its fractional preset",
+		intel_bxt_dp_pll_parameters_for_link_rate(432000, &bxtPll)
+			&& bxtPll.p1 == 3 && bxtPll.p2 == 1
+			&& bxtPll.vco_khz == 6480000);
+	CHECK("BXT rejects an unsupported DP link rate",
+		!intel_bxt_dp_pll_parameters_for_link_rate(123456, &bxtPll));
+	CHECK("BXT rejects a null PLL parameter result",
+		!intel_bxt_dp_pll_parameters_for_link_rate(162000, NULL));
 
 	CHECK("active-high PWM preserves logical duty",
 		intel_backlight_pwm_duty(25, 100, false) == 25);

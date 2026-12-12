@@ -1079,8 +1079,8 @@ intel_set_brightness(float brightness)
 	if (!(brightness >= 0 && brightness <= 1))
 		return B_BAD_VALUE;
 
-	int32_t periodRegister = periodRegister;
-	int32_t dutyRegister = dutyRegister;
+	int32_t periodRegister = intel_get_backlight_register(true);
+	int32_t dutyRegister = intel_get_backlight_register(false);
 	bool activeLow = false;
 	const bool vlvBacklight = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
 		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV);
@@ -1237,8 +1237,8 @@ intel_get_brightness(float* brightness)
 
 	uint32_t duty;
 	uint32_t period;
-	int32_t periodRegister = periodRegister;
-	int32_t dutyRegister = dutyRegister;
+	int32_t periodRegister = intel_get_backlight_register(true);
+	int32_t dutyRegister = intel_get_backlight_register(false);
 	bool activeLow = false;
 	const bool vlvBacklight = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
 		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV);

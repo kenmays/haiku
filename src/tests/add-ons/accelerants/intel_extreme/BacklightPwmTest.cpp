@@ -45,6 +45,8 @@ main()
 		!intel_vlv_cck_hraw_clock(0, 7 | (8 << 8), &hrawClock));
 	CHECK("VLV CCK rejects a null output pointer",
 		!intel_vlv_cck_hraw_clock(0, 3 | (3 << 8), NULL));
+	CHECK("VLV CCK rejects an all-ones failed sideband response",
+		!intel_vlv_cck_hraw_clock(0xffffffff, 0xffffffff, &hrawClock));
 	CHECK("VLV CCK failure leaves output unchanged",
 		(hrawClock = 1234,
 			!intel_vlv_cck_hraw_clock(0, 3 | (4 << 8), &hrawClock)

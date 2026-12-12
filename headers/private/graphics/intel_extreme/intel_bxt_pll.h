@@ -1,0 +1,63 @@
+/*
+ * Copyright 2026, Haiku, Inc. All Rights Reserved.
+ * Distributed under the terms of the MIT License.
+ *
+ * Read-only Broxton/Apollo Lake DisplayPort port-PLL parameter selection.
+ */
+#ifndef INTEL_BXT_PLL_H
+#define INTEL_BXT_PLL_H
+
+#include <SupportDefs.h>
+
+
+struct intel_bxt_dp_pll_parameters {
+	uint32 p1;
+	uint32 p2;
+	uint32 m2_integer;
+	uint32 m2_fraction;
+	uint32 n;
+	uint32 vco_khz;
+	uint32 proportional_coefficient;
+	uint32 integral_coefficient;
+	uint32 gain_control;
+	uint32 target_count;
+	uint32 lane_stagger;
+	bool m2_fraction_enabled;
+};
+
+
+static inline bool
+intel_bxt_dp_pll_parameters_for_link_rate(uint32 linkRateKHz,
+	intel_bxt_dp_pll_parameters* _parameters)
+{
+	if (_parameters == NULL)
+		return false;
+
+	// Values are the BXT DP/eDP link-rate presets used by the i915
+	// BXT PLL implementation. Unknown rates must not inherit a preset.
+	static const intel_bxt_dp_pll_parameters presets[] = {
+		{4, 2, 32, 1677722, 1, 6480000, 4, 9, 3, 8, 0x0d, true},
+		{4, 1, 27, 0, 1, 5400000, 3, 8, 1, 9, 0x0d, false},
+		{2, 1, 27, 0, 1, 5400000, 3, 8, 1, 9, 0x18, false},
+		{3, 2, 32, 1677722, 1, 6480000, 4, 9, 3, 8, 0x0d, true},
+		{4, 1, 24, 1258291, 1, 4860000, 5, 11, 3, 9, 0x0d, true},
+		{4, 1, 32, 1677722, 1, 6480000, 4, 9, 3, 8, 0x18, true},
+		{3, 1, 32, 1677722, 1, 6480000, 4, 9, 3, 8, 0x18, true}
+	};
+	static const uint32 linkRates[] = {
+		162000, 270000, 540000, 216000, 243000, 324000, 432000
+	};
+
+	for (uint32 i = 0; i < sizeof(linkRates) / sizeof(linkRates[0]); i++) {
+		if (linkRates[i] != linkRateKHz)
+			continue;
+
+		*_parameters = presets[i];
+		return true;
+	}
+
+	return false;
+}
+
+
+#endif // INTEL_BXT_PLL_H

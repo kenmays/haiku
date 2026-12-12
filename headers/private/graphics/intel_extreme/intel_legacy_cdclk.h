@@ -185,6 +185,28 @@ intel_pineview_cdclk(uint16 gcfgc, uint32* _clockKHz)
 
 
 static inline bool
+intel_i845_cdclk(uint32* _clockKHz)
+{
+	if (_clockKHz == NULL)
+		return false;
+
+	*_clockKHz = 200000;
+	return true;
+}
+
+
+static inline bool
+intel_i965g_cdclk(uint32* _clockKHz)
+{
+	if (_clockKHz == NULL)
+		return false;
+
+	*_clockKHz = 400000;
+	return true;
+}
+
+
+static inline bool
 intel_i865_cdclk(uint32* _clockKHz)
 {
 	if (_clockKHz == NULL)

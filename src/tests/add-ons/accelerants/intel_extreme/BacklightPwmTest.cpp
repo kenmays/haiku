@@ -74,6 +74,28 @@ main()
 	CHECK("VLV pipe selection rejects null output",
 		!intel_backlight_select_enabled_pipe(true, false, NULL));
 
+	CHECK("BXT utility pin accepts enabled PWM on pipe A",
+		intel_bxt_util_pin_pwm_route_valid(
+			INTEL_BXT_UTIL_PIN_ENABLE | INTEL_BXT_UTIL_PIN_MODE_PWM));
+	CHECK("BXT utility pin accepts enabled PWM on pipe B",
+		intel_bxt_util_pin_pwm_route_valid(
+			INTEL_BXT_UTIL_PIN_ENABLE | INTEL_BXT_UTIL_PIN_MODE_PWM
+				| (1UL << 29)));
+	CHECK("BXT utility pin rejects a disabled route",
+		!intel_bxt_util_pin_pwm_route_valid(
+			INTEL_BXT_UTIL_PIN_MODE_PWM));
+	CHECK("BXT utility pin rejects a non-PWM mode",
+		!intel_bxt_util_pin_pwm_route_valid(
+			INTEL_BXT_UTIL_PIN_ENABLE));
+	CHECK("BXT utility pin rejects reserved pipe selector two",
+		!intel_bxt_util_pin_pwm_route_valid(
+			INTEL_BXT_UTIL_PIN_ENABLE | INTEL_BXT_UTIL_PIN_MODE_PWM
+				| (2UL << 29)));
+	CHECK("BXT utility pin rejects reserved pipe selector three",
+		!intel_bxt_util_pin_pwm_route_valid(
+			INTEL_BXT_UTIL_PIN_ENABLE | INTEL_BXT_UTIL_PIN_MODE_PWM
+				| (3UL << 29)));
+
 	uint32 legacyCdclk = 0;
 	CHECK("i85x HPLLCC selector zero selects 200 MHz",
 		intel_i85x_cdclk(0, 2, &legacyCdclk) && legacyCdclk == 200000);

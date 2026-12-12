@@ -250,6 +250,11 @@ main()
 	CHECK("Gen2/3 applies divide-by-32 time base",
 		intel_i9xx_backlight_pwm_period(200000000, 1000, &period)
 			&& period == 6250);
+	CHECK("Gen2/3 period accepts the largest 15-bit count",
+		intel_i9xx_backlight_pwm_period(1048544000, 1000, &period)
+			&& period == 0x7fff);
+	CHECK("Gen2/3 period rejects a count above 15-bit field",
+		!intel_i9xx_backlight_pwm_period(1048576000, 1000, &period));
 	CHECK("Gen4 applies divide-by-128 time base",
 		intel_i965_backlight_pwm_period(200000000, 1000, &period)
 			&& period == 1563);

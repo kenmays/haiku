@@ -122,6 +122,10 @@ main()
 	CHECK("combined legacy CDCLK decoder rejects failed GCFGC read",
 		!intel_legacy_cdclk(0, 0xffff, INTEL_LEGACY_HPLL_G45,
 			&legacyCdclk));
+	CHECK("combined legacy CDCLK failure leaves output unchanged",
+		(legacyCdclk = 1234,
+			!intel_legacy_cdclk(4, 0, INTEL_LEGACY_HPLL_G45,
+				&legacyCdclk) && legacyCdclk == 1234));
 
 	CHECK("915GM low-frequency strap selects 133.333 MHz",
 		intel_i915gm_cdclk(1 << 7, &legacyCdclk)

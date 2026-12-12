@@ -138,6 +138,37 @@ main()
 		!intel_legacy_mchbar_enabled(0xfee00000));
 	CHECK("MCHBAR mirror rejects failed PCI config read",
 		!intel_legacy_mchbar_enabled(0xffffffff));
+	CHECK("i915G MCHBAR uses DEVEN bit 28",
+		intel_legacy_mchbar_enabled(1 << 28, 1 << 28));
+	CHECK("i915G MCHBAR rejects clear DEVEN bit 28",
+		!intel_legacy_mchbar_enabled(0, 1 << 28));
+	uint32 hrawClock = 0;
+	CHECK("mobile FSB400 strap gives 100 MHz HRAWCLK",
+		intel_i9xx_hrawclk(0, true, &hrawClock)
+			&& hrawClock == 100000000);
+	CHECK("mobile FSB1067 strap gives 266.667 MHz HRAWCLK",
+		intel_i9xx_hrawclk(6, true, &hrawClock)
+			&& hrawClock == 266667000);
+	CHECK("mobile FSB1333 strap gives 333.333 MHz HRAWCLK",
+		intel_i9xx_hrawclk(7, true, &hrawClock)
+			&& hrawClock == 333333000);
+	CHECK("desktop FSB400 alternate strap gives 100 MHz HRAWCLK",
+		intel_i9xx_hrawclk(5, false, &hrawClock)
+			&& hrawClock == 100000000);
+	CHECK("desktop FSB1067 alternate strap gives 266.667 MHz HRAWCLK",
+		intel_i9xx_hrawclk(0, false, &hrawClock)
+			&& hrawClock == 266667000);
+	CHECK("desktop FSB1600 alternate strap gives 400 MHz HRAWCLK",
+		intel_i9xx_hrawclk(6, false, &hrawClock)
+			&& hrawClock == 400000000);
+	CHECK("i9xx HRAWCLK rejects reserved mobile strap",
+		!intel_i9xx_hrawclk(4, true, &hrawClock));
+	CHECK("i9xx HRAWCLK rejects failed CLKCFG read",
+		!intel_i9xx_hrawclk(0xffffffff, false, &hrawClock));
+	CHECK("i9xx HRAWCLK failure preserves output",
+		(hrawClock = 1234,
+			!intel_i9xx_hrawclk(4, true, &hrawClock)
+				&& hrawClock == 1234));
 
 	CHECK("915GM low-frequency strap selects 133.333 MHz",
 		intel_i915gm_cdclk(1 << 7, &legacyCdclk)

@@ -103,6 +103,26 @@ main()
 	CHECK("GM45 rejects unsupported HPLL VCO",
 		!intel_gm45_cdclk(4800000, 0, &legacyCdclk));
 
+	CHECK("G45 combined decoder uses 3.2 GHz VCO and divisor 12",
+		intel_legacy_cdclk(0, 0, INTEL_LEGACY_HPLL_G45, &legacyCdclk)
+			&& legacyCdclk == 266667);
+	CHECK("G45 combined decoder uses 4.8 GHz VCO and divisor 24",
+		intel_legacy_cdclk(3, 5 << 4, INTEL_LEGACY_HPLL_G45,
+			&legacyCdclk) && legacyCdclk == 200000);
+	CHECK("G45 combined decoder rejects reserved HPLL selector",
+		!intel_legacy_cdclk(4, 0, INTEL_LEGACY_HPLL_G45, &legacyCdclk));
+	CHECK("G33 combined decoder rejects unsupported 6.4 GHz CDCLK pairing",
+		!intel_legacy_cdclk(4, 0, INTEL_LEGACY_HPLL_G33, &legacyCdclk));
+	CHECK("i965GM combined decoder uses 4 GHz VCO and divisor 12",
+		intel_legacy_cdclk(1, 2 << 8, INTEL_LEGACY_HPLL_I965GM,
+			&legacyCdclk) && legacyCdclk == 333333);
+	CHECK("GM45 combined decoder uses 2.666667 GHz VCO",
+		intel_legacy_cdclk(4, 0, INTEL_LEGACY_HPLL_GM45,
+			&legacyCdclk) && legacyCdclk == 222222);
+	CHECK("combined legacy CDCLK decoder rejects failed GCFGC read",
+		!intel_legacy_cdclk(0, 0xffff, INTEL_LEGACY_HPLL_G45,
+			&legacyCdclk));
+
 	CHECK("915GM low-frequency strap selects 133.333 MHz",
 		intel_i915gm_cdclk(1 << 7, &legacyCdclk)
 			&& legacyCdclk == 133333);

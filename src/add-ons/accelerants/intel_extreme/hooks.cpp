@@ -32,10 +32,11 @@ has_backlight_control()
 	if (!shared.device_type.HasDDI() || !shared.got_vbt
 		|| !shared.backlight_config_valid || shared.backlight_pwm_frequency == 0
 		|| shared.backlight_control_method != INTEL_BACKLIGHT_CONTROL_DISPLAY_DDI
-		// The current register accessor addresses controller 0 only. Do not
-		// advertise brightness hooks for a VBT-selected secondary controller
-		// until its register window and pin mux are implemented and validated.
-		|| shared.backlight_controller != 0)
+		// BXT controller 1 is implemented only for Apollo Lake, where its
+		// utility-pin PWM route is checked at each brightness operation.
+		|| (shared.backlight_controller > 1
+			|| (shared.backlight_controller == 1
+				&& shared.pch_info != INTEL_PCH_APL)))
 		return false;
 
 	uint32 configCount = shared.device_config_count;

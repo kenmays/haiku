@@ -132,6 +132,12 @@ main()
 		(legacyCdclk = 1234,
 			!intel_legacy_cdclk(4, 0, INTEL_LEGACY_HPLL_G45,
 				&legacyCdclk) && legacyCdclk == 1234));
+	CHECK("MCHBAR mirror is usable when host bridge enable is set",
+		intel_legacy_mchbar_enabled(0xfee00001));
+	CHECK("MCHBAR mirror is rejected when host bridge enable is clear",
+		!intel_legacy_mchbar_enabled(0xfee00000));
+	CHECK("MCHBAR mirror rejects failed PCI config read",
+		!intel_legacy_mchbar_enabled(0xffffffff));
 
 	CHECK("915GM low-frequency strap selects 133.333 MHz",
 		intel_i915gm_cdclk(1 << 7, &legacyCdclk)

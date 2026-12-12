@@ -1370,10 +1370,10 @@ intel_extreme_init(intel_info &info)
 			if (intel_i85x_cdclk(hpllcc, info.pci->revision, &cdclk)) {
 				info.shared_info->hw_cdclk = cdclk;
 				TRACE("%s: i85x HPLLCC 0x%04x selects CDCLK %" B_PRIu32
-					" kHz\\n", __func__, hpllcc, cdclk);
+					" kHz\n", __func__, hpllcc, cdclk);
 			} else {
 				ERROR("%s: unable to decode i85x HPLLCC 0x%04x; "
-					"keeping CDCLK unknown\\n", __func__, hpllcc);
+					"keeping CDCLK unknown\n", __func__, hpllcc);
 			}
 		} else if (info.pci->device_id == 0x3577) {
 			uint32 cdclk = 0;

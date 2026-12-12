@@ -1324,7 +1324,11 @@ intel_extreme_init(intel_info &info)
 
 		// Discrete Gen3 desktop clocks are fixed. Mobile 915/945 and
 		// Pineview select their display core clock through GCFGC.
-		if (info.device_type.IsModel(INTEL_MODEL_915)) {
+		if (info.device_type.InGroup(INTEL_GROUP_83x)) {
+			uint32 cdclk = 0;
+			if (intel_i830_cdclk(&cdclk))
+				info.shared_info->hw_cdclk = cdclk;
+		} else if (info.device_type.IsModel(INTEL_MODEL_915)) {
 			info.shared_info->hw_cdclk = 333333;
 		} else if (info.device_type.IsModel(INTEL_MODEL_945)
 			|| info.device_type.IsModel(INTEL_MODEL_G33)) {

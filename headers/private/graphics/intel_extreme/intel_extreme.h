@@ -1724,9 +1724,15 @@ struct intel_brightness_legacy {
 #define PCH_SOUTH_BLC_PWM_PERIOD		(0x8254 | REGS_SOUTH_SHARED) // Linux _BXT_BLC_PWM_FREQ1
 #define PCH_SOUTH_BLC_PWM_DUTY_CYCLE	(0x8258 | REGS_SOUTH_SHARED) // Linux _BXT_BLC_PWM_DUTY1
 
+// ValleyView/CherryView have separate PWM controllers for pipes A and B.
+#define VLV_BLC_PWM_CTL2_A				(0x1250 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_BLC_PWM_CTL2_B				(0x1350 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_BLC_PWM_CTL_A				(0x1254 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_BLC_PWM_CTL_B				(0x1354 | REGS_NORTH_PIPE_AND_PORT)
+
+// Older platforms use the shared MCH BLC_PWM_CTL register. On VLV/CHV,
+// this address aliases the pipe-A instance and must not be used generically.
 #define MCH_BLC_PWM_CTL                 (0x1254 | REGS_NORTH_PIPE_AND_PORT)
-	// Linux VLV_BLC_PWM_CTL (one register per pipe) or BLC_PWM_CTL (a single register that can be
-	// programmed for use on either pipe)
 #define BLM_LEGACY_MODE					(1 << 16)
 
 // ring buffer commands

@@ -328,6 +328,13 @@ intel_gm45_cdclk(uint32 hpllVcoKHz, uint16 gcfgc, uint32* _clockKHz)
 
 
 static inline bool
+intel_legacy_mchbar_enabled(uint32 mchbarConfig)
+{
+	return mchbarConfig != 0xffffffff && (mchbarConfig & 1) != 0;
+}
+
+
+static inline bool
 intel_legacy_cdclk(uint8 hpllSelector, uint16 gcfgc,
 	intel_legacy_hpll_platform platform, uint32* _clockKHz)
 {

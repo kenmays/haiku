@@ -1455,12 +1455,15 @@ intel_extreme_init(intel_info &info)
 			const uint32 hpllOffset = 0x10000
 				+ (info.device_type.IsMobile() ? 0xc0f : 0xc38);
 
-			// Gen4 MCHBAR is host-bridge config dword 0x48, bit 0.
-			// Read config only after confirming the root host bridge exists.
+			// Gen3 MCHBAR is at host-bridge config 0x44; Gen4 uses
+			// 0x48. Both enable decode with bit 0.
+			uint16 mchbarOffset = info.device_type.Generation() >= 4
+				? 0x48 : 0x44;
 			uint16 hostBridgeVendor = gPCI->read_pci_config(0, 0, 0, 0x00, 2);
 			uint32 mchbarConfig = 0xffffffff;
 			if (hostBridgeVendor == 0x8086) {
-				mchbarConfig = gPCI->read_pci_config(0, 0, 0, 0x48, 4);
+				mchbarConfig = gPCI->read_pci_config(0, 0, 0,
+					mchbarOffset, 4);
 			}
 			if (!intel_legacy_mchbar_enabled(mchbarConfig)) {
 				ERROR("%s: host MCHBAR is absent or disabled (vendor 0x%04x, "

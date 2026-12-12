@@ -146,6 +146,15 @@ main()
 	CHECK("mobile FSB400 strap gives 100 MHz HRAWCLK",
 		intel_i9xx_hrawclk(0, true, &hrawClock)
 			&& hrawClock == 100000000);
+	CHECK("mobile FSB533 strap gives 133.333 MHz HRAWCLK",
+		intel_i9xx_hrawclk(1, true, &hrawClock)
+			&& hrawClock == 133333000);
+	CHECK("mobile FSB667 strap gives 166.667 MHz HRAWCLK",
+		intel_i9xx_hrawclk(3, true, &hrawClock)
+			&& hrawClock == 166667000);
+	CHECK("mobile FSB800 strap gives 200 MHz HRAWCLK",
+		intel_i9xx_hrawclk(2, true, &hrawClock)
+			&& hrawClock == 200000000);
 	CHECK("mobile FSB1067 strap gives 266.667 MHz HRAWCLK",
 		intel_i9xx_hrawclk(6, true, &hrawClock)
 			&& hrawClock == 266667000);
@@ -155,6 +164,18 @@ main()
 	CHECK("desktop FSB400 alternate strap gives 100 MHz HRAWCLK",
 		intel_i9xx_hrawclk(5, false, &hrawClock)
 			&& hrawClock == 100000000);
+	CHECK("desktop FSB533 strap gives 133.333 MHz HRAWCLK",
+		intel_i9xx_hrawclk(1, false, &hrawClock)
+			&& hrawClock == 133333000);
+	CHECK("desktop FSB667 strap gives 166.667 MHz HRAWCLK",
+		intel_i9xx_hrawclk(3, false, &hrawClock)
+			&& hrawClock == 166667000);
+	CHECK("desktop FSB800 strap gives 200 MHz HRAWCLK",
+		intel_i9xx_hrawclk(2, false, &hrawClock)
+			&& hrawClock == 200000000);
+	CHECK("desktop FSB1333 alternate strap gives 333.333 MHz HRAWCLK",
+		intel_i9xx_hrawclk(4, false, &hrawClock)
+			&& hrawClock == 333333000);
 	CHECK("desktop FSB1067 alternate strap gives 266.667 MHz HRAWCLK",
 		intel_i9xx_hrawclk(0, false, &hrawClock)
 			&& hrawClock == 266667000);

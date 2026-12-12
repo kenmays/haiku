@@ -47,6 +47,15 @@ main()
 	CHECK("PWM read conversion clamps stale hardware duty",
 		intel_backlight_pwm_logical_duty(101, 100, true) == 0);
 
+	CHECK("Gen4/VLV polarity bit 28 decodes active-low",
+		intel_backlight_pwm_active_low(1UL << 28, 1UL << 28));
+	CHECK("Pineview polarity bit 0 decodes active-low",
+		intel_backlight_pwm_active_low(1UL, 1UL));
+	CHECK("PCH/BXT polarity bit 29 decodes active-low",
+		intel_backlight_pwm_active_low(1UL << 29, 1UL << 29));
+	CHECK("clear platform polarity bit decodes active-high",
+		!intel_backlight_pwm_active_low(0, 1UL << 29));
+
 	uint32 selectedPipe = 99;
 	CHECK("VLV selects pipe A when only A PWM is enabled",
 		intel_backlight_select_enabled_pipe(true, false, &selectedPipe)

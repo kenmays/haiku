@@ -1004,6 +1004,14 @@ struct intel_brightness_legacy {
 #define ICL_DSSM_19200					1
 #define ICL_DSSM_38400					2
 
+// Broxton/Apollo Lake display-core clock registers (flat display MMIO).
+#define BXT_DE_PLL_CTL					0x06d000
+#define BXT_DE_PLL_ENABLE				0x046070
+#define BXT_DE_PLL_PLL_ENABLE			(1UL << 31)
+#define BXT_DE_PLL_LOCK				(1UL << 30)
+#define BXT_DE_PLL_RATIO_MASK			0xff
+#define BXT_CDCLK_CTL					0x046000
+
 #define LCPLL_CTL						0x130040
 #define LCPLL_PLL_LOCK					(1 << 30)
 #define LCPLL_CLK_FREQ_MASK				(3 << 26)

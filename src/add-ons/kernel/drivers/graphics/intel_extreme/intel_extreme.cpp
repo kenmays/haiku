@@ -1324,7 +1324,8 @@ intel_extreme_init(intel_info &info)
 
 		// Gen3+ HRAWCLK is one quarter of the FSB strap frequency.
 		// CLKCFG lives in the MCHBAR mirror at graphics MMIO + 0x10c00.
-		if (info.device_type.Generation() >= 3) {
+		if (info.device_type.Generation() >= 3
+			&& info.device_type.Generation() <= 4) {
 			uint16 hostBridgeVendor = gPCI->read_pci_config(0, 0, 0,
 				0x00, 2);
 			uint16 mchbarOffset = 0x44;

@@ -907,7 +907,7 @@ intel_validate_legacy_pch_pwm_period(uint32_t activePeriod)
 		return B_NOT_SUPPORTED;
 
 	TRACE("%s: PWM period active=%" B_PRIu32 " expected=%" B_PRIu32
-		" increment=%s\\n", __func__, activePeriod, expectedPeriod,
+		" increment=%s\n", __func__, activePeriod, expectedPeriod,
 		alternate ? "alternate" : "default");
 
 	if (activePeriod != expectedPeriod)

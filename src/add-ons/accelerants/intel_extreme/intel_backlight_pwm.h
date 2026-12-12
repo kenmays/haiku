@@ -90,6 +90,27 @@ intel_backlight_select_enabled_pipe(bool pipeAEnabled, bool pipeBEnabled,
 }
 
 
+/*
+ * BXT's secondary PWM controller is connected through UTIL_PIN_CTL. Do not
+ * reprogram this mux from a brightness callback: accept only an already
+ * enabled PWM route to pipe A or B.
+ */
+#define INTEL_BXT_UTIL_PIN_ENABLE       (1UL << 31)
+#define INTEL_BXT_UTIL_PIN_PIPE_MASK    (3UL << 29)
+#define INTEL_BXT_UTIL_PIN_MODE_MASK    (0xfUL << 24)
+#define INTEL_BXT_UTIL_PIN_MODE_PWM     (1UL << 24)
+
+static inline bool
+intel_bxt_util_pin_pwm_route_valid(uint32 control)
+{
+	uint32 pipe = (control & INTEL_BXT_UTIL_PIN_PIPE_MASK) >> 29;
+	return (control & INTEL_BXT_UTIL_PIN_ENABLE) != 0
+		&& (control & INTEL_BXT_UTIL_PIN_MODE_MASK)
+			== INTEL_BXT_UTIL_PIN_MODE_PWM
+		&& pipe <= 1;
+}
+
+
 /* Convert a hardware compare count back to logical brightness space. */
 static inline uint32
 intel_backlight_pwm_logical_duty(uint32 hardwareDuty, uint32 period,

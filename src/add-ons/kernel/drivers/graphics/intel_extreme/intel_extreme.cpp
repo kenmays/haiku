@@ -1322,10 +1322,8 @@ intel_extreme_init(intel_info &info)
 	} else {
 		info.shared_info->fdi_link_frequency = 0;
 
-		// These discrete Gen3 desktop platforms have fixed display core
-		// clocks. Mobile variants and the other pre-PCH generations select
-		// clocks from chipset straps/HPLL state and remain unknown until
-		// their platform-specific configuration path is implemented.
+		// Discrete Gen3 desktop clocks are fixed. Mobile 915/945 and
+		// Pineview select their display core clock through GCFGC.
 		if (info.device_type.IsModel(INTEL_MODEL_915)) {
 			info.shared_info->hw_cdclk = 333333;
 		} else if (info.device_type.IsModel(INTEL_MODEL_945)
@@ -1349,10 +1347,10 @@ intel_extreme_init(intel_info &info)
 			if (validClock) {
 				info.shared_info->hw_cdclk = cdclk;
 				TRACE("%s: legacy GCFGC 0x%04x selects CDCLK %" B_PRIu32
-					" kHz\\n", __func__, gcfgc, cdclk);
+					" kHz\n", __func__, gcfgc, cdclk);
 			} else {
 				ERROR("%s: unable to decode legacy GCFGC 0x%04x; "
-					"keeping CDCLK unknown\\n", __func__, gcfgc);
+					"keeping CDCLK unknown\n", __func__, gcfgc);
 			}
 		}
 	}

@@ -30,6 +30,23 @@ main()
 	uint32 period = 0;
 	uint32 hrawClock = 0;
 
+	CHECK("active-high PWM preserves logical duty",
+		intel_backlight_pwm_duty(25, 100, false) == 25);
+	CHECK("active-low PWM inverts logical duty",
+		intel_backlight_pwm_duty(25, 100, true) == 75);
+	CHECK("active-low PWM maps zero logical brightness to full compare",
+		intel_backlight_pwm_duty(0, 100, true) == 100);
+	CHECK("active-low PWM maps full logical brightness to zero compare",
+		intel_backlight_pwm_duty(100, 100, true) == 0);
+	CHECK("PWM duty conversion clamps out-of-range logical duty",
+		intel_backlight_pwm_duty(101, 100, false) == 100);
+	CHECK("active-low PWM read conversion restores logical duty",
+		intel_backlight_pwm_logical_duty(75, 100, true) == 25);
+	CHECK("active-high PWM read conversion preserves duty",
+		intel_backlight_pwm_logical_duty(25, 100, false) == 25);
+	CHECK("PWM read conversion clamps stale hardware duty",
+		intel_backlight_pwm_logical_duty(101, 100, true) == 0);
+
 	uint32 legacyCdclk = 0;
 	CHECK("i85x HPLLCC selector zero selects 200 MHz",
 		intel_i85x_cdclk(0, 2, &legacyCdclk) && legacyCdclk == 200000);

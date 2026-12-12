@@ -1143,6 +1143,7 @@ intel_get_brightness(float* brightness)
 
 	uint32_t duty;
 	uint32_t period;
+	bool activeLow = false;
 
 	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
 		uint32_t expectedPeriod;
@@ -1155,7 +1156,7 @@ intel_get_brightness(float* brightness)
 		uint32_t control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
 		if ((control & BLM_BXT_PWM_ENABLE) == 0)
 			return B_NOT_SUPPORTED;
-		bool activeLow = (control & BLM_BXT_PWM_POLARITY) != 0;
+		activeLow = (control & BLM_BXT_PWM_POLARITY) != 0;
 
 		period = read32(intel_get_backlight_register(true))
 			& BLM_BXT_PWM_VALUE_MASK;
@@ -1224,11 +1225,8 @@ intel_get_brightness(float* brightness)
 	if (duty > period)
 		duty = period;
 
-	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
-		uint32 control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
-		duty = intel_backlight_pwm_logical_duty(duty, period,
-			(control & BLM_BXT_PWM_POLARITY) != 0);
-	}
+	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP)
+		duty = intel_backlight_pwm_logical_duty(duty, period, activeLow);
 
 	*brightness = (float)duty / period;
 

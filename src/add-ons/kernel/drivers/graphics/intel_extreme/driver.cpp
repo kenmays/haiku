@@ -383,7 +383,7 @@ detect_intel_pch(bool* highPerformance)
 				return INTEL_PCH_CNP;
 			case INTEL_PCH_APL_LP_DEVICE_ID:
 				ERROR("%s: Found Apollo Lake PCH\n", __func__);
-				return INTEL_PCH_CNP;
+				return INTEL_PCH_APL;
 			case INTEL_PCH_CMP_DEVICE_ID:
 			case INTEL_PCH_CMP2_DEVICE_ID:
 				ERROR("%s: Found Comet Lake PCH\n", __func__);

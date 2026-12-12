@@ -1046,14 +1046,9 @@ intel_legacy_backlight_active_low()
 {
 	const DeviceType& deviceType = gInfo->shared_info->device_type;
 
-	if (gInfo->shared_info->pch_info == INTEL_PCH_LPT
-		|| gInfo->shared_info->pch_info == INTEL_PCH_SPT) {
+	if (gInfo->shared_info->pch_info > INTEL_PCH_NONE
+		&& gInfo->shared_info->pch_info < INTEL_PCH_CNP) {
 		return (read32(BLC_PWM_PCH_CTL1) & BLM_PCH_POLARITY) != 0;
-	}
-
-	if (gInfo->shared_info->pch_info == INTEL_PCH_IBX
-		|| gInfo->shared_info->pch_info == INTEL_PCH_CPT) {
-		return (read32(PCH_BLC_PWM_CTL2) & BLM_POLARITY_I965) != 0;
 	}
 
 	if (deviceType.InGroup(INTEL_GROUP_PIN)) {
@@ -1301,11 +1296,9 @@ intel_get_brightness(float* brightness)
 				&& (cpuCtl2 & BLM_PWM_ENABLE) != 0;
 			duty = cpuMode ? read32(PCH_BLC_PWM_CTL) & 0xffff
 				: read32(dutyRegister) & 0xffff;
-			// In the firmware-selected CPU-PWM mode, polarity belongs to
-			// CPU_CTL2. Once PCH override is active, it belongs to PCH_CTL1.
-			activeLow = cpuMode
-				? (cpuCtl2 & BLM_POLARITY_I965) != 0
-				: (pchCtl1 & BLM_PCH_POLARITY) != 0;
+			// The PCH control owns output polarity in both CPU-PWM and
+			// PCH-override routing modes.
+			activeLow = (pchCtl1 & BLM_PCH_POLARITY) != 0;
 		} else
 			duty = read32(dutyRegister) & 0xffff;
 		if (legacyMode) {

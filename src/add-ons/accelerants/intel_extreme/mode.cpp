@@ -1000,7 +1000,7 @@ intel_validate_vlv_backlight_pwm_period(uint32_t activePeriod)
 /*
  * Read polarity from the register that owns it on each legacy controller.
  * Pineview stores it in the low bit of BLC_PWM_CTL; Gen4 uses the companion
- * BLC_PWM_CTL2 register; LPT/SPT use the PCH control register. Valley
+ * BLC_PWM_CTL2 register; split-PCH platforms use the PCH control register. Valley
  * View/Cherryview have pipe-qualified control registers and are intentionally
  * left unchanged until the active pipe is available in this API.
  */
@@ -1238,6 +1238,11 @@ intel_get_brightness(float* brightness)
 				&& (cpuCtl2 & BLM_PWM_ENABLE) != 0;
 			duty = cpuMode ? read32(PCH_BLC_PWM_CTL) & 0xffff
 				: read32(intel_get_backlight_register(false)) & 0xffff;
+			// In the firmware-selected CPU-PWM mode, polarity belongs to
+			// CPU_CTL2. Once PCH override is active, it belongs to PCH_CTL1.
+			activeLow = cpuMode
+				? (cpuCtl2 & BLM_POLARITY_I965) != 0
+				: (pchCtl1 & BLM_PCH_POLARITY) != 0;
 		} else
 			duty = read32(intel_get_backlight_register(false)) & 0xffff;
 		if (legacyMode) {
@@ -1255,7 +1260,8 @@ intel_get_brightness(float* brightness)
 			duty >>= 1;
 		}
 
-		activeLow = intel_legacy_backlight_active_low();
+		if (gInfo->shared_info->pch_info != INTEL_PCH_LPT)
+			activeLow = intel_legacy_backlight_active_low();
 		if (activeLow && legacyMode)
 			return B_NOT_SUPPORTED;
 	}

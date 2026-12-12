@@ -10,6 +10,57 @@
 #include <SupportDefs.h>
 
 
+
+enum intel_legacy_hpll_platform {
+	INTEL_LEGACY_HPLL_I965GM,
+	INTEL_LEGACY_HPLL_G33,
+	INTEL_LEGACY_HPLL_GM45
+};
+
+
+static inline bool
+intel_legacy_hpll_vco(uint8 selector, intel_legacy_hpll_platform platform,
+	uint32* _vcoKHz)
+{
+	if (_vcoKHz == NULL || selector >= 8)
+		return false;
+
+	static const uint32 i965gmVco[] = {
+		3200000, 4000000, 5333333, 6400000,
+		3333333, 3566667, 4266667, 0
+	};
+	static const uint32 g33Vco[] = {
+		3200000, 4000000, 5333333, 4800000,
+		6400000, 0, 0, 0
+	};
+	static const uint32 gm45Vco[] = {
+		3200000, 4000000, 5333333, 6400000,
+		2666667, 4266667, 0, 0
+	};
+
+	const uint32* table = NULL;
+	switch (platform) {
+		case INTEL_LEGACY_HPLL_I965GM:
+			table = i965gmVco;
+			break;
+		case INTEL_LEGACY_HPLL_G33:
+			table = g33Vco;
+			break;
+		case INTEL_LEGACY_HPLL_GM45:
+			table = gm45Vco;
+			break;
+		default:
+			return false;
+	}
+
+	if (table[selector] == 0)
+		return false;
+
+	*_vcoKHz = table[selector];
+	return true;
+}
+
+
 static inline bool
 intel_i915gm_cdclk(uint16 gcfgc, uint32* _clockKHz)
 {

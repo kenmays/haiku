@@ -812,6 +812,21 @@ intel_get_edid_info(void* info, size_t size, uint32* _version)
 static int32_t
 intel_get_backlight_register(bool period)
 {
+	if (gInfo->shared_info->pch_info == INTEL_PCH_APL) {
+		// Apollo Lake uses the BXT controller selected by the VBT. Controller
+		// 1 requires the utility-pin PWM route; controller 0 is the primary.
+		if (gInfo->shared_info->backlight_controller == 0) {
+			if (period)
+				return PCH_SOUTH_BLC_PWM_PERIOD;
+			return PCH_SOUTH_BLC_PWM_DUTY_CYCLE;
+		}
+		if (gInfo->shared_info->backlight_controller == 1) {
+			if (period)
+				return BXT_BLC_PWM_PERIOD2;
+			return BXT_BLC_PWM_DUTY_CYCLE2;
+		}
+		return -1;
+	}
 	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
 		if (period)
 			return PCH_SOUTH_BLC_PWM_PERIOD;
@@ -1077,6 +1092,8 @@ intel_set_brightness(float brightness)
 
 	int32_t periodRegister = intel_get_backlight_register(true);
 	int32_t dutyRegister = intel_get_backlight_register(false);
+	if (periodRegister < 0 || dutyRegister < 0)
+		return B_NOT_SUPPORTED;
 	bool activeLow = false;
 	const bool vlvBacklight = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
 		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV);
@@ -1098,16 +1115,27 @@ intel_set_brightness(float brightness)
 		// 16-bit period field, but retain the firmware-programmed period as
 		// the source of truth; this path never changes the controller period.
 		uint32_t expectedPeriod;
-		if (!intel_cnp_backlight_pwm_period(gInfo->shared_info->hraw_clock,
-				gInfo->shared_info->backlight_pwm_frequency,
-				&expectedPeriod)) {
+		bool periodValid = gInfo->shared_info->pch_info == INTEL_PCH_APL
+			? intel_bxt_backlight_pwm_period(
+				gInfo->shared_info->backlight_pwm_frequency, &expectedPeriod)
+			: intel_cnp_backlight_pwm_period(gInfo->shared_info->hraw_clock,
+				gInfo->shared_info->backlight_pwm_frequency, &expectedPeriod);
+		if (!periodValid) {
 			return B_NOT_SUPPORTED;
 		}
 
 		// The controller must already be enabled by firmware or a
 		// platform-specific initialization path. Updating duty while disabled
 		// does not turn the controller on.
-		uint32_t control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
+		uint32_t controlRegister = gInfo->shared_info->pch_info == INTEL_PCH_APL
+			&& gInfo->shared_info->backlight_controller == 1
+			? BXT_BLC_PWM_CONTROL2 : PCH_SOUTH_BLC_PWM_CONTROL;
+		if (gInfo->shared_info->pch_info == INTEL_PCH_APL
+			&& gInfo->shared_info->backlight_controller == 1
+			&& !intel_bxt_util_pin_pwm_route_valid(read32(UTIL_PIN_CTL))) {
+			return B_NOT_SUPPORTED;
+		}
+		uint32_t control = read32(controlRegister);
 		if ((control & BLM_BXT_PWM_ENABLE) == 0)
 			return B_NOT_SUPPORTED;
 		activeLow = intel_backlight_pwm_active_low(control, BLM_BXT_PWM_POLARITY);
@@ -1235,6 +1263,8 @@ intel_get_brightness(float* brightness)
 	uint32_t period;
 	int32_t periodRegister = intel_get_backlight_register(true);
 	int32_t dutyRegister = intel_get_backlight_register(false);
+	if (periodRegister < 0 || dutyRegister < 0)
+		return B_NOT_SUPPORTED;
 	bool activeLow = false;
 	const bool vlvBacklight = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
 		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV);

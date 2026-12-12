@@ -14,7 +14,8 @@
 enum intel_legacy_hpll_platform {
 	INTEL_LEGACY_HPLL_I965GM,
 	INTEL_LEGACY_HPLL_G33,
-	INTEL_LEGACY_HPLL_GM45
+	INTEL_LEGACY_HPLL_GM45,
+	INTEL_LEGACY_HPLL_G45
 };
 
 
@@ -37,6 +38,10 @@ intel_legacy_hpll_vco(uint8 selector, intel_legacy_hpll_platform platform,
 		3200000, 4000000, 5333333, 6400000,
 		2666667, 4266667, 0, 0
 	};
+	static const uint32 g45Vco[] = {
+		3200000, 4000000, 5333333, 4800000,
+		0, 0, 0, 0
+	};
 
 	const uint32* table = NULL;
 	switch (platform) {
@@ -48,6 +53,9 @@ intel_legacy_hpll_vco(uint8 selector, intel_legacy_hpll_platform platform,
 			break;
 		case INTEL_LEGACY_HPLL_GM45:
 			table = gm45Vco;
+			break;
+		case INTEL_LEGACY_HPLL_G45:
+			table = g45Vco;
 			break;
 		default:
 			return false;

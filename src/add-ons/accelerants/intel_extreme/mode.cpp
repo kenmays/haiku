@@ -845,9 +845,34 @@ intel_backlight_minimum_duty(uint32_t period)
 
 
 /*
- * Validate the VBT PWM frequency against the clock/increment variants used
- * by Lynx Point/Wildcat Point and Sunrise Point. The active firmware period
- * remains authoritative; we report candidate periods but never reprogram it.
+ * Read the firmware-selected PWM increment. These are read-only checks:
+ * changing either chicken register after firmware setup can alter the
+ * programmed backlight frequency and is deliberately outside this path.
+ */
+static status_t
+intel_get_legacy_pch_pwm_increment(bool* alternate)
+{
+	if (alternate == NULL)
+		return B_BAD_VALUE;
+
+	switch (gInfo->shared_info->pch_info) {
+		case INTEL_PCH_LPT:
+			*alternate = (read32(INTEL_SOUTH_CHICKEN2)
+				& INTEL_LPT_PWM_GRANULARITY) != 0;
+			return B_OK;
+		case INTEL_PCH_SPT:
+			*alternate = (read32(INTEL_SOUTH_CHICKEN1)
+				& INTEL_SPT_PWM_GRANULARITY) != 0;
+			return B_OK;
+		default:
+			return B_NOT_SUPPORTED;
+	}
+}
+
+
+/*
+ * Validate the VBT PWM frequency against the clock and increment selected
+ * by firmware. The active period remains authoritative and is never changed.
  */
 static status_t
 intel_validate_legacy_pch_pwm_period(uint32_t activePeriod)
@@ -855,38 +880,39 @@ intel_validate_legacy_pch_pwm_period(uint32_t activePeriod)
 	if (activePeriod == 0)
 		return B_NOT_SUPPORTED;
 
-	uint32_t defaultPeriod = 0;
-	uint32_t alternatePeriod = 0;
-	bool defaultValid = false;
-	bool alternateValid = false;
+	bool alternate = false;
+	status_t status = intel_get_legacy_pch_pwm_increment(&alternate);
+	if (status != B_OK)
+		return status;
+
+	uint32_t expectedPeriod = 0;
 	uint32_t frequency = gInfo->shared_info->backlight_pwm_frequency;
+	bool valid = false;
 
 	switch (gInfo->shared_info->pch_info) {
 		case INTEL_PCH_LPT:
-			defaultValid = intel_lpt_backlight_pwm_period(
+			valid = intel_lpt_backlight_pwm_period(
 				gInfo->shared_info->backlight_pch_high_performance,
-				frequency, false, &defaultPeriod);
-			alternateValid = intel_lpt_backlight_pwm_period(
-				gInfo->shared_info->backlight_pch_high_performance,
-				frequency, true, &alternatePeriod);
+				frequency, alternate, &expectedPeriod);
 			break;
 		case INTEL_PCH_SPT:
-			defaultValid = intel_spt_backlight_pwm_period(frequency,
-				false, &defaultPeriod);
-			alternateValid = intel_spt_backlight_pwm_period(frequency,
-				true, &alternatePeriod);
+			valid = intel_spt_backlight_pwm_period(frequency,
+				alternate, &expectedPeriod);
 			break;
 		default:
-			return B_OK;
+			return B_NOT_SUPPORTED;
 	}
 
-	if (!defaultValid && !alternateValid)
+	if (!valid || expectedPeriod == 0)
 		return B_NOT_SUPPORTED;
 
-	TRACE("%s: PWM period active=%" B_PRIu32 " default=%" B_PRIu32
-		" alternate=%" B_PRIu32 "\n", __func__, activePeriod,
-		defaultValid ? defaultPeriod : 0,
-		alternateValid ? alternatePeriod : 0);
+	TRACE("%s: PWM period active=%" B_PRIu32 " expected=%" B_PRIu32
+		" increment=%s\\n", __func__, activePeriod, expectedPeriod,
+		alternate ? "alternate" : "default");
+
+	if (activePeriod != expectedPeriod)
+		return B_NOT_SUPPORTED;
+
 	return B_OK;
 }
 

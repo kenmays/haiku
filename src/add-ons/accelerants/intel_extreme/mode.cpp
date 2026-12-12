@@ -997,6 +997,35 @@ intel_validate_vlv_backlight_pwm_period(uint32_t activePeriod)
 }
 
 
+/*
+ * Read polarity from the register that owns it on each legacy controller.
+ * Pineview stores it in the low bit of BLC_PWM_CTL; Gen4 uses the companion
+ * BLC_PWM_CTL2 register; LPT/SPT use the PCH control register. Valley
+ * View/Cherryview have pipe-qualified control registers and are intentionally
+ * left unchanged until the active pipe is available in this API.
+ */
+static bool
+intel_legacy_backlight_active_low()
+{
+	const DeviceType& deviceType = gInfo->shared_info->device_type;
+
+	if (gInfo->shared_info->pch_info == INTEL_PCH_LPT
+		|| gInfo->shared_info->pch_info == INTEL_PCH_SPT) {
+		return (read32(BLC_PWM_PCH_CTL1) & BLM_PCH_POLARITY) != 0;
+	}
+
+	if (deviceType.InGroup(INTEL_GROUP_PIN)) {
+		return (read32(MCH_BLC_PWM_CTL) & BLM_POLARITY_PNV) != 0;
+	}
+
+	if (deviceType.Generation() == 4) {
+		return (read32(MCH_BLC_PWM_CTL2) & BLM_POLARITY_I965) != 0;
+	}
+
+	return false;
+}
+
+
 status_t
 intel_set_brightness(float brightness)
 {
@@ -1071,6 +1100,11 @@ intel_set_brightness(float brightness)
 		if (duty > period)
 			duty = period;
 
+		// LPT/SPT polarity is controlled by the PCH PWM control register.
+		// Convert only the duty count; preserve the active period.
+		if (intel_legacy_backlight_active_low())
+			duty = intel_backlight_pwm_duty(duty, period, true);
+
 		write32(intel_get_backlight_register(false), duty | (period << 16));
 	} else {
 		// On older devices there is a single register with both period and duty cycle
@@ -1124,6 +1158,11 @@ intel_set_brightness(float brightness)
 		}
 
 		duty = std::max(duty, intel_backlight_minimum_duty(period));
+		bool activeLow = intel_legacy_backlight_active_low();
+		if (activeLow && legacyMode)
+			return B_NOT_SUPPORTED;
+		if (activeLow)
+			duty = intel_backlight_pwm_duty(duty, period, true);
 		duty <<= shift;
 
 		write32(intel_get_backlight_register(false), (duty & mask) | (tmp & ~mask));
@@ -1215,6 +1254,10 @@ intel_get_brightness(float* brightness)
 			period >>= 1;
 			duty >>= 1;
 		}
+
+		activeLow = intel_legacy_backlight_active_low();
+		if (activeLow && legacyMode)
+			return B_NOT_SUPPORTED;
 	}
 
 	if (period == 0)
@@ -1225,8 +1268,8 @@ intel_get_brightness(float* brightness)
 	if (duty > period)
 		duty = period;
 
-	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP)
-		duty = intel_backlight_pwm_logical_duty(duty, period, activeLow);
+	if (activeLow)
+		duty = intel_backlight_pwm_logical_duty(duty, period, true);
 
 	*brightness = (float)duty / period;
 

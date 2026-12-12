@@ -1374,6 +1374,55 @@ intel_extreme_init(intel_info &info)
 				ERROR("%s: unable to decode legacy GCFGC 0x%04x; "
 					"keeping CDCLK unknown\n", __func__, gcfgc);
 			}
+		} else if (info.device_type.IsModel(INTEL_MODEL_965M)
+			|| info.device_type.IsModel(INTEL_MODEL_G33)
+			|| info.device_type.IsModel(INTEL_MODEL_G45)
+			|| info.device_type.IsModel(INTEL_MODEL_GM45)) {
+			// Gen4 HPLL VCO is exposed through the read-only MCHBAR mirror
+			// in the graphics MMIO BAR. Do not remap or enable host MCHBAR.
+			intel_legacy_hpll_platform platform;
+			if (info.device_type.IsModel(INTEL_MODEL_965M)) {
+				platform = INTEL_LEGACY_HPLL_I965GM;
+			} else if (info.device_type.IsModel(INTEL_MODEL_G33)) {
+				platform = INTEL_LEGACY_HPLL_G33;
+			} else if (info.device_type.IsModel(INTEL_MODEL_G45)) {
+				platform = INTEL_LEGACY_HPLL_G45;
+			} else {
+				platform = INTEL_LEGACY_HPLL_GM45;
+			}
+
+			// Generation 4 devices use BAR 0 for graphics MMIO. Account
+			// for a possible 64-bit BAR and validate the byte access.
+			uint64 mmioSize = info.pci->u.h0.base_register_sizes[0];
+			if ((info.pci->u.h0.base_register_flags[0] & PCI_address_type)
+					== PCI_address_type_64) {
+				mmioSize |= (uint64)info.pci->u.h0.base_register_sizes[1] << 32;
+			}
+
+			const uint32 hpllOffset = 0x10000
+				+ (info.device_type.IsMobile() ? 0xc0f : 0xc38);
+			if (info.registers != 0 && mmioSize >= (uint64)hpllOffset + 1) {
+				// HPLLVCO_MOBILE is byte-aligned at 0xc0f. Use an 8-bit
+				// volatile access for both register variants.
+				uint8 hpll = *(volatile uint8*)(info.registers + hpllOffset);
+				uint16 gcfgc = get_pci_config(info.pci, 0xf0, 2);
+				uint32 cdclk = 0;
+				if (intel_legacy_cdclk(hpll & 0x7, gcfgc, platform,
+						&cdclk)) {
+					info.shared_info->hw_cdclk = cdclk;
+					TRACE("%s: Gen4 HPLLVCO 0x%02x / GCFGC 0x%04x "
+						"select CDCLK %" B_PRIu32 " kHz\\n", __func__,
+						hpll, gcfgc, cdclk);
+				} else {
+					ERROR("%s: unable to decode Gen4 HPLLVCO 0x%02x / "
+						"GCFGC 0x%04x; keeping CDCLK unknown\\n",
+						__func__, hpll, gcfgc);
+				}
+			} else {
+				ERROR("%s: Gen4 graphics BAR is too small for the "
+					"MCHBAR HPLL mirror; keeping CDCLK unknown\\n",
+					__func__);
+			}
 		}
 	}
 

@@ -73,8 +73,9 @@ static inline bool
 intel_i9xx_backlight_pwm_period(uint32 clockHz, uint32 frequencyHz,
 	uint32* period)
 {
+	// Gen2/Gen3 period is stored in the 15-bit field [31:17].
 	return intel_backlight_pwm_period_scaled(clockHz, frequencyHz, 32,
-		0xffff, period);
+		0x7fff, period);
 }
 
 

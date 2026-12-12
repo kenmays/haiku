@@ -1299,7 +1299,10 @@ intel_extreme_init(intel_info &info)
 		}
 	}
 	if (hasPCH) {
-		if (info.device_type.Generation() == 5) {
+		if (info.shared_info->pch_info == INTEL_PCH_APL) {
+			// Apollo Lake/Broxton uses DDI links; it has no FDI link clock.
+			info.shared_info->fdi_link_frequency = 0;
+		} else if (info.device_type.Generation() == 5) {
 			info.shared_info->fdi_link_frequency = (read32(info, FDI_PLL_BIOS_0)
 				& FDI_PLL_FB_CLOCK_MASK) + 2;
 			info.shared_info->fdi_link_frequency *= 100;

@@ -1275,21 +1275,29 @@ intel_get_brightness(float* brightness)
 
 	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
 		uint32_t expectedPeriod;
-		if (!intel_cnp_backlight_pwm_period(gInfo->shared_info->hraw_clock,
-				gInfo->shared_info->backlight_pwm_frequency,
-				&expectedPeriod)) {
+		bool periodValid = gInfo->shared_info->pch_info == INTEL_PCH_APL
+			? intel_bxt_backlight_pwm_period(
+				gInfo->shared_info->backlight_pwm_frequency, &expectedPeriod)
+			: intel_cnp_backlight_pwm_period(gInfo->shared_info->hraw_clock,
+				gInfo->shared_info->backlight_pwm_frequency, &expectedPeriod);
+		if (!periodValid)
+			return B_NOT_SUPPORTED;
+
+		uint32_t controlRegister = gInfo->shared_info->pch_info == INTEL_PCH_APL
+			&& gInfo->shared_info->backlight_controller == 1
+			? BXT_BLC_PWM_CONTROL2 : PCH_SOUTH_BLC_PWM_CONTROL;
+		if (gInfo->shared_info->pch_info == INTEL_PCH_APL
+			&& gInfo->shared_info->backlight_controller == 1
+			&& !intel_bxt_util_pin_pwm_route_valid(read32(UTIL_PIN_CTL))) {
 			return B_NOT_SUPPORTED;
 		}
-
-		uint32_t control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
+		uint32_t control = read32(controlRegister);
 		if ((control & BLM_BXT_PWM_ENABLE) == 0)
 			return B_NOT_SUPPORTED;
 		activeLow = intel_backlight_pwm_active_low(control, BLM_BXT_PWM_POLARITY);
 
-		period = read32(periodRegister)
-			& BLM_BXT_PWM_VALUE_MASK;
-		duty = read32(dutyRegister)
-			& BLM_BXT_PWM_VALUE_MASK;
+		period = read32(periodRegister) & BLM_BXT_PWM_VALUE_MASK;
+		duty = read32(dutyRegister) & BLM_BXT_PWM_VALUE_MASK;
 		if (period == 0 || period != expectedPeriod) {
 			TRACE("%s: refusing brightness read: PWM period active=%" B_PRIu32
 				" expected=%" B_PRIu32 "\n", __func__, period, expectedPeriod);

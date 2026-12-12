@@ -305,4 +305,29 @@ intel_gm45_cdclk(uint32 hpllVcoKHz, uint16 gcfgc, uint32* _clockKHz)
 }
 
 
+static inline bool
+intel_legacy_cdclk(uint8 hpllSelector, uint16 gcfgc,
+	intel_legacy_hpll_platform platform, uint32* _clockKHz)
+{
+	if (_clockKHz == NULL || gcfgc == 0xffff)
+		return false;
+
+	uint32 vcoKHz = 0;
+	if (!intel_legacy_hpll_vco(hpllSelector, platform, &vcoKHz))
+		return false;
+
+	switch (platform) {
+		case INTEL_LEGACY_HPLL_I965GM:
+			return intel_i965gm_cdclk(vcoKHz, gcfgc, _clockKHz);
+		case INTEL_LEGACY_HPLL_G33:
+		case INTEL_LEGACY_HPLL_G45:
+			return intel_g33_cdclk(vcoKHz, gcfgc, _clockKHz);
+		case INTEL_LEGACY_HPLL_GM45:
+			return intel_gm45_cdclk(vcoKHz, gcfgc, _clockKHz);
+		default:
+			return false;
+	}
+}
+
+
 #endif /* INTEL_LEGACY_CDCLK_H */

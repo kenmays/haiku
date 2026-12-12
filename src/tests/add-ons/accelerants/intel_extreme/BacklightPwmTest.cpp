@@ -31,6 +31,35 @@ main()
 	uint32 hrawClock = 0;
 
 	uint32 legacyCdclk = 0;
+	CHECK("i830 uses fixed 133.333 MHz display clock",
+		intel_i830_cdclk(&legacyCdclk) && legacyCdclk == 133333);
+	CHECK("i965GM decodes 3.2 GHz HPLL with divisor 16",
+		intel_i965gm_cdclk(3200000, 1 << 8, &legacyCdclk)
+			&& legacyCdclk == 200000);
+	CHECK("i965GM decodes 4 GHz HPLL with divisor 12",
+		intel_i965gm_cdclk(4000000, 2 << 8, &legacyCdclk)
+			&& legacyCdclk == 333333);
+	CHECK("i965GM rejects an invalid divisor selector",
+		!intel_i965gm_cdclk(3200000, 0, &legacyCdclk));
+	CHECK("i965GM rejects an unsupported HPLL VCO",
+		!intel_i965gm_cdclk(4800000, 1 << 8, &legacyCdclk));
+	CHECK("G33 decodes 3.2 GHz HPLL selector zero",
+		intel_g33_cdclk(3200000, 0, &legacyCdclk)
+			&& legacyCdclk == 266667);
+	CHECK("G33 decodes 4 GHz HPLL selector five",
+		intel_g33_cdclk(4000000, 5 << 4, &legacyCdclk)
+			&& legacyCdclk == 200000);
+	CHECK("G33 rejects unsupported selector six",
+		!intel_g33_cdclk(3200000, 6 << 4, &legacyCdclk));
+	CHECK("GM45 decodes 4 GHz HPLL low selector",
+		intel_gm45_cdclk(4000000, 0, &legacyCdclk)
+			&& legacyCdclk == 222222);
+	CHECK("GM45 decodes 4 GHz HPLL high selector",
+		intel_gm45_cdclk(4000000, 1 << 12, &legacyCdclk)
+			&& legacyCdclk == 333333);
+	CHECK("GM45 rejects unsupported HPLL VCO",
+		!intel_gm45_cdclk(4800000, 0, &legacyCdclk));
+
 	CHECK("915GM low-frequency strap selects 133.333 MHz",
 		intel_i915gm_cdclk(1 << 7, &legacyCdclk)
 			&& legacyCdclk == 133333);

@@ -81,6 +81,10 @@ main()
 		intel_bxt_util_pin_pwm_route_valid(
 			INTEL_BXT_UTIL_PIN_ENABLE | INTEL_BXT_UTIL_PIN_MODE_PWM
 				| (1UL << 29)));
+	CHECK("BXT utility pin polarity does not alter PWM route validation",
+		intel_bxt_util_pin_pwm_route_valid(
+			INTEL_BXT_UTIL_PIN_ENABLE | INTEL_BXT_UTIL_PIN_MODE_PWM
+				| (1UL << 22)));
 	CHECK("BXT utility pin rejects a disabled route",
 		!intel_bxt_util_pin_pwm_route_valid(
 			INTEL_BXT_UTIL_PIN_MODE_PWM));

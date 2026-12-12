@@ -68,6 +68,11 @@ main()
 	CHECK("VLV mux-set uses raw clock and increment 128",
 		intel_vlv_backlight_pwm_period(false, true, 24000000, 1000, &period)
 			&& period == 188);
+	CHECK("VLV mux-set rejects an unknown raw clock",
+		!intel_vlv_backlight_pwm_period(false, true, 0, 1000, &period));
+	CHECK("CHV mux-set uses detected raw clock and increment 128",
+		intel_vlv_backlight_pwm_period(true, true, 19200000, 1000, &period)
+			&& period == 150);
 	CHECK("period calculation rounds to nearest count",
 		intel_backlight_pwm_period(1001, 2, 1000, &period)
 			&& period == 501);

@@ -1699,10 +1699,17 @@ struct intel_brightness_legacy {
 #define PCH_BLC_PWM_CTL2				(0x8250 | REGS_NORTH_SHARED) // Linux BLC_PWM_CPU_CTL2
 #define PCH_BLC_PWM_CTL					(0x8254 | REGS_NORTH_SHARED) // Linux BLC_PWM_CPU_CTL
 
+// Gen4 PWM polarity/combination control. The period and duty remain in
+// MCH_BLC_PWM_CTL; this companion register carries the polarity bit.
+#define MCH_BLC_PWM_CTL2				(0x1250 | REGS_NORTH_PIPE_AND_PORT)
+#define BLM_POLARITY_I965				(1UL << 28)
+#define BLM_POLARITY_PNV				(1UL << 0)
+
 // Kaby Lake/Sunrisepoint
 #define BLC_PWM_PCH_CTL1				(0x8250 | REGS_SOUTH_SHARED) // PCH PWM enable/override
 #define BLM_PCH_PWM_ENABLE				(1UL << 31)
 #define BLM_PCH_OVERRIDE_ENABLE			(1UL << 30)
+#define BLM_PCH_POLARITY				(1UL << 29)
 #define BLC_PWM_PCH_CTL2				(0x8254 | REGS_SOUTH_SHARED) // Duty Cycle and Period
 
 // Haswell/Lynx Point CPU-side PWM registers (Linux BLC_PWM_CPU_CTL2/CTL).

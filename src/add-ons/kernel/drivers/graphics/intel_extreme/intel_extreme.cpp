@@ -1514,10 +1514,10 @@ intel_extreme_init(intel_info &info)
 				read32(info, BXT_CDCLK_CTL), &cdclk)) {
 			info.shared_info->hw_cdclk = cdclk;
 			TRACE("%s: BXT DE PLL selects CDCLK %" B_PRIu32
-				" kHz\\n", __func__, cdclk);
+				" kHz\n", __func__, cdclk);
 		} else {
 			ERROR("%s: unable to decode BXT DE PLL/CDCLK state; "
-				"keeping CDCLK unknown\\n", __func__);
+				"keeping CDCLK unknown\n", __func__);
 		}
 	} else if (info.device_type.InGroup(INTEL_GROUP_BDW)) {
 		uint32 lcpll = read32(info, LCPLL_CTL);

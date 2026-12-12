@@ -1283,6 +1283,7 @@ intel_extreme_init(intel_info &info)
 	// Keep unknown clocks explicit; some pre-PCH platforms require a
 	// platform-specific clock source rather than PCH_RAWCLK_FREQ.
 	info.shared_info->hraw_clock = 0;
+	info.shared_info->hw_cdclk = 0;
 	if (info.device_type.InGroup(INTEL_GROUP_VLV)
 		|| info.device_type.InGroup(INTEL_GROUP_CHV)) {
 		uint32 hrawClock = 0;
@@ -1319,6 +1320,17 @@ intel_extreme_init(intel_info &info)
 			info.shared_info->hraw_clock);
 	} else {
 		info.shared_info->fdi_link_frequency = 0;
+
+		// These discrete Gen3 desktop platforms have fixed display core
+		// clocks. Mobile variants and the other pre-PCH generations select
+		// clocks from chipset straps/HPLL state and remain unknown until
+		// their platform-specific configuration path is implemented.
+		if (info.device_type.IsModel(INTEL_MODEL_915)) {
+			info.shared_info->hw_cdclk = 333333;
+		} else if (info.device_type.IsModel(INTEL_MODEL_945)
+			|| info.device_type.IsModel(INTEL_MODEL_G33)) {
+			info.shared_info->hw_cdclk = 400000;
+		}
 	}
 
 	if (info.device_type.InGroup(INTEL_GROUP_BDW)) {

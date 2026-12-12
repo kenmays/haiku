@@ -65,6 +65,23 @@ intel_backlight_pwm_duty(uint32 logicalDuty, uint32 period, bool activeLow)
 }
 
 
+/*
+ * Select the one enabled controller when a platform exposes independent
+ * per-pipe PWM blocks. Ambiguous (both enabled or both disabled) state must
+ * not silently fall back to pipe A.
+ */
+static inline bool
+intel_backlight_select_enabled_pipe(bool pipeAEnabled, bool pipeBEnabled,
+	uint32* pipe)
+{
+	if (pipe == NULL || pipeAEnabled == pipeBEnabled)
+		return false;
+
+	*pipe = pipeAEnabled ? 0 : 1;
+	return true;
+}
+
+
 /* Convert a hardware compare count back to logical brightness space. */
 static inline uint32
 intel_backlight_pwm_logical_duty(uint32 hardwareDuty, uint32 period,

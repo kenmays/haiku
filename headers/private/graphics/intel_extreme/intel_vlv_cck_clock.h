@@ -39,6 +39,9 @@ intel_vlv_cck_hraw_clock(uint32 fuseValue, uint32 clockControlValue,
 	if (_clockHz == NULL)
 		return false;
 
+	if (fuseValue == 0xffffffff || clockControlValue == 0xffffffff)
+		return false;
+
 	const uint32 hpllSelector = fuseValue
 		& INTEL_VLV_CCK_FUSE_HPLL_FREQ_MASK;
 	const uint32 divider = clockControlValue

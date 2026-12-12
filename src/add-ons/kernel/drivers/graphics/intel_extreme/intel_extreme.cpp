@@ -866,30 +866,29 @@ intel_vlv_cck_read_locked(intel_info& info, uint32 address, uint32* _value)
 	if (_value == NULL)
 		return B_BAD_VALUE;
 
-	bool idle = false;
-	for (uint32 i = 0; i < 100; i++) {
-		if ((read32(info, requestRegister) & 1) == 0) {
-			idle = true;
-			break;
-		}
-		snooze(50);
+	// Do not sleep after issuing a mailbox request. The doorbell transaction
+	// is a short MMIO protocol operation protected by sideband_lock; sleeping
+	// here would unnecessarily suspend the only thread responsible for
+	// observing completion and could leave the mailbox busy across a context
+	// switch. Use bounded, monotonic-time polling instead.
+	const bigtime_t idleDeadline = system_time() + 5000;
+	while ((read32(info, requestRegister) & 1) != 0) {
+		if (system_time() >= idleDeadline)
+			return B_TIMED_OUT;
 	}
-	if (!idle)
-		return B_TIMED_OUT;
-
+	
 	write32(info, addressRegister, address);
 	write32(info, dataRegister, 0);
 	write32(info, requestRegister, request);
 
-	for (uint32 i = 0; i < 200; i++) {
-		if ((read32(info, requestRegister) & 1) == 0) {
-			*_value = read32(info, dataRegister);
-			return B_OK;
-		}
-		snooze(50);
+	const bigtime_t completionDeadline = system_time() + 10000;
+	while ((read32(info, requestRegister) & 1) != 0) {
+		if (system_time() >= completionDeadline)
+			return B_TIMED_OUT;
 	}
 
-	return B_TIMED_OUT;
+	*_value = read32(info, dataRegister);
+	return B_OK;
 }
 
 

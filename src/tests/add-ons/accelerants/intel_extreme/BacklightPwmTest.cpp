@@ -49,6 +49,12 @@ main()
 		intel_i865_cdclk(&i865Clock) && i865Clock == 266667);
 	CHECK("i865G clock decoder rejects null output",
 		!intel_i865_cdclk(NULL));
+	CHECK("i845G uses fixed 200 MHz display clock",
+		intel_i845_cdclk(&legacyCdclk) && legacyCdclk == 200000);
+	CHECK("i965G uses fixed 400 MHz display clock",
+		intel_i965g_cdclk(&legacyCdclk) && legacyCdclk == 400000);
+	CHECK("fixed legacy clock decoders reject null output",
+		!intel_i845_cdclk(NULL) && !intel_i965g_cdclk(NULL));
 	uint32 legacyVco = 0;
 	CHECK("G45 HPLL selector three is 4.8 GHz",
 		intel_legacy_hpll_vco(3, INTEL_LEGACY_HPLL_G45, &legacyVco)

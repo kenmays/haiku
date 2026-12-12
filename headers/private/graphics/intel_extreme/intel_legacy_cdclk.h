@@ -327,6 +327,51 @@ intel_gm45_cdclk(uint32 hpllVcoKHz, uint16 gcfgc, uint32* _clockKHz)
 }
 
 
+/*
+ * Broxton/Apollo Lake display-core clock readout. The DE PLL has a fixed
+ * 19.2 MHz reference. When it is disabled, CDCLK bypasses the PLL at
+ * 19.2 MHz. When enabled, require the lock bit and decode the CD2X divider.
+ * Return kHz; reserved divider encodings fail closed.
+ */
+static inline bool
+intel_bxt_cdclk(uint32 pllEnable, uint32 pllControl, uint32 cdclkControl,
+	uint32* _clockKHz)
+{
+	if (_clockKHz == NULL)
+		return false;
+
+	const uint32 kReferenceKHz = 19200;
+	const uint32 kPllEnable = 1UL << 31;
+	const uint32 kPllLock = 1UL << 30;
+	const uint32 kRatioMask = 0xff;
+	const uint32 kDividerMask = 3UL << 22;
+
+	if ((pllEnable & kPllEnable) == 0) {
+		*_clockKHz = kReferenceKHz;
+		return true;
+	}
+	if ((pllEnable & kPllLock) == 0)
+		return false;
+
+	uint32 ratio = pllControl & kRatioMask;
+	if (ratio == 0)
+		return false;
+
+	uint32 divider;
+	switch (cdclkControl & kDividerMask) {
+		case 0: divider = 2; break;
+		case 1UL << 22: divider = 3; break;
+		case 2UL << 22: divider = 4; break;
+		case 3UL << 22: divider = 8; break;
+		default: return false;
+	}
+
+	uint32 vcoKHz = ratio * kReferenceKHz;
+	*_clockKHz = (vcoKHz + divider / 2) / divider;
+	return true;
+}
+
+
 static inline bool
 intel_legacy_mchbar_enabled(uint32 mchbarConfig, uint32 enableMask = 1)
 {

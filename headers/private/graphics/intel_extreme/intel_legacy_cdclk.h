@@ -328,9 +328,51 @@ intel_gm45_cdclk(uint32 hpllVcoKHz, uint16 gcfgc, uint32* _clockKHz)
 
 
 static inline bool
-intel_legacy_mchbar_enabled(uint32 mchbarConfig)
+intel_legacy_mchbar_enabled(uint32 mchbarConfig, uint32 enableMask = 1)
 {
-	return mchbarConfig != 0xffffffff && (mchbarConfig & 1) != 0;
+	return mchbarConfig != 0xffffffff && enableMask != 0
+		&& (mchbarConfig & enableMask) != 0;
+}
+
+
+/*
+ * Decode the Gen3+ HRAWCLK strap. The register reports the FSB strap;
+ * HRAWCLK is one quarter of that frequency. Return Hz and reject reserved
+ * selectors rather than silently substituting a default clock.
+ */
+static inline bool
+intel_i9xx_hrawclk(uint32 clkcfg, bool mobile, uint32* _clockHz)
+{
+	if (_clockHz == NULL || clkcfg == 0xffffffff)
+		return false;
+
+	uint32 selector = clkcfg & 0x7;
+	uint32 clockHz;
+	if (mobile) {
+		switch (selector) {
+			case 0: clockHz = 100000000; break;
+			case 1: clockHz = 133333000; break;
+			case 3: clockHz = 166667000; break;
+			case 2: clockHz = 200000000; break;
+			case 6: clockHz = 266667000; break;
+			case 7: clockHz = 333333000; break;
+			default: return false;
+		}
+	} else {
+		switch (selector) {
+			case 5: clockHz = 100000000; break;
+			case 1: clockHz = 133333000; break;
+			case 3: clockHz = 166667000; break;
+			case 2: clockHz = 200000000; break;
+			case 0: clockHz = 266667000; break;
+			case 4: clockHz = 333333000; break;
+			case 6: clockHz = 400000000; break;
+			default: return false;
+		}
+	}
+
+	*_clockHz = clockHz;
+	return true;
 }
 
 

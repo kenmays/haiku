@@ -1322,8 +1322,8 @@ intel_extreme_init(intel_info &info)
 	} else {
 		info.shared_info->fdi_link_frequency = 0;
 
-		// Discrete Gen3 desktop clocks are fixed. Mobile 915/945 and
-		// Pineview select their display core clock through GCFGC.
+		// i830 has a fixed display clock. Discrete Gen3 desktop clocks are
+		// fixed; mobile 915/945 and Pineview select clocks through GCFGC.
 		if (info.device_type.InGroup(INTEL_GROUP_83x)) {
 			uint32 cdclk = 0;
 			if (intel_i830_cdclk(&cdclk))

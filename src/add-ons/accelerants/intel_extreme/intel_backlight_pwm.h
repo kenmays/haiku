@@ -51,6 +51,31 @@ intel_backlight_pwm_period(uint32 clockHz, uint32 frequencyHz,
 }
 
 
+/*
+ * Convert a logical brightness count to the hardware compare count when the
+ * PWM output polarity is active-low. Keep brightness policy (minimum level)
+ * in logical space; apply inversion only at the hardware boundary.
+ */
+static inline uint32
+intel_backlight_pwm_duty(uint32 logicalDuty, uint32 period, bool activeLow)
+{
+	if (logicalDuty > period)
+		logicalDuty = period;
+	return activeLow ? period - logicalDuty : logicalDuty;
+}
+
+
+/* Convert a hardware compare count back to logical brightness space. */
+static inline uint32
+intel_backlight_pwm_logical_duty(uint32 hardwareDuty, uint32 period,
+	bool activeLow)
+{
+	if (hardwareDuty > period)
+		hardwareDuty = period;
+	return activeLow ? period - hardwareDuty : hardwareDuty;
+}
+
+
 /* BXT uses a fixed 19.2 MHz PWM clock and an increment-one field. */
 static inline bool
 intel_bxt_backlight_pwm_period(uint32 frequencyHz, uint32* period)

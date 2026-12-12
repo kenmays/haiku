@@ -1339,6 +1339,11 @@ intel_extreme_init(intel_info &info)
 				ERROR("%s: unable to decode i85x HPLLCC 0x%04x; "
 					"keeping CDCLK unknown\n", __func__, hpllcc);
 			}
+		} else if (info.pci->device_id == 0x2562) {
+			// Linux i915 identifies i845G CDCLK as a fixed 200 MHz.
+			uint32 cdclk = 0;
+			if (intel_i845_cdclk(&cdclk))
+				info.shared_info->hw_cdclk = cdclk;
 		} else if (info.pci->device_id == 0x2572) {
 			uint32 cdclk = 0;
 			if (intel_i865_cdclk(&cdclk))
@@ -1351,6 +1356,11 @@ intel_extreme_init(intel_info &info)
 			info.shared_info->hw_cdclk = 333333;
 		} else if (info.device_type.IsModel(INTEL_MODEL_945)) {
 			info.shared_info->hw_cdclk = 400000;
+		} else if (info.device_type.IsModel(INTEL_MODEL_965)) {
+			// i965G desktop uses a fixed 400 MHz display core clock.
+			uint32 cdclk = 0;
+			if (intel_i965g_cdclk(&cdclk))
+				info.shared_info->hw_cdclk = cdclk;
 		} else if (info.device_type.IsModel(INTEL_MODEL_915M)
 			|| info.device_type.IsModel(INTEL_MODEL_945M)
 			|| info.device_type.InGroup(INTEL_GROUP_PIN)) {

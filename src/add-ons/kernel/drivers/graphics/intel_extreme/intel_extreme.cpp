@@ -1307,9 +1307,12 @@ intel_extreme_init(intel_info &info)
 			info.shared_info->fdi_link_frequency = 2700;
 		}
 		if (info.shared_info->pch_info >= INTEL_PCH_CNP
+			&& info.shared_info->pch_info != INTEL_PCH_APL
 			&& info.shared_info->pch_info <= INTEL_PCH_ADP) {
 			// Cannon Lake through Alder Lake select a 24 MHz or 19.2 MHz
-			// display raw clock using the SFUSE strap.
+			// display raw clock using the SFUSE strap. Apollo Lake is BXT
+			// and uses its separate 19.2 MHz PWM clock model; retain its
+			// firmware-programmed RAWCLK_FREQ value below.
 			info.shared_info->hraw_clock
 				= (read32(info, SFUSE_STRAP) & SFUSE_STRAP_RAW_FREQUENCY)
 					? 24000000 : 19200000;

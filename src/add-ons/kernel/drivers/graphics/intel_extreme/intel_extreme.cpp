@@ -28,6 +28,7 @@
 #include "driver.h"
 #include "power.h"
 #include "intel_vlv_cck_clock.h"
+#include "intel_legacy_cdclk.h"
 #include "utility.h"
 
 
@@ -1330,6 +1331,29 @@ intel_extreme_init(intel_info &info)
 		} else if (info.device_type.IsModel(INTEL_MODEL_945)
 			|| info.device_type.IsModel(INTEL_MODEL_G33)) {
 			info.shared_info->hw_cdclk = 400000;
+		} else if (info.device_type.IsModel(INTEL_MODEL_915M)
+			|| info.device_type.IsModel(INTEL_MODEL_945M)
+			|| info.device_type.InGroup(INTEL_GROUP_PIN)) {
+			// GCFGC is a read-only platform strap at PCI config offset F0.
+			// Do not infer a clock from an unknown/all-ones config response.
+			uint16 gcfgc = get_pci_config(info.pci, 0xf0, 2);
+			uint32 cdclk = 0;
+			bool validClock = false;
+			if (info.device_type.IsModel(INTEL_MODEL_915M)) {
+				validClock = intel_i915gm_cdclk(gcfgc, &cdclk);
+			} else if (info.device_type.IsModel(INTEL_MODEL_945M)) {
+				validClock = intel_i945gm_cdclk(gcfgc, &cdclk);
+			} else {
+				validClock = intel_pineview_cdclk(gcfgc, &cdclk);
+			}
+			if (validClock) {
+				info.shared_info->hw_cdclk = cdclk;
+				TRACE("%s: legacy GCFGC 0x%04x selects CDCLK %" B_PRIu32
+					" kHz\\n", __func__, gcfgc, cdclk);
+			} else {
+				ERROR("%s: unable to decode legacy GCFGC 0x%04x; "
+					"keeping CDCLK unknown\\n", __func__, gcfgc);
+			}
 		}
 	}
 

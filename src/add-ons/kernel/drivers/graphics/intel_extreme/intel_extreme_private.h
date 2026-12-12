@@ -48,6 +48,7 @@ struct intel_info {
 	// Keep GGTT backing pinned whenever device teardown cannot prove quiescence.
 	bool			aperture_pinned;
 	sem_id			graphics_allocation_lock;
+	sem_id			sideband_lock;
 	intel_graphics_allocation* graphics_allocations;
 
 	addr_t			registers;

@@ -968,6 +968,43 @@ intel_validate_legacy_backlight_pwm_period(uint32_t activePeriod)
 
 
 /*
+ * VLV/CHV expose independent PWM controllers for pipes A and B. Select the
+ * only enabled controller; if firmware left both enabled or both disabled,
+ * do not guess which panel controller owns the backlight.
+ */
+static status_t
+intel_get_vlv_backlight_registers(int32_t* periodRegister,
+	int32_t* dutyRegister, bool* activeLow)
+{
+	if (periodRegister == NULL || dutyRegister == NULL || activeLow == NULL)
+		return B_BAD_VALUE;
+
+	uint32 controlA = read32(VLV_BLC_PWM_CTL2_A);
+	uint32 controlB = read32(VLV_BLC_PWM_CTL2_B);
+	uint32 pipe;
+	if (!intel_backlight_select_enabled_pipe(
+			(controlA & BLM_PWM_ENABLE) != 0,
+			(controlB & BLM_PWM_ENABLE) != 0, &pipe)) {
+		TRACE("%s: no unique enabled VLV/CHV PWM pipe (A=%08" B_PRIx32
+			" B=%08" B_PRIx32 ")\n", __func__, controlA, controlB);
+		return B_NOT_SUPPORTED;
+	}
+
+	if (pipe == 0) {
+		*periodRegister = VLV_BLC_PWM_CTL_A;
+		*dutyRegister = VLV_BLC_PWM_CTL_A;
+		*activeLow = (controlA & BLM_POLARITY_I965) != 0;
+	} else {
+		*periodRegister = VLV_BLC_PWM_CTL_B;
+		*dutyRegister = VLV_BLC_PWM_CTL_B;
+		*activeLow = (controlB & BLM_POLARITY_I965) != 0;
+	}
+
+	return B_OK;
+}
+
+
+/*
  * VLV/CHV select either the S0ix reference clock or the display raw clock
  * through CBR1_VLV. The S0ix source is fixed; raw-clock mode uses the
  * CCK-derived HRAWCLK and fails closed if that clock is unavailable.
@@ -1009,9 +1046,14 @@ intel_legacy_backlight_active_low()
 {
 	const DeviceType& deviceType = gInfo->shared_info->device_type;
 
-	if (gInfo->shared_info->pch_info > INTEL_PCH_NONE
-		&& gInfo->shared_info->pch_info < INTEL_PCH_CNP) {
+	if (gInfo->shared_info->pch_info == INTEL_PCH_LPT
+		|| gInfo->shared_info->pch_info == INTEL_PCH_SPT) {
 		return (read32(BLC_PWM_PCH_CTL1) & BLM_PCH_POLARITY) != 0;
+	}
+
+	if (gInfo->shared_info->pch_info == INTEL_PCH_IBX
+		|| gInfo->shared_info->pch_info == INTEL_PCH_CPT) {
+		return (read32(PCH_BLC_PWM_CTL2) & BLM_POLARITY_I965) != 0;
 	}
 
 	if (deviceType.InGroup(INTEL_GROUP_PIN)) {
@@ -1036,6 +1078,16 @@ intel_set_brightness(float brightness)
 	// integer conversion used for the hardware duty-cycle value.
 	if (!(brightness >= 0 && brightness <= 1))
 		return B_BAD_VALUE;
+
+	int32_t periodRegister = periodRegister;
+	int32_t dutyRegister = dutyRegister;
+	bool activeLow = false;
+	const bool vlvBacklight = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV);
+	if (vlvBacklight && intel_get_vlv_backlight_registers(&periodRegister,
+			dutyRegister, &activeLow) != B_OK) {
+		return B_NOT_SUPPORTED;
+	}
 
 	// The "duty cycle" is a proportion of the period (0 = backlight off,
 	// period = maximum brightness).
@@ -1062,8 +1114,9 @@ intel_set_brightness(float brightness)
 		uint32_t control = read32(PCH_SOUTH_BLC_PWM_CONTROL);
 		if ((control & BLM_BXT_PWM_ENABLE) == 0)
 			return B_NOT_SUPPORTED;
+		activeLow = (control & BLM_BXT_PWM_POLARITY) != 0;
 
-		uint32_t period = read32(intel_get_backlight_register(true))
+		uint32_t period = read32(periodRegister)
 			& BLM_BXT_PWM_VALUE_MASK;
 		if (period == 0 || period != expectedPeriod) {
 			TRACE("%s: refusing brightness update: PWM period active=%" B_PRIu32
@@ -1077,9 +1130,9 @@ intel_set_brightness(float brightness)
 		uint32_t duty = intel_backlight_pwm_duty(logicalDuty, period,
 			(control & BLM_BXT_PWM_POLARITY) != 0);
 
-		write32(intel_get_backlight_register(false), duty);
+		write32(dutyRegister, duty);
 	} else if (gInfo->shared_info->pch_info >= INTEL_PCH_LPT) {
-		uint32_t period = read32(intel_get_backlight_register(true)) >> 16;
+		uint32_t period = read32(periodRegister) >> 16;
 		if (intel_validate_legacy_pch_pwm_period(period) != B_OK)
 			return B_NOT_SUPPORTED;
 
@@ -1102,13 +1155,14 @@ intel_set_brightness(float brightness)
 
 		// LPT/SPT polarity is controlled by the PCH PWM control register.
 		// Convert only the duty count; preserve the active period.
-		if (intel_legacy_backlight_active_low())
+		activeLow = intel_legacy_backlight_active_low();
+		if (activeLow)
 			duty = intel_backlight_pwm_duty(duty, period, true);
 
-		write32(intel_get_backlight_register(false), duty | (period << 16));
+		write32(dutyRegister, duty | (period << 16));
 	} else {
 		// On older devices there is a single register with both period and duty cycle
-		uint32 tmp = read32(intel_get_backlight_register(true));
+		uint32 tmp = read32(periodRegister);
 		bool legacyMode = false;
 		if (gInfo->shared_info->device_type.Generation() == 2
 			|| gInfo->shared_info->device_type.IsModel(INTEL_MODEL_915M)
@@ -1158,14 +1212,15 @@ intel_set_brightness(float brightness)
 		}
 
 		duty = std::max(duty, intel_backlight_minimum_duty(period));
-		bool activeLow = intel_legacy_backlight_active_low();
+		if (!vlvBacklight)
+			activeLow = intel_legacy_backlight_active_low();
 		if (activeLow && legacyMode)
 			return B_NOT_SUPPORTED;
 		if (activeLow)
 			duty = intel_backlight_pwm_duty(duty, period, true);
 		duty <<= shift;
 
-		write32(intel_get_backlight_register(false), (duty & mask) | (tmp & ~mask));
+		write32(dutyRegister, (duty & mask) | (tmp & ~mask));
 	}
 
 	return B_OK;
@@ -1182,7 +1237,15 @@ intel_get_brightness(float* brightness)
 
 	uint32_t duty;
 	uint32_t period;
+	int32_t periodRegister = periodRegister;
+	int32_t dutyRegister = dutyRegister;
 	bool activeLow = false;
+	const bool vlvBacklight = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV);
+	if (vlvBacklight && intel_get_vlv_backlight_registers(&periodRegister,
+			dutyRegister, &activeLow) != B_OK) {
+		return B_NOT_SUPPORTED;
+	}
 
 	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
 		uint32_t expectedPeriod;
@@ -1197,9 +1260,9 @@ intel_get_brightness(float* brightness)
 			return B_NOT_SUPPORTED;
 		activeLow = (control & BLM_BXT_PWM_POLARITY) != 0;
 
-		period = read32(intel_get_backlight_register(true))
+		period = read32(periodRegister)
 			& BLM_BXT_PWM_VALUE_MASK;
-		duty = read32(intel_get_backlight_register(false))
+		duty = read32(dutyRegister)
 			& BLM_BXT_PWM_VALUE_MASK;
 		if (period == 0 || period != expectedPeriod) {
 			TRACE("%s: refusing brightness read: PWM period active=%" B_PRIu32
@@ -1207,7 +1270,7 @@ intel_get_brightness(float* brightness)
 			return B_NOT_SUPPORTED;
 		}
 	} else {
-		uint32 tmp = read32(intel_get_backlight_register(true));
+		uint32 tmp = read32(periodRegister);
 		bool legacyMode = false;
 		if (gInfo->shared_info->device_type.Generation() == 2
 			|| gInfo->shared_info->device_type.IsModel(INTEL_MODEL_915M)
@@ -1237,14 +1300,14 @@ intel_get_brightness(float* brightness)
 				&& (pchCtl1 & BLM_PCH_OVERRIDE_ENABLE) == 0
 				&& (cpuCtl2 & BLM_PWM_ENABLE) != 0;
 			duty = cpuMode ? read32(PCH_BLC_PWM_CTL) & 0xffff
-				: read32(intel_get_backlight_register(false)) & 0xffff;
+				: read32(dutyRegister) & 0xffff;
 			// In the firmware-selected CPU-PWM mode, polarity belongs to
 			// CPU_CTL2. Once PCH override is active, it belongs to PCH_CTL1.
 			activeLow = cpuMode
 				? (cpuCtl2 & BLM_POLARITY_I965) != 0
 				: (pchCtl1 & BLM_PCH_POLARITY) != 0;
 		} else
-			duty = read32(intel_get_backlight_register(false)) & 0xffff;
+			duty = read32(dutyRegister) & 0xffff;
 		if (legacyMode) {
 			period *= 0xff;
 
@@ -1260,7 +1323,7 @@ intel_get_brightness(float* brightness)
 			duty >>= 1;
 		}
 
-		if (gInfo->shared_info->pch_info != INTEL_PCH_LPT)
+		if (!vlvBacklight && gInfo->shared_info->pch_info != INTEL_PCH_LPT)
 			activeLow = intel_legacy_backlight_active_low();
 		if (activeLow && legacyMode)
 			return B_NOT_SUPPORTED;

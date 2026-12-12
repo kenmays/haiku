@@ -1547,6 +1547,8 @@ struct intel_brightness_legacy {
 #define INTEL_SPT_PWM_GRANULARITY		(1UL << 0)
 #define INTEL_SOUTH_CHICKEN2				(0xc2004 | REGS_SOUTH_SHARED)
 #define INTEL_LPT_PWM_GRANULARITY		(1UL << 5)
+#define INTEL_CBR1_VLV						(0x70400 | REGS_SOUTH_SHARED)
+#define INTEL_CBR_PWM_CLOCK_MUX_SELECT	(1UL << 30)
 #define RAWCLK_FREQ_MASK					0x3ff
 
 // PLL registers

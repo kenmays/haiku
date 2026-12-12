@@ -62,6 +62,45 @@ intel_legacy_hpll_vco(uint8 selector, intel_legacy_hpll_platform platform,
 
 
 static inline bool
+intel_i85x_cdclk(uint16 hpllcc, uint8 revision, uint32* _clockKHz)
+{
+	if (_clockKHz == NULL || hpllcc == 0xffff)
+		return false;
+
+	// 852GM/852GMV revision 1 parts support only the 133 MHz clock.
+	if (revision == 1) {
+		*_clockKHz = 133333;
+		return true;
+	}
+
+	uint32 clockKHz;
+	switch (hpllcc & 0x7) {
+		case 0: // 133/200
+		case 1: // 100/200
+		case 4: // 133/200 alternate
+			clockKHz = 200000;
+			break;
+		case 2: // 100/133
+			clockKHz = 133333;
+			break;
+		case 3: // 133/266
+		case 5: // 133/266 alternate
+		case 6: // 166/266
+			clockKHz = 266667;
+			break;
+		case 7: // 166/250
+			clockKHz = 250000;
+			break;
+		default:
+			return false;
+	}
+
+	*_clockKHz = clockKHz;
+	return true;
+}
+
+
+static inline bool
 intel_i915gm_cdclk(uint16 gcfgc, uint32* _clockKHz)
 {
 	if (_clockKHz == NULL || gcfgc == 0xffff)

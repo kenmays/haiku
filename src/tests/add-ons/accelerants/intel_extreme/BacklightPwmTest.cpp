@@ -49,12 +49,12 @@ main()
 		intel_i865_cdclk(&i865Clock) && i865Clock == 266667);
 	CHECK("i865G clock decoder rejects null output",
 		!intel_i865_cdclk(NULL));
+	uint32 legacyVco = 0;
 	CHECK("G45 HPLL selector three is 4.8 GHz",
 		intel_legacy_hpll_vco(3, INTEL_LEGACY_HPLL_G45, &legacyVco)
 			&& legacyVco == 4800000);
 	CHECK("G45 rejects reserved HPLL selector",
 		!intel_legacy_hpll_vco(4, INTEL_LEGACY_HPLL_G45, &legacyVco));
-	uint32 legacyVco = 0;
 	CHECK("i965GM HPLL selector zero is 3.2 GHz",
 		intel_legacy_hpll_vco(0, INTEL_LEGACY_HPLL_I965GM, &legacyVco)
 			&& legacyVco == 3200000);

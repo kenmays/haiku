@@ -1339,6 +1339,10 @@ intel_extreme_init(intel_info &info)
 				ERROR("%s: unable to decode i85x HPLLCC 0x%04x; "
 					"keeping CDCLK unknown\n", __func__, hpllcc);
 			}
+		} else if (info.pci->device_id == 0x2572) {
+			uint32 cdclk = 0;
+			if (intel_i865_cdclk(&cdclk))
+				info.shared_info->hw_cdclk = cdclk;
 		} else if (info.pci->device_id == 0x3577) {
 			uint32 cdclk = 0;
 			if (intel_i830_cdclk(&cdclk))

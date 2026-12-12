@@ -373,6 +373,18 @@ intel_set_display_mode(display_mode* mode)
 	if (mode == NULL)
 		return B_BAD_VALUE;
 
+	// Apollo Lake/Broxton uses per-port DDI PLLs and PHY sequencing. The
+	// generic Port::SetDisplayMode() path below still computes and programs
+	// legacy pipe DPLLs; allowing APL through it can select an invalid clock
+	// configuration. Keep modesetting disabled until the BXT port-PLL,
+	// DDI-PHY, and link-training path is implemented.
+	if (gInfo != NULL && gInfo->shared_info != NULL
+		&& gInfo->shared_info->pch_info == INTEL_PCH_APL) {
+		ERROR("%s: Apollo Lake modesetting is not supported by the legacy "
+			"PLL path\\n", __func__);
+		return B_NOT_SUPPORTED;
+	}
+
 	TRACE("%s(%" B_PRIu16 "x%" B_PRIu16 ", virtual: %" B_PRIu16 "x%" B_PRIu16 ")\n", __func__,
 		mode->timing.h_display, mode->timing.v_display, mode->virtual_width, mode->virtual_height);
 

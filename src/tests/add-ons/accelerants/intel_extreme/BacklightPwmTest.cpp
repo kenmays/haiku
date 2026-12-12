@@ -7,6 +7,7 @@
 
 #include "intel_backlight_pwm.h"
 #include "intel_vlv_cck_clock.h"
+#include "intel_legacy_cdclk.h"
 
 #include <stdio.h>
 
@@ -28,6 +29,53 @@ main()
 {
 	uint32 period = 0;
 	uint32 hrawClock = 0;
+
+	uint32 legacyCdclk = 0;
+	CHECK("915GM low-frequency strap selects 133.333 MHz",
+		intel_i915gm_cdclk(1 << 7, &legacyCdclk)
+			&& legacyCdclk == 133333);
+	CHECK("915GM high display-clock strap selects 333.333 MHz",
+		intel_i915gm_cdclk(4 << 4, &legacyCdclk)
+			&& legacyCdclk == 333333);
+	CHECK("915GM normal strap selects 190 MHz",
+		intel_i915gm_cdclk(0, &legacyCdclk) && legacyCdclk == 190000);
+	CHECK("945GM low-frequency strap selects 133.333 MHz",
+		intel_i945gm_cdclk(1 << 7, &legacyCdclk)
+			&& legacyCdclk == 133333);
+	CHECK("945GM high display-clock strap selects 320 MHz",
+		intel_i945gm_cdclk(4 << 4, &legacyCdclk)
+			&& legacyCdclk == 320000);
+	CHECK("945GM normal strap selects 200 MHz",
+		intel_i945gm_cdclk(0, &legacyCdclk) && legacyCdclk == 200000);
+	CHECK("Pineview strap selects 266.667 MHz",
+		intel_pineview_cdclk(0 << 4, &legacyCdclk)
+			&& legacyCdclk == 266667);
+	CHECK("Pineview strap selects 333.333 MHz",
+		intel_pineview_cdclk(1 << 4, &legacyCdclk)
+			&& legacyCdclk == 333333);
+	CHECK("Pineview strap selects 444.444 MHz",
+		intel_pineview_cdclk(2 << 4, &legacyCdclk)
+			&& legacyCdclk == 444444);
+	CHECK("Pineview strap selects 200 MHz",
+		intel_pineview_cdclk(5 << 4, &legacyCdclk)
+			&& legacyCdclk == 200000);
+	CHECK("Pineview strap selects 133.333 MHz",
+		intel_pineview_cdclk(6 << 4, &legacyCdclk)
+			&& legacyCdclk == 133333);
+	CHECK("Pineview strap selects 166.667 MHz",
+		intel_pineview_cdclk(7 << 4, &legacyCdclk)
+			&& legacyCdclk == 166667);
+	CHECK("Pineview reserved strap is rejected",
+		!intel_pineview_cdclk(3 << 4, &legacyCdclk));
+	CHECK("legacy CDCLK decoder rejects all-ones PCI response",
+		!intel_i945gm_cdclk(0xffff, &legacyCdclk));
+	CHECK("legacy CDCLK failure leaves output unchanged",
+		(legacyCdclk = 1234,
+			!intel_pineview_cdclk(3 << 4, &legacyCdclk)
+				&& legacyCdclk == 1234));
+	CHECK("legacy CDCLK decoder rejects null output",
+		!intel_i915gm_cdclk(0, NULL));
+
 
 	CHECK("VLV CCK HRAW clock decodes 800 MHz HPLL at 200 MHz",
 		intel_vlv_cck_hraw_clock(0, 7 | (7 << 8), &hrawClock)

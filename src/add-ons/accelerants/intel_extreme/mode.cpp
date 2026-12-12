@@ -1123,7 +1123,7 @@ intel_set_brightness(float brightness)
 		logicalDuty = std::max(logicalDuty,
 			intel_backlight_minimum_duty(period));
 		uint32_t duty = intel_backlight_pwm_duty(logicalDuty, period,
-			intel_backlight_pwm_active_low(control, BLM_BXT_PWM_POLARITY));
+			activeLow);
 
 		write32(dutyRegister, duty);
 	} else if (gInfo->shared_info->pch_info >= INTEL_PCH_LPT) {

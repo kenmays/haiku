@@ -93,6 +93,12 @@ main()
 			&& bxtHdmiPll.m1 == 2 && bxtHdmiPll.n == 1
 			&& bxtHdmiPll.vco_khz == 6682500
 			&& bxtHdmiPll.dot_khz == 148500);
+	CHECK("BXT HDMI 25.175 MHz computes the fractional clock exactly",
+		intel_bxt_hdmi_pll_parameters_for_dot_clock(25175, &bxtHdmiPll)
+			&& bxtHdmiPll.p1 == 4 && bxtHdmiPll.p2 == 12
+			&& bxtHdmiPll.vco_khz == 6042000
+			&& bxtHdmiPll.dot_khz == 25175
+			&& bxtHdmiPll.error_ppm == 0);
 	CHECK("BXT HDMI 594 MHz selects the maximum supported dot clock",
 		intel_bxt_hdmi_pll_parameters_for_dot_clock(594000, &bxtHdmiPll)
 			&& bxtHdmiPll.p1 == 2 && bxtHdmiPll.p2 == 1

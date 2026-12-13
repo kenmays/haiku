@@ -70,6 +70,23 @@ main()
 	CHECK("BXT rejects a null PLL parameter result",
 		!intel_bxt_dp_pll_parameters_for_link_rate(162000, NULL));
 
+	CHECK("BXT DP preset validates all derived fields",
+		intel_bxt_dp_pll_parameters_for_link_rate(162000, &bxtPll)
+			&& intel_bxt_dp_pll_parameters_are_valid(162000, &bxtPll));
+	CHECK("BXT DP preset validator rejects a mismatched VCO",
+		(bxtPll.vco_khz++, 
+			!intel_bxt_dp_pll_parameters_are_valid(162000, &bxtPll)));
+	CHECK("BXT DP preset validator rejects a fractional-enable mismatch",
+		(intel_bxt_dp_pll_parameters_for_link_rate(162000, &bxtPll),
+			bxtPll.m2_fraction_enabled = false,
+			!intel_bxt_dp_pll_parameters_are_valid(162000, &bxtPll)));
+	CHECK("BXT DP preset validator rejects a wrong lane-stagger value",
+		(intel_bxt_dp_pll_parameters_for_link_rate(270000, &bxtPll),
+			bxtPll.lane_stagger = 0x18,
+			!intel_bxt_dp_pll_parameters_are_valid(270000, &bxtPll)));
+	CHECK("BXT DP preset validator rejects a null parameter record",
+		!intel_bxt_dp_pll_parameters_are_valid(162000, NULL));
+
 	CHECK("active-high PWM preserves logical duty",
 		intel_backlight_pwm_duty(25, 100, false) == 25);
 	CHECK("active-low PWM inverts logical duty",

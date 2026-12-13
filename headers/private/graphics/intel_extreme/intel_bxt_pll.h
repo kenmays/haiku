@@ -123,7 +123,7 @@ struct intel_bxt_hdmi_pll_parameters {
 	uint32 p2;
 	uint32 m1;
 	uint32 n;
-	uint32 m2;
+	uint32 m2; // 22-bit fixed-point value, as consumed by BXT PLL logic.
 	uint32 vco_khz;
 	uint32 dot_khz;
 	uint32 error_ppm;

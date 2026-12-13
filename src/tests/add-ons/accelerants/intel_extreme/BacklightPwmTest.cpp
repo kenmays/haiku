@@ -297,7 +297,6 @@ main()
 		intel_legacy_mchbar_enabled(1 << 28, 1 << 28));
 	CHECK("i915G MCHBAR rejects clear DEVEN bit 28",
 		!intel_legacy_mchbar_enabled(0, 1 << 28));
-	uint32 hrawClock = 0;
 	CHECK("mobile FSB400 strap gives 100 MHz HRAWCLK",
 		intel_i9xx_hrawclk(0, true, &hrawClock)
 			&& hrawClock == 100000000);

@@ -27,6 +27,56 @@ struct intel_bxt_dp_pll_parameters {
 
 
 static inline bool
+intel_bxt_dp_pll_parameters_are_valid(uint32 linkRateKHz,
+	const intel_bxt_dp_pll_parameters* parameters)
+{
+	if (parameters == NULL || linkRateKHz == 0
+		|| parameters->n != 1
+		|| parameters->p1 < 2 || parameters->p1 > 4
+		|| parameters->p2 == 0
+		|| parameters->m2_integer == 0
+		|| parameters->m2_fraction >= (1UL << 22)
+		|| parameters->m2_fraction_enabled
+			!= (parameters->m2_fraction != 0))
+		return false;
+
+	uint64 expectedVco = linkRateKHz * 5 * parameters->p1
+		* parameters->p2;
+	if (parameters->vco_khz != expectedVco
+		|| expectedVco < 4800000 || expectedVco > 6700000)
+		return false;
+
+	if (expectedVco >= 6200000) {
+		if (parameters->proportional_coefficient != 4
+			|| parameters->integral_coefficient != 9
+			|| parameters->gain_control != 3
+			|| parameters->target_count != 8)
+			return false;
+	} else if ((expectedVco > 5400000 && expectedVco < 6200000)
+		|| (expectedVco >= 4800000 && expectedVco < 5400000)) {
+		if (parameters->proportional_coefficient != 5
+			|| parameters->integral_coefficient != 11
+			|| parameters->gain_control != 3
+			|| parameters->target_count != 9)
+			return false;
+	} else if (expectedVco == 5400000) {
+		if (parameters->proportional_coefficient != 3
+			|| parameters->integral_coefficient != 8
+			|| parameters->gain_control != 1
+			|| parameters->target_count != 9)
+			return false;
+	} else
+		return false;
+
+	uint32 expectedLaneStagger = linkRateKHz > 270000 ? 0x18
+		: linkRateKHz > 135000 ? 0x0d
+		: linkRateKHz > 67000 ? 0x07
+		: linkRateKHz > 33000 ? 0x04 : 0x02;
+	return parameters->lane_stagger == expectedLaneStagger;
+}
+
+
+static inline bool
 intel_bxt_dp_pll_parameters_for_link_rate(uint32 linkRateKHz,
 	intel_bxt_dp_pll_parameters* _parameters)
 {
@@ -51,6 +101,10 @@ intel_bxt_dp_pll_parameters_for_link_rate(uint32 linkRateKHz,
 	for (uint32 i = 0; i < sizeof(linkRates) / sizeof(linkRates[0]); i++) {
 		if (linkRates[i] != linkRateKHz)
 			continue;
+
+		if (!intel_bxt_dp_pll_parameters_are_valid(linkRateKHz,
+				&presets[i]))
+			return false;
 
 		*_parameters = presets[i];
 		return true;

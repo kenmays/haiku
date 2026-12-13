@@ -116,4 +116,105 @@ intel_bxt_dp_pll_parameters_for_link_rate(uint32 linkRateKHz,
 }
 
 
+// Broxton HDMI/TMDS uses a searched fractional PLL configuration, not the
+// fixed DP/eDP link-rate presets above. All clock values are in kHz.
+struct intel_bxt_hdmi_pll_parameters {
+	uint32 p1;
+	uint32 p2;
+	uint32 m1;
+	uint32 n;
+	uint32 m2;
+	uint32 vco_khz;
+	uint32 dot_khz;
+	uint32 error_ppm;
+};
+
+
+static inline uint64
+intel_bxt_div_round_closest_u64(uint64 numerator, uint64 denominator)
+{
+	return (numerator + denominator / 2) / denominator;
+}
+
+
+static inline bool
+intel_bxt_hdmi_pll_parameters_for_dot_clock(uint32 targetKHz,
+	intel_bxt_hdmi_pll_parameters* _parameters)
+{
+	if (_parameters == NULL || targetKHz < 25000 || targetKHz > 594000)
+		return false;
+
+	// Match the BXT limits and search order in i915's intel_limits_bxt
+	// and chv_find_best_dpll(): 100 MHz refclk, N=1, M1=2,
+	// P1=2..4, P2=1..20, and a 22-bit fractional M2.
+	const uint32 refClockKHz = 100000;
+	const uint32 n = 1;
+	const uint32 m1 = 2;
+	const uint64 fractionalUnit = 1ULL << 22;
+	const uint64 minM2 = 2 * fractionalUnit;
+	const uint64 maxM2 = 255 * fractionalUnit;
+
+	intel_bxt_hdmi_pll_parameters best = {};
+	uint32 bestErrorPpm = 1000000;
+	bool found = false;
+
+	for (int32 p1 = 4; p1 >= 2; p1--) {
+		for (int32 p2 = 20; p2 >= 1;
+				p2 -= p2 > 10 ? 2 : 1) {
+			uint32 p = p1 * p2 * 5;
+			uint64 numerator = (uint64)targetKHz * p * fractionalUnit;
+			uint64 denominator = (uint64)refClockKHz * m1;
+			uint64 m2 = intel_bxt_div_round_closest_u64(numerator,
+				denominator);
+			if (m2 < minM2 || m2 > maxM2
+				|| m2 > 0x7fffffffULL / m1)
+				continue;
+
+			uint64 vco = intel_bxt_div_round_closest_u64(
+				(uint64)refClockKHz * m1 * m2, n * fractionalUnit);
+			uint32 dot = (uint32)intel_bxt_div_round_closest_u64(vco, p);
+			if (vco < 4800000 || vco > 6700000
+				|| dot < 25000 || dot > 594000)
+				continue;
+
+			uint32 difference = dot > targetKHz
+				? dot - targetKHz : targetKHz - dot;
+			uint32 errorPpm = (uint32)((uint64)difference * 1000000
+				/ targetKHz);
+
+			// i915 prefers a larger post-divider when its error is
+			// below 100 ppm; otherwise it requires a 10 ppm improvement.
+			uint32 selectedError = errorPpm;
+			bool better = false;
+			if (errorPpm < 100 && (!found || p > best.p1 * best.p2 * 5)) {
+				selectedError = 0;
+				better = true;
+			} else if (errorPpm + 10 < bestErrorPpm) {
+				better = true;
+			}
+
+			if (!better)
+				continue;
+
+			best.p1 = p1;
+			best.p2 = p2;
+			best.m1 = m1;
+			best.n = n;
+			best.m2 = (uint32)m2;
+			best.vco_khz = (uint32)vco;
+			best.dot_khz = dot;
+			best.error_ppm = errorPpm;
+			bestErrorPpm = selectedError;
+			found = true;
+		}
+	}
+
+	if (!found)
+		return false;
+
+	*_parameters = best;
+	return true;
+}
+
+
 #endif // INTEL_BXT_PLL_H

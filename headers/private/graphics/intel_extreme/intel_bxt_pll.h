@@ -33,17 +33,19 @@ intel_bxt_dp_pll_parameters_are_valid(uint32 linkRateKHz,
 	if (parameters == NULL || linkRateKHz == 0
 		|| parameters->n != 1
 		|| parameters->p1 < 2 || parameters->p1 > 4
-		|| parameters->p2 == 0
+		|| parameters->p2 < 1 || parameters->p2 > 2
 		|| parameters->m2_integer == 0
 		|| parameters->m2_fraction >= (1UL << 22)
 		|| parameters->m2_fraction_enabled
 			!= (parameters->m2_fraction != 0))
 		return false;
 
-	uint64 expectedVco = linkRateKHz * 5 * parameters->p1
+	// Bound p2 above before multiplying, then widen the calculation so an
+	// untrusted link rate cannot wrap the VCO check in 32-bit arithmetic.
+	uint64 expectedVco = (uint64)linkRateKHz * 5 * parameters->p1
 		* parameters->p2;
-	if (parameters->vco_khz != expectedVco
-		|| expectedVco < 4800000 || expectedVco > 6700000)
+	if (expectedVco < 4800000 || expectedVco > 6700000
+		|| parameters->vco_khz != expectedVco)
 		return false;
 
 	if (expectedVco >= 6200000) {

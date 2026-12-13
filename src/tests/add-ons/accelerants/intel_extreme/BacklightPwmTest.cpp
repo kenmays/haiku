@@ -86,6 +86,13 @@ main()
 			!intel_bxt_dp_pll_parameters_are_valid(270000, &bxtPll)));
 	CHECK("BXT DP preset validator rejects a null parameter record",
 		!intel_bxt_dp_pll_parameters_are_valid(162000, NULL));
+	CHECK("BXT DP preset validator rejects an out-of-range p2 divider",
+		(intel_bxt_dp_pll_parameters_for_link_rate(162000, &bxtPll),
+			bxtPll.p2 = 3,
+			!intel_bxt_dp_pll_parameters_are_valid(162000, &bxtPll)));
+	CHECK("BXT DP preset validator rejects a huge link rate without VCO wrap",
+		(intel_bxt_dp_pll_parameters_for_link_rate(162000, &bxtPll),
+			!intel_bxt_dp_pll_parameters_are_valid(0xffffffffUL, &bxtPll)));
 
 	CHECK("active-high PWM preserves logical duty",
 		intel_backlight_pwm_duty(25, 100, false) == 25);

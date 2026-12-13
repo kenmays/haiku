@@ -86,6 +86,27 @@ main()
 			!intel_bxt_dp_pll_parameters_are_valid(270000, &bxtPll)));
 	CHECK("BXT DP preset validator rejects a null parameter record",
 		!intel_bxt_dp_pll_parameters_are_valid(162000, NULL));
+	intel_bxt_hdmi_pll_parameters bxtHdmiPll;
+	CHECK("BXT HDMI 148.5 MHz selects a valid fractional PLL",
+		intel_bxt_hdmi_pll_parameters_for_dot_clock(148500, &bxtHdmiPll)
+			&& bxtHdmiPll.p1 == 3 && bxtHdmiPll.p2 == 3
+			&& bxtHdmiPll.m1 == 2 && bxtHdmiPll.n == 1
+			&& bxtHdmiPll.vco_khz == 6682500
+			&& bxtHdmiPll.dot_khz == 148500);
+	CHECK("BXT HDMI 594 MHz selects the maximum supported dot clock",
+		intel_bxt_hdmi_pll_parameters_for_dot_clock(594000, &bxtHdmiPll)
+			&& bxtHdmiPll.p1 == 2 && bxtHdmiPll.p2 == 1
+			&& bxtHdmiPll.dot_khz == 594000);
+	CHECK("BXT HDMI rejects dot clocks below the hardware search range",
+		!intel_bxt_hdmi_pll_parameters_for_dot_clock(24999, &bxtHdmiPll));
+	CHECK("BXT HDMI rejects dot clocks above the hardware search range",
+		!intel_bxt_hdmi_pll_parameters_for_dot_clock(594001, &bxtHdmiPll));
+	CHECK("BXT HDMI rejects a null PLL parameter result",
+		!intel_bxt_hdmi_pll_parameters_for_dot_clock(148500, NULL));
+	CHECK("BXT HDMI failure preserves the caller's previous result",
+		(bxtHdmiPll.dot_khz = 1234,
+			!intel_bxt_hdmi_pll_parameters_for_dot_clock(24999, &bxtHdmiPll)
+				&& bxtHdmiPll.dot_khz == 1234));
 	CHECK("BXT DP preset validator rejects an out-of-range p2 divider",
 		(intel_bxt_dp_pll_parameters_for_link_rate(162000, &bxtPll),
 			bxtPll.p2 = 3,

@@ -340,6 +340,69 @@ intel_bxt_port_pll_register_state_for_configuration(
 }
 
 
+// Raw register values supplied by the caller after resolving the BXT PHY/channel
+// and while the PLL power domain is held. This layer performs no MMIO.
+struct intel_bxt_port_pll_raw_register_state {
+	uint32 ebb0;
+	uint32 ebb4;
+	uint32 pll0;
+	uint32 pll1;
+	uint32 pll2;
+	uint32 pll3;
+	uint32 pll6;
+	uint32 pll8;
+	uint32 pll9;
+	uint32 pll10;
+	uint32 pcsdw12;
+};
+
+
+struct intel_bxt_port_pll_readback_status {
+	bool enabled;
+	bool locked;
+};
+
+
+// BXT PORT_PLL_ENABLE status and DPIO field masks, matching i915's
+// BXT register definitions. Reserved and unrelated bits are discarded.
+static inline bool
+intel_bxt_port_pll_readback_capture(
+	const intel_bxt_port_pll_raw_register_state* raw,
+	uint32 portPllControl, bool pllPowerDomainEnabled,
+	intel_bxt_port_pll_register_state* _state,
+	intel_bxt_port_pll_readback_status* _status)
+{
+	if (raw == NULL || _state == NULL || _status == NULL
+		|| !pllPowerDomainEnabled)
+		return false;
+
+	intel_bxt_port_pll_readback_status status = {
+		(portPllControl & (1UL << 31)) != 0,
+		(portPllControl & (1UL << 30)) != 0
+	};
+	if (!status.enabled)
+		return false;
+
+	intel_bxt_port_pll_register_state state = {};
+	state.ebb0 = raw->ebb0 & ((0x07UL << 13) | (0x1fUL << 8));
+	state.ebb4 = raw->ebb4 & (1UL << 13);
+	state.pll0 = raw->pll0 & 0xff;
+	state.pll1 = raw->pll1 & (0x0fUL << 8);
+	state.pll2 = raw->pll2 & 0x3fffff;
+	state.pll3 = raw->pll3 & (1UL << 16);
+	state.pll6 = raw->pll6 & (0x0fUL | (0x1fUL << 8)
+		| (0x07UL << 16));
+	state.pll8 = raw->pll8 & 0x3ff;
+	state.pll9 = raw->pll9 & (0x07UL << 1);
+	state.pll10 = raw->pll10 & ((1UL << 27) | (0x0fUL << 10));
+	state.pcsdw12 = raw->pcsdw12 & ((1UL << 6) | 0x1f);
+
+	*_state = state;
+	*_status = status;
+	return true;
+}
+
+
 // Bit assignments returned by the readback comparison helper.
 enum intel_bxt_port_pll_state_mismatch {
 	INTEL_BXT_PLL_STATE_MISMATCH_EBB0 = 1UL << 0,

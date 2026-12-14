@@ -34,7 +34,11 @@ intel_bxt_dp_pll_parameters_are_valid(uint32 linkRateKHz,
 		|| parameters->n != 1
 		|| parameters->p1 < 2 || parameters->p1 > 4
 		|| parameters->p2 < 1 || parameters->p2 > 2
-		|| parameters->m2_integer == 0
+		|| parameters->m2_integer == 0 || parameters->m2_integer > 255
+		|| parameters->n > 15
+		|| parameters->proportional_coefficient > 15
+		|| parameters->integral_coefficient > 31
+		|| parameters->gain_control > 7 || parameters->target_count > 1023
 		|| parameters->m2_fraction >= (1UL << 22)
 		|| parameters->m2_fraction_enabled
 			!= (parameters->m2_fraction != 0))

@@ -217,4 +217,101 @@ intel_bxt_hdmi_pll_parameters_for_dot_clock(uint32 targetKHz,
 }
 
 
+// Read-only port configuration shared by the future BXT modeset path.
+// Broxton has a dedicated port PLL for each of ports A, B and C.
+enum intel_bxt_port_pll_protocol {
+	INTEL_BXT_PORT_PLL_DP,
+	INTEL_BXT_PORT_PLL_HDMI
+};
+
+
+struct intel_bxt_port_pll_configuration {
+	uint32 port;
+	intel_bxt_port_pll_protocol protocol;
+	uint32 link_rate_khz;
+	uint32 requested_dot_khz;
+	intel_bxt_dp_pll_parameters dp;
+	intel_bxt_hdmi_pll_parameters hdmi;
+};
+
+
+static inline bool
+intel_bxt_port_pll_configuration_is_valid(
+	const intel_bxt_port_pll_configuration* configuration)
+{
+	if (configuration == NULL || configuration->port < 1
+		|| configuration->port > 3)
+		return false;
+
+	if (configuration->protocol == INTEL_BXT_PORT_PLL_DP) {
+		return configuration->link_rate_khz != 0
+			&& configuration->requested_dot_khz == 0
+			&& intel_bxt_dp_pll_parameters_are_valid(
+				configuration->link_rate_khz, &configuration->dp);
+	}
+
+	if (configuration->protocol == INTEL_BXT_PORT_PLL_HDMI) {
+		return configuration->link_rate_khz == 0
+			&& configuration->requested_dot_khz >= 25000
+			&& configuration->requested_dot_khz <= 594000
+			&& configuration->hdmi.dot_khz >= 25000
+			&& configuration->hdmi.dot_khz <= 594000
+			&& configuration->hdmi.p1 >= 2
+			&& configuration->hdmi.p1 <= 4
+			&& configuration->hdmi.p2 >= 1
+			&& configuration->hdmi.p2 <= 20
+			&& configuration->hdmi.m1 == 2
+			&& configuration->hdmi.n == 1
+			&& configuration->hdmi.m2 >= (2UL << 22)
+			&& configuration->hdmi.m2 <= (255UL << 22)
+			&& configuration->hdmi.vco_khz >= 4800000
+			&& configuration->hdmi.vco_khz <= 6700000;
+	}
+
+	return false;
+}
+
+
+static inline bool
+intel_bxt_port_pll_configuration_for_dp(uint32 port, uint32 linkRateKHz,
+	intel_bxt_port_pll_configuration* _configuration)
+{
+	if (_configuration == NULL || port < 1 || port > 3)
+		return false;
+
+	intel_bxt_port_pll_configuration configuration = {};
+	configuration.port = port;
+	configuration.protocol = INTEL_BXT_PORT_PLL_DP;
+	configuration.link_rate_khz = linkRateKHz;
+	if (!intel_bxt_dp_pll_parameters_for_link_rate(linkRateKHz,
+			&configuration.dp)
+		|| !intel_bxt_port_pll_configuration_is_valid(&configuration))
+		return false;
+
+	*_configuration = configuration;
+	return true;
+}
+
+
+static inline bool
+intel_bxt_port_pll_configuration_for_hdmi(uint32 port, uint32 dotClockKHz,
+	intel_bxt_port_pll_configuration* _configuration)
+{
+	if (_configuration == NULL || port < 1 || port > 3)
+		return false;
+
+	intel_bxt_port_pll_configuration configuration = {};
+	configuration.port = port;
+	configuration.protocol = INTEL_BXT_PORT_PLL_HDMI;
+	configuration.requested_dot_khz = dotClockKHz;
+	if (!intel_bxt_hdmi_pll_parameters_for_dot_clock(dotClockKHz,
+			&configuration.hdmi)
+		|| !intel_bxt_port_pll_configuration_is_valid(&configuration))
+		return false;
+
+	*_configuration = configuration;
+	return true;
+}
+
+
 #endif // INTEL_BXT_PLL_H

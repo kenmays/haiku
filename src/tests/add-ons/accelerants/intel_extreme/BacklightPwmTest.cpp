@@ -557,6 +557,41 @@ main()
 			!intel_backlight_pwm_period(0, 1000, 0xffff, &period)
 				&& period == 1234));
 
+	intel_bxt_port_pll_configuration bxtPortConfig;
+	intel_bxt_port_pll_register_state bxtRegisterState;
+	CHECK("BXT DP port configuration builds masked PLL register state",
+		intel_bxt_port_pll_configuration_for_dp(1, 162000, &bxtPortConfig)
+			&& intel_bxt_port_pll_register_state_for_configuration(
+				&bxtPortConfig, &bxtRegisterState)
+			&& bxtRegisterState.ebb0 == ((4UL << 13) | (2UL << 8))
+			&& bxtRegisterState.pll0 == 32
+			&& bxtRegisterState.pll1 == (1UL << 8)
+			&& bxtRegisterState.pll2 == 1677722
+			&& bxtRegisterState.pll3 == (1UL << 16));
+	CHECK("BXT DP register state encodes calibration and lane stagger",
+		bxtRegisterState.pll6 == (4UL | (9UL << 8) | (3UL << 16))
+			&& bxtRegisterState.pll8 == 8
+			&& bxtRegisterState.pll9 == (5UL << 1)
+			&& bxtRegisterState.pll10 == ((1UL << 27) | (15UL << 10))
+			&& bxtRegisterState.ebb4 == (1UL << 13)
+			&& bxtRegisterState.pcsdw12 == ((1UL << 6) | 0x0d));
+	CHECK("BXT HDMI port configuration builds fractional PLL state",
+		intel_bxt_port_pll_configuration_for_hdmi(2, 148500,
+			&bxtPortConfig)
+			&& intel_bxt_port_pll_register_state_for_configuration(
+				&bxtPortConfig, &bxtRegisterState)
+			&& bxtRegisterState.pll0 == (bxtPortConfig.hdmi.m2 >> 22)
+			&& bxtRegisterState.pll2
+				== (bxtPortConfig.hdmi.m2 & 0x3fffff)
+			&& bxtRegisterState.pll1 == (1UL << 8));
+	CHECK("BXT register-state builder rejects invalid configuration",
+		(bxtPortConfig.port = 0,
+			!intel_bxt_port_pll_register_state_for_configuration(
+				&bxtPortConfig, &bxtRegisterState)));
+	CHECK("BXT register-state builder rejects null output",
+		!intel_bxt_port_pll_register_state_for_configuration(
+			&bxtPortConfig, NULL));
+
 	if (sFailures != 0) {
 		printf("%ld Intel backlight PWM test(s) failed\n",
 			(long)sFailures);

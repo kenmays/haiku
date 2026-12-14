@@ -340,6 +340,63 @@ intel_bxt_port_pll_register_state_for_configuration(
 }
 
 
+// Bit assignments returned by the readback comparison helper.
+enum intel_bxt_port_pll_state_mismatch {
+	INTEL_BXT_PLL_STATE_MISMATCH_EBB0 = 1UL << 0,
+	INTEL_BXT_PLL_STATE_MISMATCH_EBB4 = 1UL << 1,
+	INTEL_BXT_PLL_STATE_MISMATCH_PLL0 = 1UL << 2,
+	INTEL_BXT_PLL_STATE_MISMATCH_PLL1 = 1UL << 3,
+	INTEL_BXT_PLL_STATE_MISMATCH_PLL2 = 1UL << 4,
+	INTEL_BXT_PLL_STATE_MISMATCH_PLL3 = 1UL << 5,
+	INTEL_BXT_PLL_STATE_MISMATCH_PLL6 = 1UL << 6,
+	INTEL_BXT_PLL_STATE_MISMATCH_PLL8 = 1UL << 7,
+	INTEL_BXT_PLL_STATE_MISMATCH_PLL9 = 1UL << 8,
+	INTEL_BXT_PLL_STATE_MISMATCH_PLL10 = 1UL << 9,
+	INTEL_BXT_PLL_STATE_MISMATCH_PCSDW12 = 1UL << 10
+};
+
+
+// Compare already-masked register fields. The caller is responsible for
+// reading registers only while the display power domain is accessible and
+// for masking each readback with the matching hardware field mask.
+static inline bool
+intel_bxt_port_pll_register_states_match(
+	const intel_bxt_port_pll_register_state* expected,
+	const intel_bxt_port_pll_register_state* actual,
+	uint32* _mismatches)
+{
+	if (expected == NULL || actual == NULL || _mismatches == NULL)
+		return false;
+
+	uint32 mismatches = 0;
+	if (expected->ebb0 != actual->ebb0)
+		mismatches |= INTEL_BXT_PLL_STATE_MISMATCH_EBB0;
+	if (expected->ebb4 != actual->ebb4)
+		mismatches |= INTEL_BXT_PLL_STATE_MISMATCH_EBB4;
+	if (expected->pll0 != actual->pll0)
+		mismatches |= INTEL_BXT_PLL_STATE_MISMATCH_PLL0;
+	if (expected->pll1 != actual->pll1)
+		mismatches |= INTEL_BXT_PLL_STATE_MISMATCH_PLL1;
+	if (expected->pll2 != actual->pll2)
+		mismatches |= INTEL_BXT_PLL_STATE_MISMATCH_PLL2;
+	if (expected->pll3 != actual->pll3)
+		mismatches |= INTEL_BXT_PLL_STATE_MISMATCH_PLL3;
+	if (expected->pll6 != actual->pll6)
+		mismatches |= INTEL_BXT_PLL_STATE_MISMATCH_PLL6;
+	if (expected->pll8 != actual->pll8)
+		mismatches |= INTEL_BXT_PLL_STATE_MISMATCH_PLL8;
+	if (expected->pll9 != actual->pll9)
+		mismatches |= INTEL_BXT_PLL_STATE_MISMATCH_PLL9;
+	if (expected->pll10 != actual->pll10)
+		mismatches |= INTEL_BXT_PLL_STATE_MISMATCH_PLL10;
+	if (expected->pcsdw12 != actual->pcsdw12)
+		mismatches |= INTEL_BXT_PLL_STATE_MISMATCH_PCSDW12;
+
+	*_mismatches = mismatches;
+	return mismatches == 0;
+}
+
+
 static inline bool
 intel_bxt_port_pll_configuration_is_valid(
 	const intel_bxt_port_pll_configuration* configuration)

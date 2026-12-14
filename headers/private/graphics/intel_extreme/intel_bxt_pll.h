@@ -340,6 +340,59 @@ intel_bxt_port_pll_register_state_for_configuration(
 }
 
 
+// DPIO topology differs between Broxton and Gemini Lake. Port values use
+// the configuration convention above: A=1, B=2, C=3.
+enum intel_bxt_dpio_phy {
+	INTEL_BXT_DPIO_PHY0 = 0,
+	INTEL_BXT_DPIO_PHY1 = 1,
+	INTEL_BXT_DPIO_PHY2 = 2
+};
+
+
+struct intel_bxt_port_phy_channel {
+	uint32 port;
+	intel_bxt_dpio_phy phy;
+	uint32 channel;
+	uint32 power_request_mask;
+	bool dual_channel_phy;
+};
+
+
+// BXT: PHY0 CH0=B, CH1=C; PHY1 CH0=A. GLK: one channel
+// per PHY, with B on PHY0, A on PHY1 and C on PHY2.
+static inline bool
+intel_bxt_port_phy_channel_for_port(bool geminiLake, uint32 port,
+	intel_bxt_port_phy_channel* _mapping)
+{
+	if (_mapping == NULL || port < 1 || port > 3)
+		return false;
+
+	intel_bxt_port_phy_channel mapping = {};
+	mapping.port = port;
+	if (!geminiLake) {
+		if (port == 1) {
+			mapping.phy = INTEL_BXT_DPIO_PHY1;
+			mapping.channel = 0;
+			mapping.power_request_mask = 1UL << 1;
+		} else {
+			mapping.phy = INTEL_BXT_DPIO_PHY0;
+			mapping.channel = port == 2 ? 0 : 1;
+			mapping.power_request_mask = 1UL << 0;
+			mapping.dual_channel_phy = true;
+		}
+	} else {
+		mapping.phy = port == 1 ? INTEL_BXT_DPIO_PHY1
+			: port == 2 ? INTEL_BXT_DPIO_PHY0 : INTEL_BXT_DPIO_PHY2;
+		mapping.channel = 0;
+		mapping.power_request_mask = port == 1 ? 1UL << 3
+			: port == 2 ? 1UL << 0 : 1UL << 1;
+	}
+
+	*_mapping = mapping;
+	return true;
+}
+
+
 // Raw register values supplied by the caller after resolving the BXT PHY/channel
 // and while the PLL power domain is held. This layer performs no MMIO.
 struct intel_bxt_port_pll_raw_register_state {

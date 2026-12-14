@@ -23,20 +23,31 @@ has_backlight_control()
 		return false;
 
 	const intel_shared_info& shared = *gInfo->shared_info;
-	if ((gInfo->head_mode & HEAD_MODE_LVDS_PANEL) != 0)
-		return true;
 
-	// DDI panel presence alone is not enough: the brightness callbacks below
-	// currently use the legacy/BXT register paths. Require a complete PWM VBT
-	// entry so a connector without usable panel PWM metadata is not advertised.
-	if (!shared.device_type.HasDDI() || !shared.got_vbt
-		|| !shared.backlight_config_valid || shared.backlight_pwm_frequency == 0
-		|| shared.backlight_control_method != INTEL_BACKLIGHT_CONTROL_DISPLAY_DDI
-		// BXT controller 1 is implemented only for Apollo Lake, where its
-		// utility-pin PWM route is checked at each brightness operation.
-		|| (shared.backlight_controller > 1
-			|| (shared.backlight_controller == 1
-				&& shared.pch_info != INTEL_PCH_APL)))
+	// Both the legacy LVDS and DDI PWM paths need a complete VBT PWM entry.
+	// In particular, do not expose brightness hooks just because LVDS was
+	// detected: a missing/truncated VBT block or zero frequency leaves the
+	// PWM period and minimum-brightness configuration untrustworthy.
+	if (!shared.got_vbt || !shared.backlight_config_valid
+		|| shared.backlight_pwm_frequency == 0
+		|| shared.backlight_control_method
+			!= INTEL_BACKLIGHT_CONTROL_DISPLAY_DDI)
+		return false;
+
+	// Controller 1 is the BXT secondary PWM block and is supported here only
+	// on Apollo Lake. All other platforms must use the primary controller.
+	if (shared.backlight_controller > 1
+		|| (shared.backlight_controller == 1
+			&& shared.pch_info != INTEL_PCH_APL))
+		return false;
+
+	// Legacy platforms identify their internal panel through LVDS port
+	// probing. DDI platforms instead identify eDP through the VBT child-device
+	// table. Do not infer a panel from the mobile SKU bit or panel timings.
+	if ((gInfo->head_mode & HEAD_MODE_LVDS_PANEL) != 0)
+		return shared.backlight_controller == 0;
+
+	if (!shared.device_type.HasDDI())
 		return false;
 
 	uint32 configCount = shared.device_config_count;

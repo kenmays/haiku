@@ -311,7 +311,7 @@ get_next_intel_extreme(int32* _cookie, pci_info &info, uint32 &type)
 		const intel_igp_platform_descriptor* platform
 			= intel_igp_platform_descriptor_for_device(info.device_id);
 		if (platform != NULL) {
-			ERROR("%s: PCI ID 0x%04x: %s (%s, %s), Linux %s family, "
+			ERROR("%s: PCI ID 0x%04x: %s (%s, %s), Linux %s family metadata: "
 				"%u-bit DMA, display=%s; Haiku initialization=%s\n",
 				__func__, info.device_id, platform->platform_name,
 				platform->graphics_ip, platform->generation_name,

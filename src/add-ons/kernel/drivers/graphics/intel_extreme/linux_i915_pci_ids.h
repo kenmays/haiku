@@ -4,16 +4,14 @@
  *
  * Intel integrated graphics PCI ID recognition catalogue.
  *
- * Covers Gen2 legacy i810/i815 parts and the Gen2-Gen11 IGP IDs listed by
- * upstream Linux i915. Newer entries are retained as a superset for future
- * generation support; discrete-only products are not Haiku IGP profiles.
+ * Covers Intel integrated graphics from Gen2 legacy i810/i815 through
+ * Xe2-LPG (Lunar Lake), using the upstream Linux i915 and xe PCI ID tables.
+ * Discrete-only products are intentionally excluded from this IGP catalogue.
  *
- * Imported from Linux:
+ * Reference sources in upstream Linux:
  *   drivers/gpu/drm/i915/i915_pci.c
+ *   drivers/gpu/drm/xe/xe_pci.c
  *   include/drm/intel/pciids.h
- * Linux source blob IDs (master at import time):
- *   i915_pci.c: 84a7dc6ab5dba9a345c0b928596ecb0956488c27
- *   pciids.h:   32c88a690ad822929f10b841332e2205e3c4cfa1
  *
  * This catalogue is for identification and diagnostics only. Membership
  * does not assert that Haiku has a matching chipset profile or supports
@@ -307,6 +305,10 @@ static const intel_igp_pci_id kIntelIgpPciIds[] = {
 	{0x5a5c, "cnl_info"},
 	{0x5a84, "bxt_info"},
 	{0x5a85, "bxt_info"},
+	// Lunar Lake integrated graphics (Xe2-LPG).
+	{0x6420, "lnl_info"},
+	{0x64a0, "lnl_info"},
+	{0x64b0, "lnl_info"},
 	{0x7121, "i810_legacy"},
 	{0x7123, "i810_legacy"},
 	{0x7125, "i810_legacy"},

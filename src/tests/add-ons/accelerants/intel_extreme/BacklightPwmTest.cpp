@@ -126,6 +126,14 @@ main()
 		!intel_bxt_port_pll_configuration_for_dp(1, 123456, &bxtPortPll));
 	CHECK("BXT port PLL rejects null configuration output",
 		!intel_bxt_port_pll_configuration_for_hdmi(1, 148500, NULL));
+	CHECK("BXT port PLL validator rejects unsupported odd HDMI divider",
+		(intel_bxt_port_pll_configuration_for_hdmi(2, 148500, &bxtPortPll),
+			bxtPortPll.hdmi.p2 = 11,
+			!intel_bxt_port_pll_configuration_is_valid(&bxtPortPll)));
+	CHECK("BXT port PLL validator rejects a mismatched HDMI error value",
+		(intel_bxt_port_pll_configuration_for_hdmi(2, 148500, &bxtPortPll),
+			bxtPortPll.hdmi.error_ppm++,
+			!intel_bxt_port_pll_configuration_is_valid(&bxtPortPll)));
 	CHECK("BXT port PLL validator rejects HDMI VCO corruption",
 		(intel_bxt_port_pll_configuration_for_hdmi(2, 148500, &bxtPortPll),
 			bxtPortPll.hdmi.vco_khz++,

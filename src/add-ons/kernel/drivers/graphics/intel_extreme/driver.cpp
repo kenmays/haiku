@@ -10,7 +10,7 @@
 #include "driver.h"
 #include "device.h"
 #include "lock.h"
-#include "intel_igp_pci_ids.h"
+#include "linux_i915_pci_ids.h"
 
 #include <stdlib.h>
 #include <stdio.h>

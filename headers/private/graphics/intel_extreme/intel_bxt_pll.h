@@ -260,6 +260,8 @@ intel_bxt_port_pll_configuration_is_valid(
 			&& configuration->hdmi.p1 <= 4
 			&& configuration->hdmi.p2 >= 1
 			&& configuration->hdmi.p2 <= 20
+			&& (configuration->hdmi.p2 <= 10
+				|| (configuration->hdmi.p2 & 1) == 0)
 			&& configuration->hdmi.m1 == 2
 			&& configuration->hdmi.n == 1
 			&& configuration->hdmi.m2 >= (2UL << 22)
@@ -272,7 +274,15 @@ intel_bxt_port_pll_configuration_is_valid(
 			&& configuration->hdmi.dot_khz
 				== intel_bxt_div_round_closest_u64(
 					configuration->hdmi.vco_khz,
-					configuration->hdmi.p1 * configuration->hdmi.p2 * 5);
+					configuration->hdmi.p1 * configuration->hdmi.p2 * 5)
+			&& configuration->hdmi.error_ppm
+				== ((configuration->hdmi.dot_khz
+					> configuration->requested_dot_khz
+					? configuration->hdmi.dot_khz
+						- configuration->requested_dot_khz
+					: configuration->requested_dot_khz
+						- configuration->hdmi.dot_khz) * 1000000ULL)
+					/ configuration->requested_dot_khz;
 	}
 
 	return false;

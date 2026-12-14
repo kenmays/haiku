@@ -592,6 +592,26 @@ main()
 		!intel_bxt_port_pll_register_state_for_configuration(
 			&bxtPortConfig, NULL));
 
+	intel_bxt_port_pll_register_state bxtReadback = bxtRegisterState;
+	uint32 bxtMismatches = 0xffffffff;
+	CHECK("BXT PLL register readback accepts an exact masked match",
+		intel_bxt_port_pll_register_states_match(&bxtRegisterState,
+			&bxtReadback, &bxtMismatches) && bxtMismatches == 0);
+	bxtReadback.pll6 ^= 1;
+	bxtReadback.pll10 ^= 1UL << 10;
+	CHECK("BXT PLL readback reports each mismatched register",
+		(!intel_bxt_port_pll_register_states_match(&bxtRegisterState,
+			&bxtReadback, &bxtMismatches))
+			&& bxtMismatches
+				== (INTEL_BXT_PLL_STATE_MISMATCH_PLL6
+					| INTEL_BXT_PLL_STATE_MISMATCH_PLL10));
+	CHECK("BXT PLL readback rejects null expected state",
+		!intel_bxt_port_pll_register_states_match(NULL, &bxtReadback,
+			&bxtMismatches));
+	CHECK("BXT PLL readback rejects null mismatch output",
+		!intel_bxt_port_pll_register_states_match(&bxtRegisterState,
+			&bxtReadback, NULL));
+
 	if (sFailures != 0) {
 		printf("%ld Intel backlight PWM test(s) failed\n",
 			(long)sFailures);

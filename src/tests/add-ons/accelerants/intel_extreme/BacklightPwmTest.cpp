@@ -612,6 +612,46 @@ main()
 		!intel_bxt_port_pll_register_states_match(&bxtRegisterState,
 			&bxtReadback, NULL));
 
+	intel_bxt_port_pll_raw_register_state bxtRawReadback = {};
+	bxtRawReadback.ebb0 = bxtRegisterState.ebb0 | 0x80000000;
+	bxtRawReadback.ebb4 = bxtRegisterState.ebb4 | (1UL << 14);
+	bxtRawReadback.pll0 = bxtRegisterState.pll0 | 0xffff0000;
+	bxtRawReadback.pll1 = bxtRegisterState.pll1 | 0x80000000;
+	bxtRawReadback.pll2 = bxtRegisterState.pll2 | 0xffc00000;
+	bxtRawReadback.pll3 = bxtRegisterState.pll3 | 0x80000000;
+	bxtRawReadback.pll6 = bxtRegisterState.pll6 | 0xffe00000;
+	bxtRawReadback.pll8 = bxtRegisterState.pll8 | 0xfffffc00;
+	bxtRawReadback.pll9 = bxtRegisterState.pll9 | 0xfffffff0;
+	bxtRawReadback.pll10 = bxtRegisterState.pll10 | (1UL << 31);
+	bxtRawReadback.pcsdw12 = bxtRegisterState.pcsdw12 | 0xffffffc0;
+	intel_bxt_port_pll_register_state bxtCapturedState = {};
+	intel_bxt_port_pll_readback_status bxtReadbackStatus = {};
+	CHECK("BXT readback capture masks reserved bits and records enabled/locked",
+		intel_bxt_port_pll_readback_capture(&bxtRawReadback,
+			(1UL << 31) | (1UL << 30), true, &bxtCapturedState,
+			&bxtReadbackStatus)
+			&& intel_bxt_port_pll_register_states_match(&bxtRegisterState,
+				&bxtCapturedState, &bxtMismatches)
+			&& bxtReadbackStatus.enabled && bxtReadbackStatus.locked);
+	CHECK("BXT readback capture reports an enabled but unlocked PLL",
+		intel_bxt_port_pll_readback_capture(&bxtRawReadback,
+			1UL << 31, true, &bxtCapturedState, &bxtReadbackStatus)
+			&& bxtReadbackStatus.enabled && !bxtReadbackStatus.locked);
+	CHECK("BXT readback capture rejects a disabled PLL",
+		!intel_bxt_port_pll_readback_capture(&bxtRawReadback, 0, true,
+			&bxtCapturedState, &bxtReadbackStatus));
+	CHECK("BXT readback capture requires the PLL power domain",
+		!intel_bxt_port_pll_readback_capture(&bxtRawReadback,
+			(1UL << 31) | (1UL << 30), false, &bxtCapturedState,
+			&bxtReadbackStatus));
+	CHECK("BXT readback capture rejects null raw register state",
+		!intel_bxt_port_pll_readback_capture(NULL,
+			(1UL << 31) | (1UL << 30), true, &bxtCapturedState,
+			&bxtReadbackStatus));
+	CHECK("BXT readback capture rejects null status output",
+		!intel_bxt_port_pll_readback_capture(&bxtRawReadback,
+			(1UL << 31) | (1UL << 30), true, &bxtCapturedState, NULL));
+
 	if (sFailures != 0) {
 		printf("%ld Intel backlight PWM test(s) failed\n",
 			(long)sFailures);

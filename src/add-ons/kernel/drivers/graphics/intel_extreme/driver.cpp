@@ -10,7 +10,7 @@
 #include "driver.h"
 #include "device.h"
 #include "lock.h"
-#include "linux_i915_pci_ids.h"
+#include "intel_igp_pci_ids.h"
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -244,13 +244,13 @@ pci_id_tables_are_unique()
 		}
 	}
 
-	for (uint32 i = 0; i < kLinuxI915PciIdCount; i++) {
-		for (uint32 j = i + 1; j < kLinuxI915PciIdCount; j++) {
-			if (kLinuxI915PciIds[i].device_id
-					== kLinuxI915PciIds[j].device_id) {
+	for (uint32 i = 0; i < kIntelIgpPciIdCount; i++) {
+		for (uint32 j = i + 1; j < kIntelIgpPciIdCount; j++) {
+			if (kIntelIgpPciIds[i].device_id
+					== kIntelIgpPciIds[j].device_id) {
 				ERROR("duplicate Linux i915 catalogue PCI ID 0x%04x at "
 					"entries %u and %u\n",
-					kLinuxI915PciIds[i].device_id, (unsigned)i, (unsigned)j);
+					kIntelIgpPciIds[i].device_id, (unsigned)i, (unsigned)j);
 				return false;
 			}
 		}
@@ -269,11 +269,11 @@ mutex gLock;
 
 
 static const char*
-linux_i915_platform_for_device(uint16 deviceID)
+intel_igp_platform_for_device(uint16 deviceID)
 {
-	for (uint32 i = 0; i < kLinuxI915PciIdCount; i++) {
-		if (kLinuxI915PciIds[i].device_id == deviceID)
-			return kLinuxI915PciIds[i].platform_info;
+	for (uint32 i = 0; i < kIntelIgpPciIdCount; i++) {
+		if (kIntelIgpPciIds[i].device_id == deviceID)
+			return kIntelIgpPciIds[i].platform_info;
 	}
 
 	return NULL;
@@ -305,14 +305,14 @@ get_next_intel_extreme(int32* _cookie, pci_info &info, uint32 &type)
 			}
 		}
 
-		// Linux i915 recognizes a wider PCI ID set than this Haiku driver
+		// The Intel IGP catalogue recognizes a wider PCI ID set than this Haiku driver
 		// currently has safe, generation-specific initialization profiles
 		// for. Recognize those IDs for diagnostics, but never route them
 		// through an unrelated chipset's register programming.
 		const char* linuxPlatform
-			= linux_i915_platform_for_device(info.device_id);
+			= intel_igp_platform_for_device(info.device_id);
 		if (linuxPlatform != NULL) {
-			ERROR("%s: PCI ID 0x%04x (%s) is known to Linux i915 but has no "
+			ERROR("%s: PCI ID 0x%04x (%s) is known in the Intel IGP catalogue but has no "
 				"validated Haiku device profile; refusing initialization\n",
 				__func__, info.device_id, linuxPlatform);
 		}

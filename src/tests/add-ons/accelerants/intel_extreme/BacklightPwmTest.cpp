@@ -652,6 +652,48 @@ main()
 		!intel_bxt_port_pll_readback_capture(&bxtRawReadback,
 			(1UL << 31) | (1UL << 30), true, &bxtCapturedState, NULL));
 
+	intel_bxt_port_phy_channel bxtMapping = {};
+	CHECK("BXT port A maps to single-channel PHY1 channel zero",
+		intel_bxt_port_phy_channel_for_port(false, 1, &bxtMapping)
+			&& bxtMapping.phy == INTEL_BXT_DPIO_PHY1
+			&& bxtMapping.channel == 0
+			&& bxtMapping.power_request_mask == (1UL << 1)
+			&& !bxtMapping.dual_channel_phy);
+	CHECK("BXT port B maps to PHY0 channel zero",
+		intel_bxt_port_phy_channel_for_port(false, 2, &bxtMapping)
+			&& bxtMapping.phy == INTEL_BXT_DPIO_PHY0
+			&& bxtMapping.channel == 0
+			&& bxtMapping.power_request_mask == 1
+			&& bxtMapping.dual_channel_phy);
+	CHECK("BXT port C maps to PHY0 channel one",
+		intel_bxt_port_phy_channel_for_port(false, 3, &bxtMapping)
+			&& bxtMapping.phy == INTEL_BXT_DPIO_PHY0
+			&& bxtMapping.channel == 1
+			&& bxtMapping.power_request_mask == 1
+			&& bxtMapping.dual_channel_phy);
+	CHECK("GLK port A maps to PHY1 channel zero",
+		intel_bxt_port_phy_channel_for_port(true, 1, &bxtMapping)
+			&& bxtMapping.phy == INTEL_BXT_DPIO_PHY1
+			&& bxtMapping.channel == 0
+			&& bxtMapping.power_request_mask == (1UL << 3)
+			&& !bxtMapping.dual_channel_phy);
+	CHECK("GLK port B maps to PHY0 channel zero",
+		intel_bxt_port_phy_channel_for_port(true, 2, &bxtMapping)
+			&& bxtMapping.phy == INTEL_BXT_DPIO_PHY0
+			&& bxtMapping.channel == 0
+			&& bxtMapping.power_request_mask == 1
+			&& !bxtMapping.dual_channel_phy);
+	CHECK("GLK port C maps to PHY2 channel zero",
+		intel_bxt_port_phy_channel_for_port(true, 3, &bxtMapping)
+			&& bxtMapping.phy == INTEL_BXT_DPIO_PHY2
+			&& bxtMapping.channel == 0
+			&& bxtMapping.power_request_mask == (1UL << 1)
+			&& !bxtMapping.dual_channel_phy);
+	CHECK("BXT port-to-PHY mapping rejects invalid port",
+		!intel_bxt_port_phy_channel_for_port(false, 0, &bxtMapping));
+	CHECK("BXT port-to-PHY mapping rejects null output",
+		!intel_bxt_port_phy_channel_for_port(false, 1, NULL));
+
 	if (sFailures != 0) {
 		printf("%ld Intel backlight PWM test(s) failed\n",
 			(long)sFailures);

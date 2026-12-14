@@ -694,6 +694,26 @@ main()
 	CHECK("BXT port-to-PHY mapping rejects null output",
 		!intel_bxt_port_phy_channel_for_port(false, 1, NULL));
 
+
+	intel_bxt_port_phy_channel readyMapping = {};
+	CHECK("BXT PHY readiness accepts requested, powered, deasserted PHY",
+		intel_bxt_port_phy_channel_for_port(false, 2, &readyMapping)
+			&& intel_bxt_dpio_phy_is_ready(&readyMapping, 1,
+				(1UL << 16), 1UL << 31));
+	CHECK("BXT PHY readiness rejects missing power request",
+		!intel_bxt_dpio_phy_is_ready(&readyMapping, 0,
+			(1UL << 16), 1UL << 31));
+	CHECK("BXT PHY readiness rejects unsettled all-ones readback",
+		!intel_bxt_dpio_phy_is_ready(&readyMapping, 1,
+			(1UL << 16) | (1UL << 7), 1UL << 31));
+	CHECK("BXT PHY readiness rejects missing power-good status",
+		!intel_bxt_dpio_phy_is_ready(&readyMapping, 1, 0, 1UL << 31));
+	CHECK("BXT PHY readiness rejects PHY held in common reset",
+		!intel_bxt_dpio_phy_is_ready(&readyMapping, 1,
+			(1UL << 16), 0));
+	CHECK("BXT PHY readiness rejects null mapping",
+		!intel_bxt_dpio_phy_is_ready(NULL, 1, (1UL << 16), 1UL << 31));
+
 	if (sFailures != 0) {
 		printf("%ld Intel backlight PWM test(s) failed\n",
 			(long)sFailures);

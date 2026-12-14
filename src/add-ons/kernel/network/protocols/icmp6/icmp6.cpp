@@ -110,6 +110,8 @@ icmp6_to_net_error(uint8 type, uint8 code)
 				default:
 					break;
 			}
+			break;
+
 		case ICMP6_PARAM_PROB:
 			return B_NET_ERROR_PARAMETER_PROBLEM;
 
@@ -125,6 +127,8 @@ icmp6_to_net_error(uint8 type, uint8 code)
 				default:
 					break;
 			}
+			break;
+
 		default:
 			break;
 	}
@@ -214,10 +218,9 @@ icmp6_close(net_protocol *protocol)
 }
 
 
-status_t
+void
 icmp6_free(net_protocol *protocol)
 {
-	return B_OK;
 }
 
 

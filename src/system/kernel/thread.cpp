@@ -656,7 +656,9 @@ ThreadCreationAttributes::InitFromUserAttributes(
 	}
 
 	if (entry == NULL || !IS_USER_ADDRESS(entry)
-		|| (stack_address != NULL && !IS_USER_ADDRESS(stack_address))
+		|| (stack_address != NULL && (!IS_USER_ADDRESS(stack_address)
+			|| ((addr_t)stack_address + stack_size - 1) <= (addr_t)stack_address
+			|| !IS_USER_ADDRESS((addr_t)stack_address + stack_size - 1)))
 		|| (name != NULL && (!IS_USER_ADDRESS(name)
 			|| user_strlcpy(nameBuffer, name, B_OS_NAME_LENGTH) < 0))) {
 		return B_BAD_ADDRESS;
@@ -715,12 +717,12 @@ remove_thread_from_team(Team *team, Thread *thread)
 static status_t
 enter_userspace(Thread* thread, UserThreadEntryArguments* args)
 {
-	status_t error = arch_thread_init_tls(thread);
-	if (error != B_OK) {
+	status_t status = arch_thread_init_tls(thread);
+	if (status != B_OK) {
 		dprintf("Failed to init TLS for new userland thread \"%s\" (%" B_PRId32
 			")\n", thread->name, thread->id);
 		free(args->forkArgs);
-		return error;
+		return status;
 	}
 
 	user_debug_update_new_thread_flags(thread);
@@ -749,13 +751,19 @@ enter_userspace(Thread* thread, UserThreadEntryArguments* args)
 	} else {
 		// This is a fork()ed thread.
 
+		addr_t* userTls = (addr_t*)thread->user_local_storage;
+		status = lock_memory(userTls, sizeof(tls), B_READ_DEVICE);
+		if (status != B_OK)
+			return status;
+
 		// Update select TLS values, do not clear the whole array.
 		arch_cpu_enable_user_access();
-		addr_t* userTls = (addr_t*)thread->user_local_storage;
 		ASSERT(userTls[TLS_BASE_ADDRESS_SLOT] == thread->user_local_storage);
 		userTls[TLS_THREAD_ID_SLOT] = tls[TLS_THREAD_ID_SLOT];
 		userTls[TLS_USER_THREAD_SLOT] = tls[TLS_USER_THREAD_SLOT];
 		arch_cpu_disable_user_access();
+
+		unlock_memory(userTls, sizeof(tls), B_READ_DEVICE);
 
 		// Copy the fork args onto the stack and free them.
 		arch_fork_arg archArgs = *args->forkArgs;
@@ -886,6 +894,7 @@ create_thread_user_stack(Team* team, Thread* thread, void* _stackBase,
 			return B_BAD_VALUE;
 
 		stackSize -= TLS_SIZE;
+		guardSize = 0;
 	} else {
 		// No user-defined stack -- allocate one. For non-main threads the stack
 		// will be between USER_STACK_REGION and the main thread stack area. For
@@ -1290,10 +1299,13 @@ send_data_etc(thread_id id, int32 code, const void *buffer, size_t bufferSize,
 	void* data;
 	if (bufferSize > 0) {
 		data = malloc(bufferSize);
-		if (data == NULL)
+		if (data == NULL) {
+			release_sem(cachedSem);
 			return B_NO_MEMORY;
+		}
 		if (user_memcpy(data, buffer, bufferSize) != B_OK) {
 			free(data);
+			release_sem(cachedSem);
 			return B_BAD_DATA;
 		}
 	} else

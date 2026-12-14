@@ -93,7 +93,7 @@ public:
 
 			status_t			Open();
 			status_t			Close();
-			status_t			Free();
+			void				Free();
 
 			status_t			SendRoutedData(net_buffer* buffer,
 									net_route* route);
@@ -245,7 +245,7 @@ public:
 			status_t			Deframe(net_buffer* buffer);
 
 			UdpDomainSupport*	OpenEndpoint(UdpEndpoint* endpoint);
-			status_t			FreeEndpoint(UdpDomainSupport* domain);
+			void				FreeEndpoint(UdpDomainSupport* domain);
 
 	static	int					DumpEndpoints(int argc, char *argv[]);
 
@@ -846,9 +846,9 @@ UdpEndpointManager::Deframe(net_buffer* buffer)
 		destination.AsString(true).Data());
 
 	uint16 udpLength = ntohs(header.udp_length);
-	if (udpLength > buffer->size) {
-		TRACE_EPM("  Deframe(): buffer is too short, expected %hu.",
-			udpLength);
+	if (udpLength < sizeof(udp_header) || udpLength > buffer->size) {
+		TRACE_EPM("  Deframe(): buffer is too short, expected %" B_PRIuSIZE,
+			max_c(sizeof(udp_header), udpLength));
 		return B_MISMATCHED_VALUES;
 	}
 
@@ -882,7 +882,7 @@ UdpEndpointManager::OpenEndpoint(UdpEndpoint *endpoint)
 }
 
 
-status_t
+void
 UdpEndpointManager::FreeEndpoint(UdpDomainSupport *domain)
 {
 	MutexLocker _(fLock);
@@ -891,8 +891,6 @@ UdpEndpointManager::FreeEndpoint(UdpDomainSupport *domain)
 		fDomains.Remove(domain);
 		delete domain;
 	}
-
-	return B_OK;
 }
 
 
@@ -1045,12 +1043,12 @@ UdpEndpoint::Close()
 }
 
 
-status_t
+void
 UdpEndpoint::Free()
 {
 	TRACE_EP("Free()");
 	fManager->UnbindEndpoint(this);
-	return sUdpEndpointManager->FreeEndpoint(fManager);
+	sUdpEndpointManager->FreeEndpoint(fManager);
 }
 
 
@@ -1242,10 +1240,10 @@ udp_close(net_protocol *protocol)
 }
 
 
-status_t
+void
 udp_free(net_protocol *protocol)
 {
-	return ((UdpEndpoint *)protocol)->Free();
+	((UdpEndpoint *)protocol)->Free();
 }
 
 

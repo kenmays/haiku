@@ -1,10 +1,12 @@
 /*
  * Copyright 2009-2011, Axel Dörfler, axeld@pinc-software.de.
  * Copyright 2016, Rene Gollent, rene@gollent.com.
+ * Copyringt 2026, Haiku, Inc. All rights reserved.
+ * Distributed under the terms of the MIT License.
  */
 
 
-#include <SocketMessenger.h>
+#include <StreamMessenger.h>
 
 #include <Message.h>
 #include <MessageQueue.h>
@@ -20,10 +22,10 @@ static const char* kReplySenderIDField = "socket_messenger:sender_reply_id";
 static const char* kReplyReceiverIDField = "socket_messenger:reply_id";
 
 
-// #pragma mark - BSocketMessenger::Private
+// #pragma mark - BStreamMessenger::Private
 
 
-struct BSocketMessenger::Private {
+struct BStreamMessenger::Private {
 			typedef SynchronizedHashMap<HashKey64<int64>,
 									BMessage> ReplyMessageMap;
 
@@ -32,6 +34,7 @@ struct BSocketMessenger::Private {
 
 			void				ClearMessages();
 
+			bool				fRunning;
 			sem_id				fMessageWaiters;
 			thread_id			fReplyReader;
 			ReplyMessageMap		fReceivedReplies;
@@ -40,8 +43,9 @@ struct BSocketMessenger::Private {
 };
 
 
-BSocketMessenger::Private::Private()
+BStreamMessenger::Private::Private()
 	:
+	fRunning(false),
 	fMessageWaiters(-1),
 	fReplyReader(-1),
 	fReceivedReplies(),
@@ -51,7 +55,7 @@ BSocketMessenger::Private::Private()
 }
 
 
-BSocketMessenger::Private::~Private()
+BStreamMessenger::Private::~Private()
 {
 	if (fMessageWaiters > 0)
 		delete_sem(fMessageWaiters);
@@ -63,7 +67,7 @@ BSocketMessenger::Private::~Private()
 
 
 void
-BSocketMessenger::Private::ClearMessages()
+BStreamMessenger::Private::ClearMessages()
 {
 	fReceivedReplies.Clear();
 	AutoLocker<BMessageQueue> queueLocker(fReceivedMessages);
@@ -72,60 +76,34 @@ BSocketMessenger::Private::ClearMessages()
 }
 
 
-// #pragma mark - BSocketMessenger
+// #pragma mark - BStreamMessenger
 
 
-BSocketMessenger::BSocketMessenger()
+BStreamMessenger::BStreamMessenger()
 	:
 	fPrivateData(NULL),
-	fSocket(),
+	fStream(NULL),
 	fInitStatus(B_NO_INIT)
 {
 	_Init();
 }
 
 
-BSocketMessenger::BSocketMessenger(const BNetworkAddress& address,
-	bigtime_t timeout)
+BStreamMessenger::BStreamMessenger(BDataIO* stream)
 	:
 	fPrivateData(NULL),
-	fSocket(),
+	fStream(NULL),
 	fInitStatus(B_NO_INIT)
 {
 	_Init();
-	SetTo(address, timeout);
+	if (fPrivateData == NULL || stream == NULL)
+		return;
+
+	SetTo(stream);
 }
 
 
-BSocketMessenger::BSocketMessenger(const BSocket& socket)
-	:
-	fPrivateData(NULL),
-	fSocket(socket),
-	fInitStatus(B_NO_INIT)
-{
-	_Init();
-	if (fPrivateData == NULL)
-		return;
-
-	fInitStatus = socket.InitCheck();
-	if (fInitStatus != B_OK)
-		return;
-
-	fPrivateData->fReplyReader = spawn_thread(&_MessageReader,
-		"Message Reader", B_NORMAL_PRIORITY, this);
-	if (fPrivateData->fReplyReader < 0)
-		fInitStatus = fPrivateData->fReplyReader;
-	if (fInitStatus != B_OK) {
-		exit_thread(fPrivateData->fReplyReader);
-		fPrivateData->fReplyReader = -1;
-		return;
-	}
-
-	fInitStatus = resume_thread(fPrivateData->fReplyReader);
-}
-
-
-BSocketMessenger::~BSocketMessenger()
+BStreamMessenger::~BStreamMessenger()
 {
 	Unset();
 
@@ -134,15 +112,21 @@ BSocketMessenger::~BSocketMessenger()
 
 
 void
-BSocketMessenger::Unset()
+BStreamMessenger::Unset()
 {
 	if (fPrivateData == NULL)
 		return;
 
-	fSocket.Disconnect();
-	wait_for_thread(fPrivateData->fReplyReader, NULL);
-	fPrivateData->fReplyReader = -1;
+	fPrivateData->fRunning = false;
+
+	if (fPrivateData->fReplyReader >= 0) {
+		send_signal(fPrivateData->fReplyReader, SIGCONT);
+		wait_for_thread(fPrivateData->fReplyReader, NULL);
+		fPrivateData->fReplyReader = -1;
+	}
 	fPrivateData->ClearMessages();
+
+	fStream = NULL;
 
 	release_sem_etc(fPrivateData->fMessageWaiters, 1, B_RELEASE_ALL);
 
@@ -151,43 +135,41 @@ BSocketMessenger::Unset()
 
 
 status_t
-BSocketMessenger::SetTo(const BNetworkAddress& address, bigtime_t timeout)
+BStreamMessenger::SetTo(BDataIO* stream)
 {
-	Unset();
+	if (fStream != NULL)
+		Unset();
+	if (fInitStatus != B_NO_INIT)
+		return fInitStatus;
 
-	if (fPrivateData == NULL)
-		return B_NO_MEMORY;
+	fStream = stream;
+	if (fStream == NULL)
+		return fInitStatus;
+
+	fPrivateData->fRunning = true;
 
 	fPrivateData->fReplyReader = spawn_thread(&_MessageReader,
 		"Message Reader", B_NORMAL_PRIORITY, this);
-	if (fPrivateData->fReplyReader < 0)
-		return fPrivateData->fReplyReader;
-	status_t error = fSocket.Connect(address, timeout);
-	if (error != B_OK) {
-		Unset();
-		return error;
+	if (fPrivateData->fReplyReader < 0) {
+		fInitStatus = fPrivateData->fReplyReader;
+		fPrivateData->fReplyReader = -1;
+		return fInitStatus;
 	}
 
-	return fInitStatus = resume_thread(fPrivateData->fReplyReader);
+	fInitStatus = resume_thread(fPrivateData->fReplyReader);
+	return fInitStatus;
 }
 
 
 status_t
-BSocketMessenger::SetTo(const BSocketMessenger& target, bigtime_t timeout)
-{
-	return SetTo(target.Address(), timeout);
-}
-
-
-status_t
-BSocketMessenger::SendMessage(const BMessage& message)
+BStreamMessenger::SendMessage(const BMessage& message)
 {
 	return _SendMessage(message);
 }
 
 
 status_t
-BSocketMessenger::SendMessage(const BMessage& message, BMessage& _reply,
+BStreamMessenger::SendMessage(const BMessage& message, BMessage& _reply,
 	bigtime_t timeout)
 {
 	int64 replyID = atomic_add64(&fPrivateData->fReplyIDCounter, 1);
@@ -202,7 +184,7 @@ BSocketMessenger::SendMessage(const BMessage& message, BMessage& _reply,
 
 
 status_t
-BSocketMessenger::SendMessage(const BMessage& message,
+BStreamMessenger::SendMessage(const BMessage& message,
 	BMessenger& replyTarget, bigtime_t timeout)
 {
 	BMessage reply;
@@ -215,7 +197,7 @@ BSocketMessenger::SendMessage(const BMessage& message,
 
 
 status_t
-BSocketMessenger::SendReply(const BMessage& message, const BMessage& reply)
+BStreamMessenger::SendReply(const BMessage& message, const BMessage& reply)
 {
 	int64 replyID;
 	if (message.FindInt64(kReplySenderIDField, &replyID) != B_OK)
@@ -228,7 +210,7 @@ BSocketMessenger::SendReply(const BMessage& message, const BMessage& reply)
 
 
 status_t
-BSocketMessenger::ReceiveMessage(BMessage& _message, bigtime_t timeout)
+BStreamMessenger::ReceiveMessage(BMessage& _message, bigtime_t timeout)
 {
 	status_t error = B_OK;
 	AutoLocker<BMessageQueue> queueLocker(fPrivateData->fReceivedMessages);
@@ -245,7 +227,7 @@ BSocketMessenger::ReceiveMessage(BMessage& _message, bigtime_t timeout)
 		error = _WaitForMessage(timeout);
 		if (error != B_OK)
 			break;
-		if (!fSocket.IsConnected()) {
+		if (!fPrivateData->fRunning) {
 			error = B_CANCELED;
 			break;
 		}
@@ -257,13 +239,13 @@ BSocketMessenger::ReceiveMessage(BMessage& _message, bigtime_t timeout)
 
 
 void
-BSocketMessenger::_Init()
+BStreamMessenger::_Init()
 {
 	if (fPrivateData != NULL)
 		return;
 
-	BSocketMessenger::Private* data
-		= new(std::nothrow) BSocketMessenger::Private;
+	BStreamMessenger::Private* data
+		= new(std::nothrow) BStreamMessenger::Private;
 
 	if (data == NULL) {
 		fInitStatus = B_NO_MEMORY;
@@ -282,16 +264,17 @@ BSocketMessenger::_Init()
 
 
 status_t
-BSocketMessenger::_WaitForMessage(bigtime_t timeout)
+BStreamMessenger::_WaitForMessage(bigtime_t timeout)
 {
+	bigtime_t absoluteTimeout = B_INFINITE_TIMEOUT;
+	if (timeout >= 0 && timeout != absoluteTimeout)
+		absoluteTimeout = system_time() + timeout;
+
 	for (;;) {
 		status_t error = acquire_sem_etc(fPrivateData->fMessageWaiters, 1,
-			B_RELATIVE_TIMEOUT, timeout);
-		if (error == B_INTERRUPTED) {
-			if (timeout != B_INFINITE_TIMEOUT)
-				timeout -= system_time();
+			B_ABSOLUTE_TIMEOUT, absoluteTimeout);
+		if (error == B_INTERRUPTED)
 			continue;
-		}
 		if (error != B_OK)
 			return error;
 		break;
@@ -302,42 +285,49 @@ BSocketMessenger::_WaitForMessage(bigtime_t timeout)
 
 
 status_t
-BSocketMessenger::_SendMessage(const BMessage& message)
+BStreamMessenger::_SendMessage(const BMessage& message)
 {
 	ssize_t flatSize = message.FlattenedSize();
-	ssize_t totalSize = flatSize + sizeof(ssize_t);
+	ssize_t totalSize = flatSize + sizeof(uint32);
+
+	if (flatSize <= 0)
+		return B_BAD_VALUE;
+	if ((size_t)flatSize > UINT32_MAX)
+		return EMSGSIZE;
 
 	BStackOrHeapArray<char, 512> buffer(totalSize);
 	if (!buffer.IsValid())
 		return B_NO_MEMORY;
 
-	*(ssize_t*)&*buffer = flatSize;
-	char* messageBuffer = buffer + sizeof(ssize_t);
+	*(uint32*)&*buffer = flatSize;
+	char* messageBuffer = buffer + sizeof(uint32);
 	status_t error = message.Flatten(messageBuffer, flatSize);
 	if (error != B_OK)
 		return error;
 
-	return fSocket.WriteExactly(buffer, totalSize);
+	return fStream->WriteExactly(buffer, totalSize);
 }
 
 
 status_t
-BSocketMessenger::_ReadMessage(BMessage& _message)
+BStreamMessenger::_ReadMessage(BMessage& _message)
 {
-	status_t error = fSocket.WaitForReadable(B_INFINITE_TIMEOUT);
-	if (error != B_OK)
-		return error;
-
-	ssize_t size = 0;
-	status_t status = fSocket.ReadExactly(&size, sizeof(ssize_t));
-	if (status != B_OK)
-		return B_BAD_VALUE;
+	uint32 size = 0;
+	ssize_t read = fStream->Read(&size, sizeof(size));
+	if (read < 0)
+		return read;
+	if (read != sizeof(size)) {
+		status_t status = fStream->ReadExactly(
+			((uint8*)&size) + read, sizeof(size) - read);
+		if (status != B_OK)
+			return B_MISMATCHED_VALUES;
+	}
 
 	BStackOrHeapArray<char, 512> buffer(size);
 	if (!buffer.IsValid())
 		return B_NO_MEMORY;
 
-	status = fSocket.ReadExactly(buffer, size);
+	status_t status = fStream->ReadExactly(buffer, size);
 	if (status != B_OK)
 		return B_MISMATCHED_VALUES;
 
@@ -346,7 +336,7 @@ BSocketMessenger::_ReadMessage(BMessage& _message)
 
 
 status_t
-BSocketMessenger::_ReadReply(const int64 replyID, BMessage& reply,
+BStreamMessenger::_ReadReply(const int64 replyID, BMessage& reply,
 	bigtime_t timeout)
 {
 	status_t error = B_OK;
@@ -359,7 +349,7 @@ BSocketMessenger::_ReadReply(const int64 replyID, BMessage& reply,
 		error = _WaitForMessage(timeout);
 		if (error != B_OK)
 			break;
-		if (!fSocket.IsConnected()) {
+		if (!fPrivateData->fRunning) {
 			error = B_CANCELED;
 			break;
 		}
@@ -370,15 +360,20 @@ BSocketMessenger::_ReadReply(const int64 replyID, BMessage& reply,
 
 
 status_t
-BSocketMessenger::_MessageReader(void* arg)
+BStreamMessenger::_MessageReader(void* arg)
 {
-	BSocketMessenger* messenger = (BSocketMessenger*)arg;
-	BSocketMessenger::Private* data = messenger->fPrivateData;
+	BStreamMessenger* messenger = (BStreamMessenger*)arg;
+	BStreamMessenger::Private* data = messenger->fPrivateData;
 	status_t error = B_OK;
 
 	for (;;) {
 		BMessage message;
 		error = messenger->_ReadMessage(message);
+		if (error == B_INTERRUPTED) {
+			if (!data->fRunning)
+				break;
+			continue;
+		}
 		if (error != B_OK)
 			break;
 
@@ -405,7 +400,7 @@ BSocketMessenger::_MessageReader(void* arg)
 
 	// if we exit our message loop, ensure everybody wakes up and knows
 	// we're no longer receiving messages.
-	messenger->fSocket.Disconnect();
+	data->fRunning = false;
 	release_sem_etc(data->fMessageWaiters, 1, B_RELEASE_ALL);
 	return error;
 }

@@ -58,7 +58,7 @@
 // #pragma mark - fssh_atomic.h
 
 #define atomic_set			fssh_atomic_set
-#define atomic_get_and_Set	fssh_atomic_get_and_set
+#define atomic_get_and_set	fssh_atomic_get_and_set
 #define atomic_test_and_set	fssh_atomic_test_and_set
 #define atomic_add			fssh_atomic_add
 #define atomic_and			fssh_atomic_and
@@ -1007,6 +1007,7 @@
 
 /* misc */
 #define user_memcpy			fssh_user_memcpy
+#define user_memset			fssh_user_memset
 
 /* primitive kernel debugging facilities */
 #define dprintf				fssh_dprintf

@@ -376,22 +376,6 @@ BSecureSocket::BSecureSocket(const BNetworkAddress& peer, bigtime_t timeout)
 }
 
 
-BSecureSocket::BSecureSocket(const BSecureSocket& other)
-	:
-	BSocket(other)
-{
-	fPrivate = new(std::nothrow) BSecureSocket::Private(*other.fPrivate);
-		// TODO: this won't work this way! - write working copy constructor for
-		// Private.
-
-	if (fPrivate != NULL)
-		SSL_set_ex_data(fPrivate->fSSL, Private::sDataIndex, this);
-	else
-		fInitStatus = B_NO_MEMORY;
-
-}
-
-
 BSecureSocket::~BSecureSocket()
 {
 	delete fPrivate;
@@ -555,11 +539,15 @@ BSecureSocket::Write(const void* buffer, size_t size)
 status_t
 BSecureSocket::_SetupCommon(const char* host)
 {
-	// Do this only after BSocket::Connect has checked wether we're already
+	// Do this only after BSocket::Connect has checked whether we're already
 	// connected. We don't want to kill an existing SSL session, as that would
 	// likely crash the protocol loop for it.
-	if (fPrivate->fSSL != NULL)
-		SSL_free(fPrivate->fSSL);
+	if (fPrivate->fSSL != NULL) {
+		fPrivate->~Private();
+		new(fPrivate) BSecureSocket::Private();
+		if (fPrivate->InitCheck() != B_OK)
+			return fPrivate->InitCheck();
+	}
 
 	fPrivate->fSSL = SSL_new(BSecureSocket::Private::Context());
 	if (fPrivate->fSSL == NULL) {
@@ -648,13 +636,6 @@ BSecureSocket::BSecureSocket()
 BSecureSocket::BSecureSocket(const BNetworkAddress& peer, bigtime_t timeout)
 {
 	fInitStatus = B_UNSUPPORTED;
-}
-
-
-BSecureSocket::BSecureSocket(const BSecureSocket& other)
-	:
-	BSocket(other)
-{
 }
 
 

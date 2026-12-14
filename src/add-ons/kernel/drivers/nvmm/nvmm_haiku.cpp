@@ -63,10 +63,8 @@ x86_get_cpuid2(uint32_t eax, uint32_t ecx, cpuid_desc_t *descriptors)
 extern "C" int
 haiku_get_xsave_mask()
 {
-	if (x86_check_feature(IA32_FEATURE_EXT_XSAVE, FEATURE_EXT))
-		return IA32_XCR0_X87 | IA32_XCR0_SSE;
-
-	return 0;
+	// NVMM doesn't support any registers beyond SSE (yet).
+	return IA32_XCR0_X87 | IA32_XCR0_SSE;
 }
 
 
@@ -584,13 +582,13 @@ static int
 os_vmobj_map(os_vmmap_t *map, vaddr_t *addr, vsize_t size, os_vmobj_t *vmobj,
 	voff_t offset, bool wired, bool fixed, bool shared __unused, int prot, int maxprot)
 {
-	if (!vmobj->cache->Lock())
-		return B_ERROR;
-
 	VMAddressSpace* addressSpace = address_space_for(map);
 	status_t status = addressSpace->WriteLock();
 	if (status != B_OK)
 		return status;
+
+	if (!vmobj->cache->Lock())
+		return B_ERROR;
 
 	uint32 wiring = B_LAZY_LOCK;
 	if (!wired && dynamic_cast<VMAnonymousCache*>(vmobj->cache) != NULL)
@@ -616,8 +614,8 @@ os_vmobj_map(os_vmmap_t *map, vaddr_t *addr, vsize_t size, os_vmobj_t *vmobj,
 	if (status == B_OK)
 		vmobj->cache->AcquireRefLocked();
 
-	addressSpace->WriteUnlock();
 	vmobj->cache->Unlock();
+	addressSpace->WriteUnlock();
 
 	return status;
 }

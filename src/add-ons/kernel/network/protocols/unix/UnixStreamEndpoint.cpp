@@ -131,7 +131,7 @@ UnixStreamEndpoint::Close()
 }
 
 
-status_t
+void
 UnixStreamEndpoint::Free()
 {
 	TRACE("[%" B_PRId32 "] %p->UnixStreamEndpoint::Free()\n", find_thread(NULL),
@@ -140,8 +140,6 @@ UnixStreamEndpoint::Free()
 	UnixStreamEndpointLocker locker(this);
 
 	_UnsetReceiveFifo();
-
-	RETURN_ERROR(B_OK);
 }
 
 
@@ -293,6 +291,9 @@ UnixStreamEndpoint::Connect(const struct sockaddr* _address)
 	UnixFifo* peerFifo = new(nothrow) UnixFifo(socket->send.buffer_size, type);
 	ObjectDeleter<UnixFifo> fifoDeleter(fifo);
 	ObjectDeleter<UnixFifo> peerFifoDeleter(peerFifo);
+
+	if (!fifoDeleter.IsSet() || !peerFifoDeleter.IsSet())
+		RETURN_ERROR(B_NO_MEMORY);
 
 	status_t error;
 	if ((error = fifo->Init()) != B_OK || (error = peerFifo->Init()) != B_OK)

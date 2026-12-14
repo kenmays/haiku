@@ -3834,8 +3834,11 @@ restart:
 		if (volume->sub_volume != NULL) {
 			while (status == B_OK && subVolume->sub_volume != NULL) {
 				subVolume = subVolume->sub_volume;
-				status = subVolume->ops->create_sub_vnode(subVolume, vnodeID,
-					vnode);
+				status = subVolume->ops->create_sub_vnode(subVolume, vnodeID, vnode);
+				if (status != B_OK) {
+					// Since we didn't create this sub_vnode, don't try to delete it.
+					subVolume = subVolume->super_volume;
+				}
 			}
 		}
 
@@ -3844,9 +3847,9 @@ restart:
 
 		if (status != B_OK) {
 			// error -- clean up the created sub vnodes
-			while (subVolume->super_volume != volume) {
-				subVolume = subVolume->super_volume;
+			while (subVolume != volume) {
 				subVolume->ops->delete_sub_vnode(subVolume, vnode);
+				subVolume = subVolume->super_volume;
 			}
 		}
 
@@ -10269,6 +10272,8 @@ _user_change_root(const char* userPath)
 	status_t status = path_to_vnode(path, true, vnode, NULL, false);
 	if (status != B_OK)
 		return status;
+	if (!S_ISDIR(vnode->Type()))
+		return B_NOT_A_DIRECTORY;
 
 	// set the new root
 	struct io_context* context = get_current_io_context(false);

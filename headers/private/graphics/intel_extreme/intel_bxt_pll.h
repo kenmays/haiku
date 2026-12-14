@@ -393,6 +393,38 @@ intel_bxt_port_phy_channel_for_port(bool geminiLake, uint32 port,
 }
 
 
+// BXT/GLK PHY readiness is a three-part hardware condition. A power
+// request alone is insufficient: CL1CM_DW0 reports power-good only after
+// the PHY has settled (and its reserved bit has returned to zero), and the
+// family control register must show common reset deasserted. The caller
+// supplies values read from the selected PHY's MMIO registers; this helper
+// performs no register access or power sequencing.
+static inline bool
+intel_bxt_dpio_phy_is_ready(
+	const intel_bxt_port_phy_channel* mapping, uint32 powerControl,
+	uint32 cl1cmDw0, uint32 phyControlFamily)
+{
+	const uint32 phyPowerGood = 1UL << 16;
+	const uint32 phyReserved = 1UL << 7;
+	const uint32 commonResetDisable = 1UL << 31;
+
+	if (mapping == NULL || mapping->port < 1 || mapping->port > 3
+		|| mapping->phy < INTEL_BXT_DPIO_PHY0
+		|| mapping->phy > INTEL_BXT_DPIO_PHY2
+		|| mapping->power_request_mask == 0)
+		return false;
+
+	if ((powerControl & mapping->power_request_mask)
+		!= mapping->power_request_mask)
+		return false;
+
+	if ((cl1cmDw0 & (phyPowerGood | phyReserved)) != phyPowerGood)
+		return false;
+
+	return (phyControlFamily & commonResetDisable) != 0;
+}
+
+
 // Raw register values supplied by the caller after resolving the BXT PHY/channel
 // and while the PLL power domain is held. This layer performs no MMIO.
 struct intel_bxt_port_pll_raw_register_state {

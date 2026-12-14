@@ -248,7 +248,7 @@ pci_id_tables_are_unique()
 		for (uint32 j = i + 1; j < kIntelIgpPciIdCount; j++) {
 			if (kIntelIgpPciIds[i].device_id
 					== kIntelIgpPciIds[j].device_id) {
-				ERROR("duplicate Linux i915 catalogue PCI ID 0x%04x at "
+				ERROR("duplicate Intel IGP catalogue PCI ID 0x%04x at "
 					"entries %u and %u\n",
 					kIntelIgpPciIds[i].device_id, (unsigned)i, (unsigned)j);
 				return false;
@@ -305,16 +305,33 @@ get_next_intel_extreme(int32* _cookie, pci_info &info, uint32 &type)
 			}
 		}
 
-		// The Intel IGP catalogue recognizes a wider PCI ID set than this Haiku driver
-		// currently has safe, generation-specific initialization profiles
-		// for. Recognize those IDs for diagnostics, but never route them
-		// through an unrelated chipset's register programming.
-		const char* linuxPlatform
-			= intel_igp_platform_for_device(info.device_id);
-		if (linuxPlatform != NULL) {
-			ERROR("%s: PCI ID 0x%04x (%s) is known in the Intel IGP catalogue but has no "
-				"validated Haiku device profile; refusing initialization\n",
-				__func__, info.device_id, linuxPlatform);
+		// The PCI catalogue is broader than Haiku's validated chipset
+		// profiles. Keep newer platforms visible for diagnostics, but do
+		// not pass them into a legacy register initialization path.
+		const intel_igp_platform_descriptor* platform
+			= intel_igp_platform_descriptor_for_device(info.device_id);
+		if (platform != NULL) {
+			ERROR("%s: PCI ID 0x%04x: %s (%s, Gen%u), Linux %s family, "
+				"%u-bit DMA, display=%s; Haiku initialization=%s\n",
+				__func__, info.device_id, platform->platform_name,
+				platform->graphics_ip, platform->generation,
+				platform->linux_driver_family == INTEL_IGP_DRIVER_XE
+					? "xe" : "i915",
+				platform->dma_mask_bits,
+				platform->has_display ? "yes" : "no",
+				platform->haiku_initialization_supported
+					? "enabled" : "not implemented");
+			ERROR("%s: refusing legacy initialization for unimplemented "
+				"Intel platform PCI ID 0x%04x\n", __func__, info.device_id);
+		} else {
+			const char* linuxPlatform
+				= intel_igp_platform_for_device(info.device_id);
+			if (linuxPlatform != NULL) {
+				ERROR("%s: PCI ID 0x%04x (%s) is known in the Intel IGP "
+					"catalogue but has no validated Haiku device profile; "
+					"refusing initialization\n",
+					__func__, info.device_id, linuxPlatform);
+			}
 		}
 	}
 

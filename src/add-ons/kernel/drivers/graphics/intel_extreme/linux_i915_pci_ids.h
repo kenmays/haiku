@@ -33,6 +33,48 @@ struct intel_igp_pci_id {
 	const char* platform_info;
 };
 
+
+// Generation-specific metadata is separate from legacy chipset profiles.
+// Recognition does not authorize the legacy register initialization path.
+enum intel_igp_driver_family {
+	INTEL_IGP_DRIVER_I915,
+	INTEL_IGP_DRIVER_XE
+};
+
+
+struct intel_igp_platform_descriptor {
+	uint16 device_id;
+	const char* platform_name;
+	const char* graphics_ip;
+	intel_igp_driver_family linux_driver_family;
+	uint8 generation;
+	uint8 dma_mask_bits;
+	bool has_display;
+	bool haiku_initialization_supported;
+};
+
+
+// Lunar Lake is Xe2-LPG. Linux's xe platform descriptor advertises a
+// 46-bit DMA mask and display support. Haiku has no matching init profile.
+static const intel_igp_platform_descriptor kIntelIgpPlatformDescriptors[] = {
+	{0x6420, "Lunar Lake", "Xe2-LPG", INTEL_IGP_DRIVER_XE, 2, 46, true, false},
+	{0x64a0, "Lunar Lake", "Xe2-LPG", INTEL_IGP_DRIVER_XE, 2, 46, true, false},
+	{0x64b0, "Lunar Lake", "Xe2-LPG", INTEL_IGP_DRIVER_XE, 2, 46, true, false}
+};
+
+
+static inline const intel_igp_platform_descriptor*
+intel_igp_platform_descriptor_for_device(uint16 deviceID)
+{
+	for (uint32 i = 0; i < sizeof(kIntelIgpPlatformDescriptors)
+			/ sizeof(kIntelIgpPlatformDescriptors[0]); i++) {
+		if (kIntelIgpPlatformDescriptors[i].device_id == deviceID)
+			return &kIntelIgpPlatformDescriptors[i];
+	}
+
+	return NULL;
+}
+
 static const intel_igp_pci_id kIntelIgpPciIds[] = {
 	{0x0042, "ilk_d_info"},
 	{0x0046, "ilk_m_info"},

@@ -47,7 +47,7 @@ struct intel_igp_platform_descriptor {
 	const char* platform_name;
 	const char* graphics_ip;
 	intel_igp_driver_family linux_driver_family;
-	uint8 generation;
+	const char* generation_name;
 	uint8 dma_mask_bits;
 	bool has_display;
 	bool haiku_initialization_supported;
@@ -57,9 +57,9 @@ struct intel_igp_platform_descriptor {
 // Lunar Lake is Xe2-LPG. Linux's xe platform descriptor advertises a
 // 46-bit DMA mask and display support. Haiku has no matching init profile.
 static const intel_igp_platform_descriptor kIntelIgpPlatformDescriptors[] = {
-	{0x6420, "Lunar Lake", "Xe2-LPG", INTEL_IGP_DRIVER_XE, 2, 46, true, false},
-	{0x64a0, "Lunar Lake", "Xe2-LPG", INTEL_IGP_DRIVER_XE, 2, 46, true, false},
-	{0x64b0, "Lunar Lake", "Xe2-LPG", INTEL_IGP_DRIVER_XE, 2, 46, true, false}
+	{0x6420, "Lunar Lake", "Xe2-LPG", INTEL_IGP_DRIVER_XE, "Xe2", 46, true, false},
+	{0x64a0, "Lunar Lake", "Xe2-LPG", INTEL_IGP_DRIVER_XE, "Xe2", 46, true, false},
+	{0x64b0, "Lunar Lake", "Xe2-LPG", INTEL_IGP_DRIVER_XE, "Xe2", 46, true, false}
 };
 
 

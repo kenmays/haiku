@@ -2,7 +2,11 @@
  * Copyright 2026, Haiku, Inc. All Rights Reserved.
  * Distributed under the terms of the MIT License.
  *
- * Intel i915 PCI ID recognition catalogue.
+ * Intel integrated graphics PCI ID recognition catalogue.
+ *
+ * Covers Gen2 legacy i810/i815 parts and the Gen2-Gen11 IGP IDs listed by
+ * upstream Linux i915. Newer entries are retained as a superset for future
+ * generation support; discrete-only products are not Haiku IGP profiles.
  *
  * Imported from Linux:
  *   drivers/gpu/drm/i915/i915_pci.c
@@ -26,12 +30,12 @@
 
 #include <SupportDefs.h>
 
-struct linux_i915_pci_id {
+struct intel_igp_pci_id {
 	uint16 device_id;
 	const char* platform_info;
 };
 
-static const linux_i915_pci_id kLinuxI915PciIds[] = {
+static const intel_igp_pci_id kIntelIgpPciIds[] = {
 	{0x0042, "ilk_d_info"},
 	{0x0046, "ilk_m_info"},
 	{0x0102, "snb_d_gt1_info"},
@@ -398,7 +402,7 @@ static const linux_i915_pci_id kLinuxI915PciIds[] = {
 	{0xb640, "mtl_info"},
 };
 
-static const uint32 kLinuxI915PciIdCount
-	= sizeof(kLinuxI915PciIds) / sizeof(kLinuxI915PciIds[0]);
+static const uint32 kIntelIgpPciIdCount
+	= sizeof(kIntelIgpPciIds) / sizeof(kIntelIgpPciIds[0]);
 
 #endif /* LINUX_I915_PCI_IDS_H */

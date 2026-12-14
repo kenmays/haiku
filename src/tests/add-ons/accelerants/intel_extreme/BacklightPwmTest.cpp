@@ -109,6 +109,34 @@ main()
 		!intel_bxt_hdmi_pll_parameters_for_dot_clock(594001, &bxtHdmiPll));
 	CHECK("BXT HDMI rejects a null PLL parameter result",
 		!intel_bxt_hdmi_pll_parameters_for_dot_clock(148500, NULL));
+	intel_bxt_port_pll_configuration bxtPortPll;
+	CHECK("BXT port PLL builds a DP configuration for port A",
+		intel_bxt_port_pll_configuration_for_dp(1, 162000, &bxtPortPll)
+			&& bxtPortPll.port == 1
+			&& bxtPortPll.protocol == INTEL_BXT_PORT_PLL_DP
+			&& intel_bxt_port_pll_configuration_is_valid(&bxtPortPll));
+	CHECK("BXT port PLL builds an HDMI configuration for port C",
+		intel_bxt_port_pll_configuration_for_hdmi(3, 148500, &bxtPortPll)
+			&& bxtPortPll.port == 3
+			&& bxtPortPll.protocol == INTEL_BXT_PORT_PLL_HDMI
+			&& intel_bxt_port_pll_configuration_is_valid(&bxtPortPll));
+	CHECK("BXT port PLL rejects a port without a dedicated PLL",
+		!intel_bxt_port_pll_configuration_for_dp(4, 162000, &bxtPortPll));
+	CHECK("BXT port PLL rejects unsupported DP link rates",
+		!intel_bxt_port_pll_configuration_for_dp(1, 123456, &bxtPortPll));
+	CHECK("BXT port PLL rejects null configuration output",
+		!intel_bxt_port_pll_configuration_for_hdmi(1, 148500, NULL));
+	CHECK("BXT port PLL validator rejects HDMI VCO corruption",
+		(intel_bxt_port_pll_configuration_for_hdmi(2, 148500, &bxtPortPll),
+			bxtPortPll.hdmi.vco_khz++,
+			!intel_bxt_port_pll_configuration_is_valid(&bxtPortPll)));
+	CHECK("BXT port PLL failure preserves the previous configuration",
+		(intel_bxt_port_pll_configuration_for_hdmi(3, 148500, &bxtPortPll),
+			bxtPortPll.port = 2,
+			!intel_bxt_port_pll_configuration_for_dp(4, 162000,
+				&bxtPortPll)
+				&& bxtPortPll.port == 2
+				&& bxtPortPll.protocol == INTEL_BXT_PORT_PLL_HDMI));
 	CHECK("BXT HDMI failure preserves the caller's previous result",
 		(bxtHdmiPll.dot_khz = 1234,
 			!intel_bxt_hdmi_pll_parameters_for_dot_clock(24999, &bxtHdmiPll)

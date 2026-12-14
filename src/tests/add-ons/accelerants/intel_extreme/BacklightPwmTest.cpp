@@ -713,6 +713,10 @@ main()
 			(1UL << 16), 0));
 	CHECK("BXT PHY readiness rejects null mapping",
 		!intel_bxt_dpio_phy_is_ready(NULL, 1, (1UL << 16), 1UL << 31));
+	CHECK("GLK PHY readiness uses its port-specific power request mask",
+		intel_bxt_port_phy_channel_for_port(true, 1, &readyMapping)
+			&& intel_bxt_dpio_phy_is_ready(&readyMapping, 1UL << 3,
+				(1UL << 16), 1UL << 31));
 
 	if (sFailures != 0) {
 		printf("%ld Intel backlight PWM test(s) failed\n",

@@ -235,6 +235,107 @@ struct intel_bxt_port_pll_configuration {
 };
 
 
+// BXT DPIO PLL register state. Values are masked/shifted register fields,
+// not MMIO addresses; the caller must preserve unrelated register bits.
+struct intel_bxt_port_pll_register_state {
+	uint32 ebb0;
+	uint32 ebb4;
+	uint32 pll0;
+	uint32 pll1;
+	uint32 pll2;
+	uint32 pll3;
+	uint32 pll6;
+	uint32 pll8;
+	uint32 pll9;
+	uint32 pll10;
+	uint32 pcsdw12;
+};
+
+
+static inline bool
+intel_bxt_port_pll_register_state_for_configuration(
+	const intel_bxt_port_pll_configuration* configuration,
+	intel_bxt_port_pll_register_state* _state)
+{
+	if (_state == NULL
+		|| !intel_bxt_port_pll_configuration_is_valid(configuration))
+		return false;
+
+	uint32 p1;
+	uint32 p2;
+	uint32 m2Integer;
+	uint32 m2Fraction;
+	uint32 n;
+	uint32 proportionalCoefficient;
+	uint32 integralCoefficient;
+	uint32 gainControl;
+	uint32 targetCount;
+	uint32 laneStagger;
+
+	if (configuration->protocol == INTEL_BXT_PORT_PLL_DP) {
+		const intel_bxt_dp_pll_parameters& dp = configuration->dp;
+		p1 = dp.p1;
+		p2 = dp.p2;
+		m2Integer = dp.m2_integer;
+		m2Fraction = dp.m2_fraction;
+		n = dp.n;
+		proportionalCoefficient = dp.proportional_coefficient;
+		integralCoefficient = dp.integral_coefficient;
+		gainControl = dp.gain_control;
+		targetCount = dp.target_count;
+		laneStagger = dp.lane_stagger;
+	} else {
+		const intel_bxt_hdmi_pll_parameters& hdmi = configuration->hdmi;
+		p1 = hdmi.p1;
+		p2 = hdmi.p2;
+		m2Integer = hdmi.m2 >> 22;
+		m2Fraction = hdmi.m2 & 0x3fffff;
+		n = hdmi.n;
+		if (hdmi.vco_khz >= 6200000) {
+			proportionalCoefficient = 4;
+			integralCoefficient = 9;
+			gainControl = 3;
+			targetCount = 8;
+		} else if (hdmi.vco_khz > 5400000
+			|| hdmi.vco_khz < 5400000) {
+			proportionalCoefficient = 5;
+			integralCoefficient = 11;
+			gainControl = 3;
+			targetCount = 9;
+		} else {
+			proportionalCoefficient = 3;
+			integralCoefficient = 8;
+			gainControl = 1;
+			targetCount = 9;
+		}
+		laneStagger = configuration->requested_dot_khz > 270000
+			? 0x18 : configuration->requested_dot_khz > 135000
+			? 0x0d : configuration->requested_dot_khz > 67000
+			? 0x07 : configuration->requested_dot_khz > 33000
+			? 0x04 : 0x02;
+	}
+
+	// Field layouts match the BXT DPIO register definitions used by i915.
+	intel_bxt_port_pll_register_state state = {};
+	state.ebb0 = (p1 << 13) | (p2 << 8);
+	state.ebb4 = 1UL << 13; // PORT_PLL_10BIT_CLK_ENABLE
+	state.pll0 = m2Integer & 0xff;
+	state.pll1 = (n & 0x0f) << 8;
+	state.pll2 = m2Fraction & 0x3fffff;
+	state.pll3 = m2Fraction != 0 ? 1UL << 16 : 0;
+	state.pll6 = (proportionalCoefficient & 0x0f)
+		| ((integralCoefficient & 0x1f) << 8)
+		| ((gainControl & 0x07) << 16);
+	state.pll8 = targetCount & 0x3ff;
+	state.pll9 = 5UL << 1; // PORT_PLL_LOCK_THRESHOLD(5)
+	state.pll10 = (1UL << 27) | (15UL << 10);
+	state.pcsdw12 = (1UL << 6) | (laneStagger & 0x1f);
+
+	*_state = state;
+	return true;
+}
+
+
 static inline bool
 intel_bxt_port_pll_configuration_is_valid(
 	const intel_bxt_port_pll_configuration* configuration)

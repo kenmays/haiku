@@ -11,8 +11,8 @@ allocation metadata in the private Intel graphics headers and kernel driver.
 
 | Platform range | Current code path | Assessment |
 | --- | --- | --- |
-| Gen2 (i830/i845/i865 family) | Legacy global cursor registers, two-color AND/XOR image, palette, physical cursor base, size register | Legacy path exists; needs per-device validation of cursor size, memory address, alignment, and supported dimensions. |
-| Gen3–Gen6 (915 through Ironlake/Sandy Bridge) | Same legacy path as Gen2 | Not a generation-correct implementation. It always uses the Pipe A cursor register constants, writes the legacy size register, and does not route to the active display pipe. Requires register/format audit before claiming support. |
+| Gen2 (i830/i845/i865 family) | No runtime cursor programming | Disabled: the former generic two-color path did not implement the i845/i865 ARGB stride sequence and did not distinguish i830/i855 register and allocation requirements. |
+| Gen3–Gen6 (915 through Ironlake/Sandy Bridge) | No runtime cursor programming | Disabled pending 32bpp modes, per-generation register mapping, physical/GGTT address semantics, active-pipe routing, and vblank retirement. |
 | Gen7 Ivy Bridge, Valleyview, Cherryview | Previously fell through to the legacy path | Now fails closed in shape/move/show entry points. Ivy Bridge uses CUR_FBC_CTL at the legacy CURSIZE offset; writing a size value there is unsafe. Valleyview/Cherryview also need their own pipe/register mapping. |
 | Gen7.5 Haswell | Dedicated per-pipe implementation using CURACNTR/CURABASE/CURAPOS, CUR_FBC_CTL, and CURASURFLIVE | Implemented for the currently supported Haswell A/B/C pipes. Includes ARGB and AND/INVERT conversion, position encoding, vblank retirement, and GGTT surface validation. Requires hardware validation. |
 | Gen8–Gen11 | Previously fell through to the legacy path | Now fails closed rather than programming the wrong legacy register layout. Must implement platform-specific cursor register routing and buffer configuration. |
@@ -56,27 +56,24 @@ allocation metadata in the private Intel graphics headers and kernel driver.
    rules are specific to the Haswell implementation. Reusing it on Ivy
    Bridge, Valleyview, Cherryview, or later platforms is not justified.
 
-## Legacy cursor safety correction
+## Non-Haswell runtime path disabled
 
-The non-Haswell cursor surface base is no longer synthesized from the
-framebuffer aperture base plus `cursor_buffer_offset`. That offset is only
-initialized by the Haswell allocator and was zero for the separately
-allocated legacy cursor surface.
+The prior generic Gen2 cursor path has now been removed from the runtime
+entry points. This is a deliberate safety correction: i845/i865 require a
+separate ARGB stride/size programming sequence, while i830/i855 have distinct
+format, register, and physical-allocation constraints. The old code treated
+all Gen2 devices as one two-color path and therefore could not be certified.
 
-The legacy address resolver now uses the allocator-returned physical/DMA
-address for Gen2 and derives a GGTT offset from the actual cursor mapping for
-Gen3–Gen6. Both paths validate non-null backing, 4 KiB alignment, 32-bit
-addressability, and aperture bounds where applicable. Cursor image stores are
-fenced before the base register is armed, and the base write is posted before
-the cursor is enabled.
+Gen3–Gen6 also remain disabled. The pure capability and register encoders
+below are not connected to MMIO. All non-Haswell shape requests now return
+`B_NOT_SUPPORTED`; move/show calls do not write legacy cursor registers.
+Haswell continues to use its dedicated per-pipe implementation.
 
-The current legacy two-color programming entry points are now restricted to
-Gen2. Gen3–Gen6 are fail-closed until their 32bpp cursor modes and per-pipe
-register routing are implemented. This is an intentional reduction in
-advertised functionality: the former common path wrote a legacy two-color
-control value and the old size register to generations that require different
-cursor programming. Gen2 itself still needs device-specific validation,
-especially the distinction between i830 and the 845/865 `CURSIZE` layout.
+The kernel still allocates a legacy cursor backing page when the
+`hardware_cursor` setting is enabled. Because the non-Haswell runtime path
+is disabled, that allocation is currently unused; reclaiming it safely and
+adding generation-specific allocation sizing/alignment belong with the future
+platform-specific implementation.
 
 ## Register-layout groundwork added
 
@@ -179,8 +176,8 @@ outside the documented size fields. Regression cases exercise these
 register values and rejection paths. These encoders remain validation
 groundwork, not active MMIO programming.
 
-The helpers are not yet consumed by `cursor.cpp`; the legacy runtime path
-remains Gen2-only and Gen3–Gen6 remain disabled.
+The helpers are not yet consumed by `cursor.cpp`; all non-Haswell runtime
+cursor programming is disabled.
 
 ## Required work before broad support can be claimed
 
@@ -204,11 +201,10 @@ remains Gen2-only and Gen3–Gen6 remain disabled.
 
 ## Immediate safety change
 
-The legacy path is now blocked for non-Haswell Gen7+ devices. Haswell remains
-handled by its dedicated implementation. Gen2–Gen6 remain on the legacy
-implementation but are **not certified** by this audit; the pipe routing,
-addressing, size-register applicability, and lifetime issues above must be
-resolved before describing those generations as fully supported.
+All non-Haswell runtime cursor programming is now blocked. Haswell remains
+handled by its dedicated implementation. Gen2–Gen6 are not currently enabled;
+the format, address, alignment, routing, and lifetime issues above must be
+resolved before enabling those generations.
 
 ## Reference register evidence
 

@@ -238,7 +238,7 @@ A small pure policy header, `src/servers/app/drawing/ModeTransitionPolicy.h`, no
 - forcing the drawing path through the back-buffer route while the mode is invalid, rather than falling through to scanout;
 - exposing a back buffer only when the mode is valid and the buffer exists;
 - requiring retained back-buffer dimensions to match the restored mode; and
-- rejecting framebuffer configurations with a null mapping or a pitch smaller than the active mode's minimum row size. The minimum is computed from virtual width and the bytes per pixel of the supported indexed, 15/16-bit, or 32-bit mode format, with multiplication overflow rejected.
+- rejecting framebuffer configurations with a null mapping or a pitch smaller than the active mode's minimum row size. The minimum is derived from Haiku's get_pixel_size_for() pixel-chunk, pixels-per-chunk, and row-alignment metadata, with multiplication and alignment overflow rejected.
 
 The app_server unit-test add-on registers `ModeTransitionPolicyTest` with cases for rollback outcomes, fail-closed drawing selection, buffer dimension mismatches, and framebuffer mapping/minimum-pitch validation.
 
@@ -249,8 +249,17 @@ These are policy-level unit tests, not an accelerant-hook integration test. They
 
 ### Framebuffer pitch validation hardening
 
-The modeset path now validates framebuffer pitch against the active mode rather than accepting any non-zero pitch. It derives bytes per pixel for the app_server-supported indexed/8-bit, 15/16-bit, and 32-bit formats, checks the virtual-width multiplication for 32-bit overflow, and rejects unknown formats at this validation boundary. Both the newly selected mode and rollback mode use the same check. Policy tests now cover exact-minimum, larger, undersized, unmapped, zero-minimum, zero-width/bytes-per-pixel, and multiplication-overflow cases.
+The modeset path now validates framebuffer pitch against the active mode rather than accepting any non-zero pitch. It uses Haiku's get_pixel_size_for() API to derive the storage chunk size, pixels per chunk, and row alignment. This handles packed formats such as B_GRAY1, 24-bit formats, and subsampled YUV layouts without incorrectly assuming one integral number of bytes per pixel. The minimum row size is calculated with overflow-safe chunk rounding and alignment. Both the newly selected mode and rollback mode use the same check. Policy tests cover exact-minimum, larger, undersized, packed 1-bit, 24-bit aligned rows, invalid parameters, unmapped buffers, and arithmetic overflow.
 
 This closes a concrete bounds hazard in the app_server's CPU copy-to-front path: a non-null framebuffer mapping with an undersized row pitch must not be treated as a valid scanout surface. It does not replace format-specific validation inside every accelerant, nor does it provide hook-level failure injection. The next test milestone remains a controllable accelerant test double for modeset rejection, framebuffer-query failure, back-buffer allocation failure, rollback failure, and drawing after an invalid transition.
 
 **Validation status:** changes were committed to the working branch, but no Haiku build, unit test execution, CI run, or physical hardware validation has been performed.
+
+
+### Pixel-layout-derived framebuffer pitch validation
+
+A follow-up review found that a hand-maintained bytes-per-pixel switch was incomplete: Haiku exposes packed formats and color spaces whose storage cannot be represented by a simple width-times-bytes-per-pixel calculation. The modeset validator now calls get_pixel_size_for() and uses its pixel chunk, pixels-per-chunk, and row-alignment values. This keeps the minimum CPU row-size calculation consistent with Haiku's color-space metadata instead of silently rejecting valid formats or underestimating packed rows.
+
+The helper and unit tests cover packed 1-bit rows, 24-bit rows requiring alignment, and arithmetic overflow. This remains a CPU-side minimum-pitch check only; Intel display-plane stride constraints, surface alignment, tiling, and addressability remain the accelerant's responsibility and must be verified against the relevant Intel PRM for each generation.
+
+**Validation status:** source changes committed; no Haiku build or test execution has been performed.

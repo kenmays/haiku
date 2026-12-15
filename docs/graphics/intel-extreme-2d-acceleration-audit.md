@@ -282,3 +282,49 @@ A follow-up review found that a hand-maintained bytes-per-pixel switch was incom
 The helper and unit tests cover packed 1-bit rows, 24-bit rows requiring alignment, and arithmetic overflow. This remains a CPU-side minimum-pitch check only; Intel display-plane stride constraints, surface alignment, tiling, and addressability remain the accelerant's responsibility and must be verified against the relevant Intel PRM for each generation.
 
 **Validation status:** source changes committed; no Haiku build or test execution has been performed.
+
+## Gen2 source-document audit — 830M/830MG and 845G/GL/GV
+
+The Gen2 enablement gate remains closed. The available Intel-authored documents improve the chipset inventory, but do not yet authorize a safe legacy-fence reset or prove that the driver's current framebuffer mapping is a linear CPU view on every supported Gen2 device.
+
+### Intel 830M/830MG
+
+The Intel 830 Chipset Family GMCH-M Datasheet, Order Number 298338-003 (January 2002), identifies the 830M/830MG integrated graphics function as PCI device #2 and documents its GMADR graphics-memory aperture and MMADR register range. It separately describes DVMT and pre-allocated graphics memory. The datasheet's register tables list the PCI configuration registers for Device #2, but the accessible text does not provide a Graphics Memory Fence register programming definition, a fence-valid bit definition, or a safe fence-disable sequence.
+
+The same datasheet describes the 830M/830MG 2D engine, BLT engine, display planes, hardware cursor plane, and DDC. Those hardware capabilities do not authorize enabling GPU BLTs under this project's CPU-only 2D policy.
+
+### Intel 845G/845GL/845GV
+
+The Intel 845G/845GL/845GV GMCH Datasheet, Order Number 290746-002 (October 2002), documents the graphics-memory aperture and MMIO register range separately, and describes the GMCH graphics memory as UMA. Intel's 845G/GL DVMT note describes the pre-allocated legacy VGA/SVGA memory separately from dynamically allocated graphics memory. Do not infer that the pre-allocated legacy region is the complete graphics aperture or that every aperture offset is directly backed by contiguous physical memory.
+
+The Intel 845GE/845PE Specification Update, Order Number 251955-003 (June 2003), identifies PCI device ID 8086:2560 for 845GE and records chipset-specific errata/clarifications. It is not a substitute for the 845G/GL/GV specification update and does not establish 845G fence programming semantics.
+
+### What the documents establish, and what they do not
+
+- 830M/830MG and 845G-family graphics memory is not safely described by a single hard-coded framebuffer size; aperture, pre-allocation, and dynamically allocated memory are distinct concepts.
+- The 830M/830MG datasheet documents GMADR and MMADR as distinct PCI BAR resources. The driver must use the actual mapped MMIO resource for register access and the actual graphics aperture mapping for framebuffer access; it must not derive one from the other.
+- The 845G datasheet documents GMADR and MMADR separately and describes the graphics-memory aperture sizing through chipset configuration. The same separation must be preserved in driver validation.
+- The 830M/830MG datasheet's lack of a fence-register programming definition in the available revision means this audit cannot safely invent the fence-valid bit, register width, number of registers, reset state, or disable sequence.
+- Linux i915 register headers and historical driver code are useful corroborating implementation references for the legacy register layout, but they are not Intel hardware authority and cannot override the Intel PRM/datasheet requirement.
+- The Intel 810 PRM's FENCE[0:7] definition is specific to the 810 family; it cannot by itself be applied to 830M/830MG or 845G/GL/GV.
+- A successful pointer/bounds check against graphics_memory_size does not prove that the aperture access is linear or untiled.
+
+### Required Gen2 implementation gates
+
+1. Identify each supported Gen2 PCI ID and map it to the exact Intel chipset/GMCH family and stepping. Do not use one generic Gen2 register profile for 810, 815, 830, and 845.
+2. Obtain the exact Intel 830M/830MG and 845G/845GL/845GV PRMs, datasheets, specification updates, and relevant stepping errata. Record document number, revision, date, and the applicable device IDs.
+3. Verify the exact legacy fence register map, count, access width, valid/enable encoding, and reset behavior from Intel authority before reading or writing the registers. No fence writes are permitted based only on Linux header constants or a neighboring chipset's PRM.
+4. Establish the active graphics aperture base/size, GTT or AGP translation state, stolen/pre-allocated memory boundaries, framebuffer allocation ownership, and CPU mapping attributes from the chipset documentation and Haiku kernel mapping path.
+5. Prove that the selected scanout allocation is linear for CPU access. If fence state is unknown, nonzero, unreadable, or cannot be safely disabled, do not expose the CPU 2D engine.
+6. Add device-family-specific pure validation tests for BAR/range arithmetic, aperture bounds, framebuffer pitch/format, fence-state interpretation, and memory lifetime. Add register-access tests only after the exact hardware definitions are authoritative.
+7. Validate modeset, panning, DPMS, suspend/resume, clone teardown, and primary accelerant teardown so no CPU renderer can access a replaced or unmapped aperture.
+8. Keep the CPU-only policy: no GPU BLT, render-ring, or BCS submission from the 2D hooks. Do not describe CPU framebuffer rendering as tear-free; the existing scanout copy path can still tear.
+
+### Current implementation status
+
+- Implemented: Gen2–Gen5 CPU 2D engine advertisement fails closed in `cpu_framebuffer_is_valid()`.
+- Implemented: all-generation modeset/CPU-renderer serialization through `engine_lock`.
+- Not implemented: authoritative Gen2 fence interpretation/disable, device-specific Gen2 aperture validation, and hardware validation.
+- Not claimed: full Gen2 display initialization, cursor, overlay, backlight, EDID/DDC, or tear-free presentation.
+
+This section is an audit update, not a Gen2 enablement change. Keep the Gen2–Gen5 engine-count gate until every required hardware and lifecycle condition is proven.

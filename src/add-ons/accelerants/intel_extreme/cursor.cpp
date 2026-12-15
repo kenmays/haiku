@@ -473,18 +473,6 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 			andMask, xorMask);
 	}
 
-	// No non-Haswell runtime cursor path is currently certified. The
-	// existing two-color path does not implement the i845/i865 ARGB stride
-	// programming sequence, while i830/i855 have different format and
-	// allocation requirements. Gen3+ additionally require per-pipe routing.
-	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return B_NOT_SUPPORTED;
-
-	if (width == 0 || height == 0 || width > 64 || height > 64
-		|| hotX >= width || hotY >= height || andMask == NULL
-		|| xorMask == NULL)
-		return B_BAD_VALUE;
-
 	return B_NOT_SUPPORTED;
 }
 

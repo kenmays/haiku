@@ -129,6 +129,55 @@ intel_legacy_cursor_dimensions_valid(
 }
 
 
+#define INTEL_I845_CURSOR_ENABLE 0x80000000
+#define INTEL_I845_CURSOR_FORMAT_ARGB 0x04000000
+
+
+static inline bool
+intel_i845_cursor_encode_size(uint32_t width, uint32_t height,
+	uint32_t& size)
+{
+	if (width == 0 || width > 1023 || (width & 63) != 0
+		|| height == 0 || height > 1023)
+		return false;
+
+	size = (height << 12) | width;
+	return true;
+}
+
+
+static inline bool
+intel_i845_cursor_encode_control(uint32_t width, uint32_t stride,
+	uint32_t& control)
+{
+	if (width == 0 || width > 512 || (width & 63) != 0
+		|| stride < width * 4)
+		return false;
+
+	uint32_t strideEncoding;
+	switch (stride) {
+		case 256:
+			strideEncoding = 0;
+			break;
+		case 512:
+			strideEncoding = 1;
+			break;
+		case 1024:
+			strideEncoding = 2;
+			break;
+		case 2048:
+			strideEncoding = 3;
+			break;
+		default:
+			return false;
+	}
+
+	control = INTEL_I845_CURSOR_ENABLE | INTEL_I845_CURSOR_FORMAT_ARGB
+		| (strideEncoding << 28);
+	return true;
+}
+
+
 #define INTEL_I9XX_CURSOR_PIPE_SELECT_MASK 0x30000000
 #define INTEL_I9XX_CURSOR_MODE_MASK 0x00000027
 #define INTEL_I9XX_CURSOR_MODE_64_ARGB_AX 0x00000027

@@ -71,11 +71,15 @@ public:
 	void FramebufferConfigMustHaveMappingAndPitch()
 	{
 		CPPUNIT_ASSERT(ModeTransitionPolicy::IsFrameBufferConfigUsable(true,
-			7680));
-		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsFrameBufferConfigUsable(false,
-			7680));
+			7680, 7680));
+		CPPUNIT_ASSERT(ModeTransitionPolicy::IsFrameBufferConfigUsable(true,
+			8192, 7680));
 		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsFrameBufferConfigUsable(true,
-			0));
+			7679, 7680));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsFrameBufferConfigUsable(false,
+			7680, 7680));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsFrameBufferConfigUsable(true,
+			7680, 0));
 	}
 
 };

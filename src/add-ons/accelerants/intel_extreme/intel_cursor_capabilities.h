@@ -92,7 +92,8 @@ intel_legacy_cursor_stride_valid(
 	const intel_legacy_cursor_capabilities& capabilities,
 	uint32_t width, uint32_t stride)
 {
-	if (width == 0 || stride == 0 || stride > capabilities.maximumStride)
+	if (width == 0 || stride == 0 || stride > capabilities.maximumStride
+		|| width > capabilities.maximumStride / 4 || stride < width * 4)
 		return false;
 
 	if (capabilities.hasStrideField) {

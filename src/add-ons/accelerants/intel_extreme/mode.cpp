@@ -945,10 +945,8 @@ intel_validate_legacy_pch_pwm_period(uint32_t activePeriod)
 
 
 /*
- * Gen2/3 PWM uses CDCLK/32, except Pineview which uses HRAWCLK/32.
- * Gen4 uses CDCLK/128, except G4x which uses HRAWCLK/128. If a valid VBT
- * frequency is available, verify the firmware-programmed period before
- * changing duty. Keep the firmware period untouched.
+ * Validate the firmware-owned active period before changing legacy PWM duty.
+ * The live period is authoritative; do not rewrite it based on VBT frequency.
  */
 static status_t
 intel_validate_legacy_backlight_pwm_period(uint32_t activePeriod)

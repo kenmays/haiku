@@ -32,6 +32,32 @@ intel_screen_to_screen_blit()/fill/invert use CPU raster helpers, and the Haswel
 sync token is currently the synchronous counter-zero token. This is CPU rendering,
 not hardware BCS acceleration.
 
+### 1a. Exact BCS register definitions confirmed in Volume 2c
+
+The register reference (printed pages 423-432) gives these Haswell BCS-specific offsets:
+- BCS_HWSTAM: 0x22098
+- BCS_MI_MODE: 0x2209c
+- BCS_IMR: 0x220a8
+- BCS_EIR: 0x220b0
+- BCS_EMR: 0x220b4
+- BCS_ESR: 0x220b8
+- BCS_INSTPM: 0x220c0
+- BCS ring registers: base 0x22030 (TAIL/HEAD/START/CTL at +0/+4/+8/+0xc).
+
+BCS_INSTPM is not a simple read-modify-write bitfield. Bits 31:16 are write masks
+for the low control bits. Bit 6 is Memory Sync Enable and is non-persistent: software
+must define it on every sync-flush request. Bit 5 is Sync Flush Enable and is cleared
+by hardware when the sync flush completes. Reserved bits must remain zero. Therefore
+a future implementation must build a correctly masked write from the PRM field table;
+it must not copy the render INSTPM write sequence or write a raw low-bit value.
+
+The BCS_HWSTAM register masks which BCS interrupt-status transitions generate a
+hardware-status-page write; the corresponding interrupt-mask bit must also be unmasked.
+At most one status bit may be unmasked for HWSP reporting. The BCS error identity,
+mask, and status registers are separate from the sync-status path and must be sampled
+for failure diagnosis. An error/fault must invalidate any assumption that a pending
+sequence completed normally.
+
 ### 2. A ring HEAD/TAIL match is not a completion fence
 
 The existing legacy wait_for_engine_idle() queues a flush on the legacy ring and polls

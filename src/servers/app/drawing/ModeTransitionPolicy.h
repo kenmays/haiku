@@ -6,6 +6,9 @@
 #define APP_SERVER_MODE_TRANSITION_POLICY_H
 
 
+#include <SupportDefs.h>
+
+
 namespace ModeTransitionPolicy {
 
 inline bool

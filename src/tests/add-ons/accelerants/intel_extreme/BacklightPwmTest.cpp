@@ -190,6 +190,8 @@ main()
 		!intel_i845_cursor_encode_size(65, 37, i845CursorSize));
 	CHECK("i845 cursor size rejects height beyond register field",
 		!intel_i845_cursor_encode_size(64, 1024, i845CursorSize));
+	CHECK("i845 cursor size rejects width beyond maximum stride",
+		!intel_i845_cursor_encode_size(576, 37, i845CursorSize));
 	uint32 i845CursorControl = 0;
 	CHECK("i845 cursor control encodes ARGB and 256-byte stride",
 		intel_i845_cursor_encode_control(64, 256, i845CursorControl)

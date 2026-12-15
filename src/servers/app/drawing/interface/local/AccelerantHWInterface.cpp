@@ -543,6 +543,15 @@ AccelerantHWInterface::_RestorePreviousMode(const display_mode& mode)
 	if (fAccGetFrameBufferConfig(&config) != B_OK)
 		return B_ERROR;
 
+	// A successful set hook may adjust the requested mode. Do not declare
+	// rollback complete unless the retained CPU buffer still matches it.
+	if (!fBackBuffer.IsSet()
+		|| fBackBuffer->Width() != restoreMode.virtual_width
+		|| fBackBuffer->Height() != restoreMode.virtual_height
+		|| config.frame_buffer == NULL || config.bytes_per_row == 0) {
+		return B_BAD_DATA;
+	}
+
 	// Do not publish partially restored state. The caller marks the
 	// interface unusable if either operation fails.
 	fDisplayMode = restoreMode;
@@ -622,7 +631,9 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
 	// mutate the published mode or front-buffer wrapper until every resource
 	// required by the new mode has been prepared.
 	frame_buffer_config newFrameBufferConfig;
-	if (fAccGetFrameBufferConfig(&newFrameBufferConfig) != B_OK) {
+	if (fAccGetFrameBufferConfig(&newFrameBufferConfig) != B_OK
+		|| newFrameBufferConfig.frame_buffer == NULL
+		|| newFrameBufferConfig.bytes_per_row == 0) {
 		if (hadPreviousMode
 			&& _RestorePreviousMode(previousMode) == B_OK) {
 			return B_ERROR;

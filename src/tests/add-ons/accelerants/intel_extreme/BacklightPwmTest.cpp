@@ -9,6 +9,7 @@
 #include "intel_vlv_cck_clock.h"
 #include "intel_legacy_cdclk.h"
 #include "intel_bxt_pll.h"
+#include "intel_cursor_registers.h"
 
 #include <stdio.h>
 
@@ -65,6 +66,56 @@ main()
 	CHECK("all platforms reject out-of-range PWM controller",
 		!intel_backlight_control_is_eligible(true, true, 20000, true,
 			2, true, false, true, true));
+
+	intel_cursor_register_set cursorRegisters;
+	CHECK("845/865 cursor has legacy size register and physical addressing",
+		intel_cursor_register_set_for_layout(INTEL_CURSOR_LAYOUT_I845_865,
+			INTEL_CURSOR_PIPE_ID_A, cursorRegisters)
+			&& cursorRegisters.control == 0x70080
+			&& cursorRegisters.base == 0x70084
+			&& cursorRegisters.position == 0x70088
+			&& cursorRegisters.sizeOrFbc == 0x700a0
+			&& cursorRegisters.hasSize
+			&& !cursorRegisters.hasFbcControl
+			&& cursorRegisters.requiresPhysicalAddress);
+	CHECK("845/865 cursor rejects nonexistent B cursor instance",
+		!intel_cursor_register_set_for_layout(INTEL_CURSOR_LAYOUT_I845_865,
+			INTEL_CURSOR_PIPE_ID_B, cursorRegisters));
+	CHECK("i9xx cursor B uses the legacy B register block",
+		intel_cursor_register_set_for_layout(INTEL_CURSOR_LAYOUT_I9XX,
+			INTEL_CURSOR_PIPE_ID_B, cursorRegisters)
+			&& cursorRegisters.control == 0x700c0
+			&& !cursorRegisters.hasSize
+			&& !cursorRegisters.hasFbcControl);
+	CHECK("G4x exposes cursor live-surface status",
+		intel_cursor_register_set_for_layout(INTEL_CURSOR_LAYOUT_G4X,
+			INTEL_CURSOR_PIPE_ID_A, cursorRegisters)
+			&& cursorRegisters.live == 0x700ac
+			&& cursorRegisters.hasLiveSurface);
+	CHECK("Ivy Bridge cursor B uses its relocated register block",
+		intel_cursor_register_set_for_layout(INTEL_CURSOR_LAYOUT_IVB,
+			INTEL_CURSOR_PIPE_ID_B, cursorRegisters)
+			&& cursorRegisters.control == 0x71080
+			&& cursorRegisters.sizeOrFbc == 0x710a0
+			&& cursorRegisters.hasFbcControl
+			&& cursorRegisters.hasLiveSurface);
+	CHECK("Ivy Bridge layout rejects D cursor instance",
+		!intel_cursor_register_set_for_layout(INTEL_CURSOR_LAYOUT_IVB,
+			INTEL_CURSOR_PIPE_ID_D, cursorRegisters));
+	CHECK("Cherryview cursor C uses its distinct register block",
+		intel_cursor_register_set_for_layout(INTEL_CURSOR_LAYOUT_CHV,
+			INTEL_CURSOR_PIPE_ID_C, cursorRegisters)
+			&& cursorRegisters.control == 0x700e0
+			&& cursorRegisters.hasFbcControl);
+	CHECK("Tiger Lake layout exposes cursor D",
+		intel_cursor_register_set_for_layout(INTEL_CURSOR_LAYOUT_TGL,
+			INTEL_CURSOR_PIPE_ID_D, cursorRegisters)
+			&& cursorRegisters.control == 0x73080
+			&& cursorRegisters.hasFbcControl
+			&& cursorRegisters.hasLiveSurface);
+	CHECK("Tiger Lake layout rejects invalid pipe",
+		!intel_cursor_register_set_for_layout(INTEL_CURSOR_LAYOUT_TGL,
+			(enum intel_cursor_pipe_id)4, cursorRegisters));
 
 	uint32 period = 0;
 	uint32 hrawClock = 0;

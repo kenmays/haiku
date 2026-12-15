@@ -372,6 +372,57 @@ intel_bxt_cdclk(uint32 pllEnable, uint32 pllControl, uint32 cdclkControl,
 }
 
 
+/*
+ * Read-only Haswell/Broadwell CDCLK strap decoder.
+ *
+ * i915 selects FCLK first, then applies the CDCLK fuse limit, then decodes
+ * LCPLL frequency. Haswell ULT is identified by PCI device ID family 0x0a;
+ * Broadwell has its own LCPLL frequency selector table.
+ */
+static inline bool
+intel_is_haswell_ult_device(uint16 deviceID)
+{
+	return (deviceID & 0xff00) == 0x0a00;
+}
+
+
+static inline bool
+intel_hsw_bdw_cdclk(uint32 lcpll, uint32 fuseStrap, bool broadwell,
+	bool haswellULT, uint32* _clockKHz)
+{
+	if (_clockKHz == NULL || lcpll == 0xffffffff)
+		return false;
+
+	uint32 clockKHz;
+	if ((lcpll & (1UL << 21)) != 0) {
+		clockKHz = 800000;
+	} else {
+		if (fuseStrap == 0xffffffff)
+			return false;
+		if ((fuseStrap & (1UL << 24)) != 0) {
+			clockKHz = 450000;
+		} else {
+			uint32 selector = lcpll & (3UL << 26);
+			if (selector == (0UL << 26)) {
+				clockKHz = 450000;
+			} else if (broadwell) {
+				switch (selector) {
+					case (1UL << 26): clockKHz = 540000; break;
+					case (2UL << 26): clockKHz = 337500; break;
+					case (3UL << 26): clockKHz = 675000; break;
+					default: return false;
+				}
+			} else {
+				clockKHz = haswellULT ? 337500 : 540000;
+			}
+		}
+	}
+
+	*_clockKHz = clockKHz;
+	return true;
+}
+
+
 static inline bool
 intel_legacy_mchbar_enabled(uint32 mchbarConfig, uint32 enableMask = 1)
 {

@@ -142,3 +142,55 @@ Intel PRM material describes synchronous plane updates as taking effect at the d
 6. Test under continuous high-rate full-screen redraw, panning, mode changes, DPMS transitions, and multiple refresh rates. A successful build is not evidence that tearing is absent.
 
 **Current conclusion:** the panning-vs-raster race is now serialized, but the active-front-buffer CPU drawing design remains capable of tearing. No tear-free claim is made.
+
+
+### Buffer ownership and mode-change lifecycle audit
+
+The app_server buffer classes have materially different ownership semantics:
+
+- `AccelerantHWInterface` owns the `fFrontBuffer` and `fBackBuffer` wrapper objects through `ObjectDeleter`. The front wrapper is an `AccelerantBuffer`; the back wrapper is a `MallocBuffer`.
+- `AccelerantBuffer` copies `display_mode` and `frame_buffer_config` metadata. Its `Bits()` method returns the raw `frame_buffer_config.frame_buffer` pointer (plus an optional virtual-height offset for the legacy offscreen mode). Its destructor does not unmap, free, or otherwise retire the framebuffer allocation. The allocation and mapping remain owned by the accelerant/kernel side.
+- `MallocBuffer` allocates ordinary process memory with `malloc(width * 4 * height)` and frees it in its destructor. It has no scanout allocation, DMA address, pinning, mapping, or hardware-lifetime contract.
+- `HWInterface::DrawingBuffer()` returns the back wrapper when present and otherwise returns the front wrapper. Therefore losing the back buffer is not a harmless disabled-double-buffer state: drawing silently targets the active scanout buffer.
+
+#### Confirmed mode-change failure windows
+
+`AccelerantHWInterface::SetMode()` currently performs the following operations under the app_server's exclusive `HWInterface` lock:
+
+1. Calls the accelerant's `B_SET_DISPLAY_MODE` hook (or selects a fallback mode).
+2. Immediately publishes the selected mode to `fDisplayMode` and `fFrontBuffer`.
+3. Retrieves and stores the new framebuffer configuration in `fFrontBuffer`.
+4. Calls `_UpdateHooksAfterModeChange()`.
+5. If the old back buffer is absent or its dimensions differ (and in the B_RGB32 special case), destroys it with `fBackBuffer.Unset()`.
+6. Allocates a replacement `MallocBuffer`; on allocation/init failure, leaves `fBackBuffer` unset and returns the error.
+7. Only after those steps updates the palette and notifies framebuffer listeners.
+
+This is not a transactional modeset. In particular:
+
+- If `_UpdateFrameBufferConfig()` fails after the hardware accepted the new mode, `fDisplayMode` and the front wrapper's mode metadata have already changed, while the old framebuffer configuration may still be retained. The method returns before listener notification or rollback.
+- If replacement `MallocBuffer` allocation or initialization fails, the hardware mode and front-buffer configuration have already changed, the old back buffer has already been destroyed, and `fBackBuffer` remains null. Because `DrawingBuffer()` then selects `FrontBuffer()`, a later drawing caller that proceeds despite the failed mode transition can write directly to scanout.
+- The listener notification is delayed until after allocation succeeds. Components may therefore retain assumptions about the prior framebuffer after the hardware has already switched.
+- The current code's TODO explicitly acknowledges that mode changes can fail after state mutation and may need rollback.
+
+These are app_server lifecycle defects relevant to any future presentation extension. They are not fixed by adding a driver-side second surface or by serializing the Intel CPU raster engine.
+
+#### Shutdown and object lifetime boundary
+
+`AccelerantHWInterface::Shutdown()` calls the accelerant's uninitialization hook, unloads the accelerant image, and closes the graphics-device file descriptor. It does not explicitly clear `fBackBuffer` or `fFrontBuffer`. The wrapper objects are later destroyed by their `ObjectDeleter` members, but `AccelerantBuffer` does not own or retire the underlying framebuffer mapping. This is only safe if the app_server has already stopped all drawing and no caller can use the raw `Bits()` pointer after shutdown begins. The current class does not itself encode that quiescence in the buffer type or a per-buffer reference.
+
+A future scanout-buffer API must make this boundary explicit: stop new submissions, wait for any CPU writers and outstanding display references, disable or replace scanout as required by the PRM, confirm the old surface is no longer live, then release the mapping/allocation. Unloading the accelerant or destroying a C++ wrapper is not proof that the display engine has stopped reading a surface.
+
+#### Required transactional redesign
+
+Before implementing a page flip, mode changes need a prepare/commit/rollback structure:
+
+1. Validate the requested mode and prepare all app_server-side resources that can be allocated before destroying the current back buffer.
+2. Ask the accelerant to set the mode and retrieve the resulting framebuffer configuration into temporary state; validate pointer, pitch, dimensions, color space, and mapping bounds before publishing it.
+3. Allocate and initialize the replacement CPU drawing buffer (or scanout-capable presentation surface, if the API extension exists) before replacing the currently usable buffer objects wherever the driver contract permits.
+4. Commit the new mode and buffer objects together while exclusive access is held, then notify listeners exactly once with the committed state.
+5. If any step after hardware modesetting fails and rollback is possible, restore the prior hardware mode/configuration and preserve the old buffer objects. If rollback is not possible, transition the interface to an explicit unavailable/error state; never leave a null back buffer that makes `DrawingBuffer()` silently select scanout as an accidental fallback.
+6. During shutdown, quiesce drawing and presentation users before uninitializing the accelerant. Make buffer invalidation observable so no caller can keep using a stale framebuffer pointer.
+
+The accelerant API extension must define who allocates and maps each scanout surface, who owns it, how app_server CPU rendering obtains a writable view, how submit/completion identifies a particular flip, and when the previous surface may be released. A raw pointer swap in `frame_buffer_config` is insufficient because existing callers can retain the old pointer.
+
+**Decision:** this pass records the concrete lifecycle hazards and the minimum transactional contract; it does not add an incomplete flip hook or change current rendering behavior. Until the app_server and accelerant implement the complete ownership and retirement protocol, retain the existing CPU-memory drawing buffer plus copy-to-front fallback, and do not claim tear-free output.

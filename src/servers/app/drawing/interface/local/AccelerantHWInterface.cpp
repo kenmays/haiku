@@ -575,8 +575,13 @@ AccelerantHWInterface::_RestorePreviousMode(const display_mode& mode)
 	if (fAccGetFrameBufferConfig(&config) != B_OK)
 		return B_ERROR;
 
-	// A successful set hook may adjust the requested mode. Do not declare
-	// rollback complete unless the retained CPU buffer still matches it.
+	// A successful set hook may adjust the requested mode. Validate the
+	// adjusted result before querying or publishing its framebuffer state.
+	if (!_IsValidMode(restoreMode))
+		return B_BAD_DATA;
+
+	// Do not declare rollback complete unless the retained CPU buffer still
+	// matches the actual mode accepted by the accelerant.
 	if (!ModeTransitionPolicy::IsBackBufferCompatible(fBackBuffer.IsSet(),
 			fBackBuffer.IsSet() ? fBackBuffer->Width() : 0,
 			fBackBuffer.IsSet() ? fBackBuffer->Height() : 0,

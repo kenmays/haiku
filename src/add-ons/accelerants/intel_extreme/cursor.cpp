@@ -549,28 +549,7 @@ intel_show_cursor(bool isVisible)
 		return;
 	}
 
-	// Do not issue legacy cursor writes on non-Haswell platforms until
-	// their format, allocation, and per-pipe register paths are complete.
-	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return;
-
-	if (gInfo->shared_info->cursor_visible == isVisible)
-		return;
-
-	if (isVisible) {
-		uint32 graphicsAddress;
-		status_t status = get_legacy_cursor_surface_base(graphicsAddress);
-		if (status != B_OK) {
-			ERROR("%s: Unable to resolve legacy cursor surface (%"
-				B_PRId32 ")\\n", __func__, status);
-			return;
-		}
-		write32(INTEL_CURSOR_BASE, graphicsAddress);
-		(void)read32(INTEL_CURSOR_BASE);
-	}
-	write32(INTEL_CURSOR_CONTROL, (isVisible ? CURSOR_ENABLED : 0)
-		| gInfo->shared_info->cursor_format);
-	(void)read32(INTEL_CURSOR_CONTROL);
-
-	gInfo->shared_info->cursor_visible = isVisible;
+	// Non-Haswell cursor programming remains disabled until the
+	// platform-specific register, format, and retirement paths are complete.
+	(void)isVisible;
 }

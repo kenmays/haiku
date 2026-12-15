@@ -676,7 +676,7 @@ main()
 
 
 	CHECK("Haswell FCLK source selects 800 MHz",
-		intel_hsw_bdw_cdclk(1UL << 21, 0xffffffff, false, false,
+		intel_hsw_bdw_cdclk(1UL << 21, 0xffffffff, false, false, false,
 			&legacyCdclk) && legacyCdclk == 800000);
 	CHECK("Haswell fuse limit selects 450 MHz",
 		intel_hsw_bdw_cdclk(0, 1UL << 24, false, false, false,

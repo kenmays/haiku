@@ -443,7 +443,7 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 
 	haswell_blt_surface surface = current_haswell_blt_surface();
 	surface.bits_per_pixel = bitsPerPixel;
-	if (!haswell_blt_surface_is_valid(surface))
+	if (!haswell_cpu_surface_is_valid(surface))
 		return false;
 
 	if (_frameBuffer != NULL)

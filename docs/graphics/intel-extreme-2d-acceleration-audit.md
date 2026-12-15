@@ -228,3 +228,20 @@ The change is intentionally incremental. The accelerant API does not provide an 
 No page-flip, vblank-copy, or GPU 2D path was added. The CPU-memory back buffer and existing copy-to-front behavior remain in place. The upstream Haiku change record specifically identifies legacy accelerant 2D acceleration as breaking double buffering and reintroducing flicker, reinforcing that a driver-side blit is not an acceptable substitute for a complete presentation lifecycle. [Haiku change record](https://marc.info/?l=haiku-commits&m=173295652130337&q=p3)
 
 **Validation status:** source changes reviewed for state ordering and failure-path intent, but no Haiku build, unit test, runtime modeset, failure injection, or physical Intel hardware validation has been run. Treat this as unvalidated implementation work, not proof of tear-free presentation.
+
+
+### Modeset recovery policy tests (added, not yet executed)
+
+A small pure policy header, `src/servers/app/drawing/ModeTransitionPolicy.h`, now centralizes the decisions used by `AccelerantHWInterface` for:
+
+- retaining a prior mode only when a previous mode existed and rollback succeeded;
+- forcing the drawing path through the back-buffer route while the mode is invalid, rather than falling through to scanout;
+- exposing a back buffer only when the mode is valid and the buffer exists;
+- requiring retained back-buffer dimensions to match the restored mode; and
+- rejecting framebuffer configurations with a null mapping or zero pitch.
+
+The app_server unit-test add-on registers `ModeTransitionPolicyTest` with cases for rollback outcomes, fail-closed drawing selection, buffer dimension mismatches, and framebuffer mapping/pitch validation.
+
+These are policy-level unit tests, not an accelerant-hook integration test. They do not simulate a driver rejecting `B_SET_DISPLAY_MODE`, failing `B_GET_FRAME_BUFFER_CONFIG`, or forcing `MallocBuffer` allocation failure. Such end-to-end failure injection still requires a controllable accelerant test double or a dedicated test seam around the hook calls.
+
+**Validation status update:** the test source is registered in the Jamfile, but neither the test add-on nor the app_server has been built or run in this environment. No CI run was returned for the latest commit. No claim of successful compilation or execution is made.

@@ -79,3 +79,36 @@ These documents establish hardware capability and programming requirements, not 
 - Framebuffer modesets now take `engine_lock` on every generation, not only Haswell, so a CPU raster callback cannot race replacement/free of the framebuffer.
 - Audit all call sites and public accelerant hooks to ensure no other path submits GPU drawing commands or exposes an asynchronous GPU 2D token.
 - Keep display-engine work (cursor, overlay, plane routing, backlight, EDID/DDC, modesetting) separately validated against each applicable Intel PRM and errata.
+
+
+## Screen-tearing audit
+
+### Confirmed architectural risk
+
+The CPU raster hooks write directly into the framebuffer returned by `intel_get_frame_buffer_config()`. The display plane scans that same allocation continuously. `engine_lock` serializes CPU raster operations with modesets and, now, viewport/pan changes; it does **not** prevent scanout from reading a row while the CPU is modifying that row. This is the fundamental single-front-buffer tearing risk. A vblank wait before a CPU drawing operation is not a sufficient fix because the operation can continue into active scanout.
+
+The current accelerant exposes one framebuffer allocation and does not implement a primary-plane page-flip queue or a second scanout surface. Therefore the CPU-only rendering policy cannot promise tear-free full-frame updates on this architecture. A real fix requires a supported presentation path: render into a non-scanned back buffer, issue a generation-correct synchronous plane surface update at the display engine's defined double-buffer update point, wait for confirmed flip completion, then retire/reuse the old front buffer only after scanout has stopped referencing it. If the Haiku accelerant API cannot express that lifecycle, the driver must document the limitation rather than pretend that waiting for vblank around individual drawing hooks solves it.
+
+### Source paths reviewed
+
+- `intel_get_frame_buffer_config()` returns the single current scanout framebuffer and pitch.
+- `engine.cpp` CPU blit/fill/invert hooks modify that active framebuffer in place.
+- `intel_move_display()` previously changed the viewport and programmed plane base/offset registers without taking `engine_lock`. It now serializes the viewport metadata/register update against CPU raster callbacks. This prevents a raster operation from racing a pan-state transition; it does not make in-place rendering tear-free.
+- `set_frame_buffer_registers()` writes the Haswell plane offset before the surface register, with a posting read after each write. The surface write is the final arm/update write in this path. Exact register update semantics must be validated against the Haswell Display Engine PRM before treating this as a complete atomic flip implementation.
+- `wait_for_vblank()` consumes a shared vblank semaphore and has a bounded timeout. A successful semaphore acquire alone is not a proof that a particular plane surface update has latched. Haswell cursor and sprite paths use pipe-qualified vblank notifications and live-surface readback for retirement; primary-plane page flipping needs equivalent generation-appropriate completion tracking.
+- `Pipe::Enable()` waits for vblank around primary-plane enable/disable, but this does not synchronize normal CPU writes to the active framebuffer.
+
+### Intel display synchronization requirements
+
+Intel PRM material describes synchronous plane updates as taking effect at the display engine's defined frame/vblank update point. Asynchronous surface updates can occur mid-frame and may tear. For Haswell, use the official 2013 Haswell Display Engine / Display Registers PRM volumes and applicable errata for the exact register fields, arming sequence, pipe interrupt status, and live-surface semantics. Do not transplant newer Tiger Lake register names or semantics into Haswell code.
+
+### Required follow-up before claiming tear-free output
+
+1. Implement or prove an API-supported back-buffer/page-flip lifecycle for the primary plane.
+2. Use synchronous (not asynchronous) surface updates and arm them using the exact Haswell PRM sequence.
+3. Track the matching pipe's flip/vblank completion, distinguish stale semaphore notifications, and verify the live surface where the PRM provides a live register.
+4. Keep both old and new surfaces allocated until the old surface is no longer live; do not infer completion merely from the MMIO posting read.
+5. Audit every path that changes plane base, stride, format, offset, enable state, or pipe routing for atomic update ordering.
+6. Test under continuous high-rate full-screen redraw, panning, mode changes, DPMS transitions, and multiple refresh rates. A successful build is not evidence that tearing is absent.
+
+**Current conclusion:** the panning-vs-raster race is now serialized, but the active-front-buffer CPU drawing design remains capable of tearing. No tear-free claim is made.

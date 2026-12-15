@@ -141,6 +141,34 @@ manuals. In particular, they do not establish that the existing Haiku
 allocation API returns a suitable physical address or mapping for each
 platform; that must be verified independently before enabling programming.
 
+## Generation-specific legacy capability metadata
+
+The new `intel_cursor_capabilities.h` records the i915-derived legacy
+constraints as pure validation helpers, without connecting them to MMIO:
+
+| Platform | Minimum physical alignment | Cursor constraints represented |
+| --- | ---: | --- |
+| i830 | 16 KiB | 32bpp cursor, early pipe-select control |
+| i85x | 256 bytes | 32bpp cursor, early pipe-select control |
+| i915/i945 | 4 KiB; 64 KiB with the VT-d workaround | 32bpp cursor, early pipe-select control |
+| i845/i865 | 32 bytes | ARGB stride field, independent height, width in 64-pixel increments |
+| G4x | 4 KiB; 64 KiB with the VT-d workaround | Pipe-local cursor registers |
+| Gen5/Gen6 | 4 KiB; 64 KiB with the VT-d workaround | Pipe-local cursor registers |
+
+The helper validates i845/i865's supported stride values (256, 512, 1024,
+2048 bytes) and ensures each stride can contain the requested 32bpp row.
+For ordinary i9xx cursor paths it accepts only square 64, 128, or 256 pixel
+images and requires stride to equal width times four. It intentionally does
+not model FBC-capable Ivy Bridge+ variable-height rules; those require a
+separate capability path and must not be accidentally inherited by this
+legacy descriptor.
+
+Regression cases were added to the existing Intel accelerant test source for
+the alignment choices, VT-d override, i845 width/stride constraints, i9xx
+dimensions and stride, pipe-routing capability, and invalid platform values.
+The helpers are not yet consumed by `cursor.cpp`; the legacy runtime path
+remains Gen2-only and Gen3–Gen6 remain disabled.
+
 ## Required work before broad support can be claimed
 
 - Define a cursor capability descriptor per display generation/platform:

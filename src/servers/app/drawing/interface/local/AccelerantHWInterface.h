@@ -108,6 +108,7 @@ private:
 									display_mode& modeFound,
 									int32 *_diff = NULL) const;
 			status_t			_SetFallbackMode(display_mode& mode) const;
+			status_t			_RestorePreviousMode(const display_mode& mode);
 			void				_SetSystemPalette();
 			void				_SetGrayscalePalette();
 
@@ -168,6 +169,7 @@ private:
 
 			display_mode		fDisplayMode;
 			bool				fInitialModeSwitch;
+			bool				fModeValid;
 
 			sem_id				fRetraceSemaphore;
 

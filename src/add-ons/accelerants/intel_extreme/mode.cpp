@@ -430,29 +430,25 @@ intel_set_display_mode(display_mode* mode)
 		}
 	}
 
-	// A mode change replaces the framebuffer allocation and its geometry.
-	// Haswell's 2D engine is CPU-only: serialize every framebuffer transition
-	// against CPU raster callbacks using engine_lock, regardless of whether
-	// any legacy BCS ring metadata exists. SFENCE in the idle check drains
-	// write-combining stores before the shared surface metadata is replaced.
+	// Every generation uses the synchronous CPU 2D engine. Serialize every
+	// framebuffer transition against CPU raster callbacks before replacing
+	// the shared surface metadata. SFENCE drains write-combining stores.
 	// The old framebuffer is freed only after dropping engine_lock because
 	// the kernel free ioctl acquires that lock itself.
 	bool engineLockHeld = false;
-	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
-		status_t lockStatus = acquire_lock(&sharedInfo.engine_lock);
-		if (lockStatus != B_OK) {
-			restore_cursor_after_failed_modeset();
-			return lockStatus;
-		}
-		engineLockHeld = true;
+	status_t lockStatus = acquire_lock(&sharedInfo.engine_lock);
+	if (lockStatus != B_OK) {
+		restore_cursor_after_failed_modeset();
+		return lockStatus;
+	}
+	engineLockHeld = true;
 
-		status_t idleStatus = intel_wait_engine_idle_status();
-		if (idleStatus != B_OK) {
-			release_lock(&sharedInfo.engine_lock);
-			engineLockHeld = false;
-			restore_cursor_after_failed_modeset();
-			return idleStatus;
-		}
+	status_t idleStatus = intel_wait_engine_idle_status();
+	if (idleStatus != B_OK) {
+		release_lock(&sharedInfo.engine_lock);
+		engineLockHeld = false;
+		restore_cursor_after_failed_modeset();
+		return idleStatus;
 	}
 
 	// First register dump

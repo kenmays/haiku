@@ -50,6 +50,7 @@
 #include "ServerCursor.h"
 #include "ServerProtocol.h"
 #include "SystemPalette.h"
+#include "ModeTransitionPolicy.h"
 
 
 using std::nothrow;
@@ -603,8 +604,9 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
 	if (status != B_OK) {
 		ATRACE(("setting display mode failed\n"));
 		if (!fInitialModeSwitch) {
-			if (_RestorePreviousMode(previousMode) != B_OK)
-				fModeValid = false;
+			fModeValid = ModeTransitionPolicy::IsUsableAfterFailure(
+				hadPreviousMode,
+				_RestorePreviousMode(previousMode) == B_OK);
 			return status;
 		}
 
@@ -630,12 +632,10 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
 	// A driver may adjust the requested mode through the in/out argument.
 	// Validate the actual mode before using its dimensions for allocation.
 	if (!_IsValidMode(newMode)) {
-		if (hadPreviousMode
-			&& _RestorePreviousMode(previousMode) == B_OK) {
+		fModeValid = ModeTransitionPolicy::IsUsableAfterFailure(
+			hadPreviousMode, _RestorePreviousMode(previousMode) == B_OK);
+		if (fModeValid)
 			return B_BAD_DATA;
-		}
-
-		fModeValid = false;
 		return B_BAD_DATA;
 	}
 
@@ -646,12 +646,10 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
 	if (fAccGetFrameBufferConfig(&newFrameBufferConfig) != B_OK
 		|| newFrameBufferConfig.frame_buffer == NULL
 		|| newFrameBufferConfig.bytes_per_row == 0) {
-		if (hadPreviousMode
-			&& _RestorePreviousMode(previousMode) == B_OK) {
+		fModeValid = ModeTransitionPolicy::IsUsableAfterFailure(
+			hadPreviousMode, _RestorePreviousMode(previousMode) == B_OK);
+		if (fModeValid)
 			return B_ERROR;
-		}
-
-		fModeValid = false;
 		return B_ERROR;
 	}
 
@@ -668,12 +666,11 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
 			? newBackBuffer->InitCheck() : B_NO_MEMORY;
 		if (status < B_OK) {
 			delete newBackBuffer;
-			if (hadPreviousMode
-				&& _RestorePreviousMode(previousMode) == B_OK) {
+			fModeValid = ModeTransitionPolicy::IsUsableAfterFailure(
+				hadPreviousMode,
+				_RestorePreviousMode(previousMode) == B_OK);
+			if (fModeValid)
 				return status;
-			}
-
-			fModeValid = false;
 			return status;
 		}
 
@@ -1407,7 +1404,8 @@ RenderingBuffer*
 AccelerantHWInterface::BackBuffer() const
 {
 	// Never expose a possibly mismatched old buffer after a failed modeset.
-	return fModeValid ? fBackBuffer.Get() : NULL;
+	return ModeTransitionPolicy::CanExposeBackBuffer(fModeValid,
+		fBackBuffer.IsSet()) ? fBackBuffer.Get() : NULL;
 }
 
 
@@ -1416,7 +1414,8 @@ AccelerantHWInterface::IsDoubleBuffered() const
 {
 	// Force DrawingBuffer() down the back-buffer path while invalid, where
 	// BackBuffer() returns NULL. This prevents accidental writes to scanout.
-	return !fModeValid || fBackBuffer.IsSet();
+	return ModeTransitionPolicy::ShouldUseBackBuffer(fModeValid,
+		fBackBuffer.IsSet());
 }
 
 

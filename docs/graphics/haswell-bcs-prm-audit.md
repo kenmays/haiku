@@ -92,6 +92,39 @@ remain subject to a line-by-line check against the Haswell register reference
 before runtime programming. The register's presence in Volume 6 is not sufficient
 evidence to borrow a layout or offset from another generation.
 
+### 1c. Haswell sync status and HWSP reporting are two different bit domains
+
+The Haswell Volume 6 interrupt chapter (printed pages 24-25) distinguishes the
+BCS interrupt identity bit from the HWSP-report selection bit:
+
+- BCS interrupt identity bit 24 is **Sync Status**. It is asserted when the BCS
+  parser completes a synchronizing flush, after the blitter engines have flushed.
+  The resulting HW Status DWord write provides the documented blitter-cache
+  flush/invalidate coherency point.
+- In the common HWSP reporting table (printed page 38), **Sync Status is bit 2**
+  in the hardware-status mask/report domain and is toggled on every SyncFlush
+  event. This is not bit 24 of the HWSP mask.
+- BCS_HWSTAM and BCS_IMR are separate controls. The HWSP reporting table
+  describes which interrupt-status changes are copied into the status-page
+  report when unmasked by HWSTAM; it does not turn the HWSP report into a
+  monotonically increasing fence counter.
+
+Consequently, code must not confuse BCS IIR bit 24 with HWSTAM report bit 2,
+nor treat the toggled status bit as an arbitrary sequence number. A serialized
+single-flight flush protocol can use the status transition as an event indication,
+but the exact page dword location, write semantics, register address and
+initialization ordering must be confirmed from the Haswell register reference
+before implementation. For multiple in-flight submissions, use an independently
+associated completion record only after the PRM-approved command ordering and
+memory visibility have been established.
+
+Volume 6 lists the BCS `HWS_PGA` and Hardware Status Page Layout in the BCS mode
+register chapter (printed page 28), but the available extracted text does not
+include the layout table itself. Do not substitute the VLV/IVB/Broadwell page
+layout or register encoding for Haswell. The Haswell Volume 2c register PDF
+must be checked directly for the exact BCS_HWS_PGA MMIO offset, address bits,
+reserved bits, and page layout before programming it.
+
 ### 2. A ring HEAD/TAIL match is not a completion fence
 
 The existing legacy wait_for_engine_idle() queues a flush on the legacy ring and polls

@@ -81,6 +81,48 @@ use_fail_safe_video_mode()
 }
 
 
+static bool
+is_frame_buffer_config_usable(const frame_buffer_config& config,
+	const display_mode& mode)
+{
+	uint32 bytesPerPixel;
+	switch (mode.space) {
+		case B_CMAP8:
+		case B_GRAY8:
+			bytesPerPixel = 1;
+			break;
+
+		case B_RGB15_BIG:
+		case B_RGBA15_BIG:
+		case B_RGB15_LITTLE:
+		case B_RGBA15_LITTLE:
+		case B_RGB16_BIG:
+		case B_RGB16_LITTLE:
+			bytesPerPixel = 2;
+			break;
+
+		case B_RGB32_BIG:
+		case B_RGBA32_BIG:
+		case B_RGB32_LITTLE:
+		case B_RGBA32_LITTLE:
+			bytesPerPixel = 4;
+			break;
+
+		default:
+			return false;
+	}
+
+	if (mode.virtual_width == 0
+		|| mode.virtual_width > (uint32)-1 / bytesPerPixel) {
+		return false;
+	}
+
+	return ModeTransitionPolicy::IsFrameBufferConfigUsable(
+		config.frame_buffer != NULL, config.bytes_per_row,
+		mode.virtual_width * bytesPerPixel);
+}
+
+
 //	#pragma mark - AccelerantHWInterface
 
 
@@ -550,8 +592,7 @@ AccelerantHWInterface::_RestorePreviousMode(const display_mode& mode)
 			fBackBuffer.IsSet() ? fBackBuffer->Width() : 0,
 			fBackBuffer.IsSet() ? fBackBuffer->Height() : 0,
 			restoreMode.virtual_width, restoreMode.virtual_height)
-		|| !ModeTransitionPolicy::IsFrameBufferConfigUsable(
-			config.frame_buffer != NULL, config.bytes_per_row)) {
+		|| !is_frame_buffer_config_usable(config, restoreMode)) {
 		return B_BAD_DATA;
 	}
 
@@ -646,9 +687,7 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
 	// required by the new mode has been prepared.
 	frame_buffer_config newFrameBufferConfig;
 	if (fAccGetFrameBufferConfig(&newFrameBufferConfig) != B_OK
-		|| !ModeTransitionPolicy::IsFrameBufferConfigUsable(
-			newFrameBufferConfig.frame_buffer != NULL,
-			newFrameBufferConfig.bytes_per_row)) {
+		|| !is_frame_buffer_config_usable(newFrameBufferConfig, newMode)) {
 		fModeValid = ModeTransitionPolicy::IsUsableAfterFailure(
 			hadPreviousMode, _RestorePreviousMode(previousMode) == B_OK);
 		if (fModeValid)

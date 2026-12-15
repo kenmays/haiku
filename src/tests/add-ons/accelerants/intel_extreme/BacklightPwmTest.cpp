@@ -569,6 +569,20 @@ main()
 	CHECK("CNP uses detected 19.2 MHz raw clock",
 		intel_cnp_backlight_pwm_period(19200000, 2000, &period)
 			&& period == 9600);
+
+	CHECK("Gen2 firmware PWM period accepts a non-VBT-derived active value",
+		intel_legacy_backlight_active_period_valid(2, 0x1234));
+	CHECK("Gen3 firmware PWM period accepts maximum 15-bit value",
+		intel_legacy_backlight_active_period_valid(3, 0x7fff));
+	CHECK("Gen2/3 firmware PWM period rejects 16-bit overflow",
+		!intel_legacy_backlight_active_period_valid(3, 0x8000));
+	CHECK("Gen4 firmware PWM period accepts maximum 16-bit value",
+		intel_legacy_backlight_active_period_valid(4, 0xffff));
+	CHECK("Legacy firmware PWM period rejects zero",
+		!intel_legacy_backlight_active_period_valid(4, 0));
+	CHECK("Legacy firmware PWM period rejects unsupported generation",
+		!intel_legacy_backlight_active_period_valid(5, 1000));
+
 	CHECK("Gen2/3 applies divide-by-32 time base",
 		intel_i9xx_backlight_pwm_period(200000000, 1000, &period)
 			&& period == 6250);

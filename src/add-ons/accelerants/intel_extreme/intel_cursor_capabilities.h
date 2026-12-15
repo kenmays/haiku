@@ -137,7 +137,7 @@ static inline bool
 intel_i845_cursor_encode_size(uint32_t width, uint32_t height,
 	uint32_t& size)
 {
-	if (width == 0 || width > 1023 || (width & 63) != 0
+	if (width == 0 || width > 512 || (width & 63) != 0
 		|| height == 0 || height > 1023)
 		return false;
 

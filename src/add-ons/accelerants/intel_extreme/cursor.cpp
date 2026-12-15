@@ -473,7 +473,16 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 			andMask, xorMask);
 	}
 
-	if (width > 64 || height > 64)
+	// Ivy Bridge and later use CUR_FBC_CTL at 0x700a0; it is not
+	// the legacy CURSIZE register. Only Haswell has a separately audited
+	// per-pipe implementation in this accelerant. Do not let the legacy
+	// path corrupt cursor FBC state on other Gen7+ platforms.
+	if (gInfo->shared_info->device_type.Generation() >= 7)
+		return B_NOT_SUPPORTED;
+
+	if (width == 0 || height == 0 || width > 64 || height > 64
+		|| hotX >= width || hotY >= height || andMask == NULL
+		|| xorMask == NULL)
 		return B_BAD_VALUE;
 
 	write32(INTEL_CURSOR_CONTROL, 0);
@@ -553,6 +562,11 @@ intel_move_cursor(uint16 _x, uint16 _y)
 		return;
 	}
 
+	// No generic pipe-qualified cursor register mapping exists for these
+	// generations yet. Avoid writing the legacy Pipe A register block.
+	if (gInfo->shared_info->device_type.Generation() >= 7)
+		return;
+
 	int32 x = (int32)_x - gInfo->shared_info->cursor_hot_x;
 	int32 y = (int32)_y - gInfo->shared_info->cursor_hot_y;
 
@@ -602,6 +616,11 @@ intel_show_cursor(bool isVisible)
 		}
 		return;
 	}
+
+	// Keep the unimplemented generations fail-closed. In particular, the
+	// legacy control/size sequence is not valid for Ivy Bridge+ cursor FBC.
+	if (gInfo->shared_info->device_type.Generation() >= 7)
+		return;
 
 	if (gInfo->shared_info->cursor_visible == isVisible)
 		return;

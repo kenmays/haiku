@@ -42,15 +42,32 @@ IsBackBufferCompatible(bool backBufferAvailable, int32 backBufferWidth,
 
 
 inline bool
-CalculateMinimumBytesPerRow(uint32 width, uint32 bytesPerPixel,
+CalculateMinimumBytesPerRow(uint32 width, uint32 pixelChunk,
+	uint32 pixelsPerChunk, uint32 rowAlignment,
 	uint32& minimumBytesPerRow)
 {
-	if (width == 0 || bytesPerPixel == 0
-		|| width > (uint32)-1 / bytesPerPixel) {
+	if (width == 0 || pixelChunk == 0 || pixelsPerChunk == 0
+		|| rowAlignment == 0) {
 		return false;
 	}
 
-	minimumBytesPerRow = width * bytesPerPixel;
+	uint32 chunks = width / pixelsPerChunk;
+	if (width % pixelsPerChunk != 0)
+		chunks++;
+
+	if (chunks > (uint32)-1 / pixelChunk)
+		return false;
+
+	uint32 rowBytes = chunks * pixelChunk;
+	uint32 remainder = rowBytes % rowAlignment;
+	if (remainder != 0) {
+		uint32 padding = rowAlignment - remainder;
+		if (rowBytes > (uint32)-1 - padding)
+			return false;
+		rowBytes += padding;
+	}
+
+	minimumBytesPerRow = rowBytes;
 	return true;
 }
 

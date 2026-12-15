@@ -679,28 +679,28 @@ main()
 		intel_hsw_bdw_cdclk(1UL << 21, 0xffffffff, false, false,
 			&legacyCdclk) && legacyCdclk == 800000);
 	CHECK("Haswell fuse limit selects 450 MHz",
-		intel_hsw_bdw_cdclk(0, 1UL << 24, false, false,
+		intel_hsw_bdw_cdclk(0, 1UL << 24, false, false, false,
 			&legacyCdclk) && legacyCdclk == 450000);
 	CHECK("Haswell LCPLL selector zero selects 450 MHz",
-		intel_hsw_bdw_cdclk(0, 0, false, false, &legacyCdclk)
+		intel_hsw_bdw_cdclk(0, 0, false, false, false, &legacyCdclk)
 			&& legacyCdclk == 450000);
 	CHECK("Haswell ULT selects 450 MHz",
-		intel_hsw_bdw_cdclk(1UL << 26, 0, false, false,
-			&legacyCdclk) && legacyCdclk == 540000);
+		intel_hsw_bdw_cdclk(1UL << 26, 0, false, true, false,
+			&legacyCdclk) && legacyCdclk == 450000);
 	CHECK("Haswell ULX selects 337.5 MHz",
-		intel_hsw_bdw_cdclk(1UL << 26, 0, false, true,
+		intel_hsw_bdw_cdclk(1UL << 26, 0, false, true, true,
 			&legacyCdclk) && legacyCdclk == 337500);
 	CHECK("Haswell non-ULT selects 540 MHz",
-		intel_hsw_bdw_cdclk(1UL << 26, 0, false, false,
+		intel_hsw_bdw_cdclk(1UL << 26, 0, false, false, false,
 			&legacyCdclk) && legacyCdclk == 540000);
 	CHECK("Broadwell selector selects 540 MHz",
-		intel_hsw_bdw_cdclk(1UL << 26, 0, true, false,
+		intel_hsw_bdw_cdclk(1UL << 26, 0, true, false, false,
 			&legacyCdclk) && legacyCdclk == 540000);
 	CHECK("Broadwell selector selects 337.5 MHz",
-		intel_hsw_bdw_cdclk(2UL << 26, 0, true, false,
+		intel_hsw_bdw_cdclk(2UL << 26, 0, true, false, false,
 			&legacyCdclk) && legacyCdclk == 337500);
 	CHECK("Broadwell selector selects 675 MHz",
-		intel_hsw_bdw_cdclk(3UL << 26, 0, true, false,
+		intel_hsw_bdw_cdclk(3UL << 26, 0, true, false, false,
 			&legacyCdclk) && legacyCdclk == 675000);
 	CHECK("Haswell ULX PCI IDs are identified exactly",
 		intel_is_haswell_ulx_device(0x0a0e)
@@ -708,20 +708,20 @@ main()
 			&& !intel_is_haswell_ulx_device(0x0a06)
 			&& !intel_is_haswell_ulx_device(0x0412));
 	CHECK("Haswell/Broadwell decoder rejects failed LCPLL read",
-		!intel_hsw_bdw_cdclk(0xffffffff, 0, false, false,
+		!intel_hsw_bdw_cdclk(0xffffffff, 0, false, false, false,
 			&legacyCdclk));
 	CHECK("Haswell/Broadwell decoder rejects failed fuse read when needed",
-		!intel_hsw_bdw_cdclk(1UL << 26, 0xffffffff, false, false,
+		!intel_hsw_bdw_cdclk(1UL << 26, 0xffffffff, false, false, false,
 			&legacyCdclk));
 	CHECK("Haswell/Broadwell FCLK selection does not require fuse read",
-		intel_hsw_bdw_cdclk(1UL << 21, 0xffffffff, true, false,
+		intel_hsw_bdw_cdclk(1UL << 21, 0xffffffff, true, false, false,
 			&legacyCdclk) && legacyCdclk == 800000);
 	CHECK("Haswell/Broadwell failed decode preserves output",
 		(legacyCdclk = 1234,
-			!intel_hsw_bdw_cdclk(0xffffffff, 0, false, false,
+			!intel_hsw_bdw_cdclk(0xffffffff, 0, false, false, false,
 				&legacyCdclk) && legacyCdclk == 1234));
 	CHECK("Haswell/Broadwell decoder rejects null output",
-		!intel_hsw_bdw_cdclk(0, 0, false, false, NULL));
+		!intel_hsw_bdw_cdclk(0, 0, false, false, false, NULL));
 
 	CHECK("VLV CCK HRAW clock decodes 800 MHz HPLL at 200 MHz",
 		intel_vlv_cck_hraw_clock(0, 7 | (7 << 8), &hrawClock)

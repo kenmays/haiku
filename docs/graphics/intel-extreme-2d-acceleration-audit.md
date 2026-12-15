@@ -1,62 +1,76 @@
-# Intel Extreme 2D acceleration generation audit
+# Intel Extreme 2D rendering policy and generation audit
 
-Status: source-code audit of `work/haswell-0412-2d-foundation`. This records command submission paths visible in the branch; it is not a claim of runtime validation on physical hardware.
+Status: implementation policy and source audit for `work/haswell-0412-2d-foundation`.
 
-## Executive summary
+## Required policy
 
-The accelerant contains a legacy XY BLT command path. It submits `XY_COMMAND_SOURCE_BLIT` and `XY_COMMAND_COLOR_BLIT` packets to the ring returned by `get_2d_ring_buffer()`. The kernel allocates and exposes `INTEL_PRIMARY_RING_BUFFER` at MMIO offset `0x02030`; the separate blitter ring base is `INTEL_BLITTER_RING_BUFFER` at `0x22030`.
+The Intel Extreme accelerant uses **CPU-only software rendering for every Intel GPU generation**. The 2D engine hooks must not submit drawing or blitting commands to any Intel GPU engine:
 
-The original generic selector returned the primary/render ring for every non-Haswell generation. That was not a valid substitute for the dedicated BCS command streamer introduced with Gen6. The audit added a safety guard: Gen6+ no longer exposes that ring to the legacy 2D hooks. Haswell retains its CPU fallback and does not submit BCS commands. The branch still has no complete BCS ring, submission, and completion-fence implementation.
+- No legacy XY BLT packets on the render/primary ring.
+- No BCS/Blitter Command Streamer submissions, including Gen6 and later.
+- No GPU 2D completion fence, HWSP sequence, or asynchronous 2D queue.
+- Engine synchronization is synchronous CPU completion. The accelerant drains write-combining framebuffer stores with an `sfence` before publishing completion.
+- If the active framebuffer cannot be validated for the CPU raster implementation, the accelerant must not advertise/acquire the 2D engine. It must not silently fall back to GPU BLTs.
 
-## Generation inventory
+This is a deliberate driver policy, not a claim that Intel hardware lacks BLT engines. GPU display functions (scanout, modesetting, cursor planes, overlays, and display synchronization) are separate from the 2D drawing policy and are not disabled by this document.
 
-| Generation / family | Branch behavior | Assessment |
-|---|---|---|
-| Gen2 (i830/i845/i855/i865 groups) | Legacy XY BLT packets are submitted through the primary ring when the ring allocation/setup succeeds. | Legacy render-ring BLT path present; not hardware-tested in this audit. |
-| Gen3 (915/945/G33/Pineview groups) | Same legacy XY BLT packet path and primary ring. | Legacy render-ring BLT path present; per-chipset command/format coverage not certified. |
-| Gen4 (965/G4x groups) | Same legacy XY BLT packet path and primary ring. | Legacy render-ring BLT path present; per-chipset command/format coverage not certified. |
-| Gen5 (Ironlake) | Same legacy XY BLT packet path and primary ring. | Legacy render-ring BLT path present; per-chipset command/format coverage not certified. |
-| Gen6 (Sandy Bridge) | Before the safety correction, generic code attempted to send legacy XY BLT packets to the primary/render ring. The driver does not initialize a BCS ring for 2D work; the updated selector now disables this path. | No valid BCS acceleration path. Do not count the render-ring submission as working BLT acceleration. |
-| Gen7 (Ivy Bridge / ValleyView) | Previously selected the generic primary ring; the updated selector disables this path. No generation-specific BCS setup or BCS fence. | No verified BCS acceleration path. |
-| Gen7.5 (Haswell) | Explicit CPU raster fallback; `get_2d_ring_buffer()` returns NULL; sync token counter is zero and no BCS fence is emitted. | CPU rendering only; no 2D hardware acceleration. |
-| Gen8 (Broadwell / CherryView) | Generic path is now disabled by the Gen6+ selector guard; no corresponding BCS lifecycle exists in this accelerant. | No verified 2D hardware acceleration. |
-| Gen9 (Skylake through Jasper Lake profiles) | Generic path previously selected the primary/render ring; no corresponding BCS lifecycle in this accelerant. | No verified 2D hardware acceleration. |
-| Gen10 (Cannon Lake) | No complete BCS path; profile support is incomplete. | No verified 2D hardware acceleration. |
-| Gen11 (Ice Lake) | No complete BCS path; profile support is incomplete. | No verified 2D hardware acceleration. |
-| Gen12 and later | PCI catalogue entries may identify devices, but the kernel's validated legacy chipset-profile table does not enable a supported initialization path for these platforms. | No initialized 2D path; PCI-ID recognition is not driver support. |
+## Authority and source hierarchy
 
-## Source evidence
+Intel's official Programmer's Reference Manuals (PRMs), hardware specifications, and Intel-published programming documentation are the authority for hardware behavior: register definitions, command formats, memory layout, synchronization, display-plane capabilities, and generation-specific restrictions.
 
-- `src/add-ons/accelerants/intel_extreme/engine.cpp`
-  - `get_2d_ring_buffer()` selected `primary_ring_buffer` for all non-Haswell devices.
-  - `intel_screen_to_screen_blit()` emits `xy_source_blit_command`.
-  - `intel_fill_rectangle()`, `intel_invert_rectangle()`, and `intel_fill_span()` emit color BLT packets.
-  - Haswell explicitly uses `cpu_blit()` / `cpu_fill()`; its sync token counter is zero.
-- `headers/private/graphics/intel_extreme/intel_extreme.h`
-  - `INTEL_PRIMARY_RING_BUFFER = 0x02030`.
-  - `INTEL_BLITTER_RING_BUFFER = 0x22030`.
-  - Legacy XY BLT opcodes are defined in the command constants.
-  - `DeviceType::Generation()` maps the legacy families through Gen11/Gen12 classifications.
-- `src/add-ons/kernel/drivers/graphics/intel_extreme/intel_extreme.cpp`
-  - Allocates the primary ring and assigns its register base to `INTEL_PRIMARY_RING_BUFFER`.
-  - Haswell stale-BCS handling only contains/stops a previously enabled BCS ring; it is not an active BCS submission path.
-- `docs/graphics/haswell-bcs-prm-audit.md`
-  - Documents the missing Haswell BCS ring setup, HWSP completion, cache-coherency protocol, and buffer retirement.
+- Intel PRM overview: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/overview.html
+- Intel PRM index / hardware specifications: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/hardware-specs.html
+- Intel confirms that PRMs describe architectural behavior and the programming environment, including register, instruction, memory interfaces, and device behavior: https://www.intel.com/content/www/us/en/support/articles/000101642/graphics.html
 
-## Important qualification: desktop usage
+Haiku source code is authoritative only for what this driver currently implements. Linux i915, Mesa, other operating systems, third-party register headers, and inferred PCI-ID families may be useful cross-checks, but they do not override the applicable Intel PRM. Every hardware claim must be checked against the exact platform/generation PRM and errata; do not copy register layouts or workarounds between generations without confirmation.
 
-The presence of accelerant engine hooks does not mean the Haiku app_server uses them for normal desktop drawing. Haiku removed its legacy app_server 2D hardware-acceleration integration because it was disabled and had drawbacks on modern systems. The accelerant hooks remain callable by other clients, but their presence alone is not proof of end-to-end desktop acceleration.
+## Generation policy
 
-## Safety correction
+| Intel graphics generation | 2D drawing behavior in this branch |
+|---|---|
+| Gen2 | CPU software rendering only |
+| Gen3 | CPU software rendering only |
+| Gen4 | CPU software rendering only |
+| Gen5 | CPU software rendering only |
+| Gen6 | CPU software rendering only; do not submit to BCS |
+| Gen7 / Gen7.5 (including Haswell HD 4600) | CPU software rendering only; no BCS or render-ring BLTs |
+| Gen8 | CPU software rendering only |
+| Gen9 / Gen9.5 | CPU software rendering only |
+| Gen10 | CPU software rendering only |
+| Gen11 | CPU software rendering only |
+| Gen12 and later, including Xe families | CPU software rendering only, when the platform is otherwise initialized and a safely addressable framebuffer is available |
 
-The generic ring selector previously routed Gen6+ BLT commands to the primary/render ring. This audit corrects that: Gen6+ now reports no legacy 2D hardware engine until a separately initialized and synchronized BCS implementation exists. Haswell remains the exception only in that it exposes its synchronous CPU-raster engine, not GPU acceleration.
+PCI-ID recognition does not imply complete chipset initialization or display support. A generation may be identified in the device catalogue while remaining unsupported for initialization or particular display features. CPU 2D engine availability is separately gated by framebuffer validation.
 
-## Validation still required
+## Implementation in this branch
 
-1. Confirm each Gen2–Gen5 chipset's exact BLT command support, pitch/alignment, format, tiling, and ring semantics against its own Intel PRM.
-2. Build and run the accelerant and the relevant unit tests.
-3. Exercise copy/fill/invert on representative Gen2, Gen3, Gen4, and Gen5 hardware or a sufficiently faithful emulator.
-4. Implement BCS separately for Gen6+ with kernel-owned ring/HWSP, actual completion fences, cache-coherency, fault handling, and buffer lifetime management.
-5. Revisit app_server integration separately; driver hook availability is not equivalent to active desktop use.
+`src/add-ons/accelerants/intel_extreme/engine.cpp` now implements the 2D accelerant hooks through the synchronous CPU raster routines:
 
-No build, emulator, or physical-hardware validation is claimed by this audit.
+- `intel_screen_to_screen_blit()` calls the CPU copy routine.
+- `intel_fill_rectangle()` and `intel_fill_span()` call the CPU fill routine.
+- `intel_invert_rectangle()` performs CPU-side inversion.
+- `intel_accelerant_engine_count()` advertises one engine only when the active framebuffer passes validation.
+- `intel_acquire_engine()` rejects invalid/unaddressable framebuffer surfaces.
+- `intel_release_engine()`, `intel_wait_engine_idle_status()`, and sync-token functions represent synchronous CPU completion; there is no GPU queue or BCS fence.
+
+The primary ring may still exist for non-2D command users such as legacy display/overlay operations. Its existence is not permission to submit 2D BLT packets. The dedicated BCS register block and BLT engine described by Intel PRMs are intentionally unused by the 2D hooks.
+
+The CPU raster helpers currently accept only validated 8-, 16-, and 32-bit linear surfaces with supported pitch and framebuffer bounds. They do not establish support for tiled or otherwise non-linear mappings. Before advertising the engine on a chipset, confirm that its active framebuffer mapping really is linear and CPU-addressable; otherwise keep the 2D engine unavailable for that mode rather than guessing.
+
+## Intel hardware capability is not driver policy
+
+Intel PRMs document BLT engines on relevant generations. For example, Intel's Skylake PRM describes the separate Blitter Command Streamer introduced with Sandy Bridge and its separate register block. Intel's Copy Engine PRM describes the classical BLT engine and its copy/fill capabilities:
+
+- Intel Skylake PRM, Volume 11: Blitter: https://www.x.org/docs/intel/SKL/rev01/intel-gfx-prm-osrc-skl-vol11-blitter.pdf
+- Intel Tiger Lake PRM, Volume 10: Copy Engine: https://cdrdv2-public.intel.com/705824/intel-gfx-prm-osrc-tgl-vol-10-copy-engine.pdf
+
+These documents establish hardware capability and programming requirements, not that this Haiku accelerant uses those engines. The chosen policy is to leave all such GPU 2D engines unused.
+
+## Validation status and remaining work
+
+- Source changes have been committed, but no build or unit-test run is claimed.
+- No emulator or physical Intel hardware validation is claimed.
+- The CPU raster helpers need targeted tests for overlap, clipping/bounds, pixel formats, pitch, and edge cases on every supported mapping type.
+- Confirm linear CPU framebuffer mapping per generation and per display mode before advertising the 2D engine.
+- Audit all call sites and public accelerant hooks to ensure no other path submits GPU drawing commands or exposes an asynchronous GPU 2D token.
+- Keep display-engine work (cursor, overlay, plane routing, backlight, EDID/DDC, modesetting) separately validated against each applicable Intel PRM and errata.

@@ -112,14 +112,15 @@ is_frame_buffer_config_usable(const frame_buffer_config& config,
 			return false;
 	}
 
-	if (mode.virtual_width == 0
-		|| mode.virtual_width > (uint32)-1 / bytesPerPixel) {
+	uint32 minimumBytesPerRow;
+	if (!ModeTransitionPolicy::CalculateMinimumBytesPerRow(
+			mode.virtual_width, bytesPerPixel, minimumBytesPerRow)) {
 		return false;
 	}
 
 	return ModeTransitionPolicy::IsFrameBufferConfigUsable(
 		config.frame_buffer != NULL, config.bytes_per_row,
-		mode.virtual_width * bytesPerPixel);
+		minimumBytesPerRow);
 }
 
 

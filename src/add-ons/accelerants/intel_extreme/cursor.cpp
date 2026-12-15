@@ -76,44 +76,6 @@ get_haswell_cursor_surface(uint32& graphicsAddress)
 
 
 static status_t
-get_legacy_cursor_surface_base(uint32& graphicsAddress)
-{
-	intel_shared_info& sharedInfo = *gInfo->shared_info;
-	if (sharedInfo.cursor_memory == NULL)
-		return B_NO_INIT;
-
-	if (sharedInfo.device_type.Generation() == 2) {
-		// Gen2 cursor engines consume a physical/DMA address. The allocator
-		// returns this separately from the GGTT aperture mapping.
-		phys_addr_t physical = sharedInfo.physical_cursor_memory;
-		if (physical == 0 || physical > UINT32_MAX
-			|| (physical & (B_PAGE_SIZE - 1)) != 0)
-			return B_BAD_DATA;
-		graphicsAddress = (uint32)physical;
-		return B_OK;
-	}
-
-	// Gen3 through Gen6 cursor engines consume a GGTT graphics address.
-	// cursor_buffer_offset is only populated by the Haswell allocator, so
-	// derive the legacy offset from the actual mapped cursor allocation.
-	addr_t aperture = (addr_t)sharedInfo.graphics_memory;
-	addr_t cursor = (addr_t)sharedInfo.cursor_memory;
-	if (aperture == 0 || cursor < aperture)
-		return B_BAD_DATA;
-
-	uint64 offset = cursor - aperture;
-	if (offset == 0 || offset > UINT32_MAX
-		|| (offset & (B_PAGE_SIZE - 1)) != 0
-		|| offset > sharedInfo.graphics_memory_size
-		|| B_PAGE_SIZE > sharedInfo.graphics_memory_size - offset)
-		return B_BAD_DATA;
-
-	graphicsAddress = (uint32)offset;
-	return B_OK;
-}
-
-
-static status_t
 drain_pipe_cursor_vblank_notifications(pipe_index pipe)
 {
 	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
@@ -511,10 +473,11 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 			andMask, xorMask);
 	}
 
-	// This legacy two-color path is only retained for Gen2. Gen3+
-	// require the 32bpp cursor modes and pipe-qualified register layouts;
-	// Ivy Bridge+ additionally repurposes 0x700a0 as CUR_FBC_CTL.
-	if (gInfo->shared_info->device_type.Generation() != 2)
+	// No non-Haswell runtime cursor path is currently certified. The
+	// existing two-color path does not implement the i845/i865 ARGB stride
+	// programming sequence, while i830/i855 have different format and
+	// allocation requirements. Gen3+ additionally require per-pipe routing.
+	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
 		return B_NOT_SUPPORTED;
 
 	if (width == 0 || height == 0 || width > 64 || height > 64
@@ -522,72 +485,7 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 		|| xorMask == NULL)
 		return B_BAD_VALUE;
 
-	uint32 graphicsAddress;
-	status_t baseStatus = get_legacy_cursor_surface_base(graphicsAddress);
-	if (baseStatus != B_OK)
-		return baseStatus;
-
-	uint8* data = gInfo->shared_info->cursor_memory;
-	if (data == NULL)
-		return B_BAD_DATA;
-
-	// Gen2 cursor base/size state is only changed while disabled.
-	// Disable and flush before touching the image.
-	write32(INTEL_CURSOR_CONTROL, 0);
-	(void)read32(INTEL_CURSOR_CONTROL);
-
-	// In two-color mode, the data is ordered as follows (always 64 bit per
-	// line):
-	//	plane 1: line 0 (AND mask)
-	//	plane 0: line 0 (XOR mask)
-	//	plane 1: line 1 (AND mask)
-	//	...
-	//
-	// The legacy hardware supports transparent and destination-invert
-	// operations in addition to the two palette colors.
-
-	uint8 byteWidth = (width + 7) / 8;
-
-	for (int32 y = 0; y < height; y++) {
-		for (int32 x = 0; x < byteWidth; x++) {
-			data[16 * y + x] = andMask[byteWidth * y + x];
-			data[16 * y + x + 8] = xorMask[byteWidth * y + x];
-		}
-	}
-	asm volatile("sfence" ::: "memory");
-
-	write32(INTEL_CURSOR_PALETTE + 0, 0x00ffffff);
-	write32(INTEL_CURSOR_PALETTE + 4, 0);
-
-	gInfo->shared_info->cursor_format = CURSOR_FORMAT_2_COLORS;
-
-	write32(INTEL_CURSOR_SIZE, height << 12 | width);
-	write32(INTEL_CURSOR_BASE, graphicsAddress);
-	(void)read32(INTEL_CURSOR_BASE);
-	write32(INTEL_CURSOR_CONTROL,
-		CURSOR_ENABLED | gInfo->shared_info->cursor_format);
-
-	if (hotX != gInfo->shared_info->cursor_hot_x
-		|| hotY != gInfo->shared_info->cursor_hot_y) {
-		int32 x = read32(INTEL_CURSOR_POSITION);
-		int32 y = x >> 16;
-		x &= 0xffff;
-
-		if (x & CURSOR_POSITION_NEGATIVE)
-			x = -(x & CURSOR_POSITION_MASK);
-		if (y & CURSOR_POSITION_NEGATIVE)
-			y = -(y & CURSOR_POSITION_MASK);
-
-		x += gInfo->shared_info->cursor_hot_x;
-		y += gInfo->shared_info->cursor_hot_y;
-
-		gInfo->shared_info->cursor_hot_x = hotX;
-		gInfo->shared_info->cursor_hot_y = hotY;
-
-		intel_move_cursor(x, y);
-	}
-
-	return B_OK;
+	return B_NOT_SUPPORTED;
 }
 
 
@@ -608,9 +506,9 @@ intel_move_cursor(uint16 _x, uint16 _y)
 		return;
 	}
 
-	// Until Gen3+ cursor modes and per-pipe routing are implemented,
-	// avoid writing the legacy Pipe A register block on those platforms.
-	if (gInfo->shared_info->device_type.Generation() != 2)
+	// No non-Haswell cursor register path is enabled until its complete
+	// format, routing, and address semantics are implemented.
+	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
 		return;
 
 	int32 x = (int32)_x - gInfo->shared_info->cursor_hot_x;
@@ -663,10 +561,9 @@ intel_show_cursor(bool isVisible)
 		return;
 	}
 
-	// Only Gen2 currently has a legacy cursor programming path. Do not
-	// issue legacy mode/size writes on Gen3+ until their per-pipe formats
-	// and address rules are implemented.
-	if (gInfo->shared_info->device_type.Generation() != 2)
+	// Do not issue legacy cursor writes on non-Haswell platforms until
+	// their format, allocation, and per-pipe register paths are complete.
+	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
 		return;
 
 	if (gInfo->shared_info->cursor_visible == isVisible)

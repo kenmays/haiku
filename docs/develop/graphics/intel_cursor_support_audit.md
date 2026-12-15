@@ -56,6 +56,30 @@ allocation metadata in the private Intel graphics headers and kernel driver.
    rules are specific to the Haswell implementation. Reusing it on Ivy
    Bridge, Valleyview, Cherryview, or later platforms is not justified.
 
+## Register-layout groundwork added
+
+The new `intel_cursor_registers.h` helper describes the register blocks
+without enabling a runtime path:
+
+- 845/865: Pipe A legacy cursor control/base/position and the dedicated
+  `CURSIZE` register; descriptor marks physical-address allocation.
+- i9xx: legacy A/B cursor blocks, with no assumed size or live-surface
+  register.
+- G4x: A/B blocks plus the live-surface status register.
+- Ivy Bridge layout: A/B/C cursor blocks, with B/C relocated to
+  `0x71080` and `0x72080`, plus per-cursor FBC and live-surface offsets.
+- Cherryview: the distinct C cursor block at `0x700e0`.
+- Tiger Lake layout: the additional D cursor block at `0x73080`.
+
+Absent registers are represented as zero and paired with explicit capability
+flags; callers must not infer that a register exists from an offset alone.
+Regression checks cover valid pipe instances, offsets, capability flags, and
+rejection of nonexistent cursor instances.
+
+This is deliberately **descriptor groundwork only**. The accelerant still
+does not consume these descriptors for Gen2–Gen6 or Gen8+; no new runtime
+cursor generation is being advertised as supported by these commits.
+
 ## Required work before broad support can be claimed
 
 - Define a cursor capability descriptor per display generation/platform:

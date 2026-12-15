@@ -24,45 +24,32 @@ has_backlight_control()
 
 	const intel_shared_info& shared = *gInfo->shared_info;
 
-	// Both the legacy LVDS and DDI PWM paths need a complete VBT PWM entry.
-	// In particular, do not expose brightness hooks just because LVDS was
-	// detected: a missing/truncated VBT block or zero frequency leaves the
-	// PWM period and minimum-brightness configuration untrustworthy.
-	if (!shared.got_vbt || !shared.backlight_config_valid
-		|| shared.backlight_pwm_frequency == 0
-		|| shared.backlight_control_method
-			!= INTEL_BACKLIGHT_CONTROL_DISPLAY_DDI)
-		return false;
-
-	// Controller 1 is the BXT secondary PWM block and is supported here only
-	// on Apollo Lake. All other platforms must use the primary controller.
-	if (shared.backlight_controller > 1
-		|| (shared.backlight_controller == 1
-			&& shared.pch_info != INTEL_PCH_APL))
-		return false;
-
-	// Legacy platforms identify their internal panel through LVDS port
-	// probing. DDI platforms instead identify eDP through the VBT child-device
-	// table. Do not infer a panel from the mobile SKU bit or panel timings.
-	if ((gInfo->head_mode & HEAD_MODE_LVDS_PANEL) != 0)
-		return shared.backlight_controller == 0;
-
-	if (!shared.device_type.HasDDI())
-		return false;
-
-	uint32 configCount = shared.device_config_count;
-	if (configCount > B_COUNT_OF(shared.device_configs))
-		configCount = B_COUNT_OF(shared.device_configs);
-	for (uint32 i = 0; i < configCount; i++) {
-		const child_device_config& config = shared.device_configs[i];
-		const uint16 internalDisplayPort = DEVICE_TYPE_INTERNAL_CONNECTOR
-			| DEVICE_TYPE_DISPLAYPORT_OUTPUT;
-		if ((config.device_type & internalDisplayPort) == internalDisplayPort
-			&& config.dvo_port <= DVO_PORT_HDMII)
-			return true;
+	// VBT timing/method metadata is required for either legacy LVDS or
+	// DDI/eDP PWM. Legacy LVDS is identified by port probing; DDI/eDP also
+	// requires an internal DisplayPort child-device entry.
+	bool lvdsPanel = (gInfo->head_mode & HEAD_MODE_LVDS_PANEL) != 0;
+	bool internalDisplayPort = false;
+	if (!lvdsPanel) {
+		uint32 configCount = shared.device_config_count;
+		if (configCount > B_COUNT_OF(shared.device_configs))
+			configCount = B_COUNT_OF(shared.device_configs);
+		for (uint32 i = 0; i < configCount; i++) {
+			const child_device_config& config = shared.device_configs[i];
+			const uint16 internalDp = DEVICE_TYPE_INTERNAL_CONNECTOR
+				| DEVICE_TYPE_DISPLAYPORT_OUTPUT;
+			if ((config.device_type & internalDp) == internalDp
+				&& config.dvo_port <= DVO_PORT_HDMII) {
+				internalDisplayPort = true;
+				break;
+			}
+		}
 	}
 
-	return false;
+	return intel_backlight_control_is_eligible(shared.got_vbt,
+		shared.backlight_config_valid, shared.backlight_pwm_frequency,
+		shared.backlight_control_method == INTEL_BACKLIGHT_CONTROL_DISPLAY_DDI,
+		shared.backlight_controller, shared.pch_info == INTEL_PCH_APL,
+		lvdsPanel, shared.device_type.HasDDI(), internalDisplayPort);
 }
 
 

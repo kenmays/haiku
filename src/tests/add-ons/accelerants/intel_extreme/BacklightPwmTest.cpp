@@ -86,7 +86,9 @@ main()
 			INTEL_CURSOR_PIPE_ID_B, cursorRegisters)
 			&& cursorRegisters.control == 0x700c0
 			&& !cursorRegisters.hasSize
-			&& !cursorRegisters.hasFbcControl);
+			&& !cursorRegisters.hasFbcControl
+			&& cursorRegisters.sizeOrFbc == 0
+			&& cursorRegisters.live == 0);
 	CHECK("G4x exposes cursor live-surface status",
 		intel_cursor_register_set_for_layout(INTEL_CURSOR_LAYOUT_G4X,
 			INTEL_CURSOR_PIPE_ID_A, cursorRegisters)

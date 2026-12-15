@@ -1,0 +1,61 @@
+/*
+ * Copyright 2026, Haiku, Inc. All rights reserved.
+ * Distributed under the terms of the MIT License.
+ */
+
+
+#include "ModeTransitionPolicy.h"
+
+#include <TestSuiteAddon.h>
+#include <cppunit/TestFixture.h>
+#include <cppunit/extensions/HelperMacros.h>
+
+
+class ModeTransitionPolicyTest : public CppUnit::TestFixture {
+	CPPUNIT_TEST_SUITE(ModeTransitionPolicyTest);
+	CPPUNIT_TEST(FailureRequiresPreviousModeAndSuccessfulRollback);
+	CPPUNIT_TEST(InvalidModeNeverFallsBackToScanout);
+	CPPUNIT_TEST(ValidModeUsesBackBufferOnlyWhenAvailable);
+	CPPUNIT_TEST_SUITE_END();
+
+public:
+	void FailureRequiresPreviousModeAndSuccessfulRollback()
+	{
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsUsableAfterFailure(false,
+			false));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsUsableAfterFailure(false,
+			true));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsUsableAfterFailure(true,
+			false));
+		CPPUNIT_ASSERT(ModeTransitionPolicy::IsUsableAfterFailure(true,
+			true));
+	}
+
+	void InvalidModeNeverFallsBackToScanout()
+	{
+		CPPUNIT_ASSERT(ModeTransitionPolicy::ShouldUseBackBuffer(false,
+			false));
+		CPPUNIT_ASSERT(ModeTransitionPolicy::ShouldUseBackBuffer(false,
+			true));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::CanExposeBackBuffer(false,
+			false));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::CanExposeBackBuffer(false,
+			true));
+	}
+
+	void ValidModeUsesBackBufferOnlyWhenAvailable()
+	{
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::ShouldUseBackBuffer(true,
+			false));
+		CPPUNIT_ASSERT(ModeTransitionPolicy::ShouldUseBackBuffer(true,
+			true));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::CanExposeBackBuffer(true,
+			false));
+		CPPUNIT_ASSERT(ModeTransitionPolicy::CanExposeBackBuffer(true,
+			true));
+	}
+};
+
+
+CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(ModeTransitionPolicyTest,
+	getTestSuiteName());

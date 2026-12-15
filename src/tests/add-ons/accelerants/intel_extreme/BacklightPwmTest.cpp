@@ -168,13 +168,48 @@ main()
 			INTEL_CURSOR_PLATFORM_G4X, false, legacyCursorCaps)
 			&& legacyCursorCaps.usesPipeLocalRegisters
 			&& !legacyCursorCaps.requiresPipeSelect);
-	CHECK("Gen5/Gen6 cursor uses pipe-local registers",
+	CHECK("Gen5 cursor uses pipe-local registers without trickle workaround",
 		intel_legacy_cursor_capabilities_for_platform(
-			INTEL_CURSOR_PLATFORM_GEN5_GEN6, false, legacyCursorCaps)
-			&& legacyCursorCaps.usesPipeLocalRegisters);
+			INTEL_CURSOR_PLATFORM_GEN5, false, legacyCursorCaps)
+			&& legacyCursorCaps.usesPipeLocalRegisters
+			&& !legacyCursorCaps.requiresTrickleFeedDisable);
+	CHECK("Gen6 cursor requires the trickle-feed workaround",
+		intel_legacy_cursor_capabilities_for_platform(
+			INTEL_CURSOR_PLATFORM_GEN6, false, legacyCursorCaps)
+			&& legacyCursorCaps.usesPipeLocalRegisters
+			&& legacyCursorCaps.requiresTrickleFeedDisable);
 	CHECK("cursor capability decoder rejects unknown platform",
 		!intel_legacy_cursor_capabilities_for_platform(
 			(enum intel_legacy_cursor_platform)99, false, legacyCursorCaps));
+
+	uint32 cursorControl = 0;
+	CHECK("i9xx cursor encodes 64-pixel ARGB mode",
+		intel_i9xx_cursor_control_for_size(64, 0, false, cursorControl)
+			&& cursorControl == INTEL_I9XX_CURSOR_MODE_64_ARGB_AX);
+	CHECK("i9xx cursor encodes 128-pixel ARGB mode",
+		intel_i9xx_cursor_control_for_size(128, 0, false, cursorControl)
+			&& cursorControl == INTEL_I9XX_CURSOR_MODE_128_ARGB_AX);
+	CHECK("i9xx cursor encodes 256-pixel ARGB mode",
+		intel_i9xx_cursor_control_for_size(256, 0, false, cursorControl)
+			&& cursorControl == INTEL_I9XX_CURSOR_MODE_256_ARGB_AX);
+	CHECK("i9xx cursor pipe-select encoding selects pipe B",
+		intel_i9xx_cursor_control_for_size(64, 1, true, cursorControl)
+			&& cursorControl == (INTEL_I9XX_CURSOR_MODE_64_ARGB_AX
+				| (1UL << 28)));
+	CHECK("i9xx cursor pipe-select rejects pipe ordinal outside A-C",
+		!intel_i9xx_cursor_control_for_size(64, 3, true, cursorControl));
+	CHECK("i9xx cursor mode encoder rejects unsupported size",
+		!intel_i9xx_cursor_control_for_size(96, 0, false, cursorControl));
+	uint32 cursorPosition = 0;
+	CHECK("i9xx cursor position encodes positive coordinates",
+		intel_i9xx_cursor_encode_position(123, 456, cursorPosition)
+			&& cursorPosition == (123UL | (456UL << 16)));
+	CHECK("i9xx cursor position encodes negative X and Y",
+		intel_i9xx_cursor_encode_position(-123, -456, cursorPosition)
+			&& cursorPosition == (INTEL_I9XX_CURSOR_X_SIGN | 123UL
+				| INTEL_I9XX_CURSOR_Y_SIGN | (456UL << 16)));
+	CHECK("i9xx cursor position rejects unrepresentable coordinates",
+		!intel_i9xx_cursor_encode_position(32768, 0, cursorPosition));
 
 	uint32 period = 0;
 	uint32 hrawClock = 0;

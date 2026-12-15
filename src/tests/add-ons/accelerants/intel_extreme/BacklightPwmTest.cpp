@@ -28,6 +28,44 @@ static int32 sFailures = 0;
 int
 main()
 {
+	/* Backlight hook eligibility: fail closed on incomplete VBT data. */
+	CHECK("backlight rejects missing VBT",
+		!intel_backlight_control_is_eligible(false, true, 20000, true,
+			0, false, true, false, false));
+	CHECK("backlight rejects invalid PWM configuration",
+		!intel_backlight_control_is_eligible(true, false, 20000, true,
+			0, false, true, false, false));
+	CHECK("backlight rejects zero PWM frequency",
+		!intel_backlight_control_is_eligible(true, true, 0, true,
+			0, false, true, false, false));
+	CHECK("backlight rejects unsupported control method",
+		!intel_backlight_control_is_eligible(true, true, 20000, false,
+			0, false, true, false, false));
+	CHECK("legacy LVDS accepts valid primary-controller metadata",
+		intel_backlight_control_is_eligible(true, true, 20000, true,
+			0, false, true, false, false));
+	CHECK("legacy LVDS rejects secondary controller",
+		!intel_backlight_control_is_eligible(true, true, 20000, true,
+			1, true, true, false, false));
+	CHECK("DDI/eDP accepts valid internal DisplayPort route",
+		intel_backlight_control_is_eligible(true, true, 20000, true,
+			0, false, false, true, true));
+	CHECK("DDI/eDP rejects external-only DisplayPort",
+		!intel_backlight_control_is_eligible(true, true, 20000, true,
+			0, false, false, true, false));
+	CHECK("DDI/eDP rejects non-DDI platform",
+		!intel_backlight_control_is_eligible(true, true, 20000, true,
+			0, false, false, false, true));
+	CHECK("APL accepts valid secondary PWM controller",
+		intel_backlight_control_is_eligible(true, true, 20000, true,
+			1, true, false, true, true));
+	CHECK("non-APL rejects secondary PWM controller",
+		!intel_backlight_control_is_eligible(true, true, 20000, true,
+			1, false, false, true, true));
+	CHECK("all platforms reject out-of-range PWM controller",
+		!intel_backlight_control_is_eligible(true, true, 20000, true,
+			2, true, false, true, true));
+
 	uint32 period = 0;
 	uint32 hrawClock = 0;
 	uint32 cdclkKHz = 0;

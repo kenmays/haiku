@@ -85,23 +85,38 @@ These documents establish hardware capability and programming requirements, not 
 
 ### Confirmed architectural risk
 
-The CPU raster hooks write directly into the framebuffer returned by `intel_get_frame_buffer_config()`. The display plane scans that same allocation continuously. `engine_lock` serializes CPU raster operations with modesets and, now, viewport/pan changes; it does **not** prevent scanout from reading a row while the CPU is modifying that row. This is the fundamental single-front-buffer tearing risk. A vblank wait before a CPU drawing operation is not a sufficient fix because the operation can continue into active scanout.
+The app_server's normal drawing path is already double-buffered in system memory: `AccelerantHWInterface::SetMode()` allocates a `MallocBuffer` as `fBackBuffer`; `HWInterface::DrawingBuffer()` selects it when `IsDoubleBuffered()` is true; and `HWInterface::Invalidate()` calls `CopyBackToFront()` to copy dirty regions into the accelerant's `fFrontBuffer`. The accelerant front buffer is the scanout allocation returned by `intel_get_frame_buffer_config()`. This avoids rendering each primitive directly into scanout memory, but the dirty-region copy still writes the active front buffer while the display engine scans it. A copy can overlap active scanout, so this path can still tear. `engine_lock` in the Intel accelerant does not serialize app_server's generic `_CopyToFront()` writes, and a vblank wait before starting a copy is not a guarantee that the entire copy finishes during blanking.
 
 The current accelerant exposes one framebuffer allocation and does not implement a primary-plane page-flip queue or a second scanout surface. Therefore the CPU-only rendering policy cannot promise tear-free full-frame updates on this architecture. A real fix requires a supported presentation path: render into a non-scanned back buffer, issue a generation-correct synchronous plane surface update at the display engine's defined double-buffer update point, wait for confirmed flip completion, then retire/reuse the old front buffer only after scanout has stopped referencing it. If the Haiku accelerant API cannot express that lifecycle, the driver must document the limitation rather than pretend that waiting for vblank around individual drawing hooks solves it.
 
 ### Source paths reviewed
 
-- `intel_get_frame_buffer_config()` returns the single current scanout framebuffer and pitch.
-- `engine.cpp` CPU blit/fill/invert hooks modify that active framebuffer in place.
+- `intel_get_frame_buffer_config()` returns the current scanout framebuffer and pitch, wrapped by app_server's `AccelerantBuffer` as `fFrontBuffer`.
+- The app_server separately allocates a CPU-memory `MallocBuffer` as `fBackBuffer`; normal drawing targets this buffer, not the Intel accelerant's drawing hooks.
+- `HWInterface::Invalidate()` copies dirty rectangles from the system-memory back buffer to the active scanout front buffer through `_CopyBackToFront()` / `_CopyToFront()`. That copy is the remaining tearing window.
+- The Intel accelerant's CPU blit/fill/invert hooks are not the app_server's normal back-to-front presentation path; the current app_server source no longer wires up the legacy 2D acceleration hooks.
 - `intel_move_display()` previously changed the viewport and programmed plane base/offset registers without taking `engine_lock`. It now serializes the viewport metadata/register update against CPU raster callbacks. This prevents a raster operation from racing a pan-state transition; it does not make in-place rendering tear-free.
 - `set_frame_buffer_registers()` writes the Haswell plane offset before the surface register, with a posting read after each write. The surface write is the final arm/update write in this path. Exact register update semantics must be validated against the Haswell Display Engine PRM before treating this as a complete atomic flip implementation.
 - `wait_for_vblank()` consumes a shared vblank semaphore and has a bounded timeout. A successful semaphore acquire alone is not a proof that a particular plane surface update has latched. Haswell cursor and sprite paths use pipe-qualified vblank notifications and live-surface readback for retirement; primary-plane page flipping needs equivalent generation-appropriate completion tracking.
 - The kernel interrupt handler releases the global and pipe-qualified semaphores only when a thread is already waiting (it checks the semaphore's waiter count). Thus these are wakeups for the next observed vblank, not queued frame counters or flip-completion events. The Haswell pipe semaphore identifies the pipe, but still does not identify a specific primary-plane surface update. A future flip implementation must arm/sequence its wait around the update and use the Haswell PRM-defined completion or live-surface evidence.
 - `Pipe::Enable()` waits for vblank around primary-plane enable/disable, but this does not synchronize normal CPU writes to the active framebuffer.
 
+### Corrected app_server buffering model
+
+The earlier single-buffer description was incomplete. Haiku's app_server keeps a separate CPU-memory drawing buffer, but it does not make that buffer a scanout surface:
+
+- `AccelerantHWInterface::SetMode()` allocates `MallocBuffer` for `fBackBuffer`.
+- `HWInterface::DrawingBuffer()` returns `BackBuffer()` when double buffering is enabled.
+- `HWInterface::Invalidate()` calls `CopyBackToFront()`, which walks dirty rectangles and copies them into the scanout `FrontBuffer()` using CPU writes.
+- The Intel accelerant's `engine_lock` does not cover this generic app_server copy path.
+
+Therefore the exact remaining tearing mechanism is **dirty-region back-to-front memcpy into the active scanout buffer**, not ordinary drawing primitives being rasterized into the scanout buffer. The system-memory back buffer improves drawing isolation, but it is not an atomic presentation buffer. A vblank wait cannot guarantee a variable-size region copy completes before scanout resumes.
+
+This also changes the scope of a real fix: it must be designed at the app_server presentation layer as well as the accelerant. A proper page-flip path would need the app_server to render into an independently allocated scanout-capable back surface, ask the accelerant to queue a synchronous primary-plane update, wait for the matching flip completion, and retain the old surface until it is no longer scanned out. The existing `MallocBuffer` is ordinary CPU memory and cannot simply be passed to the plane as a hardware surface. Do not replace the dirty copy with a flip until memory allocation, mapping, format/stride validation, synchronization, and lifetime contracts exist.
+
 ### Haiku accelerant presentation-interface audit
 
-The current Intel Extreme accelerant interface does not provide the lifecycle needed for a safe primary-plane page flip:
+The current app_server/accelerant presentation contract does not provide the lifecycle needed for a safe primary-plane page flip:
 
 - The hook table exposes `B_GET_FRAME_BUFFER_CONFIG`, `B_MOVE_DISPLAY`, and `B_ACCELERANT_RETRACE_SEMAPHORE`; it does not expose a buffer-swap, page-flip submission, flip-completion, or buffer-retirement hook.
 - `intel_get_frame_buffer_config()` returns one current framebuffer pointer, one DMA address, and one pitch. It does not publish a separately owned render/back buffer.

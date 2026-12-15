@@ -52,6 +52,22 @@ intel_backlight_pwm_period(uint32 clockHz, uint32 frequencyHz,
 
 
 /*
+ * Validate a firmware-programmed legacy PWM period without second-guessing
+ * its frequency from VBT. Gen2/3 expose a 15-bit period; Gen4 exposes 16.
+ */
+static inline bool
+intel_legacy_backlight_active_period_valid(uint32 generation,
+	uint32 activePeriod)
+{
+	if (generation < 2 || generation > 4 || activePeriod == 0)
+		return false;
+
+	uint32 maximumPeriod = generation < 4 ? 0x7fff : 0xffff;
+	return activePeriod <= maximumPeriod;
+}
+
+
+/*
  * Convert a logical brightness count to the hardware compare count when the
  * PWM output polarity is active-low. Keep brightness policy (minimum level)
  * in logical space; apply inversion only at the hardware boundary.

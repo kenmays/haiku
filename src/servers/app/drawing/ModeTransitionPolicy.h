@@ -42,6 +42,20 @@ IsBackBufferCompatible(bool backBufferAvailable, int32 backBufferWidth,
 
 
 inline bool
+CalculateMinimumBytesPerRow(uint32 width, uint32 bytesPerPixel,
+	uint32& minimumBytesPerRow)
+{
+	if (width == 0 || bytesPerPixel == 0
+		|| width > (uint32)-1 / bytesPerPixel) {
+		return false;
+	}
+
+	minimumBytesPerRow = width * bytesPerPixel;
+	return true;
+}
+
+
+inline bool
 IsFrameBufferConfigUsable(bool hasFrameBuffer, uint32 bytesPerRow,
 	uint32 minimumBytesPerRow)
 {

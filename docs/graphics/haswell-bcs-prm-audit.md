@@ -1,0 +1,156 @@
+# Haswell BCS command-stream and completion-fence audit
+
+Status: PRM-grounded design review. No Haswell BCS submission path is enabled by this
+document. The current HD 4600 (8086:0412) 2D accelerant remains CPU-raster-only until
+the full ring, completion, cache-coherency, and teardown work is implemented and tested.
+
+## Primary Intel sources
+
+- [Haswell Volume 10: Blitter (2013-12-18)](https://cdrdv2-public.intel.com/690983/intel-gfx-prm-osrc-hsw-blitter.pdf)
+- [Haswell Volume 6: Command Stream Programming (2014-01-21)](https://cdrdv2-public.intel.com/690970/intel-gfx-prm-osrc-hsw-command-stream-programming_1.pdf)
+- [Haswell Volume 2b: Command Reference - Instructions](https://cdrdv2-public.intel.com/690981/intel-gfx-prm-osrc-hsw-instructions.pdf)
+- [Haswell Volume 2c: Command Reference - Registers](https://cdrdv2-public.intel.com/690982/intel-gfx-prm-osrc-hsw-registers.pdf)
+- [Haswell Volume 5: Memory Views](https://cdrdv2-public.intel.com/690978/intel-gfx-prm-osrc-hsw-memory-views.pdf)
+
+Intel's official Haswell PRM index lists these as separate volumes. Use the BCS-specific
+sections and register descriptions, not the render command stream or older-generation
+ring assumptions.
+
+## Findings
+
+### 1. BCS is a separate command streamer
+
+Volume 10, section "Blitter (BLT) Engine Command Streamer", states that BCS is an
+independent pipeline with its own command streamer and register set beginning at
+0x20000. The BCS ring interface is separately documented in Volume 6, section
+"Blitter Engine Command Interface" (printed pages 21-22).
+
+The branch already defines the Haswell BCS ring register base at 0x22030 and BCS_MI_MODE
+at 0x2209c for stale-ring containment. However, the active Haswell 2D accelerant does
+not create or submit to that ring: get_2d_ring_buffer() returns NULL for Haswell,
+intel_screen_to_screen_blit()/fill/invert use CPU raster helpers, and the Haswell
+sync token is currently the synchronous counter-zero token. This is CPU rendering,
+not hardware BCS acceleration.
+
+### 2. A ring HEAD/TAIL match is not a completion fence
+
+The existing legacy wait_for_engine_idle() queues a flush on the legacy ring and polls
+HEAD against TAIL. That can be a legacy ring-drain mechanism, but it must not be copied
+as the Haswell BCS lifetime proof. Ring progress only establishes command consumption;
+it is not the required BCS cache-coherency / completed-memory-operation signal.
+
+For Haswell BCS, Volume 6, printed page 24, defines BCS interrupt/status bits:
+- Bit 24, Sync Status: set when the instruction parser completes a flush with the
+  sync-enable bit active in BCS_INSTPM. The event occurs after all blitter engines are
+  flushed. The resulting hardware-status-page DWord write makes the CPU view of graphics
+  memory coherent by flushing and invalidating the blitter cache.
+- Software must clear this status bit before the next sync flush with HWSP write enabled.
+- Bit 26, MI_FLUSH_DW notify interrupt: the associated fence Store QW completes before
+  the interrupt.
+- Bit 25 reports BCS command parser master error; bit 29 reports page fault with
+  stepping/fault-repair distinctions.
+
+Volume 6, printed page 28, describes BCS_INSTPM and explicitly identifies synchronizing
+flushes as the mechanism for ensuring completion rather than mere parsing of rendering
+instructions. The implementation must follow the exact BCS_INSTPM field definitions
+and sequencing in Volumes 2b/2c; do not infer those bit encodings from another engine.
+
+### 3. Command security and addressability
+
+Volume 6, printed pages 31-34, distinguishes privileged GGTT memory from PPGTT memory.
+Commands submitted directly through a kernel-owned ring are allowed to access the
+appropriate privileged memory; commands inside non-secure user batch buffers have
+privileged operations dropped or converted to NOOP. The ring, fence storage, and any
+completion status page therefore must remain kernel-owned and inaccessible to untrusted
+user command streams.
+
+The completion design must specify whether each command address is GGTT or PPGTT and
+must not assume that a user-space pointer is a valid GPU address. Keep the completion
+record in a pinned, driver-owned GGTT allocation (or use the documented BCS HWSP
+mechanism) and expose only a validated sequence number/status through shared info.
+
+### 4. BLT packet and surface constraints
+
+Volume 10, printed pages 7-8, establishes:
+- command sequences are QWord aligned;
+- non-tiled, non-monochrome operands use 4-byte stride granularity;
+- XY destination X2/Y2 coordinates are exclusive;
+- linear BLTs require non-zero width and height;
+- supported color depths for the classical BLT engine are 8, 16, and 32 bpp.
+
+Volume 10, printed pages 36-40, further requires:
+- cacheable and uncached transfer rules must be respected; cacheable-to-cacheable
+  transfers are not supported;
+- cacheable operands do not snoop/invalidate CPU caches in the ordinary way;
+- render and texture cache flushes are required when reusing BLT destination data as
+  a texture source;
+- overlapping source/destination linear BLTs with non-aligned pitches can be undefined;
+  same-base overlap requires both pitches to be multiples of 64 bytes, otherwise use an
+  intermediate surface;
+- reserved fields must be written as zero.
+
+Volume 10, printed pages 41-43, says linear pitch is in bytes while tiled pitch is in
+DWords with tile-width granularity. The current HD 4600 CPU fallback intentionally
+accepts only the validated linear framebuffer representation. A future BCS path must
+encode and validate surface tiling, pitch units, base alignment, color depth, bounds,
+and overlap before packet submission.
+
+## Required BCS implementation architecture
+
+1. **Kernel-owned BCS ring lifecycle**
+   - allocate a ring in GGTT with documented size/alignment and a guard gap;
+   - verify BCS is disabled/idle before initialization; never commandeer a firmware ring
+     whose in-flight completion record is unknown;
+   - program BCS ring HEAD/TAIL/START/CTL in PRM order and verify readback/status;
+   - keep BCS state separate from the existing primary/render ring state;
+   - serialize producers and track ring wrap/space without overwriting unread commands.
+
+2. **Kernel-owned completion storage**
+   - allocate and pin a BCS hardware status/fence page for the lifetime of the ring;
+   - maintain a monotonically increasing 32-bit sequence number with wrap-safe
+     comparison, never use a constant zero token for asynchronous work;
+   - emit the documented BCS synchronizing-flush/HWSP sequence after submitted BLTs;
+   - clear BCS Sync Status before rearming the next sync flush as required by the PRM;
+   - publish completion to shared info only after observing the matching HWSP value and
+     required Sync Status/cache-coherency condition;
+   - do not use a CPU SFENCE, ring HEAD/TAIL equality, or interrupt arrival alone as a
+     substitute for BCS completion.
+
+3. **Buffer lifetime**
+   - record the last BCS sequence that references every source, destination, ring, and
+     fence allocation;
+   - defer unpin/free/reuse until the matching completion has been observed;
+   - on timeout, parser error, page fault, or uncertain status, quarantine the allocations
+     and keep the GGTT aperture pinned; never report a timed-out fence as complete;
+   - drain BCS before ring teardown, suspend/resume, mode changes that replace surfaces,
+     and driver unload.
+
+4. **Haiku engine ABI**
+   - allocate nonzero monotonically advancing sync_token counters;
+   - sync_to_token waits for the requested counter, not merely the latest HEAD/TAIL;
+   - release_engine submits/records a fence after all commands covered by that release;
+   - intel_wait_engine_idle_status waits for the latest submitted BCS sequence;
+   - all shared completion state must be process-shared and protected against races
+     between accelerant clones and kernel teardown.
+
+5. **Validation and tests**
+   - pure tests for ring wrap, guard-gap accounting, command alignment, sequence wrap,
+     timeout, parser fault, and stale-completion rejection;
+   - command packet golden tests for every supported 8/16/32-bpp operation;
+   - surface tests for bounds, stride granularity, tiled/linear units, and overlap cases;
+   - lifecycle tests proving allocations remain pinned before completion and become
+     reclaimable only after the exact matching completion;
+   - hardware tests on 8086:0412 for copy/fill/invert, rapid reuse, clone concurrency,
+     suspend/resume, and forced timeout/error recovery.
+
+## Current blockers / explicit non-claims
+
+- The branch has stale-BCS detection/containment but no active Haswell BCS ring setup.
+- The Haswell 2D path is CPU-side; no genuine BCS completion fence currently exists.
+- The exact BCS_INSTPM sync-enable field, BCS HWSP layout, BCS interrupt register offsets,
+  and complete stop/idle sequence still need a line-by-line Volumes 2b/2c cross-check
+  before writing command/register code.
+- No compile, unit-test, emulator, or HD 4600 hardware validation is claimed here.
+
+This is the implementation contract for the next code phase, not a claim that the BCS
+engine has been implemented.

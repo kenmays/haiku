@@ -249,7 +249,7 @@ These are policy-level unit tests, not an accelerant-hook integration test. They
 
 ### Framebuffer pitch validation hardening
 
-The modeset path now validates framebuffer pitch against the active mode rather than accepting any non-zero pitch. It derives bytes per pixel for the app_server-supported indexed/8-bit, 15/16-bit, and 32-bit formats, checks the virtual-width multiplication for 32-bit overflow, and rejects unknown formats at this validation boundary. Both the newly selected mode and rollback mode use the same check. Policy tests now cover exact-minimum, larger, undersized, unmapped, and zero-minimum cases.
+The modeset path now validates framebuffer pitch against the active mode rather than accepting any non-zero pitch. It derives bytes per pixel for the app_server-supported indexed/8-bit, 15/16-bit, and 32-bit formats, checks the virtual-width multiplication for 32-bit overflow, and rejects unknown formats at this validation boundary. Both the newly selected mode and rollback mode use the same check. Policy tests now cover exact-minimum, larger, undersized, unmapped, zero-minimum, zero-width/bytes-per-pixel, and multiplication-overflow cases.
 
 This closes a concrete bounds hazard in the app_server's CPU copy-to-front path: a non-null framebuffer mapping with an undersized row pitch must not be treated as a valid scanout surface. It does not replace format-specific validation inside every accelerant, nor does it provide hook-level failure injection. The next test milestone remains a controllable accelerant test double for modeset rejection, framebuffer-query failure, back-buffer allocation failure, rollback failure, and drawing after an invalid transition.
 

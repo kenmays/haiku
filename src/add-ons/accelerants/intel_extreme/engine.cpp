@@ -433,6 +433,10 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	if (bitsPerPixel != 8 && bitsPerPixel != 16 && bitsPerPixel != 32)
 		return false;
 
+	uint32 bytesPerPixel = bitsPerPixel / 8;
+	if (((addr_t)info.frame_buffer & (bytesPerPixel - 1)) != 0)
+		return false;
+
 	if (info.frame_buffer_offset > info.graphics_memory_size
 		|| (addr_t)info.graphics_memory > (addr_t)-1
 			- info.frame_buffer_offset

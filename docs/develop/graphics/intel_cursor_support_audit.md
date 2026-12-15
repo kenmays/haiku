@@ -166,6 +166,14 @@ legacy descriptor.
 Regression cases were added to the existing Intel accelerant test source for
 the alignment choices, VT-d override, i845 width/stride constraints, i9xx
 dimensions and stride, pipe-routing capability, and invalid platform values.
+The same header now includes pure i9xx control/position encoders:
+64/128/256-pixel ARGB mode selection, optional pre-Gen5 non-G4x pipe-select
+encoding, and signed 15-bit X/Y position fields. Gen5 and Gen6 metadata are
+separate; Gen6 carries the Sandy Bridge trickle-feed-disable requirement.
+Tests cover each mode, pipe-select range, signed position, and out-of-range
+coordinates. These encoders also remain validation groundwork, not active
+MMIO programming.
+
 The helpers are not yet consumed by `cursor.cpp`; the legacy runtime path
 remains Gen2-only and Gen3–Gen6 remain disabled.
 

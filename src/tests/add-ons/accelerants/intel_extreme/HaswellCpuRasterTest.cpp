@@ -79,8 +79,9 @@ main()
 	CHECK("CPU copy works with byte-granular 8-bit pitch",
 		haswell_cpu_blit_rect(surface, oddPitchPixels, 1, 0, 0, 1, 1, 2, 0));
 	CHECK("odd-pitch copy preserves row padding",
-		oddPitchPixels[9] == 1 && oddPitchPixels[10] == 2
-			&& oddPitchPixels[11] == 3 && oddPitchPixels[8] == 0);
+		oddPitchPixels[9] == 0 && oddPitchPixels[10] == 1
+			&& oddPitchPixels[11] == 2 && oddPitchPixels[12] == 3
+			&& oddPitchPixels[8] == 0);
 	surface = make_surface(16, 4, 2, 10);
 	CHECK("CPU raster accepts non-DWORD 16-bit pitch",
 		haswell_cpu_surface_is_valid(surface));

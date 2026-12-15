@@ -75,7 +75,7 @@ These documents establish hardware capability and programming requirements, not 
 - Source changes have been committed, but no build or unit-test run is claimed.
 - No emulator or physical Intel hardware validation is claimed.
 - `HaswellCpuRasterTest` now covers overlap directions, 8/16/32-bit fill/invert, padded rows, byte-granular software pitches, and framebuffer bounds. The test source has not been built or run in this session.
-- Confirm linear CPU framebuffer mapping per generation and per display mode before advertising the 2D engine. Gen2-Gen5 are currently gated off because their legacy fence state is not validated.
+- Confirm linear CPU framebuffer mapping per generation and per display mode before advertising the 2D engine. Gen2-Gen5 are currently gated off because their legacy fence state is not validated. Gen6+ fence cleanup also remains an audit item: current code writes only the low dword, and the exact PRM-defined validity/access semantics plus MMIO readback have not yet been verified.
 - Framebuffer modesets now take `engine_lock` on every generation, not only Haswell, so a CPU raster callback cannot race replacement/free of the framebuffer.
 - Audit all call sites and public accelerant hooks to ensure no other path submits GPU drawing commands or exposes an asynchronous GPU 2D token.
 - Keep display-engine work (cursor, overlay, plane routing, backlight, EDID/DDC, modesetting) separately validated against each applicable Intel PRM and errata.

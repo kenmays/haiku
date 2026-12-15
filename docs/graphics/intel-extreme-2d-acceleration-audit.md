@@ -6,7 +6,7 @@ Status: source-code audit of `work/haswell-0412-2d-foundation`. This records com
 
 The accelerant contains a legacy XY BLT command path. It submits `XY_COMMAND_SOURCE_BLIT` and `XY_COMMAND_COLOR_BLIT` packets to the ring returned by `get_2d_ring_buffer()`. The kernel allocates and exposes `INTEL_PRIMARY_RING_BUFFER` at MMIO offset `0x02030`; the separate blitter ring base is `INTEL_BLITTER_RING_BUFFER` at `0x22030`.
 
-The current code returns the primary/render ring for every non-Haswell generation. That is not a valid substitute for the dedicated BCS command streamer introduced with Gen6. The Haswell path has a CPU fallback and explicitly does not submit BCS commands. The branch has no complete BCS ring, submission, and completion-fence implementation.
+The original generic selector returned the primary/render ring for every non-Haswell generation. That was not a valid substitute for the dedicated BCS command streamer introduced with Gen6. The audit added a safety guard: Gen6+ no longer exposes that ring to the legacy 2D hooks. Haswell retains its CPU fallback and does not submit BCS commands. The branch still has no complete BCS ring, submission, and completion-fence implementation.
 
 ## Generation inventory
 
@@ -16,10 +16,10 @@ The current code returns the primary/render ring for every non-Haswell generatio
 | Gen3 (915/945/G33/Pineview groups) | Same legacy XY BLT packet path and primary ring. | Legacy render-ring BLT path present; per-chipset command/format coverage not certified. |
 | Gen4 (965/G4x groups) | Same legacy XY BLT packet path and primary ring. | Legacy render-ring BLT path present; per-chipset command/format coverage not certified. |
 | Gen5 (Ironlake) | Same legacy XY BLT packet path and primary ring. | Legacy render-ring BLT path present; per-chipset command/format coverage not certified. |
-| Gen6 (Sandy Bridge) | Before this audit's guard, generic code attempted to send legacy XY BLT packets to the primary/render ring. The driver does not initialize a BCS ring for 2D work. | No valid BCS acceleration path. Do not count the render-ring submission as working BLT acceleration. |
-| Gen7 (Ivy Bridge / ValleyView) | Same generic primary-ring path; no generation-specific BCS setup or BCS fence. | No verified BCS acceleration path. |
+| Gen6 (Sandy Bridge) | Before the safety correction, generic code attempted to send legacy XY BLT packets to the primary/render ring. The driver does not initialize a BCS ring for 2D work; the updated selector now disables this path. | No valid BCS acceleration path. Do not count the render-ring submission as working BLT acceleration. |
+| Gen7 (Ivy Bridge / ValleyView) | Previously selected the generic primary ring; the updated selector disables this path. No generation-specific BCS setup or BCS fence. | No verified BCS acceleration path. |
 | Gen7.5 (Haswell) | Explicit CPU raster fallback; `get_2d_ring_buffer()` returns NULL; sync token counter is zero and no BCS fence is emitted. | CPU rendering only; no 2D hardware acceleration. |
-| Gen8 (Broadwell / CherryView) | Generic path previously selected the primary/render ring; no corresponding BCS lifecycle in this accelerant. | No verified 2D hardware acceleration. |
+| Gen8 (Broadwell / CherryView) | Generic path is now disabled by the Gen6+ selector guard; no corresponding BCS lifecycle exists in this accelerant. | No verified 2D hardware acceleration. |
 | Gen9 (Skylake through Jasper Lake profiles) | Generic path previously selected the primary/render ring; no corresponding BCS lifecycle in this accelerant. | No verified 2D hardware acceleration. |
 | Gen10 (Cannon Lake) | No complete BCS path; profile support is incomplete. | No verified 2D hardware acceleration. |
 | Gen11 (Ice Lake) | No complete BCS path; profile support is incomplete. | No verified 2D hardware acceleration. |
@@ -49,7 +49,7 @@ The presence of accelerant engine hooks does not mean the Haiku app_server uses 
 
 ## Safety correction
 
-The generic ring selector must not route Gen6+ BLT commands to the primary/render ring. Those generations require a separately initialized and synchronized blitter command streamer (BCS). Until a real BCS implementation exists, the safe behavior is to report no 2D hardware engine for Gen6+ except the existing synchronous Haswell CPU-raster engine.
+The generic ring selector previously routed Gen6+ BLT commands to the primary/render ring. This audit corrects that: Gen6+ now reports no legacy 2D hardware engine until a separately initialized and synchronized BCS implementation exists. Haswell remains the exception only in that it exposes its synchronous CPU-raster engine, not GPU acceleration.
 
 ## Validation still required
 

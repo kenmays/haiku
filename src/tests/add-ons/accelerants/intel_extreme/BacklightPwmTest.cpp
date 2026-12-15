@@ -68,6 +68,45 @@ main()
 		!intel_backlight_control_is_eligible(true, true, 20000, true,
 			2, true, false, true, true));
 
+	intel_legacy_cursor_capabilities i845CursorCapabilities;
+	CHECK("i845 cursor capabilities expose independent dimensions",
+		intel_legacy_cursor_capabilities_for_platform(
+			INTEL_CURSOR_PLATFORM_I845_I865, false,
+			i845CursorCapabilities)
+			&& i845CursorCapabilities.hasIndependentHeight
+			&& i845CursorCapabilities.hasStrideField);
+	CHECK("i845 cursor accepts non-power-of-two visible width with padded stride",
+		intel_legacy_cursor_dimensions_valid(i845CursorCapabilities, 65, 37)
+			&& intel_legacy_cursor_stride_valid(i845CursorCapabilities,
+				65, 512));
+	CHECK("i845 cursor accepts 100-pixel width with 512-byte stride",
+		intel_legacy_cursor_stride_valid(i845CursorCapabilities, 100, 512));
+	CHECK("i845 cursor accepts 256-pixel width with 1024-byte stride",
+		intel_legacy_cursor_stride_valid(i845CursorCapabilities, 256, 1024));
+	CHECK("i845 cursor accepts maximum 512-pixel width and stride",
+		intel_legacy_cursor_dimensions_valid(i845CursorCapabilities, 512, 1023)
+			&& intel_legacy_cursor_stride_valid(i845CursorCapabilities,
+				512, 2048));
+	CHECK("i845 cursor rejects stride smaller than padded row width",
+		!intel_legacy_cursor_stride_valid(i845CursorCapabilities, 65, 256));
+	CHECK("i845 cursor rejects mismatched oversized stride",
+		!intel_legacy_cursor_stride_valid(i845CursorCapabilities, 65, 1024));
+	CHECK("i845 cursor rejects width beyond hardware maximum",
+		!intel_legacy_cursor_dimensions_valid(i845CursorCapabilities, 513, 32));
+	uint32 i845CursorSize = 0;
+	uint32 i845CursorControl = 0;
+	CHECK("i845 cursor size encodes independent width and height",
+		intel_i845_cursor_encode_size(65, 37, i845CursorSize)
+			&& i845CursorSize == ((37 << 12) | 65));
+	CHECK("i845 cursor control selects padded 512-byte stride",
+		intel_i845_cursor_encode_control(65, 512, i845CursorControl)
+			&& (i845CursorControl & (3UL << 28)) == (1UL << 28));
+	CHECK("i845 cursor control rejects an incorrect stride encoding",
+		!intel_i845_cursor_encode_control(65, 256, i845CursorControl));
+	CHECK("i845 cursor size rejects zero dimensions",
+		!intel_i845_cursor_encode_size(0, 37, i845CursorSize)
+			&& !intel_i845_cursor_encode_size(65, 0, i845CursorSize));
+
 	intel_cursor_register_set cursorRegisters;
 	CHECK("845/865 cursor has legacy size register and physical addressing",
 		intel_cursor_register_set_for_layout(INTEL_CURSOR_LAYOUT_I845_865,

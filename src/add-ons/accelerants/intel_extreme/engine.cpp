@@ -271,19 +271,15 @@ setup_ring_buffer(ring_buffer &ringBuffer, const char* name)
 }
 
 
-// Gen6 introduced a separate Blitter Command Streamer (BCS). This
-// accelerant only allocates and initializes the primary/render ring; it does
-// not own a BCS ring or completion fence. Do not submit legacy XY BLT packets
-// to the render ring on Gen6 or later. Haswell uses the synchronous CPU
-// fallback below and likewise must not expose a GPU command ring here.
+// 2D drawing is deliberately CPU-only on every Intel generation supported by
+// this accelerant. The primary ring remains available to non-2D display
+// command users (for example overlay flips), but it is never a BLT engine.
+// In particular, do not route legacy XY BLTs through the render ring or
+// initialize/use a generation-specific BCS path for 2D acceleration.
 static ring_buffer*
 get_2d_ring_buffer()
 {
-	intel_shared_info& info = *gInfo->shared_info;
-	if (info.device_type.Generation() >= 6)
-		return NULL;
-
-	return &info.primary_ring_buffer;
+	return NULL;
 }
 
 
@@ -296,12 +292,8 @@ intel_accelerant_engine_count(void)
 {
 	CALLED();
 
-	// Haswell 2D operations are synchronous CPU raster work and do not use
-	// a GPU command ring.
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return cpu_framebuffer_is_valid() ? 1 : 0;
-
-	return get_2d_ring_buffer() != NULL ? 1 : 0;
+	// Every generation uses the same synchronous CPU raster fallback.
+	return cpu_framebuffer_is_valid() ? 1 : 0;
 }
 
 
@@ -315,17 +307,12 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 
 	*_engineToken = NULL;
 
-	bool haswellCpu = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS);
-	if (haswellCpu) {
-		if (!cpu_framebuffer_is_valid())
-			return B_NOT_SUPPORTED;
-	} else if (get_2d_ring_buffer() == NULL) {
+	// All Intel generations use synchronous CPU rendering. Reject surfaces
+	// that cannot be safely addressed by the linear CPU raster implementation.
+	if (!cpu_framebuffer_is_valid())
 		return B_NOT_SUPPORTED;
-	}
 
-	// CPU operations are synchronous and serialized by engine_lock. Older
-	// generations retain their existing command-stream synchronization.
-	if (!haswellCpu && syncToken) {
+	if (syncToken != NULL) {
 		status_t status = intel_sync_to_token(syncToken);
 		if (status < B_OK)
 			return status;
@@ -347,11 +334,9 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 		return B_BAD_VALUE;
 
 	status_t status = B_OK;
-	// Haswell rendering is CPU-side. Framebuffer mappings may be
-	// write-combining, so drain those stores before publishing either the
-	// completion token or the unlocked engine state to another thread.
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		asm volatile("sfence" ::: "memory");
+	// CPU rendering is synchronous. Drain write-combining framebuffer stores
+	// before publishing completion or releasing the engine lock.
+	asm volatile("sfence" ::: "memory");
 	if (syncToken != NULL) {
 		syncToken->engine_id = engineToken->engine_id;
 		syncToken->counter = 0;
@@ -435,8 +420,8 @@ intel_get_sync_token(engine_token* engineToken, sync_token* syncToken)
 	syncToken->engine_id = engineToken->engine_id;
 	syncToken->counter = 0;
 
-	// Haswell CPU operations are synchronous; counter zero is the
-	// completed token. No BCS fence packet is emitted.
+	// CPU operations on every generation are synchronous; counter zero is
+	// the completed token. No GPU command or BCS fence is emitted.
 	return B_OK;
 }
 
@@ -452,10 +437,8 @@ intel_sync_to_token(sync_token* syncToken)
 	if (syncToken->engine_id != sEngineToken.engine_id)
 		return B_OK;
 
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return B_OK;
-
-	return wait_for_engine_idle();
+	// There is no asynchronous 2D GPU queue to drain.
+	return B_OK;
 }
 
 
@@ -609,16 +592,11 @@ intel_screen_to_screen_blit(engine_token* token, blit_params* params,
 	if (params == NULL || count == 0)
 		return;
 
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
-		for (uint32 i = 0; i < count; i++)
-			cpu_blit(params[i]);
-		return;
-	}
+	for (uint32 i = 0; i < count; i++)
+		cpu_blit(params[i]);
+	return;
 
-	ring_buffer* ring = get_2d_ring_buffer();
-	if (ring == NULL)
-		return;
-	QueueCommands queue(*ring);
+	// Unreachable legacy command encoder retained temporarily for reference.
 
 	for (uint32 i = 0; i < count; i++) {
 		if (!can_encode_blit(params[i])) {
@@ -646,16 +624,11 @@ intel_fill_rectangle(engine_token* token, uint32 color,
 	if (params == NULL || count == 0)
 		return;
 
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
-		for (uint32 i = 0; i < count; i++)
-			cpu_fill(params[i], color, false);
-		return;
-	}
+	for (uint32 i = 0; i < count; i++)
+		cpu_fill(params[i], color, false);
+	return;
 
-	ring_buffer* ring = get_2d_ring_buffer();
-	if (ring == NULL)
-		return;
-	QueueCommands queue(*ring);
+	// Unreachable legacy command encoder retained temporarily.
 
 	for (uint32 i = 0; i < count; i++) {
 		if (!can_encode_fill(params[i])) {
@@ -682,16 +655,11 @@ intel_invert_rectangle(engine_token* token, fill_rect_params* params,
 	if (params == NULL || count == 0)
 		return;
 
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
-		for (uint32 i = 0; i < count; i++)
-			cpu_fill(params[i], 0, true);
-		return;
-	}
+	for (uint32 i = 0; i < count; i++)
+		cpu_fill(params[i], 0, true);
+	return;
 
-	ring_buffer* ring = get_2d_ring_buffer();
-	if (ring == NULL)
-		return;
-	QueueCommands queue(*ring);
+	// Unreachable legacy command encoder retained temporarily.
 
 	for (uint32 i = 0; i < count; i++) {
 		if (!can_encode_fill(params[i])) {
@@ -724,17 +692,12 @@ intel_fill_span(engine_token* token, uint32 color, uint16* _params,
 	if (params == NULL || count == 0)
 		return;
 
-	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
-		for (uint32 i = 0; i < count; i++)
-			cpu_fill_span(params[i].top, params[i].left, params[i].right,
-				color);
-		return;
-	}
+	for (uint32 i = 0; i < count; i++)
+		cpu_fill_span(params[i].top, params[i].left, params[i].right,
+			color);
+	return;
 
-	ring_buffer* ring = get_2d_ring_buffer();
-	if (ring == NULL)
-		return;
-	QueueCommands queue(*ring);
+	// Unreachable legacy command encoder retained temporarily.
 
 	// A span is a one-row inclusive interval in Haiku's engine ABI. Encode it
 	// as a one-row XY_COLOR_BLT instead of XY_SCANLINES_BLT: this avoids the

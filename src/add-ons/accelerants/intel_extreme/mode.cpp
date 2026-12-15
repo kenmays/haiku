@@ -1409,11 +1409,20 @@ intel_move_display(uint16 horizontalStart, uint16 verticalStart)
 		|| verticalStart + mode.timing.v_display > mode.virtual_height)
 		return B_BAD_VALUE;
 
+	// Serialize the pan/offset update against CPU raster callbacks. The
+	// surface registers arm the display-plane update, but changing the
+	// viewport metadata while a renderer is using the shared framebuffer
+	// would otherwise let a single operation straddle two viewport states.
+	status_t status = acquire_lock(&sharedInfo.engine_lock);
+	if (status != B_OK)
+		return status;
+
 	mode.h_display_start = horizontalStart;
 	mode.v_display_start = verticalStart;
 
 	set_frame_buffer_base();
 
+	release_lock(&sharedInfo.engine_lock);
 	return B_OK;
 }
 

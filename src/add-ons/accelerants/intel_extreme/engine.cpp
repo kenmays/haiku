@@ -271,16 +271,9 @@ setup_ring_buffer(ring_buffer &ringBuffer, const char* name)
 }
 
 
-// 2D drawing is deliberately CPU-only on every Intel generation supported by
-// this accelerant. The primary ring remains available to non-2D display
-// command users (for example overlay flips), but it is never a BLT engine.
-// In particular, do not route legacy XY BLTs through the render ring or
-// initialize/use a generation-specific BCS path for 2D acceleration.
-static ring_buffer*
-get_2d_ring_buffer()
-{
-	return NULL;
-}
+// 2D drawing is deliberately CPU-only on every Intel generation supported
+// by this accelerant. The primary ring remains available to display command
+// users, but is never exposed as a 2D drawing engine.
 
 
 //	#pragma mark - engine management
@@ -346,60 +339,13 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 }
 
 
-static status_t
-wait_for_engine_idle(void)
-{
-	CALLED();
-
-	ring_buffer* ring = get_2d_ring_buffer();
-	if (ring == NULL)
-		return B_NOT_SUPPORTED;
-
-	bool flushQueued;
-	{
-		QueueCommands queue(*ring);
-		queue.PutFlush();
-		flushQueued = queue.IsValid();
-	}
-	if (!flushQueued) {
-		ERROR("unable to queue command-ring flush; engine idle state is unknown\n");
-		return B_ERROR;
-	}
-
-	bigtime_t start = system_time();
-	uint32 head, tail;
-	while (true) {
-		head = read32(ring->register_base + RING_BUFFER_HEAD)
-			& INTEL_RING_BUFFER_HEAD_MASK;
-		tail = read32(ring->register_base + RING_BUFFER_TAIL)
-			& INTEL_RING_BUFFER_HEAD_MASK;
-
-		if (head == tail)
-			return B_OK;
-
-		if (system_time() > start + 1000000LL) {
-			ERROR("BLT engine timed out, head %" B_PRIx32
-				", tail %" B_PRIx32 "\n", head, tail);
-			return B_TIMED_OUT;
-		}
-
-		spin(10);
-	}
-}
-
-
 status_t
 intel_wait_engine_idle_status(void)
 {
-	intel_shared_info& info = *gInfo->shared_info;
-	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
-		// Flush write-combining framebuffer stores before reporting the
-		// synchronous CPU raster engine idle.
-		asm volatile("sfence" ::: "memory");
-		return B_OK;
-	}
-
-	return wait_for_engine_idle();
+	// CPU rendering is synchronous. Drain write-combining framebuffer stores
+	// before reporting the 2D engine idle.
+	asm volatile("sfence" ::: "memory");
+	return B_OK;
 }
 
 
@@ -540,50 +486,9 @@ cpu_fill_span(uint16 top, uint16 left, uint16 right, uint32 color)
 
 
 
-// BLT packet coordinates are 16-bit and use an exclusive right/bottom edge.
-// Haswell additionally validates the complete linear surface and virtual
-// framebuffer bounds using the pure helpers covered by unit tests.
-static bool
-can_encode_blit(const blit_params& params)
-{
-	uint32 width = (uint32)params.width + 1;
-	uint32 height = (uint32)params.height + 1;
-	uint32 destRight = (uint32)params.dest_left + width;
-	uint32 destBottom = (uint32)params.dest_top + height;
-	uint32 sourceRight = (uint32)params.src_left + width;
-	uint32 sourceBottom = (uint32)params.src_top + height;
-
-	if (destRight > 0xffff || destBottom > 0xffff
-		|| sourceRight > 0xffff || sourceBottom > 0xffff) {
-		return false;
-	}
-
-	intel_shared_info& info = *gInfo->shared_info;
-	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
-		return true;
-
-	return haswell_blt_copy_is_valid(current_haswell_blt_surface(),
-		params.src_left, params.src_top, params.dest_left, params.dest_top,
-		params.width, params.height);
-}
-
-
-static bool
-can_encode_fill(const fill_rect_params& params)
-{
-	if (params.left > params.right || params.top > params.bottom
-		|| (uint32)params.right + 1 > 0xffff
-		|| (uint32)params.bottom + 1 > 0xffff) {
-		return false;
-	}
-
-	intel_shared_info& info = *gInfo->shared_info;
-	if (!info.device_type.InGroup(INTEL_GROUP_HAS))
-		return true;
-
-	return haswell_blt_rectangle_is_valid(current_haswell_blt_surface(),
-		params.left, params.top, params.right, params.bottom);
-}
+// All 2D engine hooks are implemented with the validated CPU raster path.
+// There are intentionally no GPU BLT packets, render-ring submissions, or
+// BCS submissions in this accelerant.
 
 void
 intel_screen_to_screen_blit(engine_token* token, blit_params* params,
@@ -594,26 +499,6 @@ intel_screen_to_screen_blit(engine_token* token, blit_params* params,
 
 	for (uint32 i = 0; i < count; i++)
 		cpu_blit(params[i]);
-	return;
-
-	// Unreachable legacy command encoder retained temporarily for reference.
-
-	for (uint32 i = 0; i < count; i++) {
-		if (!can_encode_blit(params[i])) {
-			ERROR("skipping BLT with unrepresentable coordinates\n");
-			continue;
-		}
-
-		xy_source_blit_command blit;
-		blit.source_left = params[i].src_left;
-		blit.source_top = params[i].src_top;
-		blit.dest_left = params[i].dest_left;
-		blit.dest_top = params[i].dest_top;
-		blit.dest_right = params[i].dest_left + params[i].width + 1;
-		blit.dest_bottom = params[i].dest_top + params[i].height + 1;
-
-		queue.Put(blit, sizeof(blit));
-	}
 }
 
 
@@ -626,25 +511,6 @@ intel_fill_rectangle(engine_token* token, uint32 color,
 
 	for (uint32 i = 0; i < count; i++)
 		cpu_fill(params[i], color, false);
-	return;
-
-	// Unreachable legacy command encoder retained temporarily.
-
-	for (uint32 i = 0; i < count; i++) {
-		if (!can_encode_fill(params[i])) {
-			ERROR("skipping fill with unrepresentable coordinates\n");
-			continue;
-		}
-
-		xy_color_blit_command blit(false);
-		blit.dest_left = params[i].left;
-		blit.dest_top = params[i].top;
-		blit.dest_right = params[i].right + 1;
-		blit.dest_bottom = params[i].bottom + 1;
-		blit.color = color;
-
-		queue.Put(blit, sizeof(blit));
-	}
 }
 
 
@@ -657,25 +523,6 @@ intel_invert_rectangle(engine_token* token, fill_rect_params* params,
 
 	for (uint32 i = 0; i < count; i++)
 		cpu_fill(params[i], 0, true);
-	return;
-
-	// Unreachable legacy command encoder retained temporarily.
-
-	for (uint32 i = 0; i < count; i++) {
-		if (!can_encode_fill(params[i])) {
-			ERROR("skipping invert with unrepresentable coordinates\n");
-			continue;
-		}
-
-		xy_color_blit_command blit(true);
-		blit.dest_left = params[i].left;
-		blit.dest_top = params[i].top;
-		blit.dest_right = params[i].right + 1;
-		blit.dest_bottom = params[i].bottom + 1;
-		blit.color = 0xffffffff;
-
-		queue.Put(blit, sizeof(blit));
-	}
 }
 
 
@@ -695,31 +542,4 @@ intel_fill_span(engine_token* token, uint32 color, uint16* _params,
 	for (uint32 i = 0; i < count; i++)
 		cpu_fill_span(params[i].top, params[i].left, params[i].right,
 			color);
-	return;
-
-	// Unreachable legacy command encoder retained temporarily.
-
-	// A span is a one-row inclusive interval in Haiku's engine ABI. Encode it
-	// as a one-row XY_COLOR_BLT instead of XY_SCANLINES_BLT: this avoids the
-	// latter's separate mono-pattern state and scanline packet semantics.
-	for (uint32 i = 0; i < count; i++) {
-		fill_rect_params rect;
-		rect.left = params[i].left;
-		rect.top = params[i].top;
-		rect.right = params[i].right;
-		rect.bottom = params[i].top;
-
-		if (!can_encode_fill(rect)) {
-			ERROR("skipping span with unrepresentable coordinates\n");
-			continue;
-		}
-
-		xy_color_blit_command blit(false);
-		blit.dest_left = rect.left;
-		blit.dest_top = rect.top;
-		blit.dest_right = rect.right + 1;
-		blit.dest_bottom = rect.top + 1;
-		blit.color = color;
-		queue.Put(blit, sizeof(blit));
-	}
 }

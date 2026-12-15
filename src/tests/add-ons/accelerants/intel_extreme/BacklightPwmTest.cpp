@@ -182,6 +182,24 @@ main()
 		!intel_legacy_cursor_capabilities_for_platform(
 			(enum intel_legacy_cursor_platform)99, false, legacyCursorCaps));
 
+	uint32 i845CursorSize = 0;
+	CHECK("i845 cursor size encodes independent width and height",
+		intel_i845_cursor_encode_size(64, 37, i845CursorSize)
+			&& i845CursorSize == ((37UL << 12) | 64));
+	CHECK("i845 cursor size rejects non-64-pixel width",
+		!intel_i845_cursor_encode_size(65, 37, i845CursorSize));
+	CHECK("i845 cursor size rejects height beyond register field",
+		!intel_i845_cursor_encode_size(64, 1024, i845CursorSize));
+	uint32 i845CursorControl = 0;
+	CHECK("i845 cursor control encodes ARGB and 256-byte stride",
+		intel_i845_cursor_encode_control(64, 256, i845CursorControl)
+			&& i845CursorControl == 0x84000000);
+	CHECK("i845 cursor control encodes 512-byte stride",
+		intel_i845_cursor_encode_control(128, 512, i845CursorControl)
+			&& i845CursorControl == 0x94000000);
+	CHECK("i845 cursor control rejects undersized stride",
+		!intel_i845_cursor_encode_control(128, 256, i845CursorControl));
+
 	uint32 cursorControl = 0;
 	CHECK("i9xx cursor encodes 64-pixel ARGB mode",
 		intel_i9xx_cursor_control_for_size(64, 0, false, cursorControl)

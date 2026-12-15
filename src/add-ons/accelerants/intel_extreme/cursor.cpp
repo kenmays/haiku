@@ -76,6 +76,44 @@ get_haswell_cursor_surface(uint32& graphicsAddress)
 
 
 static status_t
+get_legacy_cursor_surface_base(uint32& graphicsAddress)
+{
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	if (sharedInfo.cursor_memory == NULL)
+		return B_NO_INIT;
+
+	if (sharedInfo.device_type.Generation() == 2) {
+		// Gen2 cursor engines consume a physical/DMA address. The allocator
+		// returns this separately from the GGTT aperture mapping.
+		phys_addr_t physical = sharedInfo.physical_cursor_memory;
+		if (physical == 0 || physical > UINT32_MAX
+			|| (physical & (B_PAGE_SIZE - 1)) != 0)
+			return B_BAD_DATA;
+		graphicsAddress = (uint32)physical;
+		return B_OK;
+	}
+
+	// Gen3 through Gen6 cursor engines consume a GGTT graphics address.
+	// cursor_buffer_offset is only populated by the Haswell allocator, so
+	// derive the legacy offset from the actual mapped cursor allocation.
+	addr_t aperture = (addr_t)sharedInfo.graphics_memory;
+	addr_t cursor = (addr_t)sharedInfo.cursor_memory;
+	if (aperture == 0 || cursor < aperture)
+		return B_BAD_DATA;
+
+	uint64 offset = cursor - aperture;
+	if (offset == 0 || offset > UINT32_MAX
+		|| (offset & (B_PAGE_SIZE - 1)) != 0
+		|| offset > sharedInfo.graphics_memory_size
+		|| B_PAGE_SIZE > sharedInfo.graphics_memory_size - offset)
+		return B_BAD_DATA;
+
+	graphicsAddress = (uint32)offset;
+	return B_OK;
+}
+
+
+static status_t
 drain_pipe_cursor_vblank_notifications(pipe_index pipe)
 {
 	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
@@ -485,8 +523,19 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 		|| xorMask == NULL)
 		return B_BAD_VALUE;
 
+	uint32 graphicsAddress;
+	status_t baseStatus = get_legacy_cursor_surface_base(graphicsAddress);
+	if (baseStatus != B_OK)
+		return baseStatus;
+
+	uint8* data = gInfo->shared_info->cursor_memory;
+	if (data == NULL)
+		return B_BAD_DATA;
+
+	// On the legacy 845/865 cursor, base/size/stride can only be changed
+	// while disabled. Disable and flush before touching the image.
 	write32(INTEL_CURSOR_CONTROL, 0);
-		// disable cursor
+	(void)read32(INTEL_CURSOR_CONTROL);
 
 	// In two-color mode, the data is ordered as follows (always 64 bit per
 	// line):
@@ -498,7 +547,6 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 	// The legacy hardware supports transparent and destination-invert
 	// operations in addition to the two palette colors.
 
-	uint8* data = gInfo->shared_info->cursor_memory;
 	uint8 byteWidth = (width + 7) / 8;
 
 	for (int32 y = 0; y < height; y++) {
@@ -513,13 +561,11 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 
 	gInfo->shared_info->cursor_format = CURSOR_FORMAT_2_COLORS;
 
+	write32(INTEL_CURSOR_SIZE, height << 12 | width);
+	write32(INTEL_CURSOR_BASE, graphicsAddress);
+	(void)read32(INTEL_CURSOR_BASE);
 	write32(INTEL_CURSOR_CONTROL,
 		CURSOR_ENABLED | gInfo->shared_info->cursor_format);
-	write32(INTEL_CURSOR_SIZE, height << 12 | width);
-
-	write32(INTEL_CURSOR_BASE,
-		(uint32)gInfo->shared_info->physical_graphics_memory
-		+ gInfo->shared_info->cursor_buffer_offset);
 
 	if (hotX != gInfo->shared_info->cursor_hot_x
 		|| hotY != gInfo->shared_info->cursor_hot_y) {
@@ -625,11 +671,20 @@ intel_show_cursor(bool isVisible)
 	if (gInfo->shared_info->cursor_visible == isVisible)
 		return;
 
+	if (isVisible) {
+		uint32 graphicsAddress;
+		status_t status = get_legacy_cursor_surface_base(graphicsAddress);
+		if (status != B_OK) {
+			ERROR("%s: Unable to resolve legacy cursor surface (%"
+				B_PRId32 ")\\n", __func__, status);
+			return;
+		}
+		write32(INTEL_CURSOR_BASE, graphicsAddress);
+		(void)read32(INTEL_CURSOR_BASE);
+	}
 	write32(INTEL_CURSOR_CONTROL, (isVisible ? CURSOR_ENABLED : 0)
 		| gInfo->shared_info->cursor_format);
-	write32(INTEL_CURSOR_BASE,
-		(uint32)gInfo->shared_info->physical_graphics_memory
-		+ gInfo->shared_info->cursor_buffer_offset);
+	(void)read32(INTEL_CURSOR_CONTROL);
 
 	gInfo->shared_info->cursor_visible = isVisible;
 }

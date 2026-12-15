@@ -283,6 +283,63 @@ The helper and unit tests cover packed 1-bit rows, 24-bit rows requiring alignme
 
 **Validation status:** source changes committed; no Haiku build or test execution has been performed.
 
+## Gen2 830/845 register-map and aperture findings
+
+The exact Intel 830M/830MG datasheet is now available for this audit: Intel 830 Chipset Family, 82830 GMCH-M Datasheet, January 2002, Order Number 298338-003. The Intel 845G/845GL/845GV GMCH Datasheet is October 2002, Order Number 290746-002.
+
+### Correct interpretation of legacy FENCE terminology
+
+The earlier Gen2 audit used the Intel 810 PRM's FENCE[0:7] tiling registers as a reason to require legacy fence inspection for every Gen2 chipset. That was too broad. The 830 and 845 documents use the word "Fence" in their AGP transaction tables for an AGP ordering command that inserts a flag into the GMCH request queue. That is not evidence of a CPU graphics-memory tiling-fence register. The accessible 830/845 IGD Device #2 PCI register maps list GMADR and MMADR but do not define the 810-style FENCE[0:7] register block. Do not apply Intel 810 FENCE offsets or reset semantics to 830/845.
+
+This corrects the earlier rationale, not the safety outcome: Gen2 remains disabled because CPU-linear scanout and the actual AGP/GART aperture mapping are not yet proven. The gate must be justified by surface layout and mapping evidence, not by an assumed 810-compatible fence block.
+
+### 830M/830MG hardware facts
+
+- The 830M/830MG IGD uses UMA/DVMT and Intel explicitly describes a tiling architecture in its graphics overview.
+- The IGD's GMADR is a PCI memory BAR for the graphics-memory range; the 298338-003 datasheet describes a 64 MB or 128 MB allocation, with base bits [31:27,26].
+- The IGD's MMADR is a distinct 512 KB PCI memory BAR for IGD registers and instruction ports, with base bits [31:19]. It is non-prefetchable.
+- The 830M/830MG Device #2 register map identifies the IGD PCI device IDs as 3577h for the documented 830M/830MG profile. The driver currently labels 0x3577 "i830GM".
+- Device #0 GCC0 bit 9 is Aperture Access Global Enable. Intel says aperture access must not be enabled until the aperture range and translation table have been configured.
+- The datasheet explicitly distinguishes the AGP aperture in main memory from graphics memory. Host accesses hitting the graphics aperture are translated through the AGP address translation table.
+- Intel documents a native linear mode alongside VGA non-linear mode in its graphics memory configuration description. This makes a linear display surface plausible, but does not prove the current Haiku allocation or active display plane is using that mode.
+- The datasheet's "Fence" AGP command is a request-queue ordering marker; it is not a surface tiling-fence register definition.
+
+### 845G/845GL/845GV hardware facts
+
+- The IGD Device #2 PCI ID is 2562h in the 845G/GL/GV datasheet. The driver currently labels 0x2562 "i845G".
+- GMADR is a graphics-memory range BAR; MMADR is a separate 512 KB register/instruction-port BAR.
+- Device #0 AGPM.APEN bit 1 prevents CPU, hub-interface, and AGP/PCI access to the graphics aperture until its range and translation table have been initialized.
+- Device #0 GC.GMS selects the amount of main memory pre-allocated for graphics. Documented choices include 512 KB, 1 MB, and 8 MB. GC.GMEMS controls the GMADR aperture size (64 MB or 128 MB). These are different quantities and must not be conflated.
+- Intel's GC description explicitly refers to both VGA (non-linear) and Native (linear) graphics modes.
+- The 845G datasheet's AGP "Fence" transaction is also a request-queue ordering mechanism, not a graphics surface tiling-fence register.
+
+### Haiku source findings relevant to Gen2
+
+- `src/add-ons/kernel/drivers/graphics/intel_extreme/driver.cpp` identifies 0x3577 as `INTEL_GROUP_83x` / "i830GM" and 0x2562 as `INTEL_GROUP_83x` / "i845G". The current supported-device table does not distinguish 830M from 830MG or 845G from GL/GV variants when assigning this broad group.
+- `src/add-ons/kernel/drivers/graphics/intel_extreme/intel_extreme.cpp` maps the AGP/GART aperture with `gGART->map_aperture()`; the shared `graphics_memory` pointer is set to `aperture_base`, and `graphics_memory_size` comes from `get_aperture_info()`.
+- The same file allocates graphics objects through `gGART->allocate_memory()`. Therefore the CPU virtual address used by the renderer is the AGP/GART aperture mapping, not a direct mapping of the GMADR PCI BAR.
+- The source enables PCI memory decoding and bus mastering, but the Gen2-specific proof still needs to establish the exact 830/845 GART page-table mapping, page attributes, and whether the selected framebuffer allocation is configured as a linear native scanout surface.
+- The current display setup writes the legacy display base registers, but the current audit has not yet verified the 830/845 plane control's tiled/linear format bit, pitch encoding, and active scanout memory layout against the relevant Intel register definitions.
+
+### Updated Gen2 enablement gates
+
+1. Identify the actual GMCH model and stepping from PCI configuration and supported device identity; do not treat 830M/830MG and 845G/GL/GV as one undifferentiated register profile.
+2. Verify GMADR, MMADR, AGP aperture, and GART translation as distinct resources. The renderer's CPU pointer must be the mapped aperture VA; the display plane's address must be the correct GMCH-visible graphics address.
+3. Verify the AGP aperture global enable and GART initialization order. Never enable aperture access before the translation table is valid.
+4. Prove that the framebuffer allocation's GART PTEs map the intended physical pages in linear order, with appropriate CPU caching/write-combining semantics and no aliasing with unrelated allocations.
+5. Verify the active primary display plane is in native linear mode, with exact pixel format, pitch, base, and bounds from Intel's 830/845 display register definitions.
+6. Keep the CPU 2D engine disabled if the current GART interface cannot expose or validate the mapping attributes needed for those proofs. Do not invent a fence register write to bypass this.
+7. Add per-chipset pure tests for BAR sizing/alignment, aperture bounds, GART page continuity, framebuffer pitch/format, and overflow; add register-level tests only after exact definitions are extracted.
+8. Keep GPU BLT/BCS submission disabled by project policy. The 830/845 BLT engines are documented hardware capabilities, not permission to use them.
+
+### Status after this source audit
+
+- Corrected the legacy FENCE rationale: do not use the Intel 810 FENCE register block as a surrogate for 830/845.
+- Confirmed 830M/830MG and 845G/GL/GV have separate GMADR and MMADR resources and AGP/GART aperture translation.
+- Confirmed the Haiku kernel driver currently exposes the GART aperture as `graphics_memory` and allocates surfaces through the GART allocator.
+- Not implemented: Gen2-specific GART PTE inspection/linearity validation, plane-format validation, or engine enablement.
+- No Gen2 hardware or emulator validation has been performed.
+
 ## Gen2 source-document audit — 830M/830MG and 845G/GL/GV
 
 The Gen2 enablement gate remains closed. The available Intel-authored documents improve the chipset inventory, but do not yet authorize a safe legacy-fence reset or prove that the driver's current framebuffer mapping is a linear CPU view on every supported Gen2 device.

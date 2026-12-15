@@ -194,3 +194,18 @@ Before implementing a page flip, mode changes need a prepare/commit/rollback str
 The accelerant API extension must define who allocates and maps each scanout surface, who owns it, how app_server CPU rendering obtains a writable view, how submit/completion identifies a particular flip, and when the previous surface may be released. A raw pointer swap in `frame_buffer_config` is insufficient because existing callers can retain the old pointer.
 
 **Decision:** this pass records the concrete lifecycle hazards and the minimum transactional contract; it does not add an incomplete flip hook or change current rendering behavior. Until the app_server and accelerant implement the complete ownership and retirement protocol, retain the existing CPU-memory drawing buffer plus copy-to-front fallback, and do not claim tear-free output.
+
+
+### Follow-up: checked CPU back-buffer allocation
+
+`src/servers/app/drawing/MallocBuffer.cpp` now checks the full allocation size before multiplying width, four bytes per pixel, and height. The previous expression performed its multiplication in 32-bit unsigned arithmetic and could wrap for sufficiently large dimensions, returning a smaller allocation while the buffer continued to report the requested width, height, and pitch. The constructor now rejects dimensions whose complete byte count cannot be represented by `size_t`.
+
+This closes an allocation-size overflow in the CPU drawing buffer, but it does not make `SetMode()` transactional. The outstanding mode-change work remains:
+
+- Prepare a replacement back buffer without destroying the current one.
+- Stage the new mode and framebuffer configuration separately from the published state.
+- Commit the new mode, front-buffer metadata, and replacement back buffer together.
+- On failure after a hardware mode switch, restore the prior hardware mode and framebuffer configuration where possible. If restoration cannot be proven, fail the display interface closed rather than allowing drawing against a mismatched or stale buffer.
+- Preserve the existing buffer until all users are excluded by the app_server's write lock and the new state is ready.
+
+Do not treat preserving the old buffer pointer alone as sufficient: after a successful hardware mode switch its dimensions may no longer match the active display mode. A transactional change must either roll back the hardware mode or prevent all drawing and copying until a consistent state has been restored.

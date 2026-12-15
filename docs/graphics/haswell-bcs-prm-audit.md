@@ -44,6 +44,13 @@ The register reference (printed pages 423-432) gives these Haswell BCS-specific 
 - BCS_INSTPM: 0x220c0
 - BCS ring registers: base 0x22030 (TAIL/HEAD/START/CTL at +0/+4/+8/+0xc).
 
+BCS_MI_MODE at 0x2209c is also confirmed: bit 8 is Stop Ring and bit 9 is the
+read-only Ring Idle status. The PRM requires software to set Stop Ring and then read
+Ring Idle as 1 before considering the parser/ring stopped; software must clear Stop Ring
+to resume. The existing stale-ring containment follows this stop-and-confirm ordering,
+but intentionally retains/pins the aperture because parser idle alone does not recover
+the previous instance's completion records or prove every prior buffer safe to reuse.
+
 BCS_INSTPM is not a simple read-modify-write bitfield. Bits 31:16 are write masks
 for the low control bits. Bit 6 is Memory Sync Enable and is non-persistent: software
 must define it on every sync-flush request. Bit 5 is Sync Flush Enable and is cleared

@@ -19,7 +19,8 @@ enum intel_legacy_cursor_platform {
 	INTEL_CURSOR_PLATFORM_I915_I945,
 	INTEL_CURSOR_PLATFORM_I845_I865,
 	INTEL_CURSOR_PLATFORM_G4X,
-	INTEL_CURSOR_PLATFORM_GEN5_GEN6
+	INTEL_CURSOR_PLATFORM_GEN5,
+	INTEL_CURSOR_PLATFORM_GEN6
 };
 
 
@@ -31,6 +32,7 @@ struct intel_legacy_cursor_capabilities {
 	bool hasIndependentHeight;
 	bool requiresPipeSelect;
 	bool usesPipeLocalRegisters;
+	bool requiresTrickleFeedDisable;
 };
 
 
@@ -71,11 +73,14 @@ intel_legacy_cursor_capabilities_for_platform(
 			break;
 
 		case INTEL_CURSOR_PLATFORM_G4X:
-		case INTEL_CURSOR_PLATFORM_GEN5_GEN6:
+		case INTEL_CURSOR_PLATFORM_GEN5:
+		case INTEL_CURSOR_PLATFORM_GEN6:
 			result.minimumPhysicalAlignment = vt-dWorkaround
 				? 64 * 1024 : 4 * 1024;
 			result.maximumStride = 256 * 4;
 			result.usesPipeLocalRegisters = true;
+			result.requiresTrickleFeedDisable
+				= platform == INTEL_CURSOR_PLATFORM_GEN6;
 			break;
 
 		default:
@@ -121,6 +126,62 @@ intel_legacy_cursor_dimensions_valid(
 		return false;
 
 	return height == width;
+}
+
+
+#define INTEL_I9XX_CURSOR_PIPE_SELECT_MASK 0x30000000
+#define INTEL_I9XX_CURSOR_MODE_MASK 0x00000027
+#define INTEL_I9XX_CURSOR_MODE_64_ARGB_AX 0x00000027
+#define INTEL_I9XX_CURSOR_MODE_128_ARGB_AX 0x00000022
+#define INTEL_I9XX_CURSOR_MODE_256_ARGB_AX 0x00000023
+#define INTEL_I9XX_CURSOR_X_SIGN 0x00008000
+#define INTEL_I9XX_CURSOR_Y_SIGN 0x80000000
+
+
+static inline bool
+intel_i9xx_cursor_control_for_size(uint32_t width, uint32_t pipeOrdinal,
+	bool requiresPipeSelect, uint32_t& control)
+{
+	uint32_t mode;
+	switch (width) {
+		case 64:
+			mode = INTEL_I9XX_CURSOR_MODE_64_ARGB_AX;
+			break;
+		case 128:
+			mode = INTEL_I9XX_CURSOR_MODE_128_ARGB_AX;
+			break;
+		case 256:
+			mode = INTEL_I9XX_CURSOR_MODE_256_ARGB_AX;
+			break;
+		default:
+			return false;
+	}
+
+	if (requiresPipeSelect) {
+		if (pipeOrdinal > 2)
+			return false;
+		mode |= pipeOrdinal << 28;
+	}
+
+	control = mode;
+	return true;
+}
+
+
+static inline bool
+intel_i9xx_cursor_encode_position(int32_t x, int32_t y, uint32_t& position)
+{
+	if (x < -32767 || x > 32767 || y < -32767 || y > 32767)
+		return false;
+
+	uint32_t encodedX = (uint32_t)(x < 0 ? -x : x);
+	uint32_t encodedY = (uint32_t)(y < 0 ? -y : y);
+	position = encodedX | (encodedY << 16);
+	if (x < 0)
+		position |= INTEL_I9XX_CURSOR_X_SIGN;
+	if (y < 0)
+		position |= INTEL_I9XX_CURSOR_Y_SIGN;
+	return true;
 }
 
 

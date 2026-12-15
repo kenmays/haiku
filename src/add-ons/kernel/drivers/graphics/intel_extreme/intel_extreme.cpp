@@ -1519,34 +1519,32 @@ intel_extreme_init(intel_info &info)
 			ERROR("%s: unable to decode BXT DE PLL/CDCLK state; "
 				"keeping CDCLK unknown\n", __func__);
 		}
-	} else if (info.device_type.InGroup(INTEL_GROUP_BDW)) {
+	} else if (info.device_type.InGroup(INTEL_GROUP_BDW)
+		|| info.device_type.InGroup(INTEL_GROUP_HAS)) {
+		// Match i915's source/fuse/LCPLL priority. A failed MMIO read must
+		// not be interpreted as the default 675/540 MHz selector.
 		uint32 lcpll = read32(info, LCPLL_CTL);
-		if ((lcpll & LCPLL_CD_SOURCE_FCLK) != 0)
-			info.shared_info->hw_cdclk = 800000;
-		else if ((read32(info, FUSE_STRAP) & HSW_CDCLK_LIMIT) != 0)
-			info.shared_info->hw_cdclk = 450000;
-		else if ((lcpll & LCPLL_CLK_FREQ_MASK) == LCPLL_CLK_FREQ_450)
-			info.shared_info->hw_cdclk = 450000;
-		else if ((lcpll & LCPLL_CLK_FREQ_MASK) == LCPLL_CLK_FREQ_54O_BDW)
-			info.shared_info->hw_cdclk = 540000;
-		else if ((lcpll & LCPLL_CLK_FREQ_MASK) == LCPLL_CLK_FREQ_337_5_BDW)
-			info.shared_info->hw_cdclk = 337500;
-		else
-			info.shared_info->hw_cdclk = 675000;
-	} else if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
-		uint32 lcpll = read32(info, LCPLL_CTL);
-		if ((lcpll & LCPLL_CD_SOURCE_FCLK) != 0)
-			info.shared_info->hw_cdclk = 800000;
-		else if ((read32(info, FUSE_STRAP) & HSW_CDCLK_LIMIT) != 0)
-			info.shared_info->hw_cdclk = 450000;
-		else if ((lcpll & LCPLL_CLK_FREQ_MASK) == LCPLL_CLK_FREQ_450)
-			info.shared_info->hw_cdclk = 450000;
-		/* ULT type is missing
-		else if (IS_ULT)
-			info.shared_info->hw_cdclk = 337500;
-		*/
-		else
-			info.shared_info->hw_cdclk = 540000;
+		uint32 fuseStrap = (lcpll != 0xffffffff
+			&& (lcpll & LCPLL_CD_SOURCE_FCLK) != 0)
+			? 0xffffffff : read32(info, FUSE_STRAP);
+		bool broadwell = info.device_type.InGroup(INTEL_GROUP_BDW);
+		bool haswellULT = !broadwell
+			&& intel_is_haswell_ult_device(info.pci->device_id);
+		uint32 cdclk = 0;
+		if (intel_hsw_bdw_cdclk(lcpll, fuseStrap, broadwell,
+				haswellULT, &cdclk)) {
+			info.shared_info->hw_cdclk = cdclk;
+			TRACE("%s: %s LCPLL 0x%08" B_PRIx32
+				" / fuse 0x%08" B_PRIx32 " selects CDCLK %" B_PRIu32
+				" kHz%s\\n", __func__, broadwell ? "Broadwell" : "Haswell",
+				lcpll, fuseStrap, cdclk,
+				haswellULT ? " (ULT)" : "");
+		} else {
+			ERROR("%s: unable to validate %s LCPLL 0x%08" B_PRIx32
+				" / fuse 0x%08" B_PRIx32
+				"; keeping CDCLK unknown\\n", __func__,
+				broadwell ? "Broadwell" : "Haswell", lcpll, fuseStrap);
+		}
 	} else if (info.device_type.InGroup(INTEL_GROUP_SNB)
 		|| info.device_type.InGroup(INTEL_GROUP_IVB)) {
 		info.shared_info->hw_cdclk = 400000;

@@ -209,3 +209,22 @@ This closes an allocation-size overflow in the CPU drawing buffer, but it does n
 - Preserve the existing buffer until all users are excluded by the app_server's write lock and the new state is ready.
 
 Do not treat preserving the old buffer pointer alone as sufficient: after a successful hardware mode switch its dimensions may no longer match the active display mode. A transactional change must either roll back the hardware mode or prevent all drawing and copying until a consistent state has been restored.
+
+
+### Transactional app_server modeset preparation (incremental implementation)
+
+`AccelerantHWInterface::SetMode()` now stages the new framebuffer configuration in a local value and prepares a replacement CPU `MallocBuffer` before publishing the new mode or destroying the previous back buffer. The exclusive `HWInterface` write lock remains held across the transition. The old back buffer is replaced only after the new mode, framebuffer configuration, and required CPU buffer are ready.
+
+Failure handling now follows these rules:
+
+- If a non-initial accelerant modeset is rejected, the app_server attempts to restore the previous mode and re-queries its framebuffer configuration.
+- If the new mode is accepted but framebuffer configuration retrieval/validation or replacement back-buffer allocation fails, the app_server attempts the same restoration.
+- The restored mode is considered usable only when its retained back buffer still matches the restored virtual dimensions and the framebuffer configuration has a non-null mapping and non-zero pitch.
+- If restoration cannot be proven, `fModeValid` remains false. `BackBuffer()` returns null and `IsDoubleBuffered()` remains true, so the base `HWInterface::DrawingBuffer()` path cannot silently fall back to the active scanout buffer.
+- The mode, framebuffer wrapper, back buffer, hook refresh, palette, and listener notification are published only on the successful path.
+
+The change is intentionally incremental. The accelerant API does not provide an atomic hardware modeset transaction, so rollback is best-effort. If both the requested transition and restoration fail, the app_server blocks the normal drawing-buffer path but cannot guarantee that every independent display consumer has stopped using previously observed display metadata. This is not a substitute for a broader invalidation/quiescence protocol.
+
+No page-flip, vblank-copy, or GPU 2D path was added. The CPU-memory back buffer and existing copy-to-front behavior remain in place. The upstream Haiku change record specifically identifies legacy accelerant 2D acceleration as breaking double buffering and reintroducing flicker, reinforcing that a driver-side blit is not an acceptable substitute for a complete presentation lifecycle. [Haiku change record](https://marc.info/?l=haiku-commits&m=173295652130337&q=p3)
+
+**Validation status:** source changes reviewed for state ordering and failure-path intent, but no Haiku build, unit test, runtime modeset, failure injection, or physical Intel hardware validation has been run. Treat this as unvalidated implementation work, not proof of tear-free presentation.

@@ -389,7 +389,8 @@ intel_is_haswell_ulx_device(uint16 deviceID)
 
 static inline bool
 intel_hsw_bdw_cdclk(uint32 lcpll, uint32 fuseStrap, bool broadwell,
-	bool haswellULX, uint32* _clockKHz)
+	bool haswellULT, bool haswellULX,
+	uint32* _clockKHz)
 {
 	if (_clockKHz == NULL || lcpll == 0xffffffff)
 		return false;
@@ -414,7 +415,7 @@ intel_hsw_bdw_cdclk(uint32 lcpll, uint32 fuseStrap, bool broadwell,
 					default: return false;
 				}
 			} else {
-				clockKHz = haswellULX ? 337500 : 540000;
+				clockKHz = haswellULX ? 337500 : haswellULT ? 450000 : 540000;
 			}
 		}
 	}

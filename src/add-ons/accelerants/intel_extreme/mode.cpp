@@ -953,44 +953,19 @@ intel_validate_legacy_pch_pwm_period(uint32_t activePeriod)
 static status_t
 intel_validate_legacy_backlight_pwm_period(uint32_t activePeriod)
 {
-	const intel_shared_info& shared = *gInfo->shared_info;
-	const int generation = shared.device_type.Generation();
-	if (generation < 2 || generation > 4 || !shared.backlight_config_valid
-		|| shared.backlight_pwm_frequency == 0) {
+	const int generation = gInfo->shared_info->device_type.Generation();
+	if (generation < 2 || generation > 4)
 		return B_OK;
-	}
 
-	if (activePeriod == 0)
+	// i915 treats the live PWM maximum register as authoritative. VBT's
+	// frequency is a programming hint/fallback, not a requirement that the
+	// firmware-programmed period exactly equal a recomputed value. This
+	// driver only changes duty; it never rewrites the active period.
+	const uint32_t maximumPeriod = generation < 4 ? 0x7fff : 0xffff;
+	if (activePeriod == 0 || activePeriod > maximumPeriod)
 		return B_NOT_SUPPORTED;
 
-	uint32_t clockHz = 0;
-	bool valid = false;
-	uint32_t expectedPeriod = 0;
-	if (generation < 4) {
-		if (shared.device_type.InGroup(INTEL_GROUP_PIN)) {
-			clockHz = shared.hraw_clock;
-		} else if (shared.hw_cdclk <= 0xffffffffU / 1000) {
-			clockHz = shared.hw_cdclk * 1000;
-		}
-		valid = intel_i9xx_backlight_pwm_period(clockHz,
-			shared.backlight_pwm_frequency, &expectedPeriod);
-	} else {
-		if (shared.device_type.InGroup(INTEL_GROUP_G4x)) {
-			clockHz = shared.hraw_clock;
-		} else if (shared.hw_cdclk <= 0xffffffffU / 1000) {
-			clockHz = shared.hw_cdclk * 1000;
-		}
-		valid = intel_i965_backlight_pwm_period(clockHz,
-			shared.backlight_pwm_frequency, &expectedPeriod);
-	}
-
-	if (!valid || expectedPeriod == 0)
-		return B_NOT_SUPPORTED;
-
-	TRACE("%s: legacy PWM period active=%" B_PRIu32 " expected=%" B_PRIu32
-		" clock=%" B_PRIu32 " Hz\n", __func__, activePeriod,
-		expectedPeriod, clockHz);
-	return activePeriod == expectedPeriod ? B_OK : B_NOT_SUPPORTED;
+	return B_OK;
 }
 
 

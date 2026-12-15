@@ -256,6 +256,12 @@ This closes a concrete bounds hazard in the app_server's CPU copy-to-front path:
 **Validation status:** changes were committed to the working branch, but no Haiku build, unit test execution, CI run, or physical hardware validation has been performed.
 
 
+### Rollback mode validation
+
+The rollback path now validates the mode returned through the accelerant's in/out `B_SET_DISPLAY_MODE` argument before querying framebuffer configuration or publishing restored state. This matters because a driver may adjust the requested timing or virtual dimensions; rollback is only accepted when the adjusted mode itself passes app_server mode validation, the retained CPU back buffer matches its dimensions, and the returned framebuffer mapping and pitch satisfy the pixel-layout-derived minimum.
+
+This is still best-effort rollback, not an atomic hardware transaction. Hook-level failure injection and a build/test run remain outstanding.
+
 ### Pixel-layout-derived framebuffer pitch validation
 
 A follow-up review found that a hand-maintained bytes-per-pixel switch was incomplete: Haiku exposes packed formats and color spaces whose storage cannot be represented by a simple width-times-bytes-per-pixel calculation. The modeset validator now calls get_pixel_size_for() and uses its pixel chunk, pixels-per-chunk, and row-alignment values. This keeps the minimum CPU row-size calculation consistent with Haiku's color-space metadata instead of silently rejecting valid formats or underestimating packed rows.

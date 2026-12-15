@@ -42,9 +42,11 @@ IsBackBufferCompatible(bool backBufferAvailable, int32 backBufferWidth,
 
 
 inline bool
-IsFrameBufferConfigUsable(bool hasFrameBuffer, uint32 bytesPerRow)
+IsFrameBufferConfigUsable(bool hasFrameBuffer, uint32 bytesPerRow,
+	uint32 minimumBytesPerRow)
 {
-	return hasFrameBuffer && bytesPerRow != 0;
+	return hasFrameBuffer && minimumBytesPerRow != 0
+		&& bytesPerRow >= minimumBytesPerRow;
 }
 
 } // namespace ModeTransitionPolicy

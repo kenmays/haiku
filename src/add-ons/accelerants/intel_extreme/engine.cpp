@@ -271,13 +271,16 @@ setup_ring_buffer(ring_buffer &ringBuffer, const char* name)
 }
 
 
-// Haswell 2D is handled by the CPU raster path below; no command ring is exposed.
+// Gen6 introduced a separate Blitter Command Streamer (BCS). This
+// accelerant only allocates and initializes the primary/render ring; it does
+// not own a BCS ring or completion fence. Do not submit legacy XY BLT packets
+// to the render ring on Gen6 or later. Haswell uses the synchronous CPU
+// fallback below and likewise must not expose a GPU command ring here.
 static ring_buffer*
 get_2d_ring_buffer()
 {
 	intel_shared_info& info = *gInfo->shared_info;
-	// HD 4600's 2D path does not submit BCS commands.
-	if (info.device_type.InGroup(INTEL_GROUP_HAS))
+	if (info.device_type.Generation() >= 6)
 		return NULL;
 
 	return &info.primary_ring_buffer;

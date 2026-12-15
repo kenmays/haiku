@@ -87,14 +87,29 @@ public:
 	{
 		uint32 minimumBytesPerRow = 0;
 		CPPUNIT_ASSERT(ModeTransitionPolicy::CalculateMinimumBytesPerRow(
-			1920, 4, minimumBytesPerRow));
+			1920, 4, 1, 1, minimumBytesPerRow));
 		CPPUNIT_ASSERT_EQUAL((uint32)7680, minimumBytesPerRow);
+
+		// Packed 1-bit pixels: nine pixels occupy two one-byte chunks.
+		CPPUNIT_ASSERT(ModeTransitionPolicy::CalculateMinimumBytesPerRow(
+			9, 1, 8, 4, minimumBytesPerRow));
+		CPPUNIT_ASSERT_EQUAL((uint32)4, minimumBytesPerRow);
+
+		// Three 24-bit pixels need nine bytes, rounded to four-byte rows.
+		CPPUNIT_ASSERT(ModeTransitionPolicy::CalculateMinimumBytesPerRow(
+			3, 3, 1, 4, minimumBytesPerRow));
+		CPPUNIT_ASSERT_EQUAL((uint32)12, minimumBytesPerRow);
+
 		CPPUNIT_ASSERT(!ModeTransitionPolicy::CalculateMinimumBytesPerRow(
-			0, 4, minimumBytesPerRow));
+			0, 4, 1, 1, minimumBytesPerRow));
 		CPPUNIT_ASSERT(!ModeTransitionPolicy::CalculateMinimumBytesPerRow(
-			1920, 0, minimumBytesPerRow));
+			1920, 0, 1, 1, minimumBytesPerRow));
 		CPPUNIT_ASSERT(!ModeTransitionPolicy::CalculateMinimumBytesPerRow(
-			(uint32)-1, 4, minimumBytesPerRow));
+			1920, 4, 0, 1, minimumBytesPerRow));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::CalculateMinimumBytesPerRow(
+			1920, 4, 1, 0, minimumBytesPerRow));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::CalculateMinimumBytesPerRow(
+			(uint32)-1, 4, 1, 1, minimumBytesPerRow));
 	}
 
 };

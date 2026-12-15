@@ -28,6 +28,22 @@ CanExposeBackBuffer(bool modeValid, bool backBufferAvailable)
 	return modeValid && backBufferAvailable;
 }
 
+
+inline bool
+IsBackBufferCompatible(bool backBufferAvailable, int32 backBufferWidth,
+	int32 backBufferHeight, int32 modeWidth, int32 modeHeight)
+{
+	return backBufferAvailable && backBufferWidth == modeWidth
+		&& backBufferHeight == modeHeight;
+}
+
+
+inline bool
+IsFrameBufferConfigUsable(bool hasFrameBuffer, uint32 bytesPerRow)
+{
+	return hasFrameBuffer && bytesPerRow != 0;
+}
+
 } // namespace ModeTransitionPolicy
 
 

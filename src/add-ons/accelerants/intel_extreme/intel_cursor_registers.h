@@ -123,9 +123,9 @@ intel_cursor_register_set_for_layout(enum intel_cursor_layout layout,
 	registers.control = offset;
 	registers.base = offset + 4;
 	registers.position = offset + 8;
-	registers.sizeOrFbc = layout == INTEL_CURSOR_LAYOUT_I845_865
-		? 0x700a0 : offset + 0x20;
-	registers.live = offset + 0x2c;
+	registers.sizeOrFbc = hasSize ? 0x700a0
+		: hasFbcControl ? offset + 0x20 : 0;
+	registers.live = hasLiveSurface ? offset + 0x2c : 0;
 	registers.hasSize = hasSize;
 	registers.hasFbcControl = hasFbcControl;
 	registers.hasLiveSurface = hasLiveSurface;

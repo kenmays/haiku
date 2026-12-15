@@ -180,9 +180,11 @@ program BCS_INSTPM, allocate a HWSP, submit a command, or establish a hardware f
 
 - The branch has stale-BCS detection/containment but no active Haswell BCS ring setup.
 - The Haswell 2D path is CPU-side; no genuine BCS completion fence currently exists.
-- The exact BCS_INSTPM sync-enable field, BCS HWSP layout, BCS interrupt register offsets,
-  and complete stop/idle sequence still need a line-by-line Volumes 2b/2c cross-check
-  before writing command/register code.
+- BCS_INSTPM offset and bits 6 (Memory Sync Enable), 5 (Sync Flush Enable), and the
+  upper-word write-mask semantics are now confirmed against Volume 2c. The BCS HWSP
+  layout/address programming, BCS interrupt identity routing, and complete stop/idle
+  sequence still need a line-by-line cross-check against the remaining register and
+  programming sections before writing runtime command/register code.
 - No compile, unit-test, emulator, or HD 4600 hardware validation is claimed here.
 
 This is the implementation contract for the next code phase, not a claim that the BCS

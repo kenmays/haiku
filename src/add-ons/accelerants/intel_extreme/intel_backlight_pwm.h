@@ -216,4 +216,27 @@ intel_vlv_backlight_pwm_period(bool cherryview, bool rawClockSelected,
 		multiplier, 0xffff, period);
 }
 
+
+/*
+ * Pure capability policy shared by hook selection and regression tests.
+ * LVDS is identified by legacy port probing; DDI/eDP requires an internal
+ * DisplayPort child-device entry. Controller 1 is APL-only.
+ */
+static inline bool
+intel_backlight_control_is_eligible(bool gotVbt, bool configValid,
+	uint32 frequencyHz, bool displayDdiMethod, uint32 controller,
+	bool apolloLake, bool lvdsPanel, bool hasDdi, bool internalDisplayPort)
+{
+	if (!gotVbt || !configValid || frequencyHz == 0 || !displayDdiMethod)
+		return false;
+
+	if (controller > 1 || (controller == 1 && !apolloLake))
+		return false;
+
+	if (lvdsPanel)
+		return controller == 0;
+
+	return hasDdi && internalDisplayPort;
+}
+
 #endif // INTEL_BACKLIGHT_PWM_H

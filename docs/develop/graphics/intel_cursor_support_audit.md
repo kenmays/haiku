@@ -1,0 +1,94 @@
+# Intel integrated graphics hardware cursor support audit
+
+Branch: `work/haswell-0412-2d-foundation`
+
+This audit covers the accelerant cursor entry points in
+`src/add-ons/accelerants/intel_extreme/cursor.cpp`, the Haswell register
+helper in `haswell_cursor.h`, and the cursor register definitions and
+allocation metadata in the private Intel graphics headers and kernel driver.
+
+## Current implementation inventory
+
+| Platform range | Current code path | Assessment |
+| --- | --- | --- |
+| Gen2 (i830/i845/i865 family) | Legacy global cursor registers, two-color AND/XOR image, palette, physical cursor base, size register | Legacy path exists; needs per-device validation of cursor size, memory address, alignment, and supported dimensions. |
+| Gen3–Gen6 (915 through Ironlake/Sandy Bridge) | Same legacy path as Gen2 | Not a generation-correct implementation. It always uses the Pipe A cursor register constants, writes the legacy size register, and does not route to the active display pipe. Requires register/format audit before claiming support. |
+| Gen7 Ivy Bridge, Valleyview, Cherryview | Previously fell through to the legacy path | Now fails closed in shape/move/show entry points. Ivy Bridge uses CUR_FBC_CTL at the legacy CURSIZE offset; writing a size value there is unsafe. Valleyview/Cherryview also need their own pipe/register mapping. |
+| Gen7.5 Haswell | Dedicated per-pipe implementation using CURACNTR/CURABASE/CURAPOS, CUR_FBC_CTL, and CURASURFLIVE | Implemented for the currently supported Haswell A/B/C pipes. Includes ARGB and AND/INVERT conversion, position encoding, vblank retirement, and GGTT surface validation. Requires hardware validation. |
+| Gen8–Gen11 | Previously fell through to the legacy path | Now fails closed rather than programming the wrong legacy register layout. Must implement platform-specific cursor register routing and buffer configuration. |
+| Gen12 / Alder Lake and newer | Previously fell through to the legacy path | Now fails closed. Cursor instances and arbitration differ; later hardware adds additional instances, including a fourth cursor instance on Tiger Lake. Xe2-specific device classification and cursor capability data are not yet complete. |
+
+## Confirmed issues
+
+1. **Pipe A is hard-coded in the legacy path.** The generic constants
+   `INTEL_CURSOR_CONTROL`, `INTEL_CURSOR_BASE`, `INTEL_CURSOR_POSITION`,
+   and `INTEL_CURSOR_SIZE` resolve to the A cursor register block. The
+   accelerant can construct multiple pipes, but legacy cursor operations do
+   not identify the active pipe. A cursor may therefore be programmed on a
+   pipe that is not driving the display.
+
+2. **Legacy register programming is not safe on Ivy Bridge and later.**
+   Linux i915 identifies `0x700a0` as `CURSIZE` for 845/865, but as
+   `CUR_FBC_CTL` on Ivy Bridge and newer. The old path writes a packed
+   width/height value to that offset. The accelerant now rejects the
+   non-Haswell Gen7+ path before shape, move, or visibility writes.
+
+3. **Legacy cursor buffer updates are not retired before overwrite.** The
+   non-Haswell shape path disables the control register and immediately
+   overwrites cursor memory. It does not wait for the correct pipe's vblank
+   or verify that the live cursor surface has retired. This is not an
+   acceptable buffer-lifetime guarantee for multi-buffer or teardown work.
+
+4. **Legacy cursor operations have no per-pipe lifecycle state.** The
+   Haswell path has retirement tracking and pipe-qualified vblank
+   notifications; the legacy path has neither.
+
+5. **Bitmap support is Haswell-only.** `intel_set_cursor_bitmap()` rejects
+   all other groups. The non-Haswell path only accepts the two-color
+   AND/XOR shape API.
+
+6. **Legacy shape input validation was incomplete.** Zero dimensions,
+   invalid hotspots, and null mask pointers were not rejected before
+   dereferencing. The legacy shape path now validates these values.
+
+7. **The Haswell implementation is not a generic Gen7+ implementation.**
+   Its register offsets, surface alignment, FBC programming, and retirement
+   rules are specific to the Haswell implementation. Reusing it on Ivy
+   Bridge, Valleyview, Cherryview, or later platforms is not justified.
+
+## Required work before broad support can be claimed
+
+- Define a cursor capability descriptor per display generation/platform:
+  register block and per-pipe offsets, supported formats, size limits,
+  alignment, address type, stride rules, FBC behavior, position encoding,
+  and cursor instance count.
+- Determine the active pipe from the actual display/CRTC route, not from a
+  global Pipe A constant. Reject ambiguous multi-pipe routing until the
+  cursor API and shared state are pipe-aware.
+- Separate legacy 2-color cursor programming from 32-bit ARGB cursor
+  programming. Validate alpha/premultiplication and byte order for each
+  hardware format.
+- Add a common retirement contract: disable/update, flush posted MMIO,
+  wait for that pipe's subsequent vblank, verify the hardware live-surface
+  state where available, then permit memory overwrite or release.
+- Make modeset, DPMS, suspend/resume, clone accelerant, and teardown paths
+  preserve cursor backing allocations until retirement is proven.
+- Add pure unit tests for each platform descriptor and register encoder,
+  then run Haiku builds and hardware tests on representative machines.
+
+## Immediate safety change
+
+The legacy path is now blocked for non-Haswell Gen7+ devices. Haswell remains
+handled by its dedicated implementation. Gen2–Gen6 remain on the legacy
+implementation but are **not certified** by this audit; the pipe routing,
+addressing, size-register applicability, and lifetime issues above must be
+resolved before describing those generations as fully supported.
+
+## Reference register evidence
+
+Linux i915 register definitions distinguish the 845/865 `CURSIZE` register
+from Ivy Bridge+ `CUR_FBC_CTL`, identify the live-surface register on G4x+,
+and list distinct cursor register instances for CHV, IVB, and TGL. The
+i915 display code also restricts cursor sizes and applies FBC height rules
+according to generation. These are useful cross-checks, not substitutes for
+the relevant Intel platform programming reference manuals.

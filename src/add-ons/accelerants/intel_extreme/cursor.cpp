@@ -494,20 +494,10 @@ intel_move_cursor(uint16 _x, uint16 _y)
 		return;
 	}
 
-	// No non-Haswell cursor register path is enabled until its complete
-	// format, routing, and address semantics are implemented.
-	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
-		return;
-
-	int32 x = (int32)_x - gInfo->shared_info->cursor_hot_x;
-	int32 y = (int32)_y - gInfo->shared_info->cursor_hot_y;
-
-	if (x < 0)
-		x = -x | CURSOR_POSITION_NEGATIVE;
-	if (y < 0)
-		y = -y | CURSOR_POSITION_NEGATIVE;
-
-	write32(INTEL_CURSOR_POSITION, (y << 16) | x);
+	// Non-Haswell cursor movement is unsupported until its register
+	// routing and position encoding are implemented.
+	(void)_x;
+	(void)_y;
 }
 
 

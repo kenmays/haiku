@@ -16,6 +16,8 @@ class ModeTransitionPolicyTest : public CppUnit::TestFixture {
 	CPPUNIT_TEST(FailureRequiresPreviousModeAndSuccessfulRollback);
 	CPPUNIT_TEST(InvalidModeNeverFallsBackToScanout);
 	CPPUNIT_TEST(ValidModeUsesBackBufferOnlyWhenAvailable);
+	CPPUNIT_TEST(BackBufferMustMatchModeDimensions);
+	CPPUNIT_TEST(FramebufferConfigMustHaveMappingAndPitch);
 	CPPUNIT_TEST_SUITE_END();
 
 public:
@@ -54,6 +56,28 @@ public:
 		CPPUNIT_ASSERT(ModeTransitionPolicy::CanExposeBackBuffer(true,
 			true));
 	}
+	void BackBufferMustMatchModeDimensions()
+	{
+		CPPUNIT_ASSERT(ModeTransitionPolicy::IsBackBufferCompatible(true,
+			1920, 1080, 1920, 1080));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsBackBufferCompatible(false,
+			1920, 1080, 1920, 1080));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsBackBufferCompatible(true,
+			1280, 720, 1920, 1080));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsBackBufferCompatible(true,
+			1920, 720, 1920, 1080));
+	}
+
+	void FramebufferConfigMustHaveMappingAndPitch()
+	{
+		CPPUNIT_ASSERT(ModeTransitionPolicy::IsFrameBufferConfigUsable(true,
+			7680));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsFrameBufferConfigUsable(false,
+			7680));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsFrameBufferConfigUsable(true,
+			0));
+	}
+
 };
 
 

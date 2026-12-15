@@ -1536,13 +1536,13 @@ intel_extreme_init(intel_info &info)
 			info.shared_info->hw_cdclk = cdclk;
 			TRACE("%s: %s LCPLL 0x%08" B_PRIx32
 				" / fuse 0x%08" B_PRIx32 " selects CDCLK %" B_PRIu32
-				" kHz%s\\n", __func__, broadwell ? "Broadwell" : "Haswell",
+				" kHz%s\n", __func__, broadwell ? "Broadwell" : "Haswell",
 				lcpll, fuseStrap, cdclk,
 				haswellULT ? " (ULT)" : "");
 		} else {
 			ERROR("%s: unable to validate %s LCPLL 0x%08" B_PRIx32
 				" / fuse 0x%08" B_PRIx32
-				"; keeping CDCLK unknown\\n", __func__,
+				"; keeping CDCLK unknown\n", __func__,
 				broadwell ? "Broadwell" : "Haswell", lcpll, fuseStrap);
 		}
 	} else if (info.device_type.InGroup(INTEL_GROUP_SNB)

@@ -135,6 +135,7 @@ AccelerantHWInterface::AccelerantHWInterface()
 	fFrontBuffer(new (nothrow) AccelerantBuffer()),
 
 	fInitialModeSwitch(true),
+	fModeValid(false),
 
 	fRetraceSemaphore(-1),
 
@@ -532,32 +533,61 @@ AccelerantHWInterface::_SetFallbackMode(display_mode& newMode) const
 
 
 status_t
+AccelerantHWInterface::_RestorePreviousMode(const display_mode& mode)
+{
+	display_mode restoreMode = mode;
+	if (fAccSetDisplayMode(&restoreMode) != B_OK)
+		return B_ERROR;
+
+	frame_buffer_config config;
+	if (fAccGetFrameBufferConfig(&config) != B_OK)
+		return B_ERROR;
+
+	// Do not publish partially restored state. The caller marks the
+	// interface unusable if either operation fails.
+	fDisplayMode = restoreMode;
+	fFrameBufferConfig = config;
+	fFrontBuffer->SetDisplayMode(fDisplayMode);
+	fFrontBuffer->SetFrameBufferConfig(fFrameBufferConfig);
+
+#ifndef HAIKU_TARGET_PLATFORM_LIBBE_TEST
+	uint32 depth = (fFrameBufferConfig.bytes_per_row
+		/ fDisplayMode.virtual_width) << 3;
+	if (fDisplayMode.space == B_RGB15)
+		depth = 15;
+
+	_kern_frame_buffer_update((addr_t)fFrameBufferConfig.frame_buffer,
+		fDisplayMode.virtual_width, fDisplayMode.virtual_height,
+		depth, fFrameBufferConfig.bytes_per_row);
+#endif
+
+	fModeValid = true;
+	return B_OK;
+}
+
+
+status_t
 AccelerantHWInterface::SetMode(const display_mode& mode)
 {
 	AutoWriteLocker _(this);
-	// TODO: There are places this function can fail,
-	// maybe it needs to roll back changes in case of an
-	// error.
 
-	// prevent from doing the unnecessary
-	if (fModeCount > 0 && fFrontBuffer.IsSet() && fDisplayMode == mode) {
-		// TODO: better comparison of display modes
+	// Do not report success for an unchanged mode if a previous transition
+	// left the interface unusable.
+	if (fModeValid && fModeCount > 0 && fFrontBuffer.IsSet()
+		&& fDisplayMode == mode) {
 		return B_OK;
 	}
 
-	// some safety checks
-	// TODO: more of those!
 	if (!_IsValidMode(mode))
 		return B_BAD_VALUE;
 
 	if (!fFrontBuffer.IsSet())
 		return B_NO_INIT;
 
-	// just try to set the mode - we let the graphics driver
-	// approve or deny the request, as it should know best
+	const bool hadPreviousMode = fModeValid;
+	const display_mode previousMode = fDisplayMode;
 
 	display_mode newMode = mode;
-
 	status_t status = B_ERROR;
 	if (!use_fail_safe_video_mode() || !fInitialModeSwitch)
 		status = fAccSetDisplayMode(&newMode);
@@ -572,42 +602,72 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
 				return status;
 		}
 
-		// If this is the initial mode switch, we try a number of fallback
-		// modes first, before we have to fail
-
 		status = use_fail_safe_video_mode()
 			? B_ERROR : _SetFallbackMode(newMode);
 		if (status != B_OK) {
-			// The driver doesn't allow us the mode switch - this usually
-			// means we have a driver that doesn't allow mode switches at
-			// all.
-			// All we can do now is to ask the driver which mode we can
-			// use - this is always necessary for VESA mode, for example.
 			if (fAccGetDisplayMode(&newMode) != B_OK)
 				return B_ERROR;
 
-			// TODO: check if the mode returned is valid!
 			if (!_IsValidMode(newMode))
 				return B_BAD_DATA;
 
-			// TODO: if the mode switch before fails as well, we must forbid
-			//	any uses of this class!
 			status = B_OK;
 		}
 	}
 
-	fDisplayMode = newMode;
-	fInitialModeSwitch = false;
+	// Fetch the new framebuffer configuration into temporary storage. Do not
+	// mutate the published mode or front-buffer wrapper until every resource
+	// required by the new mode has been prepared.
+	frame_buffer_config newFrameBufferConfig;
+	if (fAccGetFrameBufferConfig(&newFrameBufferConfig) != B_OK) {
+		if (hadPreviousMode
+			&& _RestorePreviousMode(previousMode) == B_OK) {
+			return B_ERROR;
+		}
 
-	// update frontbuffer
-	fFrontBuffer->SetDisplayMode(fDisplayMode);
-	if (_UpdateFrameBufferConfig() != B_OK) {
-		// TODO: if this fails, we're basically toasted - we need to handle this
-		//	differently to crashing later on!
+		fModeValid = false;
 		return B_ERROR;
 	}
 
-	// Update the frame buffer used by the on-screen KDL
+	const bool replaceBackBuffer = !fBackBuffer.IsSet()
+		|| fBackBuffer->Width() != newMode.virtual_width
+		|| fBackBuffer->Height() != newMode.virtual_height
+		|| newMode.space == B_RGB32;
+
+	MallocBuffer* newBackBuffer = NULL;
+	if (replaceBackBuffer) {
+		newBackBuffer = new(nothrow) MallocBuffer(newMode.virtual_width,
+			newMode.virtual_height);
+		status = newBackBuffer != NULL
+			? newBackBuffer->InitCheck() : B_NO_MEMORY;
+		if (status < B_OK) {
+			delete newBackBuffer;
+			if (hadPreviousMode
+				&& _RestorePreviousMode(previousMode) == B_OK) {
+				return status;
+			}
+
+			fModeValid = false;
+			return status;
+		}
+
+		// Keep the same opaque-alpha initialization as the established
+		// app_server back buffer path.
+		memset(newBackBuffer->Bits(), 255, newBackBuffer->BitsLength());
+	}
+
+	// Commit the mode and its matching buffers together while the exclusive
+	// HWInterface lock is held. The old back buffer remains alive until now.
+	fDisplayMode = newMode;
+	fFrameBufferConfig = newFrameBufferConfig;
+	fFrontBuffer->SetDisplayMode(fDisplayMode);
+	fFrontBuffer->SetFrameBufferConfig(fFrameBufferConfig);
+	if (newBackBuffer != NULL)
+		fBackBuffer.SetTo(newBackBuffer);
+
+	fModeValid = true;
+	fInitialModeSwitch = false;
+
 #ifndef HAIKU_TARGET_PLATFORM_LIBBE_TEST
 	uint32 depth = (fFrameBufferConfig.bytes_per_row
 		/ fFrontBuffer->Width()) << 3;
@@ -621,42 +681,14 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
 
 	_UpdateHooksAfterModeChange();
 
-	// update backbuffer if necessary
-	if (!fBackBuffer.IsSet()
-		|| fBackBuffer->Width() != fFrontBuffer->Width()
-		|| fBackBuffer->Height() != fFrontBuffer->Height()
-		|| (fFrontBuffer->ColorSpace() == B_RGB32 && fBackBuffer.IsSet())) {
-		// NOTE: backbuffer is always B_RGBA32, this simplifies the
-		// drawing backend implementation tremendously for the time
-		// being. The color space conversion is handled in CopyBackToFront()
-
-		fBackBuffer.Unset();
-
-		fBackBuffer.SetTo(new(nothrow) MallocBuffer(
-			fFrontBuffer->Width(), fFrontBuffer->Height()));
-
-		status = fBackBuffer.IsSet()
-			? fBackBuffer->InitCheck() : B_NO_MEMORY;
-		if (status < B_OK) {
-			fBackBuffer.Unset();
-			return status;
-		}
-		// clear out backbuffer, alpha is 255 this way
-		memset(fBackBuffer->Bits(), 255, fBackBuffer->BitsLength());
-	}
-
-	// update color palette configuration if necessary
 	if (fDisplayMode.space == B_CMAP8)
 		_SetSystemPalette();
 	else if (fDisplayMode.space == B_GRAY8)
 		_SetGrayscalePalette();
 
-	// notify all listeners about the mode change
 	_NotifyFrameBufferChanged();
-
-	return status;
+	return B_OK;
 }
-
 
 void
 AccelerantHWInterface::GetMode(display_mode* mode)

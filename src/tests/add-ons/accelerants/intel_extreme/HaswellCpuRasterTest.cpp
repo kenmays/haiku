@@ -70,9 +70,29 @@ main()
 	CHECK("odd-pitch fill respects row boundaries",
 		oddPitchPixels[4] == 0x6c && oddPitchPixels[8] == 0
 			&& oddPitchPixels[9] == 0x6c && oddPitchPixels[13] == 0x6c);
+	oddPitchPixels[0] = 1;
+	oddPitchPixels[1] = 2;
+	oddPitchPixels[2] = 3;
+	oddPitchPixels[9] = 0;
+	oddPitchPixels[10] = 0;
+	oddPitchPixels[11] = 0;
+	CHECK("CPU copy works with byte-granular 8-bit pitch",
+		haswell_cpu_blit_rect(surface, oddPitchPixels, 1, 0, 0, 1, 1, 2, 0));
+	CHECK("odd-pitch copy preserves row padding",
+		oddPitchPixels[9] == 1 && oddPitchPixels[10] == 2
+			&& oddPitchPixels[11] == 3 && oddPitchPixels[8] == 0);
 	surface = make_surface(16, 4, 2, 10);
 	CHECK("CPU raster accepts non-DWORD 16-bit pitch",
 		haswell_cpu_surface_is_valid(surface));
+	uint16 oddPitchPixels16[5 * 2];
+	memset(oddPitchPixels16, 0, sizeof(oddPitchPixels16));
+	CHECK("16-bit fill supports a two-byte-aligned non-DWORD pitch",
+		haswell_cpu_fill_rect(surface, (uint8*)oddPitchPixels16, 2,
+			0, 0, 3, 1, 0x55aa, false));
+	CHECK("16-bit non-DWORD pitch writes both rows correctly",
+		oddPitchPixels16[0] == 0x55aa && oddPitchPixels16[3] == 0x55aa
+			&& oddPitchPixels16[5] == 0x55aa
+			&& oddPitchPixels16[8] == 0x55aa);
 	CHECK("CPU raster rejects pitch not divisible by pixel size",
 		(surface.pitch = 9, !haswell_cpu_surface_is_valid(surface)));
 	surface = make_surface(8, 8, 4, 8);
@@ -224,6 +244,6 @@ main()
 		return 1;
 	}
 
-	printf("Haswell CPU raster tests passed\n");
+	printf("Intel CPU raster tests passed\n");
 	return 0;
 }

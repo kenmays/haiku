@@ -1224,50 +1224,46 @@ intel_extreme_init(intel_info &info)
 			&info.shared_info->physical_status_page) == B_OK) {
 		// TODO: set status page
 	}
-	if (hardwareCursor) {
-		bool haswellCursor = info.device_type.InGroup(INTEL_GROUP_HAS);
+	// Only Haswell has a runtime cursor implementation. Do not allocate a
+	// one-page legacy cursor surface for older platforms: i845/i865 need a
+	// variable-size ARGB image and i9xx needs up to 256x256x4 bytes. Their
+	// register paths remain deliberately disabled until those allocations,
+	// address semantics, and vblank retirement rules are implemented.
+	if (hardwareCursor && info.device_type.InGroup(INTEL_GROUP_HAS)) {
 		// Haswell supports up to a 256x256 ARGB cursor (256KiB), plus
 		// two guard PTEs. Reserve another 64KiB for worst-case alignment
 		// padding when selecting the 64KiB-aligned GGTT surface.
-		size_t cursorSize = haswellCursor
-			? 64 * 1024 + 66 * B_PAGE_SIZE : B_PAGE_SIZE;
-		uint32 cursorFlags = haswellCursor
-			? B_APERTURE_NON_RESERVED : B_APERTURE_NEED_PHYSICAL;
+		const size_t cursorSize = 64 * 1024 + 66 * B_PAGE_SIZE;
 		addr_t cursorAllocationBase = 0;
 		status_t cursorStatus = intel_allocate_memory(info, cursorSize,
-			B_PAGE_SIZE, cursorFlags, &cursorAllocationBase,
+			B_PAGE_SIZE, B_APERTURE_NON_RESERVED, &cursorAllocationBase,
 			&info.shared_info->physical_cursor_memory);
 		if (cursorStatus == B_OK) {
-			if (haswellCursor) {
-				if (cursorAllocationBase < info.aperture_base) {
-					ERROR("invalid Haswell cursor allocation address\n");
-				} else {
-					addr_t allocationOffset = cursorAllocationBase
-						- info.aperture_base;
-					addr_t cursorOffset = (allocationOffset + 0xffff)
-						& ~(addr_t)0xffff;
-					if (cursorOffset == 0)
-						cursorOffset = 64 * 1024;
-					addr_t padding = cursorOffset - allocationOffset;
-					if (padding + 66 * B_PAGE_SIZE <= cursorSize
-						&& cursorOffset <= UINT32_MAX
-						&& cursorOffset + 66 * B_PAGE_SIZE
-							<= info.aperture_size) {
-						info.shared_info->cursor_allocation_base
-							= cursorAllocationBase;
-						info.shared_info->cursor_allocation_size
-							= cursorSize;
-						info.shared_info->cursor_buffer_offset
-							= (uint32)cursorOffset;
-						info.shared_info->cursor_memory
-							= (uint8*)(info.aperture_base + cursorOffset);
-					} else {
-						ERROR("unable to align Haswell cursor surface in GGTT aperture\n");
-					}
-				}
+			if (cursorAllocationBase < info.aperture_base) {
+				ERROR("invalid Haswell cursor allocation address\\n");
 			} else {
-				info.shared_info->cursor_memory
-					= (uint8*)cursorAllocationBase;
+				addr_t allocationOffset = cursorAllocationBase
+					- info.aperture_base;
+				addr_t cursorOffset = (allocationOffset + 0xffff)
+					& ~(addr_t)0xffff;
+				if (cursorOffset == 0)
+					cursorOffset = 64 * 1024;
+				addr_t padding = cursorOffset - allocationOffset;
+				if (padding + 66 * B_PAGE_SIZE <= cursorSize
+					&& cursorOffset <= UINT32_MAX
+					&& cursorOffset + 66 * B_PAGE_SIZE
+						<= info.aperture_size) {
+					info.shared_info->cursor_allocation_base
+						= cursorAllocationBase;
+					info.shared_info->cursor_allocation_size
+						= cursorSize;
+					info.shared_info->cursor_buffer_offset
+						= (uint32)cursorOffset;
+					info.shared_info->cursor_memory
+						= (uint8*)(info.aperture_base + cursorOffset);
+				} else {
+					ERROR("unable to align Haswell cursor surface in GGTT aperture\\n");
+				}
 			}
 		}
 	}

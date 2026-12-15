@@ -419,6 +419,14 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	if (info.graphics_memory == NULL || info.frame_buffer == 0)
 		return false;
 
+	// Gen2-Gen5 legacy fence registers are not yet inspected or cleared by
+	// this accelerant. CPU aperture accesses can be detiled by active fence
+	// state, so pointer arithmetic alone cannot prove a linear CPU mapping.
+	// Fail closed until the legacy fence state is validated against each
+	// applicable Intel PRM. Gen6+ fence registers are cleared during init.
+	if (info.device_type.Generation() < 6)
+		return false;
+
 	uint32 bitsPerPixel = info.bits_per_pixel;
 	if (bitsPerPixel == 15)
 		bitsPerPixel = 16;

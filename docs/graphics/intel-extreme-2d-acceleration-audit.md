@@ -20,6 +20,8 @@ Intel's official Programmer's Reference Manuals (PRMs), hardware specifications,
 
 - Intel PRM overview: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/overview.html
 - Intel PRM index / hardware specifications: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/hardware-specs.html
+- Intel's official Haswell PRM listing, including Volume 5: Memory Views: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-core-processor-2013.html
+- Haswell Volume 5: Memory Views (official Intel-hosted PDF): https://cdrdv2-public.intel.com/690966/intel-gfx-prm-osrc-hsw-memory-views.pdf
 - Intel confirms that PRMs describe architectural behavior and the programming environment, including register, instruction, memory interfaces, and device behavior: https://www.intel.com/content/www/us/en/support/articles/000101642/graphics.html
 
 Haiku source code is authoritative only for what this driver currently implements. Linux i915, Mesa, other operating systems, third-party register headers, and inferred PCI-ID families may be useful cross-checks, but they do not override the applicable Intel PRM. Every hardware claim must be checked against the exact platform/generation PRM and errata; do not copy register layouts or workarounds between generations without confirmation.
@@ -28,10 +30,10 @@ Haiku source code is authoritative only for what this driver currently implement
 
 | Intel graphics generation | 2D drawing behavior in this branch |
 |---|---|
-| Gen2 | CPU software rendering only |
-| Gen3 | CPU software rendering only |
-| Gen4 | CPU software rendering only |
-| Gen5 | CPU software rendering only |
+| Gen2 | CPU-only policy; software engine not advertised until legacy fence state is validated |
+| Gen3 | CPU-only policy; software engine not advertised until legacy fence state is validated |
+| Gen4 | CPU-only policy; software engine not advertised until legacy fence state is validated |
+| Gen5 | CPU-only policy; software engine not advertised until legacy fence state is validated |
 | Gen6 | CPU software rendering only; do not submit to BCS |
 | Gen7 / Gen7.5 (including Haswell HD 4600) | CPU software rendering only; no BCS or render-ring BLTs |
 | Gen8 | CPU software rendering only |
@@ -55,7 +57,9 @@ PCI-ID recognition does not imply complete chipset initialization or display sup
 
 The primary ring may still exist for non-2D command users such as legacy display/overlay operations. Its existence is not permission to submit 2D BLT packets. The dedicated BCS register block and BLT engine described by Intel PRMs are intentionally unused by the 2D hooks.
 
-The CPU raster helpers currently accept only validated 8-, 16-, and 32-bit linear surfaces with supported pitch and framebuffer bounds. They do not establish support for tiled or otherwise non-linear mappings. Before advertising the engine on a chipset, confirm that its active framebuffer mapping really is linear and CPU-addressable; otherwise keep the 2D engine unavailable for that mode rather than guessing.
+The CPU raster helpers accept validated 8-, 16-, and 32-bit linear surfaces and use CPU-specific pitch validation rather than inheriting GPU BLT pitch restrictions. They do not implement tiled or otherwise non-linear mappings.
+
+Intel's Haswell Memory Views PRM states that processor accesses through the Graphics Memory Aperture detect tiled regions through fence registers. The accelerant clears the Gen6+ fence registers during initialization, but does not yet inspect or clear the legacy Gen2-Gen5 fence state. Therefore `cpu_framebuffer_is_valid()` deliberately fails closed for Gen2-Gen5 and does not advertise the software engine on those generations until the applicable legacy fence registers and reset/firmware state are audited against their own Intel PRMs. This is a temporary availability restriction, not permission to use GPU BLTs. Gen6+ still requires runtime framebuffer bounds and linear-surface validation.
 
 ## Intel hardware capability is not driver policy
 
@@ -70,7 +74,8 @@ These documents establish hardware capability and programming requirements, not 
 
 - Source changes have been committed, but no build or unit-test run is claimed.
 - No emulator or physical Intel hardware validation is claimed.
-- The CPU raster helpers need targeted tests for overlap, clipping/bounds, pixel formats, pitch, and edge cases on every supported mapping type.
-- Confirm linear CPU framebuffer mapping per generation and per display mode before advertising the 2D engine.
+- `HaswellCpuRasterTest` now covers overlap directions, 8/16/32-bit fill/invert, padded rows, byte-granular software pitches, and framebuffer bounds. The test source has not been built or run in this session.
+- Confirm linear CPU framebuffer mapping per generation and per display mode before advertising the 2D engine. Gen2-Gen5 are currently gated off because their legacy fence state is not validated.
+- Framebuffer modesets now take `engine_lock` on every generation, not only Haswell, so a CPU raster callback cannot race replacement/free of the framebuffer.
 - Audit all call sites and public accelerant hooks to ensure no other path submits GPU drawing commands or exposes an asynchronous GPU 2D token.
 - Keep display-engine work (cursor, overlay, plane routing, backlight, EDID/DDC, modesetting) separately validated against each applicable Intel PRM and errata.

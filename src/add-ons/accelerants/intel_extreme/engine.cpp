@@ -279,7 +279,7 @@ setup_ring_buffer(ring_buffer &ringBuffer, const char* name)
 //	#pragma mark - engine management
 
 
-/*! Return number of hardware engines */
+/*! Return number of available synchronous software 2D engines */
 uint32
 intel_accelerant_engine_count(void)
 {
@@ -391,7 +391,7 @@ intel_sync_to_token(sync_token* syncToken)
 //	#pragma mark - engine acceleration
 
 
-// Build the pure validator's description from the active Haswell surface.
+// Build the CPU raster validator's description from the active framebuffer surface.
 static haswell_blt_surface
 current_haswell_blt_surface()
 {
@@ -408,8 +408,8 @@ current_haswell_blt_surface()
 	return surface;
 }
 
-// The HD 4600 2D engine is intentionally CPU-only. Validate the active
-// linear framebuffer mapping before touching it; tiled surfaces and formats
+// Intel Extreme 2D rendering is intentionally CPU-only on every generation.
+// Validate the active linear framebuffer mapping before touching it; formats
 // not covered by the CPU raster routines are rejected rather than guessed.
 static bool
 cpu_framebuffer_is_valid(uint8** _frameBuffer,

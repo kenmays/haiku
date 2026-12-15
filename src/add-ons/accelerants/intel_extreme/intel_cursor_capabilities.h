@@ -98,12 +98,17 @@ intel_legacy_cursor_stride_valid(
 	uint32_t width, uint32_t stride)
 {
 	if (width == 0 || stride == 0 || stride > capabilities.maximumStride
-		|| width > capabilities.maximumStride / 4 || stride < width * 4)
+		|| width > capabilities.maximumStride / 4)
 		return false;
 
 	if (capabilities.hasStrideField) {
-		return stride == 256 || stride == 512 || stride == 1024
-			|| stride == 2048;
+		// i845/i865 use a power-of-two byte stride selected from 256,
+		// 512, 1024, or 2048. Linux i915 computes this as
+		// roundup_pow_of_two(width) * 4, not width * 4.
+		uint32_t paddedWidth = 1;
+		while (paddedWidth < width)
+			paddedWidth <<= 1;
+		return stride == paddedWidth * 4;
 	}
 
 	return stride == width * 4;
@@ -120,7 +125,7 @@ intel_legacy_cursor_dimensions_valid(
 
 	if (capabilities.hasIndependentHeight)
 		return width <= capabilities.maximumStride / 4
-			&& (width & 63) == 0;
+			&& height <= 1023;
 
 	if (width != 64 && width != 128 && width != 256)
 		return false;
@@ -137,7 +142,7 @@ static inline bool
 intel_i845_cursor_encode_size(uint32_t width, uint32_t height,
 	uint32_t& size)
 {
-	if (width == 0 || width > 512 || (width & 63) != 0
+	if (width == 0 || width > 512
 		|| height == 0 || height > 1023)
 		return false;
 

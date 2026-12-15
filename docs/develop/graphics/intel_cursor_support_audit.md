@@ -102,6 +102,45 @@ This is deliberately **descriptor groundwork only**. The accelerant still
 does not consume these descriptors for Gen2–Gen6 or Gen8+; no new runtime
 cursor generation is being advertised as supported by these commits.
 
+## Linux i915 cross-check: Gen2 and i9xx cursor rules
+
+A source-level comparison against Linux i915's current cursor implementation
+adds several concrete constraints that must be reflected in any future
+runtime path:
+
+- **845G/865G are not the generic Gen2 path.** i915 uses a dedicated ARGB
+  cursor update routine for these chipsets. It programs the stride encoding,
+  accepts widths in 64-pixel increments, permits independently sized heights,
+  and changes base/size/stride only while disabled. The current Haiku Gen2
+  path is a two-color AND/XOR path, so it must not be described as equivalent
+  to the 845/865 ARGB implementation.
+- **i830 and i85x have distinct allocation alignment requirements.** i915
+  documents 16 KiB physical alignment for i830 (Almador erratum) and 256-byte
+  physical alignment for i85x. The i9xx family uses a 4 KiB physical
+  alignment requirement (with a 64 KiB workaround alignment on affected
+  VT-d configurations). The current generic 4 KiB Gen2 check is therefore
+  insufficient to certify all Gen2 devices.
+- **i9xx cursor control is a different 32bpp format.** i915 programs the
+  ARGB/AND-XOR 32bpp mode and supports square 64, 128, or 256 pixel cursors
+  on the ordinary i9xx path. It also requires the cursor stride to equal
+  width times four. The IVB+ FBC-capable path permits a non-square height
+  only from 8 lines through the selected cursor width; otherwise height
+  must equal width.
+- **Pipe routing changes with generation.** On pre-Gen5 non-G4x i9xx hardware,
+  the cursor control includes an explicit pipe-select field. Gen5+ and G4x
+  use the cursor instance associated with the pipe. The i9xx register block
+  is therefore not safely usable as a single global Pipe A cursor.
+- **CHV pipe C has a documented edge-position hazard.** Linux i915 rejects a
+  Cherryview pipe-C cursor positioned across the left edge because it can
+  trigger a pipe underrun. A future CHV implementation must carry this
+  platform-specific position restriction.
+
+These rules are based on Linux i915 implementation details and are
+cross-checks, not a replacement for Intel's platform programming reference
+manuals. In particular, they do not establish that the existing Haiku
+allocation API returns a suitable physical address or mapping for each
+platform; that must be verified independently before enabling programming.
+
 ## Required work before broad support can be claimed
 
 - Define a cursor capability descriptor per display generation/platform:

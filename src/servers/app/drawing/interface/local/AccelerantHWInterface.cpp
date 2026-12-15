@@ -85,36 +85,23 @@ static bool
 is_frame_buffer_config_usable(const frame_buffer_config& config,
 	const display_mode& mode)
 {
-	uint32 bytesPerPixel;
-	switch (mode.space) {
-		case B_CMAP8:
-		case B_GRAY8:
-			bytesPerPixel = 1;
-			break;
-
-		case B_RGB15_BIG:
-		case B_RGBA15_BIG:
-		case B_RGB15_LITTLE:
-		case B_RGBA15_LITTLE:
-		case B_RGB16_BIG:
-		case B_RGB16_LITTLE:
-			bytesPerPixel = 2;
-			break;
-
-		case B_RGB32_BIG:
-		case B_RGBA32_BIG:
-		case B_RGB32_LITTLE:
-		case B_RGBA32_LITTLE:
-			bytesPerPixel = 4;
-			break;
-
-		default:
-			return false;
+	size_t pixelChunk;
+	size_t rowAlignment;
+	size_t pixelsPerChunk;
+	if (get_pixel_size_for(mode.space, &pixelChunk, &rowAlignment,
+			&pixelsPerChunk) != B_OK
+		|| pixelChunk == 0 || rowAlignment == 0 || pixelsPerChunk == 0
+		|| pixelChunk > (size_t)(uint32)-1
+		|| rowAlignment > (size_t)(uint32)-1
+		|| pixelsPerChunk > (size_t)(uint32)-1) {
+		return false;
 	}
 
 	uint32 minimumBytesPerRow;
 	if (!ModeTransitionPolicy::CalculateMinimumBytesPerRow(
-			mode.virtual_width, bytesPerPixel, minimumBytesPerRow)) {
+			(uint32)mode.virtual_width, (uint32)pixelChunk,
+			(uint32)pixelsPerChunk, (uint32)rowAlignment,
+			minimumBytesPerRow)) {
 		return false;
 	}
 

@@ -531,8 +531,8 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 	if (data == NULL)
 		return B_BAD_DATA;
 
-	// On the legacy 845/865 cursor, base/size/stride can only be changed
-	// while disabled. Disable and flush before touching the image.
+	// Gen2 cursor base/size state is only changed while disabled.
+	// Disable and flush before touching the image.
 	write32(INTEL_CURSOR_CONTROL, 0);
 	(void)read32(INTEL_CURSOR_CONTROL);
 
@@ -554,6 +554,7 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 			data[16 * y + x + 8] = xorMask[byteWidth * y + x];
 		}
 	}
+	asm volatile("sfence" ::: "memory");
 
 	write32(INTEL_CURSOR_PALETTE + 0, 0x00ffffff);
 	write32(INTEL_CURSOR_PALETTE + 4, 0);

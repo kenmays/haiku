@@ -121,6 +121,13 @@ accepts only the validated linear framebuffer representation. A future BCS path 
 encode and validate surface tiling, pitch units, base alignment, color depth, bounds,
 and overlap before packet submission.
 
+The branch now contains a pure helper header,
+`headers/private/graphics/intel_extreme/intel_haswell_bcs.h`, which records the
+verified register offsets, constructs the masked BCS_INSTPM sync-flush write, and
+provides wrap-safe nonzero sequence-number arithmetic. Unit-test cases were added for
+the encoding and sequence comparison. These helpers are scaffolding only: they do not
+program BCS_INSTPM, allocate a HWSP, submit a command, or establish a hardware fence.
+
 ## Required BCS implementation architecture
 
 1. **Kernel-owned BCS ring lifecycle**

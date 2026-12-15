@@ -300,19 +300,24 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 
 	*_engineToken = NULL;
 
-	// All Intel generations use synchronous CPU rendering. Reject surfaces
-	// that cannot be safely addressed by the linear CPU raster implementation.
-	if (!cpu_framebuffer_is_valid())
-		return B_NOT_SUPPORTED;
-
 	if (syncToken != NULL) {
 		status_t status = intel_sync_to_token(syncToken);
 		if (status < B_OK)
 			return status;
 	}
 
+	// Acquire the same lock used by modesets and viewport changes before
+	// validating shared framebuffer metadata. Otherwise a modeset could
+	// replace the allocation between validation and lock acquisition.
 	if (acquire_lock(&gInfo->shared_info->engine_lock) != B_OK)
 		return B_ERROR;
+
+	// All Intel generations use synchronous CPU rendering. Reject surfaces
+	// that cannot be safely addressed by the linear CPU raster implementation.
+	if (!cpu_framebuffer_is_valid()) {
+		release_lock(&gInfo->shared_info->engine_lock);
+		return B_NOT_SUPPORTED;
+	}
 
 	*_engineToken = &sEngineToken;
 	return B_OK;

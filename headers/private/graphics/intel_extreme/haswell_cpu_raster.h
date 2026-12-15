@@ -14,11 +14,47 @@
 // Synchronous CPU implementation of the supported linear-framebuffer 2D
 // operations. Coordinates are inclusive, matching Haiku's accelerant ABI.
 
+
+// CPU raster validation is deliberately independent of Intel BLT command
+// restrictions. A software surface needs a valid linear byte pitch and a
+// bounded allocation; it does not inherit hardware BLT pitch limits or the
+// command engine's DWORD pitch alignment requirement.
+inline bool
+haswell_cpu_surface_is_valid(const haswell_blt_surface& surface)
+{
+	uint32 bytesPerPixel;
+	switch (surface.bits_per_pixel) {
+		case 8:
+			bytesPerPixel = 1;
+			break;
+		case 16:
+			bytesPerPixel = 2;
+			break;
+		case 32:
+			bytesPerPixel = 4;
+			break;
+		default:
+			return false;
+	}
+
+	if (surface.virtual_width == 0 || surface.virtual_height == 0
+		|| surface.pitch == 0
+		|| (surface.pitch % bytesPerPixel) != 0
+		|| (surface.frame_buffer_offset % bytesPerPixel) != 0
+		|| (uint64)surface.virtual_width * bytesPerPixel > surface.pitch) {
+		return false;
+	}
+
+	uint64 surfaceSize = (uint64)surface.pitch * surface.virtual_height;
+	uint64 surfaceEnd = (uint64)surface.frame_buffer_offset + surfaceSize;
+	return surfaceEnd <= surface.graphics_memory_size;
+}
+
 inline bool
 haswell_cpu_rectangle_is_valid(const haswell_blt_surface& surface,
 	uint32 left, uint32 top, uint32 right, uint32 bottom)
 {
-	return haswell_blt_surface_is_valid(surface) && left <= right && top <= bottom
+	return haswell_cpu_surface_is_valid(surface) && left <= right && top <= bottom
 		&& right < surface.virtual_width
 		&& bottom < surface.virtual_height;
 }
@@ -44,6 +80,7 @@ haswell_cpu_blit_rect(const haswell_blt_surface& surface, uint8* frameBuffer,
 	if (frameBuffer == NULL
 		|| bytesPerPixel != (surface.bits_per_pixel + 7) / 8
 		|| (bytesPerPixel != 1 && bytesPerPixel != 2 && bytesPerPixel != 4)
+		|| !haswell_cpu_surface_is_valid(surface)
 		|| !haswell_cpu_copy_is_valid(surface, sourceLeft, sourceTop,
 			destLeft, destTop, width, height)) {
 		return false;
@@ -83,6 +120,7 @@ haswell_cpu_fill_rect(const haswell_blt_surface& surface, uint8* frameBuffer,
 		|| bytesPerPixel != (surface.bits_per_pixel + 7) / 8
 		|| (bytesPerPixel != 1 && bytesPerPixel != 2 && bytesPerPixel != 4)
 		|| ((addr_t)frameBuffer & (bytesPerPixel - 1)) != 0
+		|| !haswell_cpu_surface_is_valid(surface)
 		|| !haswell_cpu_rectangle_is_valid(surface, left, top, right, bottom)) {
 		return false;
 	}

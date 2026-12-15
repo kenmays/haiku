@@ -56,6 +56,28 @@ allocation metadata in the private Intel graphics headers and kernel driver.
    rules are specific to the Haswell implementation. Reusing it on Ivy
    Bridge, Valleyview, Cherryview, or later platforms is not justified.
 
+## Legacy cursor safety correction
+
+The non-Haswell cursor surface base is no longer synthesized from the
+framebuffer aperture base plus `cursor_buffer_offset`. That offset is only
+initialized by the Haswell allocator and was zero for the separately
+allocated legacy cursor surface.
+
+The legacy address resolver now uses the allocator-returned physical/DMA
+address for Gen2 and derives a GGTT offset from the actual cursor mapping for
+Gen3–Gen6. Both paths validate non-null backing, 4 KiB alignment, 32-bit
+addressability, and aperture bounds where applicable. Cursor image stores are
+fenced before the base register is armed, and the base write is posted before
+the cursor is enabled.
+
+The current legacy two-color programming entry points are now restricted to
+Gen2. Gen3–Gen6 are fail-closed until their 32bpp cursor modes and per-pipe
+register routing are implemented. This is an intentional reduction in
+advertised functionality: the former common path wrote a legacy two-color
+control value and the old size register to generations that require different
+cursor programming. Gen2 itself still needs device-specific validation,
+especially the distinction between i830 and the 845/865 `CURSIZE` layout.
+
 ## Register-layout groundwork added
 
 The new `intel_cursor_registers.h` helper describes the register blocks

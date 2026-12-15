@@ -219,7 +219,7 @@ Failure handling now follows these rules:
 
 - If a non-initial accelerant modeset is rejected, the app_server attempts to restore the previous mode and re-queries its framebuffer configuration.
 - If the new mode is accepted but framebuffer configuration retrieval/validation or replacement back-buffer allocation fails, the app_server attempts the same restoration.
-- The restored mode is considered usable only when its retained back buffer still matches the restored virtual dimensions and the framebuffer configuration has a non-null mapping and non-zero pitch.
+- The restored mode is considered usable only when its retained back buffer still matches the restored virtual dimensions and the framebuffer configuration has a non-null mapping and a pitch large enough for the restored mode's virtual width and pixel format.
 - If restoration cannot be proven, `fModeValid` remains false. `BackBuffer()` returns null and `IsDoubleBuffered()` remains true, so the base `HWInterface::DrawingBuffer()` path cannot silently fall back to the active scanout buffer.
 - The mode, framebuffer wrapper, back buffer, hook refresh, palette, and listener notification are published only on the successful path.
 
@@ -238,10 +238,19 @@ A small pure policy header, `src/servers/app/drawing/ModeTransitionPolicy.h`, no
 - forcing the drawing path through the back-buffer route while the mode is invalid, rather than falling through to scanout;
 - exposing a back buffer only when the mode is valid and the buffer exists;
 - requiring retained back-buffer dimensions to match the restored mode; and
-- rejecting framebuffer configurations with a null mapping or zero pitch.
+- rejecting framebuffer configurations with a null mapping or a pitch smaller than the active mode's minimum row size. The minimum is computed from virtual width and the bytes per pixel of the supported indexed, 15/16-bit, or 32-bit mode format, with multiplication overflow rejected.
 
-The app_server unit-test add-on registers `ModeTransitionPolicyTest` with cases for rollback outcomes, fail-closed drawing selection, buffer dimension mismatches, and framebuffer mapping/pitch validation.
+The app_server unit-test add-on registers `ModeTransitionPolicyTest` with cases for rollback outcomes, fail-closed drawing selection, buffer dimension mismatches, and framebuffer mapping/minimum-pitch validation.
 
 These are policy-level unit tests, not an accelerant-hook integration test. They do not simulate a driver rejecting `B_SET_DISPLAY_MODE`, failing `B_GET_FRAME_BUFFER_CONFIG`, or forcing `MallocBuffer` allocation failure. Such end-to-end failure injection still requires a controllable accelerant test double or a dedicated test seam around the hook calls.
 
 **Validation status update:** the test source is registered in the Jamfile, but neither the test add-on nor the app_server has been built or run in this environment. No CI run was returned for the latest commit. No claim of successful compilation or execution is made.
+
+
+### Framebuffer pitch validation hardening
+
+The modeset path now validates framebuffer pitch against the active mode rather than accepting any non-zero pitch. It derives bytes per pixel for the app_server-supported indexed/8-bit, 15/16-bit, and 32-bit formats, checks the virtual-width multiplication for 32-bit overflow, and rejects unknown formats at this validation boundary. Both the newly selected mode and rollback mode use the same check. Policy tests now cover exact-minimum, larger, undersized, unmapped, and zero-minimum cases.
+
+This closes a concrete bounds hazard in the app_server's CPU copy-to-front path: a non-null framebuffer mapping with an undersized row pitch must not be treated as a valid scanout surface. It does not replace format-specific validation inside every accelerant, nor does it provide hook-level failure injection. The next test milestone remains a controllable accelerant test double for modeset rejection, framebuffer-query failure, back-buffer allocation failure, rollback failure, and drawing after an invalid transition.
+
+**Validation status:** changes were committed to the working branch, but no Haiku build, unit test execution, CI run, or physical hardware validation has been performed.

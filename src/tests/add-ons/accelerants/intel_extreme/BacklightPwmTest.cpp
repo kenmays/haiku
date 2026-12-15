@@ -11,6 +11,7 @@
 #include "intel_bxt_pll.h"
 #include "intel_cursor_registers.h"
 #include "intel_cursor_capabilities.h"
+#include "intel_haswell_bcs.h"
 
 #include <stdio.h>
 
@@ -30,6 +31,22 @@ static int32 sFailures = 0;
 int
 main()
 {
+	/* Haswell BCS sync-flush register and sequence helpers. */
+	CHECK("Haswell BCS sync flush sets masked Memory Sync and Sync Flush",
+		intel_haswell_bcs_sync_flush_value() == 0x00600060);
+	CHECK("Haswell BCS async sequence starts at one",
+		intel_haswell_bcs_next_sequence(0) == 1);
+	CHECK("Haswell BCS async sequence skips reserved zero on wrap",
+		intel_haswell_bcs_next_sequence(0xffffffff) == 1);
+	CHECK("Haswell BCS completion accepts exact sequence",
+		intel_haswell_bcs_sequence_reached(42, 42));
+	CHECK("Haswell BCS completion accepts later sequence",
+		intel_haswell_bcs_sequence_reached(43, 42));
+	CHECK("Haswell BCS completion rejects earlier sequence",
+		!intel_haswell_bcs_sequence_reached(41, 42));
+	CHECK("Haswell BCS completion comparison handles wrap",
+		intel_haswell_bcs_sequence_reached(1, 0xffffffff));
+
 	/* Backlight hook eligibility: fail closed on incomplete VBT data. */
 	CHECK("backlight rejects missing VBT",
 		!intel_backlight_control_is_eligible(false, true, 20000, true,

@@ -593,8 +593,11 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
 		status = fAccSetDisplayMode(&newMode);
 	if (status != B_OK) {
 		ATRACE(("setting display mode failed\n"));
-		if (!fInitialModeSwitch)
+		if (!fInitialModeSwitch) {
+			if (_RestorePreviousMode(previousMode) != B_OK)
+				fModeValid = false;
 			return status;
+		}
 
 		if (fModeList == NULL) {
 			status = _UpdateModeList();

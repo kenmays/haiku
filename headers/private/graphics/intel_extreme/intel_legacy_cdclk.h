@@ -376,19 +376,20 @@ intel_bxt_cdclk(uint32 pllEnable, uint32 pllControl, uint32 cdclkControl,
  * Read-only Haswell/Broadwell CDCLK strap decoder.
  *
  * i915 selects FCLK first, then applies the CDCLK fuse limit, then decodes
- * LCPLL frequency. Haswell ULT is identified by PCI device ID family 0x0a;
- * Broadwell has its own LCPLL frequency selector table.
+ * LCPLL frequency. Haswell ULX is identified by its two documented PCI
+ * device IDs; ULT devices use the 450 MHz setting. Broadwell has its own
+ * LCPLL frequency selector table.
  */
 static inline bool
-intel_is_haswell_ult_device(uint16 deviceID)
+intel_is_haswell_ulx_device(uint16 deviceID)
 {
-	return (deviceID & 0xff00) == 0x0a00;
+	return deviceID == 0x0a0e || deviceID == 0x0a1e;
 }
 
 
 static inline bool
 intel_hsw_bdw_cdclk(uint32 lcpll, uint32 fuseStrap, bool broadwell,
-	bool haswellULT, uint32* _clockKHz)
+	bool haswellULX, uint32* _clockKHz)
 {
 	if (_clockKHz == NULL || lcpll == 0xffffffff)
 		return false;
@@ -413,7 +414,7 @@ intel_hsw_bdw_cdclk(uint32 lcpll, uint32 fuseStrap, bool broadwell,
 					default: return false;
 				}
 			} else {
-				clockKHz = haswellULT ? 337500 : 540000;
+				clockKHz = haswellULX ? 337500 : 540000;
 			}
 		}
 	}

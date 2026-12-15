@@ -627,6 +627,18 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
 		}
 	}
 
+	// A driver may adjust the requested mode through the in/out argument.
+	// Validate the actual mode before using its dimensions for allocation.
+	if (!_IsValidMode(newMode)) {
+		if (hadPreviousMode
+			&& _RestorePreviousMode(previousMode) == B_OK) {
+			return B_BAD_DATA;
+		}
+
+		fModeValid = false;
+		return B_BAD_DATA;
+	}
+
 	// Fetch the new framebuffer configuration into temporary storage. Do not
 	// mutate the published mode or front-buffer wrapper until every resource
 	// required by the new mode has been prepared.

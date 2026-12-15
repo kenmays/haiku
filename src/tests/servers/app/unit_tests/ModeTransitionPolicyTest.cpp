@@ -18,6 +18,7 @@ class ModeTransitionPolicyTest : public CppUnit::TestFixture {
 	CPPUNIT_TEST(ValidModeUsesBackBufferOnlyWhenAvailable);
 	CPPUNIT_TEST(BackBufferMustMatchModeDimensions);
 	CPPUNIT_TEST(FramebufferConfigMustHaveMappingAndPitch);
+	CPPUNIT_TEST(MinimumPitchCalculationRejectsOverflow);
 	CPPUNIT_TEST_SUITE_END();
 
 public:
@@ -80,6 +81,20 @@ public:
 			7680, 7680));
 		CPPUNIT_ASSERT(!ModeTransitionPolicy::IsFrameBufferConfigUsable(true,
 			7680, 0));
+	}
+
+	void MinimumPitchCalculationRejectsOverflow()
+	{
+		uint32 minimumBytesPerRow = 0;
+		CPPUNIT_ASSERT(ModeTransitionPolicy::CalculateMinimumBytesPerRow(
+			1920, 4, minimumBytesPerRow));
+		CPPUNIT_ASSERT_EQUAL((uint32)7680, minimumBytesPerRow);
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::CalculateMinimumBytesPerRow(
+			0, 4, minimumBytesPerRow));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::CalculateMinimumBytesPerRow(
+			1920, 0, minimumBytesPerRow));
+		CPPUNIT_ASSERT(!ModeTransitionPolicy::CalculateMinimumBytesPerRow(
+			(uint32)-1, 4, minimumBytesPerRow));
 	}
 
 };

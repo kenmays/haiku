@@ -1,5 +1,18 @@
 # Intel Extreme 2D rendering policy and generation audit
 
+## Gen2 (Intel 830/845-class) status — fail closed
+
+Gen2 CPU framebuffer drawing remains deliberately unavailable. The shared CPU raster hooks must not infer that a CPU mapping is linear merely because the framebuffer pointer, pitch, and graphics-memory bounds are internally consistent.
+
+The Intel 810 Chipset Family Programmer's Reference Manual (Order Number 298026-001, November 1999) documents eight read/write graphics-memory fence registers, FENCE[0:7], at MMIO offsets 0x02000–0x0201f. The same manual states that these registers implement memory tiling. This establishes the register block and its purpose for the 810 family; it does not establish that every 830/845 variant has identical fence semantics, nor that writing zero is a safe disable sequence while display scanout is active.
+
+Consequently, the current `Generation() < 6` rejection in `cpu_framebuffer_is_valid()` is the correct fail-closed behavior for Gen2 through Gen5. Do not remove it, and do not reuse Gen6+ fence handling. Before Gen2 can be enabled, obtain the exact 830/845 chipset PRMs and errata, verify the device-specific MMIO mapping and FENCE field definitions/access widths, establish a safe quiesce/disable/readback sequence, and prove that the active scanout surface is linear and remains so across modesets and teardown. If any of those conditions cannot be proven, keep the CPU drawing engine count at zero.
+
+The 810 PRM also describes the graphics address translation table and graphics-memory aperture separately from the register block. A framebuffer pointer in the aperture is therefore not, by itself, proof of a physically linear CPU surface. Gen2 display initialization, stolen-memory sizing, GTT setup, output routing, and mode programming remain separate enablement gates; this audit entry does not claim those paths are complete.
+
+Validation status: source reviewed; no Gen2 hardware, emulator, or build/test validation performed. CPU-only 2D policy remains unchanged: no GPU BLT/BCS submission is enabled.
+
+
 Status: implementation policy and source audit for `work/haswell-0412-2d-foundation`.
 
 ## Required policy

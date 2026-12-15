@@ -55,6 +55,38 @@ main()
 	surface.frame_buffer_offset = 2;
 	CHECK("reject unaligned 32-bit framebuffer offset",
 		!haswell_blt_surface_is_valid(surface));
+
+	// Software raster pitch rules are not Intel BLT command pitch rules.
+	surface = make_surface(8, 5, 2, 9);
+	CHECK("CPU raster accepts byte-granular 8-bit pitch",
+		haswell_cpu_surface_is_valid(surface));
+	CHECK("hardware BLT validator retains DWORD pitch requirement",
+		!haswell_blt_surface_is_valid(surface));
+	uint8 oddPitchPixels[9 * 2];
+	memset(oddPitchPixels, 0, sizeof(oddPitchPixels));
+	CHECK("CPU fill works with byte-granular 8-bit pitch",
+		haswell_cpu_fill_rect(surface, oddPitchPixels, 1, 0, 0, 4, 1,
+			0x6c, false));
+	CHECK("odd-pitch fill respects row boundaries",
+		oddPitchPixels[4] == 0x6c && oddPitchPixels[8] == 0
+			&& oddPitchPixels[9] == 0x6c && oddPitchPixels[13] == 0x6c);
+	surface = make_surface(16, 4, 2, 10);
+	CHECK("CPU raster accepts non-DWORD 16-bit pitch",
+		haswell_cpu_surface_is_valid(surface));
+	CHECK("CPU raster rejects pitch not divisible by pixel size",
+		(surface.pitch = 9, !haswell_cpu_surface_is_valid(surface)));
+	surface = make_surface(8, 8, 4, 8);
+	surface.frame_buffer_offset = 16;
+	surface.graphics_memory_size += 16;
+	CHECK("CPU surface accepts an in-aperture framebuffer offset",
+		haswell_cpu_surface_is_valid(surface));
+	surface.graphics_memory_size -= 1;
+	CHECK("CPU surface rejects allocation extending past aperture",
+		!haswell_cpu_surface_is_valid(surface));
+	surface = make_surface(8, 8, 4, 8);
+	surface.pitch = 0xffffffffU;
+	CHECK("CPU surface rejects undersized or overflowing row geometry",
+		!haswell_cpu_surface_is_valid(surface));
 	surface = make_surface(8, 8, 4, 8);
 	CHECK("reject maximum unsigned right coordinate",
 		!haswell_cpu_rectangle_is_valid(surface, 0, 0, 0xffffffffU, 0));

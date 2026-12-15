@@ -515,6 +515,13 @@ static void
 disable_fences()
 {
 	if (gInfo->shared_info->device_type.Generation() >= 6) {
+		// Gen6+ fence entries are 64-bit, but the low dword contains the
+		// entry-valid bit and the low-order tiling/pitch fields. Writing zero
+		// to that dword invalidates the entry; the retained upper-bound dword
+		// is ignored while the valid bit is clear. This is intentionally a
+		// 32-bit MMIO write, not an attempt to clear a qword through two
+		// independently ordered writes. Keep this behavior tied to the
+		// applicable Intel PRM register definition.
 		int numFences = 16;
 		if (gInfo->shared_info->device_type.Generation() >= 7
 			&& !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)

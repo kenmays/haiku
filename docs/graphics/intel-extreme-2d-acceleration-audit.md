@@ -98,6 +98,20 @@ The current accelerant exposes one framebuffer allocation and does not implement
 - `wait_for_vblank()` consumes a shared vblank semaphore and has a bounded timeout. A successful semaphore acquire alone is not a proof that a particular plane surface update has latched. Haswell cursor and sprite paths use pipe-qualified vblank notifications and live-surface readback for retirement; primary-plane page flipping needs equivalent generation-appropriate completion tracking.
 - `Pipe::Enable()` waits for vblank around primary-plane enable/disable, but this does not synchronize normal CPU writes to the active framebuffer.
 
+### Haiku accelerant presentation-interface audit
+
+The current Intel Extreme accelerant interface does not provide the lifecycle needed for a safe primary-plane page flip:
+
+- The hook table exposes `B_GET_FRAME_BUFFER_CONFIG`, `B_MOVE_DISPLAY`, and `B_ACCELERANT_RETRACE_SEMAPHORE`; it does not expose a buffer-swap, page-flip submission, flip-completion, or buffer-retirement hook.
+- `intel_get_frame_buffer_config()` returns one current framebuffer pointer, one DMA address, and one pitch. It does not publish a separately owned render/back buffer.
+- `intel_move_display()` changes the viewport within that same virtual framebuffer. It is panning, not a swap between independently allocated scanout surfaces.
+- `intel_accelerant_retrace_semaphore()` returns the shared retrace semaphore. A retrace notification is not tied to a submitted surface update and cannot by itself identify which buffer is live.
+- `set_frame_buffer_base()` programs the same framebuffer address for both legacy display offsets; the source already notes that separate framebuffer addresses are not implemented.
+
+Consequently, adding an internal second allocation and writing the surface register from an ad hoc driver path would not complete the public lifecycle: the app_server and accelerant clients would still receive only the single front-buffer mapping, and there would be no API contract for choosing a back buffer, submitting a flip, waiting for that flip, or releasing the previous buffer. Do not silently change the pointer returned by `B_GET_FRAME_BUFFER_CONFIG` between calls; clients may retain and write the previously returned mapping.
+
+**Decision:** no page-flip code is added under the existing hook contract. A proper tear-free implementation requires either a Haiku accelerant API extension (with explicit buffer allocation/acquire, submit, completion, and release semantics) and corresponding app_server/client integration, or a different documented rendering contract. Until then, direct CPU rendering remains single-front-buffer and may tear.
+
 ### Intel display synchronization requirements
 
 Intel PRM material describes synchronous plane updates as taking effect at the display engine's defined frame/vblank update point. Asynchronous surface updates can occur mid-frame and may tear. For Haswell, use the official 2013 Haswell Display Engine / Display Registers PRM volumes and applicable errata for the exact register fields, arming sequence, pipe interrupt status, and live-surface semantics. Do not transplant newer Tiger Lake register names or semantics into Haswell code.

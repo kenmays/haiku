@@ -10,6 +10,7 @@
 #include "intel_legacy_cdclk.h"
 #include "intel_bxt_pll.h"
 #include "intel_cursor_registers.h"
+#include "intel_cursor_capabilities.h"
 
 #include <stdio.h>
 
@@ -118,6 +119,62 @@ main()
 	CHECK("Tiger Lake layout rejects invalid pipe",
 		!intel_cursor_register_set_for_layout(INTEL_CURSOR_LAYOUT_TGL,
 			(enum intel_cursor_pipe_id)4, cursorRegisters));
+
+	intel_legacy_cursor_capabilities legacyCursorCaps;
+	CHECK("i830 cursor requires 16 KiB physical alignment",
+		intel_legacy_cursor_capabilities_for_platform(
+			INTEL_CURSOR_PLATFORM_I830, false, legacyCursorCaps)
+			&& legacyCursorCaps.minimumPhysicalAlignment == 16384
+			&& legacyCursorCaps.requiresPipeSelect
+			&& !legacyCursorCaps.usesPipeLocalRegisters);
+	CHECK("i85x cursor requires 256-byte physical alignment",
+		intel_legacy_cursor_capabilities_for_platform(
+			INTEL_CURSOR_PLATFORM_I85X, false, legacyCursorCaps)
+			&& legacyCursorCaps.minimumPhysicalAlignment == 256);
+	CHECK("i915/i945 cursor uses 4 KiB physical alignment",
+		intel_legacy_cursor_capabilities_for_platform(
+			INTEL_CURSOR_PLATFORM_I915_I945, false, legacyCursorCaps)
+			&& legacyCursorCaps.minimumPhysicalAlignment == 4096);
+	CHECK("i915/i945 VT-d workaround raises alignment to 64 KiB",
+		intel_legacy_cursor_capabilities_for_platform(
+			INTEL_CURSOR_PLATFORM_I915_I945, true, legacyCursorCaps)
+			&& legacyCursorCaps.minimumPhysicalAlignment == 65536);
+	CHECK("i845/i865 cursor uses 32-byte alignment and stride field",
+		intel_legacy_cursor_capabilities_for_platform(
+			INTEL_CURSOR_PLATFORM_I845_I865, false, legacyCursorCaps)
+			&& legacyCursorCaps.minimumPhysicalAlignment == 32
+			&& legacyCursorCaps.hasStrideField
+			&& legacyCursorCaps.hasIndependentHeight);
+	CHECK("i845 cursor accepts 64-pixel width and 256-byte stride",
+		intel_legacy_cursor_dimensions_valid(legacyCursorCaps, 64, 37)
+			&& intel_legacy_cursor_stride_valid(legacyCursorCaps, 64, 256));
+	CHECK("i845 cursor rejects width not aligned to 64 pixels",
+		!intel_legacy_cursor_dimensions_valid(legacyCursorCaps, 65, 37));
+	CHECK("i845 cursor rejects unsupported stride",
+		!intel_legacy_cursor_stride_valid(legacyCursorCaps, 64, 768));
+	CHECK("i845 cursor rejects stride smaller than pixel row",
+		!intel_legacy_cursor_stride_valid(legacyCursorCaps, 128, 256));
+	CHECK("i9xx cursor requires square 64/128/256 dimensions",
+		intel_legacy_cursor_capabilities_for_platform(
+			INTEL_CURSOR_PLATFORM_I915_I945, false, legacyCursorCaps)
+			&& intel_legacy_cursor_dimensions_valid(legacyCursorCaps, 128, 128)
+			&& !intel_legacy_cursor_dimensions_valid(legacyCursorCaps, 128, 64)
+			&& !intel_legacy_cursor_dimensions_valid(legacyCursorCaps, 96, 96));
+	CHECK("i9xx cursor stride is width times four",
+		intel_legacy_cursor_stride_valid(legacyCursorCaps, 128, 512)
+			&& !intel_legacy_cursor_stride_valid(legacyCursorCaps, 128, 1024));
+	CHECK("G4x cursor uses pipe-local registers",
+		intel_legacy_cursor_capabilities_for_platform(
+			INTEL_CURSOR_PLATFORM_G4X, false, legacyCursorCaps)
+			&& legacyCursorCaps.usesPipeLocalRegisters
+			&& !legacyCursorCaps.requiresPipeSelect);
+	CHECK("Gen5/Gen6 cursor uses pipe-local registers",
+		intel_legacy_cursor_capabilities_for_platform(
+			INTEL_CURSOR_PLATFORM_GEN5_GEN6, false, legacyCursorCaps)
+			&& legacyCursorCaps.usesPipeLocalRegisters);
+	CHECK("cursor capability decoder rejects unknown platform",
+		!intel_legacy_cursor_capabilities_for_platform(
+			(enum intel_legacy_cursor_platform)99, false, legacyCursorCaps));
 
 	uint32 period = 0;
 	uint32 hrawClock = 0;

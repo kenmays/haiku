@@ -10,6 +10,7 @@ UnitTestLib app_server_unit_tests.so :
 	IntPoint.cpp
 	IntRect.cpp
 	SimpleTransformTest.cpp
+	ModeTransitionPolicyTest.cpp
 
 	: be [ TargetLibstdc++ ]
 	;

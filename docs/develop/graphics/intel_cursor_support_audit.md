@@ -171,8 +171,13 @@ The same header now includes pure i9xx control/position encoders:
 encoding, and signed 15-bit X/Y position fields. Gen5 and Gen6 metadata are
 separate; Gen6 carries the Sandy Bridge trickle-feed-disable requirement.
 Tests cover each mode, pipe-select range, signed position, and out-of-range
-coordinates. These encoders also remain validation groundwork, not active
-MMIO programming.
+coordinates. The i845-specific helpers also encode the legacy ARGB cursor control
+register's 256/512/1024/2048-byte stride selector and the independent
+width/height size register fields. They reject widths that are not multiples
+of 64 pixels, unsupported stride values, undersized rows, and dimensions
+outside the documented size fields. Regression cases exercise these
+register values and rejection paths. These encoders remain validation
+groundwork, not active MMIO programming.
 
 The helpers are not yet consumed by `cursor.cpp`; the legacy runtime path
 remains Gen2-only and Gen3–Gen6 remain disabled.

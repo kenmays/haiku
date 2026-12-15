@@ -1,6 +1,7 @@
 SubDir HAIKU_TOP src tests servers app unit_tests ;
 
 UseHeaders [ FDirName $(HAIKU_TOP) src servers app ] : true ;
+UseHeaders [ FDirName $(HAIKU_TOP) src servers app drawing ] ;
 
 SEARCH_SOURCE += [ FDirName $(HAIKU_TOP) src servers app ] ;
 

@@ -1383,14 +1383,17 @@ AccelerantHWInterface::FrontBuffer() const
 RenderingBuffer*
 AccelerantHWInterface::BackBuffer() const
 {
-	return fBackBuffer.Get();
+	// Never expose a possibly mismatched old buffer after a failed modeset.
+	return fModeValid ? fBackBuffer.Get() : NULL;
 }
 
 
 bool
 AccelerantHWInterface::IsDoubleBuffered() const
 {
-	return fBackBuffer.IsSet();
+	// Force DrawingBuffer() down the back-buffer path while invalid, where
+	// BackBuffer() returns NULL. This prevents accidental writes to scanout.
+	return !fModeValid || fBackBuffer.IsSet();
 }
 
 

@@ -546,10 +546,12 @@ AccelerantHWInterface::_RestorePreviousMode(const display_mode& mode)
 
 	// A successful set hook may adjust the requested mode. Do not declare
 	// rollback complete unless the retained CPU buffer still matches it.
-	if (!fBackBuffer.IsSet()
-		|| fBackBuffer->Width() != restoreMode.virtual_width
-		|| fBackBuffer->Height() != restoreMode.virtual_height
-		|| config.frame_buffer == NULL || config.bytes_per_row == 0) {
+	if (!ModeTransitionPolicy::IsBackBufferCompatible(fBackBuffer.IsSet(),
+			fBackBuffer.IsSet() ? fBackBuffer->Width() : 0,
+			fBackBuffer.IsSet() ? fBackBuffer->Height() : 0,
+			restoreMode.virtual_width, restoreMode.virtual_height)
+		|| !ModeTransitionPolicy::IsFrameBufferConfigUsable(
+			config.frame_buffer != NULL, config.bytes_per_row)) {
 		return B_BAD_DATA;
 	}
 
@@ -644,8 +646,9 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
 	// required by the new mode has been prepared.
 	frame_buffer_config newFrameBufferConfig;
 	if (fAccGetFrameBufferConfig(&newFrameBufferConfig) != B_OK
-		|| newFrameBufferConfig.frame_buffer == NULL
-		|| newFrameBufferConfig.bytes_per_row == 0) {
+		|| !ModeTransitionPolicy::IsFrameBufferConfigUsable(
+			newFrameBufferConfig.frame_buffer != NULL,
+			newFrameBufferConfig.bytes_per_row)) {
 		fModeValid = ModeTransitionPolicy::IsUsableAfterFailure(
 			hadPreviousMode, _RestorePreviousMode(previousMode) == B_OK);
 		if (fModeValid)
@@ -653,9 +656,11 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
 		return B_ERROR;
 	}
 
-	const bool replaceBackBuffer = !fBackBuffer.IsSet()
-		|| fBackBuffer->Width() != newMode.virtual_width
-		|| fBackBuffer->Height() != newMode.virtual_height
+	const bool replaceBackBuffer
+		= !ModeTransitionPolicy::IsBackBufferCompatible(fBackBuffer.IsSet(),
+			fBackBuffer.IsSet() ? fBackBuffer->Width() : 0,
+			fBackBuffer.IsSet() ? fBackBuffer->Height() : 0,
+			newMode.virtual_width, newMode.virtual_height)
 		|| newMode.space == B_RGB32;
 
 	MallocBuffer* newBackBuffer = NULL;

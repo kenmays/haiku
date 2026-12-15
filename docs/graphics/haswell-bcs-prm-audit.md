@@ -65,6 +65,33 @@ mask, and status registers are separate from the sync-status path and must be sa
 for failure diagnosis. An error/fault must invalidate any assumption that a pending
 sequence completed normally.
 
+### 1b. Hardware-status-page reporting is not a sequence counter
+
+Volume 6 lists a BCS `HWS_PGA` register and a separate Hardware Status Page
+layout in the BCS mode-register section (printed page 28). The BCS interrupt
+control section (printed pages 24-25) defines Sync Status as bit 24 of the BCS
+interrupt status, and documents the corresponding HWSP write as the event that
+makes CPU reads of graphics memory coherent after the blitter-cache flush and
+invalidation.
+
+The implementation must keep three concepts separate:
+
+- the BCS Sync Status event (engine/cache completion);
+- the HWSP status report selected by BCS_HWSTAM and the BCS interrupt mask;
+- the driver's monotonically advancing submission sequence.
+
+A status-page interrupt report is not, by itself, a unique per-submission sequence
+value. The driver must establish the ordering and association between a submitted
+work batch, its synchronizing flush, and the completion record it publishes. It
+must also clear/rearm Sync Status exactly as required before the next HWSP-enabled
+sync flush. Do not infer that a normal ring-head update or an arbitrary status-page
+write proves a particular buffer's last-use sequence has completed.
+
+The BCS `HWS_PGA` address encoding and the exact Haswell status-page dword layout
+remain subject to a line-by-line check against the Haswell register reference
+before runtime programming. The register's presence in Volume 6 is not sufficient
+evidence to borrow a layout or offset from another generation.
+
 ### 2. A ring HEAD/TAIL match is not a completion fence
 
 The existing legacy wait_for_engine_idle() queues a flush on the legacy ring and polls

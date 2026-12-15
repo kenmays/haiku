@@ -961,11 +961,8 @@ intel_validate_legacy_backlight_pwm_period(uint32_t activePeriod)
 	// frequency is a programming hint/fallback, not a requirement that the
 	// firmware-programmed period exactly equal a recomputed value. This
 	// driver only changes duty; it never rewrites the active period.
-	const uint32_t maximumPeriod = generation < 4 ? 0x7fff : 0xffff;
-	if (activePeriod == 0 || activePeriod > maximumPeriod)
-		return B_NOT_SUPPORTED;
-
-	return B_OK;
+	return intel_legacy_backlight_active_period_valid(generation,
+		activePeriod) ? B_OK : B_NOT_SUPPORTED;
 }
 
 

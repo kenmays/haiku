@@ -471,8 +471,6 @@ main()
 		!intel_i915gm_cdclk(0, NULL));
 
 
-
-	uint32 legacyCdclk = 0;
 	CHECK("Haswell FCLK source selects 800 MHz",
 		intel_hsw_bdw_cdclk(1UL << 21, 0xffffffff, false, false,
 			&legacyCdclk) && legacyCdclk == 800000);

@@ -1525,16 +1525,18 @@ intel_extreme_init(intel_info &info)
 			? 0xffffffff : read32(info, FUSE_STRAP);
 		bool broadwell = info.device_type.InGroup(INTEL_GROUP_BDW);
 		bool haswellULT = !broadwell
-			&& intel_is_haswell_ult_device(info.pci->device_id);
+			&& (info.pci->device_id & 0xff00) == 0x0a00;
+		bool haswellULX = !broadwell
+			&& intel_is_haswell_ulx_device(info.pci->device_id);
 		uint32 cdclk = 0;
 		if (intel_hsw_bdw_cdclk(lcpll, fuseStrap, broadwell,
-				haswellULT, &cdclk)) {
+				haswellULT, haswellULX, &cdclk)) {
 			info.shared_info->hw_cdclk = cdclk;
 			TRACE("%s: %s LCPLL 0x%08" B_PRIx32
 				" / fuse 0x%08" B_PRIx32 " selects CDCLK %" B_PRIu32
 				" kHz%s\n", __func__, broadwell ? "Broadwell" : "Haswell",
 				lcpll, fuseStrap, cdclk,
-				haswellULT ? " (ULT)" : "");
+				haswellULX ? " (ULX)" : haswellULT ? " (ULT)" : "");
 		} else {
 			ERROR("%s: unable to validate %s LCPLL 0x%08" B_PRIx32
 				" / fuse 0x%08" B_PRIx32

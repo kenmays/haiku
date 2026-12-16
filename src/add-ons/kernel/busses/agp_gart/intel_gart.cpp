@@ -322,7 +322,7 @@ gtt_memory_config(intel_info &info)
 
 
 static status_t
-determine_gtt_stolen(intel_info &info, size_t &stolenSize)
+determine_gtt_stolen(intel_info &info, size_t gttSize, size_t &stolenSize)
 {
 	uint16 memoryConfig = gtt_memory_config(info);
 	size_t memorySize = 1 << 20; // Default for later chipset families
@@ -333,6 +333,7 @@ determine_gtt_stolen(intel_info &info, size_t &stolenSize)
 		if (info.bridge.device_id == 0x2560) {
 			switch (memoryConfig & STOLEN_MEMORY_MASK) {
 				case 0x00:
+					// 845G explicitly permits no preallocated graphics memory.
 					stolenSize = 0;
 					return B_OK;
 				case i830_STOLEN_512K: memorySize = 512 << 10; break;
@@ -564,6 +565,18 @@ determine_gtt_stolen(intel_info &info, size_t &stolenSize)
 		// TODO: error out!
 		memorySize = 4096;
 	}
+	if (info.type->InGroup(INTEL_GROUP_83x)) {
+		// On 830/845 the top of stolen memory also contains the GTT
+		// page table and the 4 KiB BIOS popup area. The GTT table size
+		// is apertureSize / 1024 (one 32-bit PTE per 4 KiB aperture
+		// page). Keep this chipset-specific: later generations have
+		// different stolen-memory layouts.
+		if (gttSize > memorySize || B_PAGE_SIZE > memorySize - gttSize)
+			return B_BAD_DATA;
+		stolenSize = memorySize - gttSize - B_PAGE_SIZE;
+		return B_OK;
+	}
+
 	if (memorySize < B_PAGE_SIZE)
 		return B_BAD_DATA;
 	stolenSize = memorySize - B_PAGE_SIZE;
@@ -772,22 +785,27 @@ intel_map(intel_info &info)
 
 	size_t gttSize = determine_gtt_size(info);
 	size_t stolenSize = 0;
-	status_t stolenStatus = determine_gtt_stolen(info, stolenSize);
+	status_t stolenStatus = determine_gtt_stolen(info, gttSize, stolenSize);
 	if (stolenStatus != B_OK)
 		return stolenStatus;
 
-	// Do not map or enable a GTT whose geometry cannot represent the
-	// reserved stolen-memory prefix. In particular, a zero-sized or
-	// truncated GTT must fail before its entries are accessed below.
+	// gttSize is the storage size of the PTE array, not the aperture
+	// size and not the number of entries. Each PTE maps one 4 KiB page.
 	if (gttSize == 0 || (gttSize % B_PAGE_SIZE) != 0
-		|| (stolenSize % B_PAGE_SIZE) != 0 || stolenSize > gttSize) {
-		ERROR("invalid GTT geometry: GTT size %lu, stolen size %lu\n",
+		|| (gttSize % sizeof(uint32)) != 0
+		|| (stolenSize % B_PAGE_SIZE) != 0) {
+		ERROR("invalid GTT geometry: GTT table size %lu, stolen prefix %lu\n",
 			gttSize, stolenSize);
 		return B_BAD_DATA;
 	}
 
-	info.gtt_entries = gttSize / B_PAGE_SIZE;
+	info.gtt_entries = gttSize / sizeof(uint32);
 	info.gtt_stolen_entries = stolenSize / B_PAGE_SIZE;
+	if (info.gtt_stolen_entries > info.gtt_entries) {
+		ERROR("stolen prefix has %lu pages but GTT has only %lu entries\n",
+			info.gtt_stolen_entries, info.gtt_entries);
+		return B_BAD_DATA;
+	}
 
 	TRACE("GTT base %" B_PRIxPHYSADDR ", size %lu, entries %lu, stolen %lu\n",
 		info.gtt_physical_base, gttSize, info.gtt_entries, stolenSize);

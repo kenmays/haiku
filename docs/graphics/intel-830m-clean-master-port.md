@@ -473,3 +473,96 @@ been performed. The register-location and fence-reset changes must be
 validated on representative 830/845, 915/945, i965, Ironlake, and Sandy
 Bridge systems before claiming stable support. Display cold-start, EDID,
 DPMS, resume, and backlight behavior remain separate validation areas.
+
+
+## Gen2-Gen6 concrete resolution ledger (2026-12-16)
+
+This section supersedes earlier statements in this document that Gen3-Gen5
+CPU raster hooks were still gated. The current branch advertises the
+CPU-only accelerant raster hooks for Gen2-Gen6, subject to live-surface
+validation. It does not claim desktop app_server acceleration or GPU BLT.
+
+### Resolved in source
+
+| Area | Concrete implementation | Scope |
+|---|---|---|
+| CPU 2D | Fill, invert, span fill, and overlap-safe blit use the validated CPU framebuffer path; no BLT packets or render-ring work is submitted. | Gen2-Gen6 |
+| Fence state | Clear only the generation-specific fence banks before linear CPU writes: Gen2/915 at 0x2000; 945/G33/Pineview add 0x3000 entries; Gen4/5 at 0x3000 as 64-bit; Gen6 at 0x100000 as 64-bit. | Gen2-Gen6 |
+| Plane routing | Explicitly select the intended pipe for Gen2-Gen4 primary planes; clear Gen4 tile offset for linear scanout. | Gen2-Gen4 |
+| Plane latch sequence | Disable and latch legacy planes before port/pipe reprogramming; use BASE latch for Gen2/3 and SURFACE latch for Gen4. | Gen2-Gen4 |
+| 830/845 exception | Keep the separate i830/845 plane-control and stride sequence; do not apply the generic disabled-plane stride update to this group. | 830/845 |
+| GTT window | Use the dedicated BAR3 window for Gen3 945/G33/Pineview; MMIO + 512 KiB for i965/i965M; MMIO + 2 MiB for G4x/Ironlake/Gen6. Validate each window against BAR size. | Gen3-Gen6 |
+| GTT PTE width | Reject >32-bit physical pages on Gen2 and 915/945; use the 36-bit encoding on G33/Pineview and Gen4+. Validate scratch-page addressability too. | Gen2-Gen6 |
+| Framebuffer lifetime | Allocate and validate the replacement surface before releasing the previous one; serialize raster callbacks during the transition; retain allocations if rollback cannot be confirmed. | Shared path |
+| Status page | Pass the allocator the address of the status-page field so the returned virtual address is stored. | Kernel driver |
+
+### Exact generation matrix
+
+| Generation | Chipset families in this pass | Fence bank | GTT mapping class | Primary-plane sequencing |
+|---|---|---|---|---|
+| Gen2 | 830/845, 852/855/865, 915G (the 915 PCI family is treated as Gen3 by the device table) | 8 x 32-bit at 0x2000 | i830 fixed backing / legacy GTT path | 830/845 special case; other Gen2 legacy BASE latch |
+| Gen3 | 915/945, G33, Pineview | 8 x 32-bit at 0x2000; 945/G33/Pineview add 8 x 32-bit at 0x3000 | 915 BAR-based; 945/G33/Pineview BAR3 | BASE latch; stride/base programmed before DPMS restore |
+| Gen4 | i965/i965M, G4x | 16 x 64-bit at 0x3000 | i965 +512 KiB; G4x +2 MiB | SURFACE latch; explicit pipe routing and tile-offset clear |
+| Gen5 | Ironlake | 16 x 64-bit at 0x3000 | +2 MiB GTT window | Existing PCH/FDI modeset path; no legacy Gen2-4 plane sequence |
+| Gen6 | Sandy Bridge | 16 x 64-bit at 0x100000 | +2 MiB GTT window | Existing SNB/PCH modeset path; no legacy Gen2-4 plane sequence |
+
+The 915 family naming is a source of ambiguity: Intel/Linux commonly refer to
+915 as Gen3, and the device-generation table is authoritative for the code
+path. Do not infer generation solely from a product marketing name.
+
+### Remaining concrete blockers (not marked resolved)
+
+1. **No build result.** The current branch's changes have not been compiled
+   against Haiku headers/toolchain. The raster test has not been built or run.
+2. **No hardware result.** There is no cold-boot, native-resolution,
+   DPMS-cycle, suspend/resume, or tearing result from physical Gen2-Gen6
+   machines. The code is not yet validated support.
+3. **Gen2 documentation gap.** The publicly located 830M datasheet does not
+   provide the full register-level PGTBL_CTL/GTT update-alias and display
+   latch specification. i810 PRM and Linux source are corroboration, not
+   substitutes for the missing 830M PRM.
+4. **GTT cache attributes.** The legacy PTE cache-control policy remains
+   conservative and needs generation-by-generation confirmation against the
+   applicable Intel PRM and memory coherency requirements. Do not change
+   cache bits based only on a newer-generation example.
+5. **Vblank/latch confirmation.** The Gen2-Gen4 modeset currently makes a
+   bounded vblank wait after requesting the plane-disable latch but does not
+   make successful interrupt delivery a hard prerequisite. The wait helper
+   explicitly allows timeout when DPMS has disabled output interrupts.
+   Hardware validation must determine whether the disable latch is confirmed
+   through a valid status/polling path on each chipset; a timeout cannot be
+   interpreted as proof that the register update latched.
+6. **Single-pipe SKUs.** 845G has one display pipe while 830M supports two.
+   The generic legacy setup still has shared A/B register handling. Before
+   claiming full 845G coverage, audit every B-plane/B-pipe MMIO access against
+   the 845G register map and ensure absent blocks are not touched.
+7. **Output and panel support.** EDID/DDC, VBT fallback, LVDS sequencing,
+   PWM/backlight, HDMI bandwidth filtering, and external display routing are
+   separate from CPU raster enablement. Their presence in source does not
+   establish correct operation on every Gen2-Gen6 board.
+
+### Authoritative and corroborating references for this ledger
+
+- Intel Mobile 945 Express Chipset Datasheet, document 309219-006, section
+  10.5.2 (planes and display-plane operation):
+  https://www.intel.com/content/dam/www/public/us/en/documents/datasheets/mobile-945-express-chipset-datasheet.pdf
+- Intel's Skylake/Kaby Lake/Tiger Lake plane register descriptions are not
+  evidence for Gen2-Gen6 register semantics; they are useful only to
+  illustrate why stride/surface double-buffering and flip-latch behavior
+  must be checked per generation. Fuchsia's register annotations cite the
+  corresponding Intel PRM page numbers:
+  https://fuchsia.googlesource.com/fuchsia/+/HEAD/src/graphics/display/drivers/intel-display/registers-pipe.h
+- The Freedesktop Intel chipset reference records the differing pipe counts
+  and output topology of 830M, 845G, and 915/945 families. It is secondary
+  documentation:
+  https://dri.freedesktop.org/wiki/Intel/
+
+### Resolution decision
+
+The source-level changes listed as resolved above are retained. No speculative
+register writes have been added in this pass to force an unverified latch,
+invent a vblank polling bit, or touch a potentially absent 845G B-pipe block.
+Those changes require the exact 830/845 and generation-specific PRM register
+definitions or hardware traces. The next safe code change must be driven by
+those sources, then compile-tested, rather than treating a guessed register
+sequence as a fix.

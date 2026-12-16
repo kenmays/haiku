@@ -178,16 +178,26 @@ test_reserved_prefix_unbind(aperture_id aperture)
 {
 	addr_t crossingBase = 0;
 	addr_t followingBase = 0;
-	addr_t physical = 0;
+	phys_addr_t physical = 0;
 
 	// The aperture reserves its first three pages. This four-page allocation
 	// therefore has a three-page reserved prefix and a one-page GTT tail.
-	allocate(aperture, 4 * B_PAGE_SIZE, 0, 0, crossingBase, physical);
-	allocate(aperture, 2 * B_PAGE_SIZE, 0, B_APERTURE_NON_RESERVED,
-		followingBase, physical);
+	status_t status = sGART->allocate_memory(aperture, 4 * B_PAGE_SIZE,
+		0, 0, &crossingBase, &physical);
+	if (status != B_OK)
+		debugger("GART crossing allocation failed");
+	if (crossingBase != info.base)
+		debugger("GART crossing allocation did not start at aperture base");
+
+	status = sGART->allocate_memory(aperture, 2 * B_PAGE_SIZE, 0,
+		B_APERTURE_NON_RESERVED, &followingBase, &physical);
+	if (status != B_OK)
+		debugger("GART following allocation failed");
+	if (followingBase != info.base + 4 * B_PAGE_SIZE)
+		debugger("GART following allocation is not adjacent");
 
 	sUnboundCount = 0;
-	status_t status = sGART->free_memory(aperture, crossingBase);
+	status = sGART->free_memory(aperture, crossingBase);
 	if (status != B_OK || sUnboundCount != 1
 		|| sUnboundOffsets[0] != 3 * B_PAGE_SIZE) {
 		debugger("GART reserved-prefix unbind exceeded the bound tail");
@@ -219,7 +229,8 @@ test_gart()
 
 	test_reserved_prefix_unbind(aperture);
 
-	addr_t base[5];\n\tphys_addr_t physical[5];
+	addr_t base[5];
+	phys_addr_t physical[5];
 	allocate(aperture, 2 * B_PAGE_SIZE, 0, 0, base[0], physical[0]);
 	allocate(aperture, 4 * B_PAGE_SIZE, 0, B_APERTURE_NON_RESERVED, base[1],
 		physical[1]);

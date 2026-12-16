@@ -565,10 +565,11 @@ determine_gtt_stolen(intel_info &info, size_t gttSize, size_t &stolenSize)
 		memorySize = 4096;
 	}
 	if (info.type->InGroup(INTEL_GROUP_83x)) {
-		// On 830/845 the top of stolen memory also contains the GTT
-		// page table and the 4 KiB BIOS popup area. The GTT table size
-		// is apertureSize / 1024 (one 32-bit PTE per 4 KiB aperture
-		// page). Keep this chipset-specific: later generations have
+		// On 830/845 the top of stolen memory also contains the
+		// chipset-reserved GTT backing allocation and the 4 KiB BIOS
+		// popup area. For i830, determine_gtt_size() returns the fixed
+		// 128 KiB allocation even when the aperture has fewer active
+		// PTEs. Keep this chipset-specific: later generations have
 		// different stolen-memory layouts.
 		if (gttSize > memorySize || B_PAGE_SIZE > memorySize - gttSize)
 			return B_BAD_DATA;

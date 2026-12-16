@@ -735,6 +735,16 @@ intel_unmap(intel_info &info)
 static status_t
 intel_map(intel_info &info)
 {
+	// AreaKeeper mappings are installed incrementally; make failure cleanup
+	// safe even when mapping stops before every area has been created.
+	info.registers_area = -1;
+	info.gtt_area = -1;
+	info.scratch_area = -1;
+	info.aperture_area = -1;
+	info.registers = NULL;
+	info.gtt_base = NULL;
+	info.aperture_base = 0;
+
 	int fbIndex = 0;
 	int mmioIndex = 1;
 	if (info.type->Generation() >= 3) {

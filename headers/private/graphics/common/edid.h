@@ -140,6 +140,9 @@ typedef struct cta_info {
 	edid1_detailed_timing detailed_timing[6];
 	uint8 num_data_blocks;
 	cta_data_block data_blocks[8];
+	// Preserve SVDs independently of the bounded generic data-block cache.
+	uint8 num_video_identification_codes;
+	uint8 video_identification_codes[64];
 } cta_info;
 
 

@@ -411,9 +411,14 @@ change touching intel_extreme has been exhaustively reviewed.
   Gen3 has sixteen, with entries 8-15 at 0x3000 on 945/G33/Pineview.
 - Gen4/Gen5 use sixteen 64-bit fence entries at 0x3000. Gen6 relocates the
   64-bit bank to 0x100000. The accelerant now invalidates these fence entries
-  before CPU framebuffer drawing, clearing both halves for 64-bit entries.
-  This prevents firmware-left tiling fences from transforming CPU writes to
-  a framebuffer expected to be linear.
+  before CPU framebuffer drawing, clearing both halves for 64-bit entries and
+  reading back the final entry to flush posted MMIO writes. This prevents
+  firmware-left tiling fences from transforming CPU writes to a framebuffer
+  expected to be linear.
+- Gen2-Gen4 primary planes can be routed to either pipe. Pipe enable now
+  explicitly selects the pipe matching the plane and, on Gen4, clears the
+  corresponding tile-offset register before enabling the linear plane. This
+  avoids inheriting cross-routed or tiled plane state from firmware.
 - The GART's former generic MMIO+2 MiB GTT assumption was incorrect for
   several legacy platforms. Gen3 945/G33/Pineview now use the dedicated
   GTT BAR (BAR 3); i965/i965M use the GTT window after the 512 KiB MMIO

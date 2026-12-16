@@ -759,8 +759,18 @@ intel_map(intel_info &info)
 	size_t gttSize = determine_gtt_size(info);
 	size_t stolenSize = determine_gtt_stolen(info);
 
-	info.gtt_entries = gttSize / 4096;
-	info.gtt_stolen_entries = stolenSize / 4096;
+	// Do not map or enable a GTT whose geometry cannot represent the
+	// reserved stolen-memory prefix. In particular, a zero-sized or
+	// truncated GTT must fail before its entries are accessed below.
+	if (gttSize == 0 || (gttSize % B_PAGE_SIZE) != 0
+		|| (stolenSize % B_PAGE_SIZE) != 0 || stolenSize > gttSize) {
+		ERROR("invalid GTT geometry: GTT size %lu, stolen size %lu\\n",
+			gttSize, stolenSize);
+		return B_BAD_DATA;
+	}
+
+	info.gtt_entries = gttSize / B_PAGE_SIZE;
+	info.gtt_stolen_entries = stolenSize / B_PAGE_SIZE;
 
 	TRACE("GTT base %" B_PRIxPHYSADDR ", size %lu, entries %lu, stolen %lu\n",
 		info.gtt_physical_base, gttSize, info.gtt_entries, stolenSize);

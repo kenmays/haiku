@@ -608,3 +608,63 @@ Primary reference:
 
 Validation status: documentation-only research update. No driver behavior,
 build, unit test, or hardware validation changed or is claimed.
+
+
+## Gen2 implementation audit — remaining blockers
+
+The current source was re-audited in December 2026. This section records source-level findings; it does not authorize enabling Gen2 CPU drawing.
+
+### Current 8xx GTT path: address-role defect
+
+In `src/add-ons/kernel/busses/agp_gart/intel_gart.cpp`, `intel_map()` reads `INTEL_PAGE_TABLE_CONTROL` into `gtt_physical_base`, then maps that physical address as `gtt_base`. `set_gtt_entry()` writes PTEs directly through this mapping. When the register reads zero, the fallback substitutes the IGD MMIO BAR plus `i830_GTT_BASE` into the same `gtt_physical_base` field. `intel_create_aperture()` subsequently writes that field back to `PGTBL_CTL`.
+
+This conflates three different quantities:
+- physical backing address of the global GTT;
+- MMIO PTE-update alias;
+- CPU virtual mapping of the alias used by `set_gtt_entry()`.
+
+The fallback is especially unsafe: an MMIO alias is not a physical backing-table address and must not be programmed into `PGTBL_CTL` as though it were one. Direct Intel 830M/845G/855GM/865G register documentation is still needed before choosing a replacement. Do not merely split the fields and assume the 810 alias range applies to every 8xx chipset.
+
+### GTT backing and stolen-memory accounting
+
+The current `determine_gtt_stolen()` subtracts the GTT table and a 4 KiB BIOS popup reservation only for `INTEL_GROUP_83x` (830M/845G). For `INTEL_GROUP_85x` (855GM/865G), it subtracts only 4 KiB. Historical Linux platform investigation reports the 855 GTT entries at the end of stolen memory and identifies the 855 TSEG/stolen-memory ordering; this is corroboration, not Intel normative evidence. It creates a specific audit item: verify whether 855GM/865G reserve a separate GTT stolen-memory range and whether the current reserved aperture prefix incorrectly includes those bytes. Do not alter the calculation until matching chipset docs establish the layout.
+
+The current 830/845 GTT size calculation derives 64 KiB for a 64 MiB aperture and 128 KiB for a 128 MiB aperture. The 855/865 fallback geometry derives 128 KiB. Active PTE payload and allocated GTT storage are not necessarily identical; confirm the chipset's programmed table size, accessible entry count, and alignment independently.
+
+### PTE format and address width
+
+The 8xx path in `set_gtt_entry()` currently writes the physical address ORed with `GTT_ENTRY_VALID`, with no explicit 8xx cache/mapping-type policy and a 32-bit cast. Historical Intel register definitions distinguish mapping types (uncached, device-cache, cached) and describe the device-cache bit as i830-specific. This is not a sufficient normative basis for choosing a cache type. Required work:
+- obtain chipset-specific PTE bit definitions for 830M, 845G, 855GM and 865G;
+- establish the correct mapping type for system-memory pages and scratch pages;
+- reject physical addresses that cannot be represented by the chipset PTE format rather than silently truncating;
+- confirm PTE write width, ordering, and translation-cache invalidation procedure.
+
+### Stolen-memory base discovery
+
+The 8xx driver currently derives a stolen-memory *size* from the GMS field and reserves a prefix of the aperture, but does not independently validate the physical stolen-memory base against chipset registers and the platform's TSEG/TOM/TOUD layout. This matters particularly on 855/865 systems where stolen memory may be placed near the top of DRAM and where 865 address-space placement can interact with PCI allocations. Intel chipset-specific host-bridge documentation must establish the correct base and exclusion rules before any stolen-memory CPU mapping is trusted.
+
+### CPU-only rendering gate
+
+The current accelerant's CPU framebuffer validation rejects generations below 6. Keep that fail-closed gate. For Gen2, proving that the GTT can map GPU-visible pages is not enough to prove that the CPU can safely draw through the graphics aperture. Still required:
+- confirmed physical aperture BAR and exact aperture size for each chipset;
+- chipset-specific GTT backing/alias programming and valid PTEs;
+- CPU mapping cache attributes and ordering for the aperture;
+- linear scanout plane format, pitch, base-address alignment and supported dimensions;
+- no tiled/fenced interpretation in the CPU renderer;
+- page lifetime and GTT unbind/TLB invalidation on every failure and teardown path;
+- display synchronization and vblank semantics sufficient to avoid tearing during CPU updates.
+
+No GPU BLT/BCS path is permitted by the project policy. Hardware cursor, overlay, and display planes are separate work and do not satisfy the CPU framebuffer gate.
+
+### Gen2 remaining-work checklist
+
+1. **830M:** locate chipset-specific programming material for PGTBL_CTL, GTT alias range, PTE encoding, stolen-memory base, and display plane. Intel 810 PRM is adjacent-family evidence only.
+2. **845G/GL/GV:** establish whether the internal GTT alias/backing layout matches 830M; do not use Device 0 ATTBASE as an IGD GTT register. Validate the no-preallocated-stolen-memory configuration separately.
+3. **855GM/GME:** establish GTT backing/alias and stolen-memory/TSEG placement; obtain display register documentation for LVDS, pipe routing, cursor and vblank.
+4. **865G/GV:** establish the same register and memory rules independently; resolve top-of-DRAM/TOUD handling and PCI allocation interactions.
+5. **Common:** add pure geometry/PTE validation tests, failure-injection tests for map/unmap, and hardware tests on each chipset before enabling CPU drawing.
+6. **Integration:** audit accelerant device probing, BAR selection, display mode setup, linear framebuffer setup, cursor hooks, power/reset and teardown. Gen2 PCI-ID recognition is not evidence that these paths work.
+
+### Evidence boundary
+
+Intel 810 PRM material supports the concept of a PTE-update alias for that chipset family. Intel 845G and 865G datasheets identify ATTBASE as the AGP aperture translation-table base, not the IGD internal GTT alias. Intel 855GM/865G datasheets and platform design guides are useful for functional capabilities, but the direct IGD programming reference needed to settle the outstanding PGTBL_CTL/alias/PTE details has not yet been located. Linux i8xx code and mailing-list investigations remain corroboration only.

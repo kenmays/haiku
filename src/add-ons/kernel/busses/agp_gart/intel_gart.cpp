@@ -783,8 +783,16 @@ intel_map(intel_info &info)
 
 	// TODO: Review these
 	if (info.type->InFamily(INTEL_FAMILY_8xx)) {
-		info.gtt_physical_base = read32(info.registers
-			+ INTEL_PAGE_TABLE_CONTROL) & ~PAGE_TABLE_ENABLED;
+		uint32 pageTableControl = read32(info.registers
+			+ INTEL_PAGE_TABLE_CONTROL);
+		if (info.bridge.device_id == 0x3575) {
+			// The original i830 AGP implementation masks PGETBL_CTL
+			// to its 4 KiB-aligned physical base field.
+			info.gtt_physical_base = pageTableControl & 0xfffff000;
+		} else {
+			info.gtt_physical_base = pageTableControl
+				& ~PAGE_TABLE_ENABLED;
+		}
 		if (info.gtt_physical_base == 0) {
 			// The PGTBL_CTL value is the physical GTT backing address.
 			// An MMIO PTE alias is not a valid substitute for that address.

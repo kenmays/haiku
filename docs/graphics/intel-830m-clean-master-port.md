@@ -419,12 +419,13 @@ change touching intel_extreme has been exhaustively reviewed.
   explicitly selects the pipe matching the plane and, on Gen4, clears the
   corresponding tile-offset register before enabling the linear plane. This
   avoids inheriting cross-routed or tiled plane state from firmware.
-- The Gen2-Gen4 modeset path now disables both primary planes before legacy
-  port/pipe reprogramming, latches the disabled state through BASE (Gen2/3)
-  or SURFACE (Gen4), then programs both plane strides and the new framebuffer
-  base before DPMS re-enables the pipes/planes. This follows the display
-  register latch behavior documented in the i965 PRM and corroborated by the
-  field investigation cited below.
+- Gen2-Gen4 modesets now disable both primary planes before legacy port/pipe
+  reprogramming and latch the disabled state through BASE (Gen2/3) or SURFACE
+  (Gen4). For 915/945/i965-class paths, stride and framebuffer base are set
+  before DPMS re-enables the planes. The 830/845 group retains its distinct
+  plane-enabled stride workaround: it powers the pipe/plane, temporarily
+  quiesces the primary plane fetch, updates stride/base, then restores the
+  previous enable state.
 - The GART's former generic MMIO+2 MiB GTT assumption was incorrect for
   several legacy platforms. Gen3 945/G33/Pineview now use the dedicated
   GTT BAR (BAR 3); i965/i965M use the GTT window after the 512 KiB MMIO

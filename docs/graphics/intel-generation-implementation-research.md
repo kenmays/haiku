@@ -282,3 +282,67 @@ Reference: Intel 855GM/855GME GMCH Datasheet, Order Number 252615-005,
 sections 4.8.30-4.8.31 (printed pages 83-84) and 4.11 (IGD configuration
 register list):
 https://www.intel.com/content/dam/doc/datasheet/855gm-gme-chipset-graphics-memory-controller-hub-datasheet.pdf
+
+
+## 865G/865GV cursor, pipe and GTT audit
+
+Intel 82865G/82865GV GMCH Datasheet, Order Number 252514-005 (February
+2004), section 5.4.4.1, describes a cursor plane with a normally fixed
+64 x 64 size and fixed top Z-order, with legacy inversion behavior. Unlike
+the 855GM datasheet, the 865G functional description's pipe section states
+that the display consists of a single pipe. Do not carry the 855GM dual-pipe
+cursor assignment/switching model onto 865G.
+
+The same 865G datasheet section 5.4.4.2 describes the overlay engine and
+its video/graphics composition behavior. These are display-plane features,
+not proof of ordinary CPU-rendering support or a requirement to enable the
+GPU BLT engine.
+
+### Haiku cursor source audit
+
+The active branch contains:
+- `cursor.cpp`: runtime cursor entry points dispatch only for
+  `INTEL_GROUP_HAS`; all other generations return `B_NOT_SUPPORTED` or
+  no-op. The source explicitly says non-Haswell register routing, position
+  encoding, formats and retirement are not implemented.
+- `intel_cursor_registers.h`: metadata includes an
+  `INTEL_CURSOR_LAYOUT_I845_865` entry with a single pipe-A register set,
+  a separate size register and a physical-address requirement.
+- `intel_cursor_capabilities.h`: metadata describes I845/I865 stride and
+  dimensions, but it is validation metadata and is not connected to runtime
+  cursor programming.
+- `Pipes.cpp`: generic pipe configuration does not provide a legacy
+  cursor implementation.
+
+The 865G datasheet's 64 x 64 default-size description and the broader
+I845/I865 metadata accepting variable sizes are not necessarily contradictory:
+the datasheet says "with a few exceptions". However, the exact supported
+exceptions, legal size/stride encodings and register semantics must be
+verified against the Intel display-register programming reference before
+enabling variable sizes. In particular, do not treat the metadata's
+maximum-dimension validation as proof that every such size is supported by
+each 845/865 stepping.
+
+### 865G translation-table distinction
+
+The 865G datasheet explicitly defines Device 0 ATTBASE (configuration offset
+B8h) as the base of the AGP Graphics Aperture Translation Table in main
+memory. It explains GTLB caching and requires ATTBASE to be changed only
+when the GTLB is disabled. This is the AGP aperture remapping table, not the
+IGD global GTT PTE backing table or its MMIO update alias.
+
+The 865G datasheet's Device 2 configuration-register list and functional
+chapters reviewed here do not document the IGD global GTT PTE-update alias
+at MMIO + 0x10000, nor do they establish the alias extent or global-GTT PTE
+cache bits. Therefore the 855GM/865-class Linux legacy implementation
+pattern remains corroboration only. Do not derive 865G global-GTT behavior
+from ATTBASE.
+
+Primary reference:
+- Intel 82865G/82865GV GMCH Datasheet, Order Number 252514-005, February 2004,
+  sections 3.5.25-3.5.27 and 5.4.4-5.4.5:
+  https://www.mouser.com/catalog/specsheets/intel%20corporation_25251405.pdf
+
+Implementation status: research only. No 865G cursor or GTT runtime path
+was added. All non-Haswell cursor operations remain disabled; CPU-only 2D
+rendering policy remains unchanged.

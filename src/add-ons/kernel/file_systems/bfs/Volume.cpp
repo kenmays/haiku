@@ -354,15 +354,25 @@ Volume::ResizeBlockCache(off_t numBlocks)
 status_t
 Volume::ValidateBlockRun(block_run run)
 {
-	if (run.AllocationGroup() < 0
-		|| run.AllocationGroup() > (int32)AllocationGroups()
-		|| run.Start() > (1UL << AllocationGroupShift())
-		|| run.length == 0
-		|| uint32(run.Length() + run.Start())
-				> (1UL << AllocationGroupShift())) {
+	int32 group = run.AllocationGroup();
+	uint32 start = run.Start();
+	uint32 length = run.Length();
+	off_t groupStart = (off_t)group << AllocationGroupShift();
+
+	// The last allocation group can be shorter than the others. Validate
+	// against the blocks that actually belong to this group, not just the
+	// maximum allocation group size.
+	off_t blocksInGroup = group >= 0 && group < (int32)AllocationGroups()
+		? min_c((off_t)1 << AllocationGroupShift(),
+			NumBlocks() - groupStart) : 0;
+
+	if (group < 0 || group >= (int32)AllocationGroups()
+		|| groupStart >= NumBlocks()
+		|| start >= (uint64)blocksInGroup
+		|| length == 0
+		|| length > (uint64)blocksInGroup - start) {
 		Panic();
-		FATAL(("*** invalid run(%d,%d,%d)\n", (int)run.AllocationGroup(),
-			run.Start(), run.Length()));
+		FATAL(("*** invalid run(%d,%d,%d)\\n", group, start, length));
 		return B_BAD_DATA;
 	}
 	return B_OK;

@@ -92,6 +92,13 @@ programming reference.
   has not yet been built or executed.
 - This is not yet hardware-validated; verify WC behavior, screen-to-screen
   reads, display stability, and mode transitions on physical i830M systems.
+- The current Haiku app_server no longer queries or invokes the legacy
+  accelerant 2D engine hooks. The driver exports these hooks for direct
+  accelerant clients and hardware-test utilities, but enabling them in the
+  desktop drawing pipeline would require a separate app_server reimplementation.
+  Haiku removed that integration because it was dead code, could be slower
+  than software drawing, and caused double-buffering/flicker and antialiasing
+  problems. Do not silently re-enable it as part of the driver-only test path.
 - Hardware cursor remains disabled for i830 until exact A/B register blocks,
   physical-address constraints, image layout, position encoding, pipe routing,
   and latch/disable sequences are verified.

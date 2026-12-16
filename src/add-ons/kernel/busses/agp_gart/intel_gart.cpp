@@ -822,6 +822,27 @@ intel_map(intel_info &info)
 		info.gtt_physical_base = addr + (2UL << 20);
 	}
 
+	// map_aperture() passes size == 0 for this driver. Resolve the
+	// framebuffer aperture BAR before calculating the active i830 GTT
+	// entry count; otherwise the i830 validation below sees a zero-sized
+	// aperture and aborts every initialization attempt.
+	info.aperture_physical_base = info.display.u.h0.base_registers[fbIndex];
+	if ((info.display.u.h0.base_register_flags[fbIndex] & PCI_address_type)
+			== PCI_address_type_64) {
+		info.aperture_physical_base |= (uint64)
+			info.display.u.h0.base_registers[fbIndex + 1] << 32;
+		if (info.aperture_size == 0) {
+			info.aperture_size = info.display.u.h0.base_register_sizes[fbIndex]
+				| ((uint64)info.display.u.h0.base_register_sizes[fbIndex + 1] << 32);
+		}
+	} else if (info.aperture_size == 0) {
+		info.aperture_size = info.display.u.h0.base_register_sizes[fbIndex];
+	}
+	if (info.aperture_size == 0) {
+		ERROR("graphics aperture BAR has zero size\\n");
+		return B_BAD_DATA;
+	}
+
 	size_t gttSize = determine_gtt_size(info);
 	size_t stolenSize = 0;
 	status_t stolenStatus = determine_gtt_stolen(info, gttSize, stolenSize);
@@ -884,16 +905,7 @@ intel_map(intel_info &info)
 		gttMapper.Detach();
 	}
 
-	info.aperture_physical_base = info.display.u.h0.base_registers[fbIndex];
 	info.aperture_stolen_size = stolenSize;
-	if ((info.display.u.h0.base_register_flags[fbIndex] & PCI_address_type) == PCI_address_type_64) {
-		info.aperture_physical_base |= (uint64)info.display.u.h0.base_registers[fbIndex + 1] << 32;
-		if (info.aperture_size == 0) {
-			info.aperture_size = info.display.u.h0.base_register_sizes[fbIndex]
-				|= (uint64)info.display.u.h0.base_register_sizes[fbIndex + 1] << 32;
-		}
-	} else if (info.aperture_size == 0)
-		info.aperture_size = info.display.u.h0.base_register_sizes[fbIndex];
 
 	ERROR("detected %ld MB of stolen memory, aperture size %ld MB, "
 		"GTT size %ld KB\n", (stolenSize + (1023 << 10)) >> 20,

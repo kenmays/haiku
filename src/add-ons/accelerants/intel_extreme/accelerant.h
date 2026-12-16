@@ -20,12 +20,16 @@
 #include "Pipes.h"
 
 
+#define HASWELL_SPRITE_OVERLAY_MAGIC 0x48535753
+
 struct overlay {
 	overlay_buffer	buffer;
 	addr_t			buffer_base;
 	uint32			buffer_offset;
 	addr_t			state_base;
 	uint32			state_offset;
+	uint32			allocation_size;
+	uint32			haswell_magic;
 };
 
 struct overlay_frame {
@@ -106,14 +110,30 @@ extern void set_display_power_mode(uint32 mode);
 // engine.cpp
 extern void uninit_ring_buffer(ring_buffer &ringBuffer);
 extern void setup_ring_buffer(ring_buffer &ringBuffer, const char* name);
+extern void intel_wait_engine_idle(void);
 
 // modes.cpp
-extern void wait_for_vblank(void);
+extern status_t wait_for_vblank(void);
+extern status_t wait_for_pipe_vblank(pipe_index pipe);
+extern status_t intel_haswell_sprite_retire(void);
+extern status_t intel_haswell_sprite_retire_pipe(haswell_overlay_token token,
+	pipe_index pipe);
+extern status_t intel_haswell_sprite_hide(void);
+extern status_t intel_haswell_sprite_configure(const overlay_buffer* buffer,
+	const overlay_window* window, const overlay_view* view);
+extern status_t intel_haswell_acquire_display_power_well(void);
+extern status_t intel_haswell_release_display_power_well(void);
+extern status_t intel_haswell_cursor_retire(void);
+extern status_t intel_haswell_cursor_restore(void);
 extern void set_frame_buffer_base(void);
 extern status_t create_mode_list(void);
 
 // memory.cpp
 extern void intel_free_memory(addr_t base);
-extern status_t intel_allocate_memory(size_t size, uint32 flags, addr_t &base);
+extern status_t intel_free_memory_checked(addr_t base);
+extern status_t intel_pin_display_allocation(addr_t base);
+extern status_t intel_unpin_display_allocation(addr_t base);
+extern status_t intel_allocate_memory(size_t size, uint32 flags, addr_t &base,
+	uint32 alignment = 0);
 
 #endif	/* INTEL_EXTREME_ACCELERANT_H */

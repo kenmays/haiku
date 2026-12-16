@@ -455,11 +455,25 @@ assign_pipes()
 		pipe_index preference = gInfo->ports[i]->PipePreference();
 		if (preference != INTEL_PIPE_ANY) {
 			int index = (int)preference - 1;
+			if (index < 0 || (uint32)index >= gInfo->pipe_count
+				|| gInfo->pipes[index] == NULL
+				|| gInfo->pipes[index]->Index() != preference) {
+				ERROR("%s: Invalid preferred pipe %d for port %s\n", __func__,
+					(int)preference, gInfo->ports[i]->PortName());
+				return B_BAD_DATA;
+			}
+
 			if (assigned[index]) {
 				TRACE("Pipe %d is already assigned, it will drive multiple "
 					"displays\n", index);
 			}
-			gInfo->ports[i]->SetPipe(gInfo->pipes[index]);
+
+			status_t status = gInfo->ports[i]->SetPipe(gInfo->pipes[index]);
+			if (status != B_OK) {
+				ERROR("%s: Failed to assign preferred pipe %d to port %s\n",
+					__func__, index, gInfo->ports[i]->PortName());
+				return status;
+			}
 			assigned[index] = true;
 			continue;
 		}
@@ -474,10 +488,21 @@ assign_pipes()
 			if (current >= gInfo->pipe_count) {
 				ERROR("%s: No pipes left to assign to port %s!\n", __func__,
 					gInfo->ports[i]->PortName());
-				continue;
+				return B_BUSY;
 			}
 
-			gInfo->ports[i]->SetPipe(gInfo->pipes[current]);
+			if (gInfo->pipes[current] == NULL) {
+				ERROR("%s: Pipe %u is unavailable for port %s\n", __func__,
+					current, gInfo->ports[i]->PortName());
+				return B_NO_MEMORY;
+			}
+
+			status_t status = gInfo->ports[i]->SetPipe(gInfo->pipes[current]);
+			if (status != B_OK) {
+				ERROR("%s: Failed to assign pipe %u to port %s\n", __func__,
+					current, gInfo->ports[i]->PortName());
+				return status;
+			}
 			assigned[current] = true;
 		}
 	}
@@ -490,6 +515,12 @@ static void
 disable_fences()
 {
 	if (gInfo->shared_info->device_type.Generation() >= 6) {
+		// Gen6+ fence entries are 64-bit. This code currently writes zero
+		// only to the low dword at each entry base. Do not treat that as a
+		// fully validated fence reset until the exact Haswell/Gen6 PRM field
+		// semantics and MMIO access-width requirements have been checked.
+		// The CPU renderer remains dependent on this initialization path, so
+		// any uncertainty here must keep the framebuffer validation fail-closed.
 		int numFences = 16;
 		if (gInfo->shared_info->device_type.Generation() >= 7
 			&& !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
@@ -533,12 +564,20 @@ intel_init_accelerant(int device)
 		ERROR("Warning: zero active displays were found!\n");
 
 	status = assign_pipes();
-
-	if (status != B_OK)
-		ERROR("Warning: error while assigning pipes!\n");
+	if (status != B_OK) {
+		ERROR("Failed to assign display pipes: %" B_PRId32 "\n", status);
+		uninit_lock(&info.accelerant_lock);
+		uninit_lock(&info.engine_lock);
+		uninit_ring_buffer(info.primary_ring_buffer);
+		uninit_common();
+		return status;
+	}
 
 	status = create_mode_list();
 	if (status != B_OK) {
+		uninit_lock(&info.accelerant_lock);
+		uninit_lock(&info.engine_lock);
+		uninit_ring_buffer(info.primary_ring_buffer);
 		uninit_common();
 		return status;
 	}
@@ -619,6 +658,70 @@ intel_uninit_accelerant(void)
 
 	if (!gInfo->is_clone) {
 		intel_shared_info &info = *gInfo->shared_info;
+		if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
+			// Keep the RAII lock object in a narrower scope than lock teardown.
+			// uninit_lock() below destroys the lock; its Autolock must already
+			// have released it before that point.
+			{
+				Autolock locker(info.accelerant_lock);
+				if (!locker.IsLocked()) {
+					// With no serialization, hardware cursor state is unknown.
+					// Preserve that uncertainty for kernel device teardown.
+					info.haswell_cursor_retirement_pending = true;
+					ERROR("%s: unable to acquire accelerant lock for Haswell "
+						"plane retirement; display allocations remain pinned\n",
+						__func__);
+				} else {
+					status_t cursorStatus = intel_haswell_cursor_retire();
+					if (cursorStatus != B_OK) {
+						ERROR("%s: Haswell cursor teardown could not confirm "
+							"disable (%" B_PRId32 ")\n", __func__, cursorStatus);
+					}
+					status_t spriteStatus = intel_haswell_sprite_retire();
+					if (spriteStatus != B_OK) {
+						// Do not release a possibly scanned-out sprite allocation.
+						// The retirement path leaves it pinned on uncertain completion.
+						ERROR("%s: Haswell sprite teardown left pinned state (%"
+							B_PRId32 ")\n", __func__, spriteStatus);
+					}
+				}
+			}
+		}
+
+		// Serialize teardown against engine users. Haswell raster work is
+		// synchronous CPU memory access; older generations flush their command
+		// ring through intel_wait_engine_idle_status().
+		if (acquire_lock(&info.engine_lock) == B_OK) {
+			status_t idleStatus = intel_wait_engine_idle_status();
+			if (idleStatus != B_OK) {
+				// A failed idle check is not permission to recycle GPU-visible
+				// storage. The kernel allocation registry retains memory whose use
+				// cannot be established safely.
+				ERROR("%s: engine did not reach confirmed idle (%" B_PRId32
+					"); GPU-visible storage must remain pinned\n",
+					__func__, idleStatus);
+			}
+			release_lock(&info.engine_lock);
+		} else {
+			ERROR("%s: unable to acquire engine lock for teardown; "
+				"GPU-visible storage must remain pinned\n", __func__);
+		}
+
+		// Free the primary accelerant's 3D context while the shared engine
+		// lock is still alive. The Haswell kernel free ioctl acquires this
+		// lock itself, so do not call it while holding the lock above.
+		// If retirement cannot be confirmed, intentionally abandon the
+		// allocation rather than retrying after the lock/shared area is gone.
+		if (gInfo->context_base != 0) {
+			status_t freeStatus
+				= intel_free_memory_checked(gInfo->context_base);
+			if (freeStatus != B_OK) {
+				ERROR("%s: context allocation retained after failed retirement "
+					"(%" B_PRId32 ")\n", __func__, freeStatus);
+			}
+			gInfo->context_base = 0;
+		}
+
 		uninit_lock(&info.accelerant_lock);
 		uninit_lock(&info.engine_lock);
 		uninit_ring_buffer(info.primary_ring_buffer);

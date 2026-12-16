@@ -253,27 +253,62 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 {
 	unsigned int i, j;
 
-	edid->cta_block.tag = raw->tag;
-	edid->cta_block.revision = raw->revision;
-	edid->cta_block.num_native_detailed = raw->num_native_detailed;
-	edid->cta_block.ycbcr422_supported = raw->ycbcr422;
-	edid->cta_block.ycbcr444_supported = raw->ycbcr444;
-	edid->cta_block.audio_supported = raw->audio;
-	edid->cta_block.underscan = raw->underscan;
-	edid->cta_block.num_data_blocks = 0;
+	// CTA offset 0 means no detailed timing section; its data-block
+	// collection still extends to the checksum byte. Values 1..3 and
+	// values beyond the checksum byte make the extension malformed.
+	if (raw->offset != 0 && (raw->offset < 4 || raw->offset > 127))
+		return;
+	uint32 dataBlockEnd = raw->offset == 0 ? 127 : raw->offset;
 
-	for (i = 4; i < raw->offset;) {
+	if (edid->cta_block.tag == 0)
+		edid->cta_block.tag = raw->tag;
+	if (raw->revision > edid->cta_block.revision)
+		edid->cta_block.revision = raw->revision;
+	if (raw->num_native_detailed > 255
+		- edid->cta_block.num_native_detailed) {
+		edid->cta_block.num_native_detailed = 255;
+	} else {
+		edid->cta_block.num_native_detailed += raw->num_native_detailed;
+	}
+	edid->cta_block.ycbcr422_supported |= raw->ycbcr422;
+	edid->cta_block.ycbcr444_supported |= raw->ycbcr444;
+	edid->cta_block.audio_supported |= raw->audio;
+	edid->cta_block.underscan |= raw->underscan;
+
+	for (i = 4; i < dataBlockEnd;) {
+		// A zero tag marks padding/end of the CTA data-block collection.
+		if (((const uint8*)raw)[i] == 0)
+			break;
 		cta_data_block* block = (cta_data_block*)&((uint8*)raw)[i];
+		uint32 blockSize = (uint32)block->length + 1;
+		if (blockSize > dataBlockEnd - i)
+			break;
+		if (edid->cta_block.num_data_blocks
+			>= sizeof(edid->cta_block.data_blocks)
+				/ sizeof(edid->cta_block.data_blocks[0])) {
+			break;
+		}
 		memcpy(&edid->cta_block.data_blocks[edid->cta_block.num_data_blocks++],
-			block, block->length + 1);
-		i += block->length + 1;
+			block, blockSize);
+		i += blockSize;
 	}
 
-	for (i = raw->offset, j = 0; i + sizeof(edid1_detailed_timing_raw) - 1 < 128;
-		i += sizeof(edid1_detailed_timing_raw), j++) {
+	j = edid->cta_block.num_detailed_timings;
+	if (raw->offset == 0)
+		return;
+
+	for (i = raw->offset;
+		j < sizeof(edid->cta_block.detailed_timing)
+			/ sizeof(edid->cta_block.detailed_timing[0])
+		&& i + sizeof(edid1_detailed_timing_raw) <= 127;
+		i += sizeof(edid1_detailed_timing_raw)) {
 		const edid1_detailed_timing_raw* timing =
 			(const edid1_detailed_timing_raw*)&((uint8*)raw)[i];
+		if (timing->pixel_clock == 0)
+			continue;
 		decode_detailed_timing(&edid->cta_block.detailed_timing[j], timing);
+		j++;
+		edid->cta_block.num_detailed_timings = j;
 	}
 }
 
@@ -281,9 +316,15 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 static void
 decode_displayid_block(edid1_info *edid, const displayid_raw *raw)
 {
+	// Bytes 5..126 are available for DisplayID payload data; byte 127 is
+	// the extension checksum. Reject lengths that cross that boundary.
+	if (raw->length > 122)
+		return;
+
 	edid->displayid_block.tag = raw->tag;
 	edid->displayid_block.version = raw->version;
 	edid->displayid_block.extension_count = raw->extension_count;
+	edid->displayid_block.payload_length = raw->length;
 }
 
 
@@ -292,7 +333,8 @@ decode_displayid_block(edid1_info *edid, const displayid_raw *raw)
 
 //!	Main function to decode edid data
 void
-edid_decode(edid1_info *edid, const edid1_raw *raw)
+edid_decode_extended(edid1_info *edid, const edid1_raw *raw,
+	uint32 extensionCount)
 {
 	int i;
 	memset(edid, 0, sizeof(edid1_info));
@@ -312,18 +354,41 @@ edid_decode(edid1_info *edid, const edid1_raw *raw)
 
 	edid->num_sections = raw->num_sections;
 
-	for (i = 1; i < 1 + edid->num_sections; i++) {
-		cta_raw* cta = (cta_raw*)&raw[i];
-		switch (cta->tag) {
-			case 0x2:
-				decode_cta_block(edid, cta);
+	// ddc2_read_edid1() supplies a bounded contiguous array. Keep this
+	// decoder independently bounded as it is also called by other drivers.
+	if (extensionCount > raw[0].num_sections)
+		extensionCount = raw[0].num_sections;
+	if (extensionCount > EDID1_MAX_EXTENSION_BLOCKS)
+		extensionCount = EDID1_MAX_EXTENSION_BLOCKS;
+
+	bool haveDisplayID = false;
+	for (i = 1; i <= (int)extensionCount; i++) {
+		const uint8* extension = (const uint8*)&raw[i];
+		switch (extension[0]) {
+			case 0x02:
+				decode_cta_block(edid, (const cta_raw*)extension);
 				break;
 			case 0x70:
-				decode_displayid_block(edid, (displayid_raw*)&raw[i]);
+				if (!haveDisplayID) {
+					decode_displayid_block(edid,
+						(const displayid_raw*)extension);
+					haveDisplayID = true;
+				}
 				break;
 			default:
-				//printf("edid_decode unknown tag 0x%x\n", cta->tag);
 				break;
 		}
 	}
+}
+
+
+/*
+ * Compatibility entry point for callers that only provide the 128-byte
+ * base EDID block. Extension parsing requires an explicitly sized block
+ * array and is therefore performed only by edid_decode_extended().
+ */
+void
+edid_decode(edid1_info *edid, const edid1_raw *raw)
+{
+	edid_decode_extended(edid, raw, 0);
 }

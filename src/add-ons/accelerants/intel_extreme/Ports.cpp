@@ -22,6 +22,7 @@
 #include "accelerant.h"
 #include "accelerant_protos.h"
 #include "intel_extreme.h"
+#include "haswell_ddi_validation.h"
 
 #include "FlexibleDisplayInterface.h"
 #include "PanelFitter.h"
@@ -228,21 +229,18 @@ Port::GetEDID(edid1_info* edid, bool forceRead)
 		TRACE("%s: trying to read EDID\n", PortName());
 
 		i2c_bus bus;
-		if (SetupI2c(&bus) != B_OK)
-			return fEDIDState;
-
-		fEDIDState = ddc2_read_edid1(&bus, &fEDIDInfo, NULL, NULL);
-
-		if (fEDIDState == B_OK) {
-			TRACE("%s: found EDID information!\n", PortName());
-			edid_dump(&fEDIDInfo);
-		} else if (SetupI2cFallback(&bus) == B_OK) {
+		fEDIDState = SetupI2c(&bus);
+		if (fEDIDState == B_OK)
 			fEDIDState = ddc2_read_edid1(&bus, &fEDIDInfo, NULL, NULL);
 
-			if (fEDIDState == B_OK) {
-				TRACE("%s: found EDID information!\n", PortName());
-				edid_dump(&fEDIDInfo);
-			}
+		// Some hybrid HDMI/DP ports expose AUX first and a GPIO DDC
+		// fallback. Try the fallback after either setup or transfer failure.
+		if (fEDIDState != B_OK && SetupI2cFallback(&bus) == B_OK)
+			fEDIDState = ddc2_read_edid1(&bus, &fEDIDInfo, NULL, NULL);
+
+		if (fEDIDState == B_OK) {
+			TRACE("%s: found EDID/E-EDID information!\n", PortName());
+			edid_dump(&fEDIDInfo);
 		}
 	}
 
@@ -325,9 +323,34 @@ Port::PipePreference()
 	}
 
 	if (gInfo->shared_info->device_type.HasDDI()) {
-		// scan all our pipes to find the one connected to the current port
+		// Haswell's eDP transcoder is shared by pipes A/B/C. Its input
+		// selection is not the DDI port-select field used by A/B/C.
+		if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+			&& PortIndex() == INTEL_PORT_A) {
+			uint32 edpState = read32(PIPE_DDI_FUNC_CTL_EDP);
+			if ((edpState & PIPE_DDI_FUNC_CTL_ENABLE) != 0) {
+				switch (edpState & PIPE_DDI_EDP_INPUT_MASK) {
+					case PIPE_DDI_EDP_INPUT_A_ON:
+					case PIPE_DDI_EDP_INPUT_A_ONOFF:
+						return INTEL_PIPE_A;
+					case PIPE_DDI_EDP_INPUT_B_ONOFF:
+						return INTEL_PIPE_B;
+					case PIPE_DDI_EDP_INPUT_C_ONOFF:
+						return INTEL_PIPE_C;
+					default:
+						ERROR("%s: Unknown Haswell eDP input selection 0x%" B_PRIx32 "\n",
+							__func__, edpState & PIPE_DDI_EDP_INPUT_MASK);
+						return INTEL_PIPE_ANY;
+				}
+			}
+		}
+
+		// EDP ignores the normal DDI port-select field, so never inspect
+		// its function-control register while finding a B/C/D/E route.
 		uint32 pipeState = 0;
-		for (uint32 pipeCnt = 0; pipeCnt < 4; pipeCnt++) {
+		uint32 pipeLimit = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+			? 3 : 4;
+		for (uint32 pipeCnt = 0; pipeCnt < pipeLimit; pipeCnt++) {
 			switch (pipeCnt) {
 				case 0:
 					pipeState = read32(PIPE_DDI_FUNC_CTL_A);
@@ -615,6 +638,11 @@ status_t
 Port::_DpAuxSendReceive(uint32 slaveAddress,
 	const uint8 *writeBuffer, size_t writeLength, uint8 *readBuffer, size_t readLength)
 {
+	if (slaveAddress > 0x7f || (writeLength > 0 && writeBuffer == NULL)
+		|| (readLength > 0 && readBuffer == NULL)) {
+		return B_BAD_VALUE;
+	}
+
 	size_t transferLength = 16;
 
 	dp_aux_msg message;
@@ -624,97 +652,134 @@ Port::_DpAuxSendReceive(uint32 slaveAddress,
 		message.address = slaveAddress;
 		message.buffer = NULL;
 		message.request = DP_AUX_I2C_WRITE;
+		if (writeLength > 0 || readLength > 0)
+			message.request |= DP_AUX_I2C_MOT;
 		message.size = 0;
-		ssize_t result = _DpAuxTransfer(&message);
-		if (result < 0)
-			return result;
+
+		bool acknowledged = false;
+		for (int attempt = 0; attempt < 7; attempt++) {
+			ssize_t result = _DpAuxTransfer(&message);
+			if (result < 0)
+				return result;
+
+			switch (message.reply & DP_AUX_I2C_REPLY_MASK) {
+				case DP_AUX_I2C_REPLY_ACK:
+					acknowledged = true;
+					break;
+				case DP_AUX_I2C_REPLY_NACK:
+					return B_IO_ERROR;
+				case DP_AUX_I2C_REPLY_DEFER:
+					snooze(400);
+					continue;
+				default:
+					return B_ERROR;
+			}
+			break;
+		}
+		if (!acknowledged)
+			return B_BUSY;
 
 		for (size_t i = 0; i < writeLength;) {
 			message.buffer = (void*)(writeBuffer + i);
 			message.size = min_c(transferLength, writeLength - i);
-			// Middle-Of-Transmission on final transaction
-			if (writeLength - i > transferLength)
+			// Preserve the I2C transaction across a following read phase.
+			if (writeLength - i > transferLength || readLength > 0)
 				message.request |= DP_AUX_I2C_MOT;
 			else
 				message.request &= ~DP_AUX_I2C_MOT;
 
+			acknowledged = false;
+			ssize_t transferred = 0;
 			for (int attempt = 0; attempt < 7; attempt++) {
-				ssize_t result = _DpAuxTransfer(&message);
-				if (result < 0) {
-					ERROR("%s: aux_ch transaction failed!\n", __func__);
-					return result;
-				}
+				transferred = _DpAuxTransfer(&message);
+				if (transferred < 0)
+					return transferred;
 
 				switch (message.reply & DP_AUX_I2C_REPLY_MASK) {
 					case DP_AUX_I2C_REPLY_ACK:
-						goto nextWrite;
+						acknowledged = true;
+						break;
 					case DP_AUX_I2C_REPLY_NACK:
-						TRACE("%s: aux i2c nack\n", __func__);
 						return B_IO_ERROR;
 					case DP_AUX_I2C_REPLY_DEFER:
-						TRACE("%s: aux i2c defer\n", __func__);
 						snooze(400);
-						break;
+						continue;
 					default:
-						TRACE("%s: aux invalid I2C reply: 0x%02x\n",
-							__func__, message.reply);
 						return B_ERROR;
 				}
+				break;
 			}
-nextWrite:
-			if (result < 0)
-				return result;
-			i += message.size;
+			if (!acknowledged)
+				return B_BUSY;
+			if (transferred <= 0 || transferred > message.size)
+				return B_IO_ERROR;
+			i += transferred;
 		}
 	}
-
 
 	if (readBuffer != NULL) {
 		message.address = slaveAddress;
 		message.buffer = NULL;
-		message.request = DP_AUX_I2C_READ;
+		message.request = DP_AUX_I2C_READ | DP_AUX_I2C_MOT;
 		message.size = 0;
-		ssize_t result = _DpAuxTransfer(&message);
-		if (result < 0)
-			return result;
+
+		bool acknowledged = false;
+		for (int attempt = 0; attempt < 7; attempt++) {
+			ssize_t result = _DpAuxTransfer(&message);
+			if (result < 0)
+				return result;
+
+			switch (message.reply & DP_AUX_I2C_REPLY_MASK) {
+				case DP_AUX_I2C_REPLY_ACK:
+					acknowledged = true;
+					break;
+				case DP_AUX_I2C_REPLY_NACK:
+					return B_IO_ERROR;
+				case DP_AUX_I2C_REPLY_DEFER:
+					snooze(400);
+					continue;
+				default:
+					return B_ERROR;
+			}
+			break;
+		}
+		if (!acknowledged)
+			return B_BUSY;
 
 		for (size_t i = 0; i < readLength;) {
 			message.buffer = readBuffer + i;
 			message.size = min_c(transferLength, readLength - i);
-			// Middle-Of-Transmission on final transaction
 			if (readLength - i > transferLength)
 				message.request |= DP_AUX_I2C_MOT;
 			else
 				message.request &= ~DP_AUX_I2C_MOT;
 
+			acknowledged = false;
+			ssize_t transferred = 0;
 			for (int attempt = 0; attempt < 7; attempt++) {
-				result = _DpAuxTransfer(&message);
-				if (result < 0) {
-					ERROR("%s: aux_ch transaction failed!\n", __func__);
-					return result;
-				}
+				transferred = _DpAuxTransfer(&message);
+				if (transferred < 0)
+					return transferred;
 
 				switch (message.reply & DP_AUX_I2C_REPLY_MASK) {
 					case DP_AUX_I2C_REPLY_ACK:
-						goto nextRead;
+						acknowledged = true;
+						break;
 					case DP_AUX_I2C_REPLY_NACK:
-						TRACE("%s: aux i2c nack\n", __func__);
 						return B_IO_ERROR;
 					case DP_AUX_I2C_REPLY_DEFER:
-						TRACE("%s: aux i2c defer\n", __func__);
 						snooze(400);
-						break;
+						continue;
 					default:
-						TRACE("%s: aux invalid I2C reply: 0x%02x\n",
-							__func__, message.reply);
 						return B_ERROR;
 				}
+				break;
 			}
-nextRead:
-			if (result < 0)
-				return result;
-			if (result == 0)
-				i += message.size;
+			if (!acknowledged)
+				return B_BUSY;
+			if (transferred <= 0 || transferred > message.size)
+				return B_IO_ERROR;
+			i += transferred;
 		}
 	}
 
@@ -778,17 +843,16 @@ Port::_DpAuxTransfer(dp_aux_msg* message)
 			case DP_AUX_NATIVE_WRITE:
 			case DP_AUX_I2C_WRITE:
 			case DP_AUX_I2C_WRITE_STATUS_UPDATE:
-				receiveSize = 2;
+				// AUX write replies contain only the reply code byte. The
+				// byte-count field is present on read replies, not writes.
+				receiveSize = 1;
 				if (message->buffer != NULL)
 					memcpy(transmitBuffer + 4, message->buffer, message->size);
 				result = _DpAuxTransfer(transmitBuffer,
 					transmitSize, receiveBuffer, receiveSize);
 				if (result > 0) {
 					message->reply = receiveBuffer[0] >> 4;
-					if (result > 1)
-						result = min_c(receiveBuffer[1], message->size);
-					else
-						result = message->size;
+					result = message->size;
 				}
 				break;
 			case DP_AUX_NATIVE_READ:
@@ -799,6 +863,12 @@ Port::_DpAuxTransfer(dp_aux_msg* message)
 				if (result > 0) {
 					message->reply = receiveBuffer[0] >> 4;
 					result--;
+					// Native DPCD reads are fixed-length register transfers.
+					// A short ACK must not be treated as a valid capability
+					// block with uninitialized trailing bytes.
+					if ((message->request & ~DP_AUX_I2C_MOT)
+						== DP_AUX_NATIVE_READ && result != message->size)
+						return B_IO_ERROR;
 					if (message->buffer != NULL)
 						memcpy(message->buffer, receiveBuffer + 1, result);
 				}
@@ -832,6 +902,46 @@ Port::_DpAuxTransfer(dp_aux_msg* message)
 
 	ERROR("%s: IO Error. %" B_PRIu8 " attempts\n", __func__, retry);
 	return B_IO_ERROR;
+}
+
+
+status_t
+Port::_ReadDpcd(uint32 address, uint8* buffer, size_t length)
+{
+	if (buffer == NULL || length == 0 || length > 16
+		|| address > 0xfffff || length - 1 > 0xfffff - address)
+		return B_BAD_VALUE;
+
+	dp_aux_msg message;
+	memset(&message, 0, sizeof(message));
+	message.address = address;
+	message.buffer = buffer;
+	message.request = DP_AUX_NATIVE_READ;
+	message.size = length;
+
+	ssize_t result = _DpAuxTransfer(&message);
+	if (result < B_OK)
+		return (status_t)result;
+	return B_OK;
+}
+
+status_t
+Port::_WriteDpcd(uint32 address, const uint8* buffer, size_t length)
+{
+	if (buffer == NULL || length == 0 || length > 16
+		|| address > 0xfffff || length - 1 > 0xfffff - address)
+		return B_BAD_VALUE;
+
+	dp_aux_msg message;
+	memset(&message, 0, sizeof(message));
+	message.address = address;
+	message.buffer = (void*)buffer;
+	message.request = DP_AUX_NATIVE_WRITE;
+	message.size = length;
+
+	// _DpAuxTransfer() handles native DEFER with bounded retries and
+	// returns an error for NACK, timeout, or a failed AUX transaction.
+	return (status_t)_DpAuxTransfer(&message);
 }
 
 
@@ -2255,33 +2365,280 @@ DigitalDisplayInterface::Power(bool enabled)
 }
 
 
+static addr_t
+haswell_port_clock_register(port_index port)
+{
+	switch (port) {
+		case INTEL_PORT_A:
+			return PORT_CLK_SEL_A;
+		case INTEL_PORT_B:
+			return PORT_CLK_SEL_B;
+		case INTEL_PORT_C:
+			return PORT_CLK_SEL_C;
+		case INTEL_PORT_D:
+			return PORT_CLK_SEL_D;
+		case INTEL_PORT_E:
+			return PORT_CLK_SEL_E;
+		default:
+			return 0;
+	}
+}
+
+
+static bool
+haswell_port_link_clock_khz(port_index port, uint32* _linkClockKHz)
+{
+	addr_t registerAddress = haswell_port_clock_register(port);
+	if (registerAddress == 0 || _linkClockKHz == NULL)
+		return false;
+
+	uint32 selection = read32(registerAddress);
+	return haswell_ddi_link_clock_khz(selection, read32(LCPLL_CTL),
+		read32(INTEL_SPLL_CTL), read32(INTEL_WRPLL_CTL_1_DPLL2),
+		read32(INTEL_WRPLL_CTL_2_DPLL3), _linkClockKHz);
+}
+
+
+
+static status_t
+haswell_prepare_ddi_translations(port_index port)
+{
+	const haswell_ddi_translation* entries = NULL;
+	size_t count = 0;
+	if (!haswell_ddi_get_translation_table((uint32)port, &entries, &count)
+		|| entries == NULL || count != 9)
+		return B_NOT_SUPPORTED;
+
+	addr_t bufferRegister = 0;
+	switch (port) {
+		case INTEL_PORT_A: bufferRegister = DDI_BUF_CTL_A; break;
+		case INTEL_PORT_B: bufferRegister = DDI_BUF_CTL_B; break;
+		case INTEL_PORT_C: bufferRegister = DDI_BUF_CTL_C; break;
+		case INTEL_PORT_D: bufferRegister = DDI_BUF_CTL_D; break;
+		case INTEL_PORT_E: bufferRegister = DDI_BUF_CTL_E; break;
+		default: return B_NOT_SUPPORTED;
+	}
+
+	// Never rewrite PHY translation registers under an enabled DDI buffer.
+	// If firmware left the buffer active, require its table to match the
+	// Haswell DP/eDP or FDI table before adopting the port.
+	bool bufferEnabled = (read32(bufferRegister) & DDI_BUF_CTL_ENABLE) != 0;
+	for (uint32 i = 0; i < count; i++) {
+		uint32 lowOffset, highOffset;
+		if (!haswell_ddi_translation_register_offset((uint32)port, i,
+				false, &lowOffset)
+			|| !haswell_ddi_translation_register_offset((uint32)port, i,
+					true, &highOffset))
+			return B_BAD_DATA;
+
+		addr_t lowRegister = lowOffset | REGS_NORTH_PIPE_AND_PORT;
+		addr_t highRegister = highOffset | REGS_NORTH_PIPE_AND_PORT;
+		if (bufferEnabled) {
+			if (read32(lowRegister) != entries[i].low
+				|| read32(highRegister) != entries[i].high) {
+				ERROR("%s: active Haswell DDI %d translation entry %"
+					B_PRIu32 " differs from required table\n",
+					__func__, port, i);
+				return B_NOT_SUPPORTED;
+			}
+		} else {
+			write32(lowRegister, entries[i].low);
+			write32(highRegister, entries[i].high);
+			if (read32(lowRegister) != entries[i].low
+				|| read32(highRegister) != entries[i].high) {
+				ERROR("%s: Haswell DDI %d translation readback failed "
+					"at entry %" B_PRIu32 "\n", __func__, port, i);
+				return B_ERROR;
+			}
+		}
+	}
+	return B_OK;
+}
+
+static bool
+haswell_port_clock_is_ready(port_index port)
+{
+	uint32 linkClockKHz;
+	return haswell_port_link_clock_khz(port, &linkClockKHz);
+}
+
+
 status_t
 DigitalDisplayInterface::SetPipe(Pipe* pipe)
 {
 	CALLED();
 
-	if (pipe == NULL) {
-		ERROR("%s: Invalid pipe provided!\n", __PRETTY_FUNCTION__);
-		return B_ERROR;
-	}
+	if (pipe == NULL)
+		return B_BAD_VALUE;
 
-	// TODO: UnAssignPipe?  This likely needs reworked a little
 	if (fPipe != NULL) {
-		ERROR("%s: Can't reassign display pipe (yet)\n", __PRETTY_FUNCTION__);
-		return B_ERROR;
+		if (fPipe == pipe)
+			return B_OK;
+		ERROR("%s: Cannot reassign an already-owned DDI pipe\n", __PRETTY_FUNCTION__);
+		return B_BUSY;
 	}
 
-	// all DDI ports pipe selections works differently than on the old port types (indirect).
-	// fixme: implement..
-	TRACE("%s: Assuming pipe %d is assigned by BIOS to port %d (fixme)\n", __PRETTY_FUNCTION__,
-		pipe->Index(), PortIndex());
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		// Haswell has three fixed pipe/transcoder pairs (A/A, B/B, C/C)
+		// plus a shared eDP transcoder which can take any one pipe.
+		// Transcoders A/B/C can each select DDI B/C/D/E.
+		addr_t functionRegister = 0;
+		uint32 routeMask = PIPE_DDI_SELECT_MASK;
+		uint32 routeValue = 0;
+		bool edp = PortIndex() == INTEL_PORT_A;
+
+		uint32 pipeOffset;
+		switch (pipe->Index()) {
+			case INTEL_PIPE_A:
+				pipeOffset = 0;
+				break;
+			case INTEL_PIPE_B:
+				pipeOffset = 0x1000;
+				break;
+			case INTEL_PIPE_C:
+				pipeOffset = 0x2000;
+				break;
+			default:
+				ERROR("%s: Haswell DDI cannot route pipe %d\n", __func__,
+					pipe->Index());
+				return B_NOT_SUPPORTED;
+		}
+
+		if (!haswell_port_clock_is_ready(PortIndex())) {
+			ERROR("%s: Haswell DDI %d has no enabled port clock source\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
+
+		status_t translationStatus = haswell_prepare_ddi_translations(PortIndex());
+		if (translationStatus != B_OK)
+			return translationStatus;
+
+		if (edp) {
+			functionRegister = PIPE_DDI_FUNC_CTL_EDP;
+			routeMask = PIPE_DDI_EDP_INPUT_MASK;
+			switch (pipe->Index()) {
+				case INTEL_PIPE_A:
+					routeValue = PIPE_DDI_EDP_INPUT_A_ONOFF;
+					break;
+				case INTEL_PIPE_B:
+					routeValue = PIPE_DDI_EDP_INPUT_B_ONOFF;
+					break;
+				case INTEL_PIPE_C:
+					routeValue = PIPE_DDI_EDP_INPUT_C_ONOFF;
+					break;
+			}
+		} else {
+			functionRegister = PIPE_DDI_FUNC_CTL_A + pipeOffset;
+			switch (PortIndex()) {
+				case INTEL_PORT_B:
+					routeValue = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_B);
+					break;
+				case INTEL_PORT_C:
+					routeValue = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_C);
+					break;
+				case INTEL_PORT_D:
+					routeValue = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_D);
+					break;
+				case INTEL_PORT_E:
+					routeValue = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_E);
+					break;
+				default:
+					ERROR("%s: Haswell DDI port %d has no supported transcoder route\n",
+						__func__, PortIndex());
+					return B_NOT_SUPPORTED;
+			}
+		}
+
+		uint32 function = read32(functionRegister);
+		bool routeMatches = (function & routeMask) == routeValue;
+		// Both A_ON and A_ONOFF select Pipe A for the eDP transcoder.
+		if (edp && pipe->Index() == INTEL_PIPE_A
+			&& (function & routeMask) == PIPE_DDI_EDP_INPUT_A_ON)
+			routeMatches = true;
+		if (!edp) {
+			// MST is not implemented by this accelerant. Refuse an ambiguous
+			// multi-transcoder assignment to one DDI port.
+			for (uint32 otherOffset = 0; otherOffset <= 0x2000;
+					otherOffset += 0x1000) {
+				addr_t otherRegister = PIPE_DDI_FUNC_CTL_A + otherOffset;
+				if (otherRegister == functionRegister)
+					continue;
+				uint32 other = read32(otherRegister);
+				if ((other & PIPE_DDI_FUNC_CTL_ENABLE) != 0
+					&& (other & routeMask) == routeValue) {
+					ERROR("%s: DDI %d is already active on another transcoder\n",
+						__func__, PortIndex());
+					return B_BUSY;
+				}
+			}
+		}
+		if ((function & PIPE_DDI_FUNC_CTL_ENABLE) != 0 && !routeMatches) {
+				ERROR("%s: DDI %d is active on a different transcoder route\n",
+					__func__, PortIndex());
+				return B_BUSY;
+		}
+
+		if (!routeMatches) {
+			if (pipe->IsEnabled()) {
+				ERROR("%s: Refusing to reroute enabled pipe %d\n", __func__,
+					pipe->Index());
+				return B_BUSY;
+			}
+
+			write32(functionRegister, (function & ~routeMask) | routeValue);
+			uint32 readback = read32(functionRegister);
+			if ((readback & routeMask) != routeValue) {
+				ERROR("%s: DDI route readback failed (register 0x%" B_PRIxADDR
+					", value 0x%" B_PRIx32 ")\n", __func__, functionRegister,
+					readback);
+				return B_ERROR;
+			}
+		}
+
+		// The transcoder clock must select the same DDI port clock. Haswell
+		// eDP is a special always-on path and has no programmable A/B/C
+		// TRANS_CLK_SEL route.
+		if (!edp) {
+			addr_t transcoderClockRegister;
+			switch (pipe->Index()) {
+				case INTEL_PIPE_A:
+					transcoderClockRegister = TRANS_CLK_SEL_A;
+					break;
+				case INTEL_PIPE_B:
+					transcoderClockRegister = TRANS_CLK_SEL_B;
+					break;
+				case INTEL_PIPE_C:
+					transcoderClockRegister = TRANS_CLK_SEL_C;
+					break;
+				default:
+					return B_NOT_SUPPORTED;
+			}
+			uint32 expectedClock = TRANS_CLK_SEL_PORT(
+				(uint32)PortIndex() - (uint32)INTEL_PORT_A);
+			uint32 clockState = read32(transcoderClockRegister);
+			if ((clockState & TRANS_CLK_SEL_MASK) != expectedClock) {
+				if ((function & PIPE_DDI_FUNC_CTL_ENABLE) != 0
+					|| pipe->IsEnabled()) {
+					ERROR("%s: Refusing to reroute active transcoder clock for pipe %d\n",
+						__func__, pipe->Index());
+					return B_BUSY;
+				}
+				write32(transcoderClockRegister,
+					(clockState & ~TRANS_CLK_SEL_MASK) | expectedClock);
+				uint32 readback = read32(transcoderClockRegister);
+				if ((readback & TRANS_CLK_SEL_MASK) != expectedClock) {
+					ERROR("%s: Haswell transcoder clock route readback failed\n",
+						__func__);
+					return B_ERROR;
+				}
+			}
+		}
+	}
 
 	fPipe = pipe;
 
-	if (fPipe == NULL)
-		return B_NO_MEMORY;
-
-	// Disable display pipe until modesetting enables it
+	// Disable the primary plane until modesetting enables the new route.
 	if (fPipe->IsEnabled())
 		fPipe->Enable(false);
 
@@ -2437,28 +2794,13 @@ DigitalDisplayInterface::IsConnected()
 		}
 	}
 
+	// A successful EDID read proves that a sink is attached. Do not make
+	// physical connection detection depend on whether an unrelated pipe is
+	// currently enabled: a connected monitor may be powered down or not yet
+	// assigned to a transcoder.
 	if (edidDetected) {
-		for (uint32 pipeCnt = 0; pipeCnt < 3; pipeCnt++) {
-			uint32 pipeReg = 0;
-			switch (pipeCnt) {
-				case 1:
-					pipeReg = PIPE_DDI_FUNC_CTL_B;
-					break;
-				case 2:
-					pipeReg = PIPE_DDI_FUNC_CTL_C;
-					break;
-				default:
-					pipeReg = PIPE_DDI_FUNC_CTL_A;
-					break;
-			}
-			pipeState = read32(pipeReg);
-			if ((pipeState & PIPE_DDI_FUNC_CTL_ENABLE) == 0) {
-				TRACE("%s: Connected but port down\n", __func__);
-				return false;
-			}
-			return true;
-		}
-		TRACE("%s: No pipe available, ignoring connected screen\n", __func__);
+		TRACE("%s: EDID sink detected\n", __func__);
+		return true;
 	}
 
 	TRACE("%s: Not connected\n", __func__);
@@ -2469,9 +2811,18 @@ status_t
 DigitalDisplayInterface::_SetPortLinkGen8(const display_timing& timing, uint32 pllSel)
 {
 	//fixme: always so on pre gen 9?
-	uint32 linkBandwidth = 270000; //khz
+	uint32 linkBandwidth = 270000; // kHz
 
-	if (gInfo->shared_info->device_type.Generation() >= 11) {
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		// Read the actual per-port source and its PLL dividers. The former
+		// fixed-HBR fallback could incorrectly approve a mode on an RBR or
+		// HBR2 link, or program M/N against a clock that was not selected.
+		if (!haswell_port_link_clock_khz(PortIndex(), &linkBandwidth)) {
+			ERROR("%s: Haswell DDI %d has an invalid or disabled link clock\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
+	} else if (gInfo->shared_info->device_type.Generation() >= 11) {
 		ERROR("%s: DDI PLL selection not implemented for Gen11, "
 			"assuming default DP-link reference\n", __func__);
 	} else if (gInfo->shared_info->device_type.Generation() >= 9) {
@@ -2516,11 +2867,16 @@ DigitalDisplayInterface::_SetPortLinkGen8(const display_timing& timing, uint32 p
 			fPipeOffset = 0x2000;
 			break;
 		case INTEL_PIPE_D:
-			fPipeOffset = 0xf000;
-			break;
+			return B_NOT_SUPPORTED;
 		default:
 			break;
 	}
+
+	// DDI A is driven by the dedicated eDP transcoder, regardless of which
+	// display pipe feeds it. Its M/N and function-control registers therefore
+	// use the EDP transcoder offset, not the selected pipe's offset.
+	if (PortIndex() == INTEL_PORT_A)
+		fPipeOffset = 0xf000;
 
 	TRACE("%s: DDI M1 data before: 0x%" B_PRIx32 "\n", __func__, read32(INTEL_DDI_PIPE_A_DATA_M + fPipeOffset));
 	TRACE("%s: DDI N1 data before: 0x%" B_PRIx32 "\n", __func__, read32(INTEL_DDI_PIPE_A_DATA_N + fPipeOffset));
@@ -2549,13 +2905,30 @@ DigitalDisplayInterface::_SetPortLinkGen8(const display_timing& timing, uint32 p
 	TRACE("%s: DDI Link Colordepth: %" B_PRIu32 "\n", __func__, bitsPerPixel);
 
 	uint32 lanes = 4;
-	// Only DP modes supports less than 4 lanes: read current config
-	if (((pipeFunc & PIPE_DDI_MODESEL_MASK) >> PIPE_DDI_MODESEL_SHIFT) >= PIPE_DDI_MODE_DP_SST) {
+	uint32 mode = (pipeFunc & PIPE_DDI_MODESEL_MASK) >> PIPE_DDI_MODESEL_SHIFT;
+	bool isDisplayPort = mode >= PIPE_DDI_MODE_DP_SST;
+	// Only DP modes support fewer than four lanes: read the active config.
+	if (isDisplayPort) {
 		// On gen 9.5 IceLake 3x mode exists (DSI only), earlier models: reserved value.
 		lanes = ((pipeFunc & PIPE_DDI_DP_WIDTH_MASK) >> PIPE_DDI_DP_WIDTH_SHIFT) + 1;
 		TRACE("%s: DDI in DP mode with %" B_PRIx32 " lane(s) in use\n", __func__, lanes);
 	} else {
 		TRACE("%s: DDI in non-DP mode with %" B_PRIx32 " lane(s) in use\n", __func__, lanes);
+	}
+
+	// Haswell's DDI link M/N registers cannot make an over-subscribed DP
+	// stream fit on the physical link. Reject it before programming any M/N
+	// values. Keep this check Haswell-specific: later generations have
+	// additional link modes and lane encodings.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+		&& isDisplayPort
+		&& !haswell_ddi_dp_bandwidth_is_valid(timing.pixel_clock,
+			bitsPerPixel, lanes, linkBandwidth)) {
+		ERROR("%s: Haswell DP mode exceeds configured link capacity "
+			"(clock %" B_PRIu32 " kHz, %" B_PRIu32 " bpp, %" B_PRIu32
+			" lanes, %" B_PRIu32 " kHz link)\n", __func__,
+			timing.pixel_clock, bitsPerPixel, lanes, linkBandwidth);
+		return B_NOT_SUPPORTED;
 	}
 
 	//Setup Data M/N
@@ -2606,6 +2979,10 @@ status_t
 DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 {
 	CALLED();
+	if (target == NULL) {
+		ERROR("%s: Invalid display mode pointer for %s\n", __func__, PortName());
+		return B_BAD_VALUE;
+	}
 	TRACE("%s: %s %dx%d\n", __func__, PortName(), target->timing.h_display,
 		target->timing.v_display);
 
@@ -2613,6 +2990,157 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 		ERROR("%s: Setting display mode without assigned pipe!\n", __func__);
 		return B_ERROR;
 	}
+
+	// Verify that the selected Haswell transcoder still points at this port.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		addr_t functionRegister = PortIndex() == INTEL_PORT_A
+			? PIPE_DDI_FUNC_CTL_EDP : PIPE_DDI_FUNC_CTL_A;
+		if (PortIndex() != INTEL_PORT_A) {
+			switch (fPipe->Index()) {
+				case INTEL_PIPE_B:
+					functionRegister += 0x1000;
+					break;
+				case INTEL_PIPE_C:
+					functionRegister += 0x2000;
+					break;
+				case INTEL_PIPE_A:
+					break;
+				default:
+					return B_NOT_SUPPORTED;
+			}
+		}
+		uint32 function = read32(functionRegister);
+		uint32 ddiMode = (function & PIPE_DDI_MODESEL_MASK)
+			>> PIPE_DDI_MODESEL_SHIFT;
+		// This accelerant has no DisplayPort MST payload allocation or VC
+		// scheduling. Do not treat an MST transcoder as an SST link: the M/N
+		// programming below is only valid for a single-stream transport.
+		if (ddiMode == PIPE_DDI_MODE_DP_MST) {
+			ERROR("%s: Haswell DDI MST is not supported on port %d\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
+
+		if (ddiMode == PIPE_DDI_MODE_DP_SST) {
+			// Native DPCD capabilities are authoritative for the receiver.
+			// Do not trust a BIOS-programmed source link that exceeds the
+			// sink's advertised rate or lane count.
+			uint8 dpcd[3];
+			status_t dpcdStatus = _ReadDpcd(0, dpcd, sizeof(dpcd));
+			haswell_dpcd_capabilities sink;
+			if (dpcdStatus != B_OK
+				|| !haswell_dpcd_parse_capabilities(dpcd, sizeof(dpcd), &sink)) {
+				ERROR("%s: Could not read valid DPCD receiver capabilities on port %d\n",
+					__func__, PortIndex());
+				return B_NOT_SUPPORTED;
+			}
+
+			uint32 sourceLinkClock;
+			if (!haswell_port_link_clock_khz(PortIndex(), &sourceLinkClock))
+				return B_NOT_SUPPORTED;
+			uint32 sinkMaxLinkClock = sink.maxLinkRate
+				== HASWELL_DPCD_LINK_RATE_HBR2 ? 540000
+				: sink.maxLinkRate == HASWELL_DPCD_LINK_RATE_HBR ? 270000
+				: 162000;
+			uint32 sourceLanes = ((function & PIPE_DDI_DP_WIDTH_MASK)
+				>> PIPE_DDI_DP_WIDTH_SHIFT) + 1;
+			if (sourceLinkClock > sinkMaxLinkClock
+				|| sourceLanes > sink.maxLaneCount) {
+				ERROR("%s: Source link exceeds sink DPCD capabilities "
+					"(source %" B_PRIu32 " kHz/%" B_PRIu32 " lanes, "
+					"sink %" B_PRIu32 " kHz/%" B_PRIu32 " lanes)\n",
+					__func__, sourceLinkClock, sourceLanes, sinkMaxLinkClock,
+					sink.maxLaneCount);
+				return B_NOT_SUPPORTED;
+			}
+		}
+		uint32 expectedRoute = 0;
+		uint32 routeMask = PIPE_DDI_SELECT_MASK;
+		if (PortIndex() == INTEL_PORT_A) {
+			routeMask = PIPE_DDI_EDP_INPUT_MASK;
+			switch (fPipe->Index()) {
+				case INTEL_PIPE_A:
+					expectedRoute = PIPE_DDI_EDP_INPUT_A_ONOFF;
+					break;
+				case INTEL_PIPE_B:
+					expectedRoute = PIPE_DDI_EDP_INPUT_B_ONOFF;
+					break;
+				case INTEL_PIPE_C:
+					expectedRoute = PIPE_DDI_EDP_INPUT_C_ONOFF;
+					break;
+				default:
+					return B_NOT_SUPPORTED;
+			}
+		} else {
+			switch (PortIndex()) {
+				case INTEL_PORT_B:
+					expectedRoute = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_B);
+					break;
+				case INTEL_PORT_C:
+					expectedRoute = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_C);
+					break;
+				case INTEL_PORT_D:
+					expectedRoute = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_D);
+					break;
+				case INTEL_PORT_E:
+					expectedRoute = PIPE_DDI_SELECT_PORT(PIPE_DDI_PORT_E);
+					break;
+				default:
+					return B_NOT_SUPPORTED;
+			}
+		}
+		bool routeMatches = (function & routeMask) == expectedRoute;
+		if (PortIndex() == INTEL_PORT_A && fPipe->Index() == INTEL_PIPE_A
+			&& (function & routeMask) == PIPE_DDI_EDP_INPUT_A_ON)
+			routeMatches = true;
+		if (!routeMatches) {
+			ERROR("%s: Haswell transcoder route changed during modeset\n", __func__);
+			return B_BAD_DATA;
+		}
+		if ((function & PIPE_DDI_FUNC_CTL_ENABLE) == 0) {
+			ERROR("%s: Haswell transcoder function is not enabled for port %d\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
+		if (!haswell_port_clock_is_ready(PortIndex())) {
+			ERROR("%s: Haswell DDI %d port clock is not ready\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
+		if (PortIndex() != INTEL_PORT_A) {
+			addr_t transcoderClockRegister;
+			switch (fPipe->Index()) {
+				case INTEL_PIPE_A:
+					transcoderClockRegister = TRANS_CLK_SEL_A;
+					break;
+				case INTEL_PIPE_B:
+					transcoderClockRegister = TRANS_CLK_SEL_B;
+					break;
+				case INTEL_PIPE_C:
+					transcoderClockRegister = TRANS_CLK_SEL_C;
+					break;
+				default:
+					return B_NOT_SUPPORTED;
+			}
+			uint32 expectedClock = TRANS_CLK_SEL_PORT(
+				(uint32)PortIndex() - (uint32)INTEL_PORT_A);
+			if ((read32(transcoderClockRegister) & TRANS_CLK_SEL_MASK)
+				!= expectedClock) {
+				ERROR("%s: Haswell transcoder clock is routed to another port\n",
+					__func__);
+				return B_BAD_DATA;
+			}
+		}
+		addr_t portRegister = _PortRegister();
+		if (portRegister == 0)
+			return B_BAD_DATA;
+		if ((read32(portRegister) & DDI_BUF_CTL_ENABLE) == 0) {
+			ERROR("%s: Haswell DDI buffer is not enabled for port %d\n",
+				__func__, PortIndex());
+			return B_NOT_SUPPORTED;
+		}
+	}
+
 
 	display_timing hardwareTarget = target->timing;
 	bool needsScaling = false;
@@ -2757,9 +3285,22 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 		TRACE("PLL configuration after changes: %" B_PRIx32 "\n", config);
 	}
 
-	// Program target display mode
-	fPipe->ConfigureTimings(target, !needsScaling);
-	_SetPortLinkGen8(hardwareTarget, pllSel);
+
+	// Program target display mode. eDP has a dedicated transcoder whose
+	// timing registers are not indexed by the input pipe.
+	addr_t transcoderOffset = PortIndex() == INTEL_PORT_A ? 0xf000 : 0;
+	fPipe->ConfigureTimings(target, !needsScaling, PortIndex(),
+		transcoderOffset);
+
+	// The M/N helper validates the active transcoder's color depth and link
+	// configuration; do not report success when it rejects transport values.
+	status_t linkStatus = _SetPortLinkGen8(hardwareTarget, pllSel);
+	if (linkStatus != B_OK) {
+		ERROR("%s: Failed to program DDI M/N values for port %d (%" B_PRId32 ")\n",
+			__func__, PortIndex(), linkStatus);
+		return linkStatus;
+	}
+
 
 	// Set fCurrentMode to our set display mode
 	memcpy(&fCurrentMode, target, sizeof(display_mode));

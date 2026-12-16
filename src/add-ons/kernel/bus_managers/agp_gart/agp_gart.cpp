@@ -121,7 +121,7 @@ public:
 
 	status_t InitCheck() const { return fLock.sem >= B_OK ? B_OK : fLock.sem; }
 
-	void DeleteMemory(aperture_memory *memory);
+	status_t DeleteMemory(aperture_memory *memory);
 	aperture_memory *CreateMemory(size_t size, size_t alignment, uint32 flags);
 
 	status_t AllocateMemory(aperture_memory *memory, uint32 flags);
@@ -431,7 +431,13 @@ Aperture::Aperture(agp_gart_bus_module_info *module, void *aperture)
 Aperture::~Aperture()
 {
 	while (fFirstMemory != NULL) {
-		DeleteMemory(fFirstMemory);
+		status_t status = DeleteMemory(fFirstMemory);
+		if (status < B_OK) {
+			// Do not free backing pages while a GTT entry may still reference
+			// them. A failed unbind is a leak, not permission for use-after-free.
+			ERROR("Aperture::~Aperture(): retaining memory after unbind failure\n");
+			break;
+		}
 	}
 
 	fModule->delete_aperture(fPrivateAperture);
@@ -450,16 +456,25 @@ Aperture::GetInfo(aperture_info *info)
 }
 
 
-void
+status_t
 Aperture::DeleteMemory(aperture_memory *memory)
 {
 	TRACE("delete memory %p\n", memory);
 
-	UnbindMemory(memory);
+	if ((memory->flags & BIND_APERTURE) != 0) {
+		status_t status = UnbindMemory(memory);
+		if (status < B_OK) {
+			ERROR("Aperture::DeleteMemory(): could not unbind memory; "
+				"retaining backing pages\n");
+			return status;
+		}
+	}
+
 	_Free(memory);
 	_Remove(memory);
 	fHashTable.Remove(memory);
 	delete memory;
+	return B_OK;
 }
 
 
@@ -619,7 +634,11 @@ Aperture::UnbindMemory(aperture_memory *memory)
 	addr_t start = base - Base();
 	TRACE("unbind %ld bytes at %lx\n", size, start);
 
-	for (addr_t offset = 0; offset < memory->size; offset += B_PAGE_SIZE) {
+	// Match the range actually bound by BindMemory(). When an allocation
+	// overlaps the reserved stolen-memory prefix, base and size above are
+	// advanced/reduced to the non-reserved tail. Iterating memory->size here
+	// would unbind unrelated GTT entries beyond that tail.
+	for (addr_t offset = 0; offset < size; offset += B_PAGE_SIZE) {
 		status_t status = fModule->unbind_page(fPrivateAperture, start + offset);
 		if (status < B_OK)
 			return status;
@@ -658,9 +677,11 @@ Aperture::BindMemory(aperture_memory *memory, addr_t address, size_t size)
 	addr_t start = base - Base();
 	TRACE("bind %ld bytes at %lx\n", size, base);
 
+	addr_t boundSize = 0;
+	status_t status = B_OK;
+
 	for (addr_t offset = 0; offset < size; offset += B_PAGE_SIZE) {
 		phys_addr_t physicalAddress = 0;
-		status_t status;
 
 		if (!physical) {
 			physical_entry entry;
@@ -668,11 +689,27 @@ Aperture::BindMemory(aperture_memory *memory, addr_t address, size_t size)
 				&entry, 1);
 			if (status < B_OK) {
 				ERROR("Aperture::BindMemory(): get_memory_map() failed\n");
-				return status;
+				break;
 			}
 
 			physicalAddress = entry.address;
 		} else {
+#if defined(GART_TEST)
+			// The test allocator backs the aperture allocation with an area
+			// instead of vm_page objects. Resolve the test area's page map in
+			// the same way as externally supplied memory below.
+			area_info areaInfo;
+			status = get_area_info(memory->area, &areaInfo);
+			if (status < B_OK)
+				break;
+
+			physical_entry entry;
+			status = get_memory_map((uint8*)areaInfo.address + offset,
+				B_PAGE_SIZE, &entry, 1);
+			if (status < B_OK)
+				break;
+			physicalAddress = entry.address;
+#else
 			uint32 index = offset >> PAGE_SHIFT;
 			vm_page *page;
 			if ((memory->flags & B_APERTURE_NEED_PHYSICAL) != 0)
@@ -682,14 +719,39 @@ Aperture::BindMemory(aperture_memory *memory, addr_t address, size_t size)
 
 			physicalAddress
 				= (phys_addr_t)page->physical_page_number << PAGE_SHIFT;
+#endif
 		}
 
 		status = fModule->bind_page(fPrivateAperture, start + offset,
 			physicalAddress);
 		if (status < B_OK) {
 			ERROR("Aperture::BindMemory(): bind_page() failed\n");
-			return status;
+			break;
 		}
+
+		boundSize += B_PAGE_SIZE;
+	}
+
+	if (status < B_OK) {
+		// A failed bind can leave a prefix of the aperture mapped. Retire
+		// that prefix before the backing pages can be released. If rollback
+		// itself fails, mark the allocation bound so DeleteMemory() retries
+		// the complete owned range and retains pages if that retry fails.
+		bool rollbackFailed = false;
+		for (addr_t offset = 0; offset < boundSize; offset += B_PAGE_SIZE) {
+			status_t unbindStatus = fModule->unbind_page(fPrivateAperture,
+				start + offset);
+			if (unbindStatus < B_OK) {
+				rollbackFailed = true;
+				ERROR("Aperture::BindMemory(): rollback unbind failed\n");
+				break;
+			}
+		}
+		if (rollbackFailed)
+			memory->flags |= BIND_APERTURE;
+		if (boundSize != 0)
+			fModule->flush_tlbs(fPrivateAperture);
+		return status;
 	}
 
 	memory->flags |= BIND_APERTURE;
@@ -1049,7 +1111,9 @@ allocate_memory(aperture_id id, size_t size, size_t alignment, uint32 flags,
 	if (status == B_OK)
 		status = aperture->BindMemory(memory, 0, 0);
 	if (status < B_OK) {
-		aperture->DeleteMemory(memory);
+		status_t cleanupStatus = aperture->DeleteMemory(memory);
+		if (cleanupStatus < B_OK)
+			ERROR("allocate_memory(): cleanup failed; allocation retained\n");
 		return status;
 	}
 
@@ -1058,14 +1122,21 @@ allocate_memory(aperture_id id, size_t size, size_t alignment, uint32 flags,
 		*_physicalBase
 			= (phys_addr_t)memory->page->physical_page_number * B_PAGE_SIZE;
 #else
-		physical_entry entry;
-		status = get_memory_map((void *)memory->base, B_PAGE_SIZE, &entry, 1);
+		area_info areaInfo;
+		status = get_area_info(memory->area, &areaInfo);
+		if (status == B_OK) {
+			physical_entry entry;
+			status = get_memory_map(areaInfo.address, B_PAGE_SIZE, &entry, 1);
+			if (status == B_OK)
+				*_physicalBase = entry.address;
+		}
 		if (status < B_OK) {
-			aperture->DeleteMemory(memory);
+			status_t cleanupStatus = aperture->DeleteMemory(memory);
+			if (cleanupStatus < B_OK)
+				ERROR("allocate_memory(): physical-base cleanup failed; "
+					"allocation retained\n");
 			return status;
 		}
-
-		*_physicalBase = entry.address;
 #endif
 	}
 
@@ -1086,8 +1157,7 @@ free_memory(aperture_id id, addr_t base)
 	if (memory == NULL)
 		return B_BAD_VALUE;
 
-	aperture->DeleteMemory(memory);
-	return B_OK;
+	return aperture->DeleteMemory(memory);
 }
 
 
@@ -1155,8 +1225,13 @@ bind_aperture(aperture_id id, area_id area, addr_t base, size_t size,
 
 	status_t status = aperture->BindMemory(memory, base, size);
 	if (status < B_OK) {
-		if (reservedBase != 0)
-			aperture->DeleteMemory(memory);
+		// A newly created binding must be removed after a failed bind.
+		// A caller-supplied reserved allocation remains owned by its caller.
+		if (reservedBase == 0) {
+			status_t cleanupStatus = aperture->DeleteMemory(memory);
+			if (cleanupStatus < B_OK)
+				ERROR("bind_aperture(): cleanup failed; allocation retained\n");
+		}
 
 		return status;
 	}

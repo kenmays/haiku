@@ -16,8 +16,9 @@ extern "C" {
 
 void ddc2_init_timing(i2c_bus *bus);
 
-// read EDID and VDIF from monitor via ddc2
-// (currently, *vdif and *vdif_len is always set to null)
+// Read EDID 1.x and up to EDID1_MAX_EXTENSION_BLOCKS E-EDID extension
+// blocks from a monitor via DDC2 (GPIO I2C or DisplayPort AUX/I2C).
+// CTA capabilities are decoded; *vdif and *vdif_len remain NULL.
 status_t ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid, 
 	void **vdif, size_t *vdifLength);
 

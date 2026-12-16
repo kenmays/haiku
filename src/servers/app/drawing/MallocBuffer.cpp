@@ -1,6 +1,7 @@
 // MallocBuffer.h
 
 #include <malloc.h>
+#include <stddef.h>
 
 #include "MallocBuffer.h"
 
@@ -17,7 +18,12 @@ MallocBuffer::MallocBuffer(uint32 width,
 	  fHeight(height)
 {
 	if (fWidth > 0 && fHeight > 0) {
-		fBuffer = malloc((fWidth * 4) * fHeight);
+		// Check the complete allocation size before doing the multiplication.
+		// The original uint32 expression could wrap for large dimensions and
+		// allocate less memory than the rendering buffer describes.
+		size_t maxSize = (size_t)-1;
+		if ((size_t)fWidth <= maxSize / 4 / fHeight)
+			fBuffer = malloc((size_t)fWidth * 4 * fHeight);
 	}
 }
 

@@ -132,6 +132,7 @@ typedef struct cta_info {
 	uint8 tag;
 	uint8 revision;
 	uint8 num_native_detailed;
+	uint8 num_detailed_timings;
 	bool ycbcr422_supported;
 	bool ycbcr444_supported;
 	bool audio_supported;
@@ -147,6 +148,7 @@ typedef struct displayid_info {
 	uint8 tag;
 	uint8 version;
 	uint8 extension_count;
+	uint8 payload_length;
 } displayid_info;
 
 // EDID data block
@@ -175,6 +177,8 @@ extern "C" {
 #endif
 
 void edid_decode(edid1_info *edid, const edid1_raw *raw);
+void edid_decode_extended(edid1_info *edid, const edid1_raw *raw,
+	uint32 extensionCount);
 void edid_dump(edid1_info *edid);
 
 #ifdef __cplusplus

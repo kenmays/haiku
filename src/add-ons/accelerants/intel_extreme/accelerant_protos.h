@@ -53,8 +53,11 @@ uint32 intel_dpms_mode(void);
 status_t intel_set_dpms_mode(uint32 flags);
 
 // cursor
+status_t intel_set_cursor_bitmap(uint16 width, uint16 height, uint16 hotX,
+	uint16 hotY, color_space colorSpace, uint16 bytesPerRow,
+	const uint8* bitmapData);
 status_t intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX,
-	uint16 hotY, uint8* andMask, uint8* xorMask);
+	uint16 hotY, const uint8* andMask, const uint8* xorMask);
 void intel_move_cursor(uint16 x, uint16 y);
 void intel_show_cursor(bool isVisible);
 
@@ -63,6 +66,7 @@ uint32 intel_accelerant_engine_count(void);
 status_t intel_acquire_engine(uint32 capabilities, uint32 maxWait,
 			sync_token* syncToken, engine_token** _engineToken);
 status_t intel_release_engine(engine_token* engineToken, sync_token* syncToken);
+status_t intel_wait_engine_idle_status(void);
 void intel_wait_engine_idle(void);
 status_t intel_get_sync_token(engine_token* engineToken, sync_token* syncToken);
 status_t intel_sync_to_token(sync_token* syncToken);
@@ -94,6 +98,25 @@ status_t intel_configure_overlay(overlay_token overlayToken,
 status_t i965_configure_overlay(overlay_token overlayToken,
 	const overlay_buffer* buffer, const overlay_window* window,
 	const overlay_view* view);
+uint32 intel_haswell_overlay_extension_version(void);
+haswell_overlay_token intel_haswell_allocate_pipe_overlay(
+	haswell_overlay_pipe pipe);
+status_t intel_haswell_release_pipe_overlay(haswell_overlay_token token,
+	haswell_overlay_pipe pipe);
+status_t intel_haswell_bind_pipe_overlay_buffer(haswell_overlay_token token,
+	haswell_overlay_pipe pipe, const overlay_buffer* buffer);
+status_t intel_haswell_unbind_pipe_overlay_buffer(haswell_overlay_token token,
+	haswell_overlay_pipe pipe);
+status_t intel_haswell_hide_pipe_overlay(haswell_overlay_token token,
+	haswell_overlay_pipe pipe);
+status_t intel_haswell_configure_pipe_overlay(
+	haswell_overlay_token token, haswell_overlay_pipe pipe,
+	const overlay_buffer* buffer, const overlay_window* window,
+	const overlay_view* view);
+status_t intel_haswell_sprite_check_pipe_modeset_locked(void);
+status_t intel_haswell_sprite_configure_pipe(haswell_overlay_token token,
+	pipe_index pipe, const overlay_buffer* buffer,
+	const overlay_window* window, const overlay_view* view);
 
 #ifdef __cplusplus
 }

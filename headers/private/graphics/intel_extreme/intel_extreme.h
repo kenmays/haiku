@@ -11,6 +11,7 @@
 
 
 #include "lock.h"
+#include "haswell_overlay_pipe_state.h"
 
 #include <Accelerant.h>
 #include <Drivers.h>
@@ -56,6 +57,8 @@
 #define INTEL_GROUP_JSL		(INTEL_FAMILY_LAKE | 0x0100)  // JasperLake
 #define INTEL_GROUP_TGL		(INTEL_FAMILY_LAKE | 0x0200)  // TigerLake
 #define INTEL_GROUP_ALD		(INTEL_FAMILY_LAKE | 0x0400)  // AlderLake
+#define INTEL_GROUP_CNL		(INTEL_FAMILY_LAKE | 0x0500)  // CannonLake (Gen10)
+#define INTEL_GROUP_ICL		(INTEL_FAMILY_LAKE | 0x0600)  // IceLake (Gen11)
 // models
 #define INTEL_TYPE_SERVER	0x0004
 #define INTEL_TYPE_MOBILE	0x0008
@@ -99,6 +102,8 @@
 #define INTEL_MODEL_JSLM	(INTEL_GROUP_JSL | INTEL_TYPE_MOBILE)
 #define INTEL_MODEL_TGLM	(INTEL_GROUP_TGL | INTEL_TYPE_MOBILE)
 #define INTEL_MODEL_ALDM	(INTEL_GROUP_ALD | INTEL_TYPE_MOBILE)
+#define INTEL_MODEL_ICL		(INTEL_GROUP_ICL)
+#define INTEL_MODEL_ICLM	(INTEL_GROUP_ICL | INTEL_TYPE_MOBILE)
 
 #define INTEL_PCH_DEVICE_ID_MASK	0xff80
 #define INTEL_PCH_IBX_DEVICE_ID		0x3b00
@@ -134,6 +139,13 @@
 
 // ValleyView MMIO offset
 #define VLV_DISPLAY_BASE		0x180000
+
+// VBT BDB_LFP_BACKLIGHT control-method values (BDB version 191+).
+#define INTEL_BACKLIGHT_CONTROL_PMIC		0
+#define INTEL_BACKLIGHT_CONTROL_LPSS		1
+#define INTEL_BACKLIGHT_CONTROL_DISPLAY_DDI	2
+#define INTEL_BACKLIGHT_CONTROL_DSI_DCS		3
+#define INTEL_BACKLIGHT_CONTROL_PANEL		4
 
 #define DEVICE_NAME				"intel_extreme"
 #define INTEL_ACCELERANT_NAME	"intel_extreme.accelerant"
@@ -236,7 +248,9 @@ struct DeviceType {
 			return 7;
 		if (InGroup(INTEL_GROUP_CHV) || InGroup(INTEL_GROUP_BDW))
 			return 8;
-		if (InGroup(INTEL_GROUP_JSL))
+		if (InGroup(INTEL_GROUP_CNL))
+			return 10;
+		if (InGroup(INTEL_GROUP_ICL) || InGroup(INTEL_GROUP_JSL))
 			return 11;
 		if (InGroup(INTEL_GROUP_TGL) || InGroup(INTEL_GROUP_ALD))
 			return 12;
@@ -266,6 +280,7 @@ enum pch_info {
 	INTEL_PCH_LPT,			// Lynxpoint
 	INTEL_PCH_SPT,			// SunrisePoint
 	INTEL_PCH_CNP,			// CannonLake
+	INTEL_PCH_APL,			// Apollo Lake (BXT PWM)
 	INTEL_PCH_ICP,			// IceLake
 	INTEL_PCH_JSP,			// JasperLake
 	INTEL_PCH_MCC,			// Mule Creek Canyon
@@ -291,7 +306,6 @@ struct ring_buffer {
 	uint32			space_left;
 	uint8*			base;
 };
-
 
 struct child_device_config {
 	uint16 handle;
@@ -425,6 +439,17 @@ enum hpd_pin {
 };
 
 
+enum haswell_sprite_lifecycle_state {
+	// Preserve existing shared-info numeric values.
+	HASWELL_SPRITE_DISABLED = 0,
+	HASWELL_SPRITE_ACTIVE,
+	HASWELL_SPRITE_DISABLING,
+	HASWELL_SPRITE_PINNED,
+	HASWELL_SPRITE_ALLOCATING,
+	HASWELL_SPRITE_PROGRAMMING
+};
+
+
 struct intel_shared_info {
 	area_id			mode_list_area;		// area containing display mode list
 	uint32			mode_count;
@@ -435,6 +460,12 @@ struct intel_shared_info {
 	uint32			bits_per_pixel;
 	uint32			dpms_mode;
 	uint16			min_brightness;
+	uint16			backlight_pwm_frequency;
+	uint8			backlight_control_method;
+	uint8			backlight_controller;
+	bool			backlight_active_low_pwm;
+	bool			backlight_config_valid;
+	bool			backlight_pch_high_performance;
 
 	area_id			registers_area;		// area of memory mapped registers
 	uint32			register_blocks[REGISTER_BLOCK_COUNT];
@@ -449,8 +480,8 @@ struct intel_shared_info {
 	uint32			frame_buffer_offset;
 
 	uint32			fdi_link_frequency;	// In Mhz
-	uint32			hraw_clock;
-	uint32			hw_cdclk;
+	uint32			hraw_clock;		// display raw clock in Hz (0 if unknown)
+	uint32			hw_cdclk;		// display core clock in kHz (0 if unknown)
 
 	bool			got_vbt;
 	bool			single_head_locked;
@@ -466,18 +497,46 @@ struct intel_shared_info {
 	phys_addr_t		physical_overlay_registers;
 	uint32			overlay_offset;
 
+	// Additive pipe-qualified overlay token registry. These records are
+	// shared by kernel/accelerant clones; tokens are opaque values, never
+	// clone-local pointers. All mutations require accelerant_lock.
+	haswell_overlay_pipe_record haswell_overlay_pipes[3];
+
+	// Haswell Gen7.5 sprite-plane ownership and deferred buffer retirement.
+	// These fields are part of the kernel/accelerant shared-info ABI.
+	uint32			haswell_sprite_state;
+	uint32			haswell_sprite_pipe;
+	addr_t			haswell_sprite_buffer_base;
+	uint32			haswell_sprite_buffer_offset;
+	uint32			haswell_sprite_buffer_size;
+	uint32			haswell_sprite_stride;
+	bool			haswell_sprite_power_well_requested; // retained driver request
+
 	bool			hardware_cursor_enabled;
 	sem_id			vblank_sem;
+	// Pipe-qualified retrace events for Haswell sprite latch/retirement.
+	// Index is pipe_index - INTEL_PIPE_A (A, B, C).
+	sem_id			haswell_pipe_vblank_sem[3];
 
 	uint8*			cursor_memory;
 	phys_addr_t		physical_cursor_memory;
 	uint32			cursor_buffer_offset;
 	uint32			cursor_format;
 	bool			cursor_visible;
+	// Set while cursor fetch retirement is unconfirmed; kernel teardown pins GGTT.
+	bool			haswell_cursor_retirement_pending;
 	uint16			cursor_hot_x;
 	uint16			cursor_hot_y;
+	uint16			cursor_x;
+	uint16			cursor_y;
+	uint16			cursor_width;
+	uint16			cursor_height;
+	addr_t			cursor_allocation_base;
+	uint32			cursor_allocation_size;
 
 	DeviceType		device_type;
+	// True only for PCI 8086:0412; used to gate HD 4600-only features.
+	bool			haswell_hd4600;
 	char			device_identifier[32];
 	struct pll_info	pll_info;
 
@@ -546,7 +605,9 @@ enum {
 	INTEL_ALLOCATE_GRAPHICS_MEMORY,
 	INTEL_FREE_GRAPHICS_MEMORY,
 	INTEL_GET_BRIGHTNESS_LEGACY,
-	INTEL_SET_BRIGHTNESS_LEGACY
+	INTEL_SET_BRIGHTNESS_LEGACY,
+	INTEL_PIN_DISPLAY_ALLOCATION,
+	INTEL_UNPIN_DISPLAY_ALLOCATION
 };
 
 // retrieve the area_id of the kernel/accelerant shared info
@@ -568,6 +629,12 @@ struct intel_allocate_graphics_memory {
 struct intel_free_graphics_memory {
 	uint32 	magic;
 	addr_t	buffer_base;
+};
+
+// Kernel-owned reference preventing a display engine from fetching a freed allocation.
+struct intel_display_allocation_reference {
+	uint32 magic;
+	addr_t buffer_base;
 };
 
 // brightness legacy
@@ -722,6 +789,13 @@ struct intel_brightness_legacy {
 
 // ring buffer
 #define INTEL_PRIMARY_RING_BUFFER		0x02030
+// Read-only detection/containment of a stale Haswell BCS ring at driver init.
+#define INTEL_BLITTER_RING_BUFFER		0x22030
+#define INTEL_BCS_MI_MODE				0x2209c
+#define INTEL_BCS_MI_MODE_STOP_RING		(1 << 8)
+#define INTEL_BCS_MI_MODE_RING_IDLE		(1 << 9)
+#define INTEL_BCS_MI_MODE_STOP_RING_MASK	(1 << 24)
+
 #define INTEL_SECONDARY_RING_BUFFER_0	0x02100
 #define INTEL_SECONDARY_RING_BUFFER_1	0x02110
 // offsets for the ring buffer base registers above
@@ -930,7 +1004,16 @@ struct intel_brightness_legacy {
 #define ICL_DSSM_19200					1
 #define ICL_DSSM_38400					2
 
+// Broxton/Apollo Lake display-core clock registers (flat display MMIO).
+#define BXT_DE_PLL_CTL					0x06d000
+#define BXT_DE_PLL_ENABLE				0x046070
+#define BXT_DE_PLL_PLL_ENABLE			(1UL << 31)
+#define BXT_DE_PLL_LOCK				(1UL << 30)
+#define BXT_DE_PLL_RATIO_MASK			0xff
+#define BXT_CDCLK_CTL					0x046000
+
 #define LCPLL_CTL						0x130040
+#define LCPLL_PLL_LOCK					(1 << 30)
 #define LCPLL_CLK_FREQ_MASK				(3 << 26)
 #define LCPLL_CLK_FREQ_450				(0 << 26)
 #define LCPLL_CLK_FREQ_54O_BDW			(1 << 26)
@@ -1141,6 +1224,19 @@ struct intel_brightness_legacy {
 #define DDI_PORT_WIDTH(width)			(((width) - 1) << 1)
 #define DDI_INIT_DISPLAY_DETECTED		(1 << 0)
 
+/* Haswell DisplayPort transport control/status registers. */
+#define HASWELL_DP_TP_CTL_A			(0x4040 | REGS_NORTH_PIPE_AND_PORT)
+#define HASWELL_DP_TP_CTL_B			(0x4140 | REGS_NORTH_PIPE_AND_PORT)
+#define HASWELL_DP_TP_CTL_C			(0x4240 | REGS_NORTH_PIPE_AND_PORT)
+#define HASWELL_DP_TP_CTL_D			(0x4340 | REGS_NORTH_PIPE_AND_PORT)
+#define HASWELL_DP_TP_CTL_E			(0x4440 | REGS_NORTH_PIPE_AND_PORT)
+#define HASWELL_DP_TP_STATUS_A		(0x4044 | REGS_NORTH_PIPE_AND_PORT)
+#define HASWELL_DP_TP_STATUS_B		(0x4144 | REGS_NORTH_PIPE_AND_PORT)
+#define HASWELL_DP_TP_STATUS_C		(0x4244 | REGS_NORTH_PIPE_AND_PORT)
+#define HASWELL_DP_TP_STATUS_D		(0x4344 | REGS_NORTH_PIPE_AND_PORT)
+#define HASWELL_DP_TP_STATUS_E		(0x4444 | REGS_NORTH_PIPE_AND_PORT)
+
+
 #define PIPE_DDI_FUNC_CTL_A				(0x0400 | REGS_NORTH_PIPE_AND_PORT)
 #define PIPE_DDI_FUNC_CTL_B				(0x1400 | REGS_NORTH_PIPE_AND_PORT)
 #define PIPE_DDI_FUNC_CTL_C				(0x2400 | REGS_NORTH_PIPE_AND_PORT)
@@ -1153,6 +1249,12 @@ struct intel_brightness_legacy {
 #define PIPE_DDI_SELECT_PORT(x)			((x) << PIPE_DDI_SELECT_SHIFT)
 #define TGL_PIPE_DDI_SELECT_PORT(x)		((x) << TGL_PIPE_DDI_SELECT_SHIFT)
 #define PIPE_DDI_SELECT_MASK			(7 << PIPE_DDI_SELECT_SHIFT)
+#define PIPE_DDI_EDP_INPUT_SHIFT		12
+#define PIPE_DDI_EDP_INPUT_MASK			(7 << PIPE_DDI_EDP_INPUT_SHIFT)
+#define PIPE_DDI_EDP_INPUT_A_ON			(0 << PIPE_DDI_EDP_INPUT_SHIFT)
+#define PIPE_DDI_EDP_INPUT_A_ONOFF		(4 << PIPE_DDI_EDP_INPUT_SHIFT)
+#define PIPE_DDI_EDP_INPUT_B_ONOFF		(5 << PIPE_DDI_EDP_INPUT_SHIFT)
+#define PIPE_DDI_EDP_INPUT_C_ONOFF		(6 << PIPE_DDI_EDP_INPUT_SHIFT)
 #define TGL_PIPE_DDI_SELECT_MASK		(7 << TGL_PIPE_DDI_SELECT_SHIFT)
 #define PIPE_DDI_PORT_NONE				0
 #define PIPE_DDI_PORT_B					1
@@ -1272,6 +1374,71 @@ struct intel_brightness_legacy {
 
 #define INTEL_PLANE_OFFSET				0x1000
 
+// Haswell Gen7.5 sprite planes. The Haswell PRM documents independent
+// sprite register sets for pipes A, B, and C. These registers are in the
+// north plane-control block and updates are armed by writing SPRSURF.
+#define HASWELL_SPRITE_A_CONTROL		(0x0280 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_A_STRIDE			(0x0288 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_A_POSITION		(0x028c | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_A_SIZE			(0x0290 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_A_KEYVAL		(0x0294 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_A_KEYMSK		(0x0298 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_A_SURFACE		(0x029c | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_A_KEYMAX		(0x02a0 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_A_OFFSET			(0x02a4 | REGS_NORTH_PLANE_CONTROL)
+
+#define HASWELL_SPRITE_B_CONTROL		(0x1280 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_B_STRIDE			(0x1288 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_B_POSITION		(0x128c | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_B_SIZE			(0x1290 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_B_KEYVAL		(0x1294 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_B_KEYMSK		(0x1298 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_B_SURFACE		(0x129c | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_B_KEYMAX		(0x12a0 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_B_OFFSET			(0x12a4 | REGS_NORTH_PLANE_CONTROL)
+
+// Haswell Volume 2c documents a Sprite C register set as well. These
+// registers are in the C display power well and must not be accessed until
+// the relevant power well is known to be enabled.
+#define HASWELL_SPRITE_C_CONTROL		(0x2280 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_STRIDE			(0x2288 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_POSITION		(0x228c | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_SIZE			(0x2290 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_KEYVAL		(0x2294 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_KEYMSK		(0x2298 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_SURFACE		(0x229c | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_KEYMAX		(0x22a0 | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_OFFSET			(0x22a4 | REGS_NORTH_PLANE_CONTROL)
+
+// Read-only live surface addresses report the base currently used by scanout.
+#define HASWELL_SPRITE_A_SURFACE_LIVE	(0x02ac | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_B_SURFACE_LIVE	(0x12ac | REGS_NORTH_PLANE_CONTROL)
+#define HASWELL_SPRITE_C_SURFACE_LIVE	(0x22ac | REGS_NORTH_PLANE_CONTROL)
+
+#define HASWELL_SPRITE_ENABLE			(1UL << 31)
+#define HASWELL_SPRITE_PIPE_GAMMA_ENABLE	(1UL << 30)
+#define HASWELL_SPRITE_INTERNAL_GAMMA_ENABLE	(1UL << 13)
+#define HASWELL_SPRITE_FORMAT_MASK		(7UL << 25)
+#define HASWELL_SPRITE_FORMAT_YUV422		(0UL << 25)
+#define HASWELL_SPRITE_FORMAT_RGBX8888	(2UL << 25)
+#define HASWELL_SPRITE_PIPE_CSC_ENABLE	(1UL << 24)
+#define HASWELL_SPRITE_SOURCE_KEY		(1UL << 22)
+#define HASWELL_SPRITE_DEST_KEY		(1UL << 2)
+
+// YUV defaults: range correction enabled (limited range), BT.601 CSC.
+#define HASWELL_SPRITE_YUV_RANGE_CORRECTION_DISABLE	(1UL << 28)
+#define HASWELL_SPRITE_YUV_TO_RGB_CSC_DISABLE		(1UL << 19)
+#define HASWELL_SPRITE_YUV_TO_RGB_CSC_FORMAT_BT709	(1UL << 18)
+#define HASWELL_SPRITE_RGB_ORDER_RGBX	(1UL << 20)
+#define HASWELL_SPRITE_YUV_ORDER_MASK		(3UL << 16)
+#define HASWELL_SPRITE_YUV_ORDER_YUYV		(0UL << 16)
+#define HASWELL_SPRITE_YUV_ORDER_UYVY		(1UL << 16)
+#define HASWELL_SPRITE_YUV_ORDER_YVYU		(2UL << 16)
+#define HASWELL_SPRITE_YUV_ORDER_VYUY		(3UL << 16)
+#define HASWELL_SPRITE_STRIDE_ALIGNMENT	64
+#define HASWELL_SPRITE_STRIDE_MAX		(16 * 1024)
+#define HASWELL_SPRITE_STRIDE_MAX_SCALED	(4 * 1024)
+
 #define INTEL_DISPLAY_A_PIPE_CONTROL	(0x0008	| REGS_NORTH_PLANE_CONTROL)
 #define INTEL_DISPLAY_B_PIPE_CONTROL	(0x1008 | REGS_NORTH_PLANE_CONTROL)
 #define INTEL_DISPLAY_C_PIPE_CONTROL	(0x2008 | REGS_NORTH_PLANE_CONTROL)
@@ -1383,6 +1550,16 @@ struct intel_brightness_legacy {
 #define DREF_SSC4_ENABLE					(1 << 0)
 
 #define PCH_RAWCLK_FREQ						(0x6204 | REGS_SOUTH_SHARED)
+
+// Valleyview/Cherryview PWM clock source selection.
+#define INTEL_CBR1_VLV						(0x70400 | REGS_SOUTH_SHARED)
+#define INTEL_CBR_PWM_CLOCK_MUX_SELECT	(1UL << 30)
+
+// PCH PWM increment selection (Lynx Point and Sunrise Point).
+#define INTEL_SOUTH_CHICKEN1				(0xc2000 | REGS_SOUTH_SHARED)
+#define INTEL_SPT_PWM_GRANULARITY		(1UL << 0)
+#define INTEL_SOUTH_CHICKEN2				(0xc2004 | REGS_SOUTH_SHARED)
+#define INTEL_LPT_PWM_GRANULARITY		(1UL << 5)
 #define RAWCLK_FREQ_MASK					0x3ff
 
 // PLL registers
@@ -1442,13 +1619,14 @@ struct intel_brightness_legacy {
 #define INTEL_PWR_WELL_CTL_1_BIOS		(0x5400 | REGS_NORTH_SHARED)
 #define INTEL_PWR_WELL_CTL_2_DRIVER		(0x5404 | REGS_NORTH_SHARED)
 
-#define	HSW_PWR_WELL_CTL_REQ(i)			(0x2 << ((2 * i)))
+#define	HSW_PWR_WELL_CTL_REQ(i)			(0x2UL << ((2 * i)))
 #define	HSW_PWR_WELL_CTL_STATE(i)		(0x1 << ((2 * i)))
 
 #define HSW_PWR_WELL_CTL1				INTEL_PWR_WELL_CTL_1_BIOS
 #define HSW_PWR_WELL_CTL2				INTEL_PWR_WELL_CTL_2_DRIVER
 #define HSW_PWR_WELL_CTL3				(0x5408 | REGS_NORTH_SHARED)
 #define HSW_PWR_WELL_CTL4				(0x540c | REGS_NORTH_SHARED)
+#define HASWELL_DISPLAY_POWER_WELL_INDEX	15
 
 #define ICL_PWR_WELL_CTL_AUX1			(0x5440 | REGS_NORTH_SHARED)
 #define ICL_PWR_WELL_CTL_AUX2			(0x5444 | REGS_NORTH_SHARED)
@@ -1462,6 +1640,29 @@ struct intel_brightness_legacy {
 #define INTEL_WRPLL_CTL_1_DPLL2			(0x6040 | REGS_NORTH_SHARED)
 #define INTEL_WRPLL_CTL_2_DPLL3			(0x6060 | REGS_NORTH_SHARED)
 #define WRPLL_PLL_ENABLE				(1 << 31)
+
+// Haswell DDI clock and transcoder clock routing.
+#define INTEL_SPLL_CTL					(0x6020 | REGS_NORTH_SHARED)
+#define SPLL_PLL_ENABLE					(1 << 31)
+#define PORT_CLK_SEL_A					(0x6100 | REGS_NORTH_SHARED)
+#define PORT_CLK_SEL_B					(0x6104 | REGS_NORTH_SHARED)
+#define PORT_CLK_SEL_C					(0x6108 | REGS_NORTH_SHARED)
+#define PORT_CLK_SEL_D					(0x610c | REGS_NORTH_SHARED)
+#define PORT_CLK_SEL_E					(0x6110 | REGS_NORTH_SHARED)
+#define PORT_CLK_SEL_MASK				(7 << 29)
+#define PORT_CLK_SEL_LCPLL_2700			(0 << 29)
+#define PORT_CLK_SEL_LCPLL_1350			(1 << 29)
+#define PORT_CLK_SEL_LCPLL_810			(2 << 29)
+#define PORT_CLK_SEL_SPLL				(3 << 29)
+#define PORT_CLK_SEL_WRPLL1				(4 << 29)
+#define PORT_CLK_SEL_WRPLL2				(5 << 29)
+#define PORT_CLK_SEL_NONE				(7 << 29)
+#define TRANS_CLK_SEL_A					(0x6140 | REGS_NORTH_SHARED)
+#define TRANS_CLK_SEL_B					(0x6144 | REGS_NORTH_SHARED)
+#define TRANS_CLK_SEL_C					(0x6148 | REGS_NORTH_SHARED)
+#define TRANS_CLK_SEL_MASK				(7 << 29)
+#define TRANS_CLK_SEL_DISABLED			(0 << 29)
+#define TRANS_CLK_SEL_PORT(x)			(((x) + 1) << 29)
 
 // TODO: on IronLake this is in the north shared block at 0x41000
 #define INTEL_VGA_DISPLAY_CONTROL		(0x1400 | REGS_NORTH_PLANE_CONTROL)
@@ -1507,20 +1708,52 @@ struct intel_brightness_legacy {
 #define PCH_BLC_PWM_CTL2				(0x8250 | REGS_NORTH_SHARED) // Linux BLC_PWM_CPU_CTL2
 #define PCH_BLC_PWM_CTL					(0x8254 | REGS_NORTH_SHARED) // Linux BLC_PWM_CPU_CTL
 
+// Gen4 PWM polarity/combination control. The period and duty remain in
+// MCH_BLC_PWM_CTL; this companion register carries the polarity bit.
+#define MCH_BLC_PWM_CTL2				(0x1250 | REGS_NORTH_PIPE_AND_PORT)
+#define BLM_POLARITY_I965				(1UL << 28)
+#define BLM_POLARITY_PNV				(1UL << 0)
+
 // Kaby Lake/Sunrisepoint
-#define BLC_PWM_PCH_CTL1				(0x8250 | REGS_SOUTH_SHARED) // Enable with bit 31
-#define BLM_PCH_OVERRIDE_ENABLE			(1 << 30)
+#define BLC_PWM_PCH_CTL1				(0x8250 | REGS_SOUTH_SHARED) // PCH PWM enable/override
+#define BLM_PCH_PWM_ENABLE				(1UL << 31)
+#define BLM_PCH_OVERRIDE_ENABLE			(1UL << 30)
+#define BLM_PCH_POLARITY				(1UL << 29)
 #define BLC_PWM_PCH_CTL2				(0x8254 | REGS_SOUTH_SHARED) // Duty Cycle and Period
+
+// Haswell/Lynx Point CPU-side PWM registers (Linux BLC_PWM_CPU_CTL2/CTL).
+#define BLM_PWM_ENABLE					(1UL << 31)
 
 // Devices after Cannonlake have a new register layout, with separate registers for the period
 // and duty cycle instead of having two 16bit values in a 32bit register
+#define BLM_BXT_PWM_ENABLE				(1UL << 31)
+#define BLM_BXT_PWM_POLARITY			(1UL << 29)
+#define BLM_BXT_PWM_VALUE_MASK			0xffff
 #define PCH_SOUTH_BLC_PWM_CONTROL		(0x8250 | REGS_SOUTH_SHARED) // Linux _BXT_BLC_PWM_CTL1
 #define PCH_SOUTH_BLC_PWM_PERIOD		(0x8254 | REGS_SOUTH_SHARED) // Linux _BXT_BLC_PWM_FREQ1
 #define PCH_SOUTH_BLC_PWM_DUTY_CYCLE	(0x8258 | REGS_SOUTH_SHARED) // Linux _BXT_BLC_PWM_DUTY1
+#define BXT_BLC_PWM_CONTROL2				(0x8350 | REGS_SOUTH_SHARED)
+#define BXT_BLC_PWM_PERIOD2				(0x8354 | REGS_SOUTH_SHARED)
+#define BXT_BLC_PWM_DUTY_CYCLE2			(0x8358 | REGS_SOUTH_SHARED)
 
+// BXT controller 1 (the VBT secondary controller) is routed through
+// the utility pin. Preserve the firmware-selected route and polarity.
+#define UTIL_PIN_CTL					(0x8400 | REGS_NORTH_SHARED)
+#define UTIL_PIN_ENABLE					(1UL << 31)
+#define UTIL_PIN_PIPE_MASK				(3UL << 29)
+#define UTIL_PIN_MODE_MASK				(0xfUL << 24)
+#define UTIL_PIN_MODE_PWM				(1UL << 24)
+#define UTIL_PIN_POLARITY				(1UL << 22)
+
+// ValleyView/CherryView have separate PWM controllers for pipes A and B.
+#define VLV_BLC_PWM_CTL2_A				(0x1250 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_BLC_PWM_CTL2_B				(0x1350 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_BLC_PWM_CTL_A				(0x1254 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_BLC_PWM_CTL_B				(0x1354 | REGS_NORTH_PIPE_AND_PORT)
+
+// Older platforms use the shared MCH BLC_PWM_CTL register. On VLV/CHV,
+// this address aliases the pipe-A instance and must not be used generically.
 #define MCH_BLC_PWM_CTL                 (0x1254 | REGS_NORTH_PIPE_AND_PORT)
-	// Linux VLV_BLC_PWM_CTL (one register per pipe) or BLC_PWM_CTL (a single register that can be
-	// programmed for use on either pipe)
 #define BLM_LEGACY_MODE					(1 << 16)
 
 // ring buffer commands

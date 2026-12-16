@@ -8,10 +8,14 @@
 
 
 #include <Debug.h>
+#include <unistd.h>
+#include <string.h>
 
 #include "accelerant.h"
 #include "accelerant_protos.h"
 #include "commands.h"
+#include "haswell_blt_validation.h"
+#include "haswell_cpu_raster.h"
 
 
 #undef TRACE
@@ -28,46 +32,82 @@
 
 static engine_token sEngineToken = {1, 0 /*B_2D_ACCELERATION*/, NULL};
 
+static bool cpu_framebuffer_is_valid(uint8** _frameBuffer = NULL,
+	uint32* _bytesPerPixel = NULL);
+static haswell_blt_surface current_haswell_blt_surface();
+
 
 QueueCommands::QueueCommands(ring_buffer &ring)
 	:
-	fRingBuffer(ring)
+	fRingBuffer(ring),
+	fOriginalPosition(0),
+	fOriginalSpaceLeft(0),
+	fFailed(false),
+	fLockAcquired(false)
 {
-	acquire_lock(&fRingBuffer.lock);
+	if (fRingBuffer.base == NULL || fRingBuffer.register_base == 0
+		|| fRingBuffer.size < 8
+		|| (fRingBuffer.size & (fRingBuffer.size - 1)) != 0) {
+		fFailed = true;
+		return;
+	}
+
+	if (acquire_lock(&fRingBuffer.lock) != B_OK) {
+		fFailed = true;
+		return;
+	}
+
+	fLockAcquired = true;
+	fOriginalPosition = fRingBuffer.position;
+	fOriginalSpaceLeft = fRingBuffer.space_left;
 }
 
 
 QueueCommands::~QueueCommands()
 {
-	if (fRingBuffer.position & 0x07) {
-		// make sure the command is properly aligned
-		Write(COMMAND_NOOP);
+	if (!fLockAcquired)
+		return;
+
+	if (!fFailed) {
+		if (fRingBuffer.position & 0x07)
+			Write(COMMAND_NOOP);
+
+		// Ensure CPU command writes are visible before publishing the tail.
+		int32 memoryBarrier = 0;
+		atomic_add(&memoryBarrier, 0);
+		write32(fRingBuffer.register_base + RING_BUFFER_TAIL,
+			fRingBuffer.position);
+	} else {
+		fRingBuffer.position = fOriginalPosition;
+		fRingBuffer.space_left = fOriginalSpaceLeft;
 	}
 
-	// We must make sure memory is written back in case the ring buffer
-	// is in write combining mode - releasing the lock does this, as the
-	// buffer is flushed on a locked memory operation (which is what this
-	// benaphore does), but it must happen before writing the new tail...
-	int32 flush;
-	atomic_add(&flush, 1);
-
-	write32(fRingBuffer.register_base + RING_BUFFER_TAIL, fRingBuffer.position);
-
 	release_lock(&fRingBuffer.lock);
+	fLockAcquired = false;
 }
-
 
 void
 QueueCommands::Put(struct command &command, size_t size)
 {
-	uint32 count = size / sizeof(uint32);
-	uint32 *data = command.Data();
-
-	MakeSpace(count);
-
-	for (uint32 i = 0; i < count; i++) {
-		Write(data[i]);
+	if (fFailed || (size % sizeof(uint32)) != 0) {
+		fFailed = true;
+		return;
 	}
+
+	uint32 count = size / sizeof(uint32);
+	uint32 reservedCount = (count + 1) & ~1;
+	uint32* data = command.Data();
+
+	MakeSpace(reservedCount);
+	if (fFailed)
+		return;
+
+	for (uint32 i = 0; i < count; i++)
+		Write(data[i]);
+
+	// Intel command packets must leave the next packet 8-byte aligned.
+	if ((count & 1) != 0)
+		Write(COMMAND_NOOP);
 }
 
 
@@ -75,6 +115,8 @@ void
 QueueCommands::PutFlush()
 {
 	MakeSpace(2);
+	if (fFailed)
+		return;
 
 	Write(COMMAND_FLUSH);
 	Write(COMMAND_NOOP);
@@ -85,6 +127,8 @@ void
 QueueCommands::PutWaitFor(uint32 event)
 {
 	MakeSpace(2);
+	if (fFailed)
+		return;
 
 	Write(COMMAND_WAIT_FOR_EVENT | event);
 	Write(COMMAND_NOOP);
@@ -95,6 +139,8 @@ void
 QueueCommands::PutOverlayFlip(uint32 mode, bool updateCoefficients)
 {
 	MakeSpace(2);
+	if (fFailed)
+		return;
 
 	Write(COMMAND_OVERLAY_FLIP | mode);
 
@@ -114,6 +160,19 @@ QueueCommands::MakeSpace(uint32 size)
 {
 	ASSERT((size & 1) == 0);
 
+	if (fFailed)
+		return;
+
+	// Write() wraps with a power-of-two mask. Refuse malformed or disabled
+	// rings rather than allowing a bad size to corrupt command memory.
+	if (fRingBuffer.base == NULL || fRingBuffer.size < 8
+		|| (fRingBuffer.size & (fRingBuffer.size - 1)) != 0
+		|| size * sizeof(uint32) >= fRingBuffer.size) {
+		ERROR("invalid or disabled command ring buffer\n");
+		fFailed = true;
+		return;
+	}
+
 	size *= sizeof(uint32);
 	bigtime_t start = system_time();
 
@@ -125,12 +184,16 @@ QueueCommands::MakeSpace(uint32 size)
 		if (head <= fRingBuffer.position)
 			head += fRingBuffer.size;
 
-		fRingBuffer.space_left = head - fRingBuffer.position;
+		uint32 available = head - fRingBuffer.position;
+		// Keep the same guard gap used by setup_ring_buffer(). Without it,
+		// a full ring can wrap TAIL onto HEAD and look empty to hardware.
+		fRingBuffer.space_left = available > 8 ? available - 8 : 0;
 
 		if (fRingBuffer.space_left < size) {
 			if (system_time() > start + 1000000LL) {
 				ERROR("engine stalled, head %" B_PRIx32 "\n", head);
-				break;
+				fFailed = true;
+				return;
 			}
 			spin(10);
 		}
@@ -143,6 +206,9 @@ QueueCommands::MakeSpace(uint32 size)
 void
 QueueCommands::Write(uint32 data)
 {
+	if (fFailed)
+		return;
+
 	uint32 *target = (uint32 *)(fRingBuffer.base + fRingBuffer.position);
 	*target = data;
 
@@ -157,27 +223,46 @@ QueueCommands::Write(uint32 data)
 void
 uninit_ring_buffer(ring_buffer &ringBuffer)
 {
-	uninit_lock(&ringBuffer.lock);
+	if (ringBuffer.size == 0 || ringBuffer.register_base == 0)
+		return;
+
+	// Stop hardware before destroying the software lock.
 	write32(ringBuffer.register_base + RING_BUFFER_CONTROL, 0);
+	uninit_lock(&ringBuffer.lock);
 }
 
 
 void
 setup_ring_buffer(ring_buffer &ringBuffer, const char* name)
 {
-	TRACE("Setup ring buffer %s, offset %lx, size %lx\n", name,
+	TRACE("Setup ring buffer %s, offset %lx, size %lx\\n", name,
 		ringBuffer.offset, ringBuffer.size);
 
+	// Refuse missing/malformed allocations before touching MMIO or
+	// underflowing the encoded ring-size field.
+	if (ringBuffer.base == NULL || ringBuffer.register_base == 0
+		|| ringBuffer.size < 2 * B_PAGE_SIZE
+		|| (ringBuffer.size & (ringBuffer.size - 1)) != 0) {
+		if (ringBuffer.register_base != 0)
+			write32(ringBuffer.register_base + RING_BUFFER_CONTROL, 0);
+		ringBuffer.size = 0;
+		return;
+	}
+
 	if (init_lock(&ringBuffer.lock, name) < B_OK) {
-		// disable ring buffer
+		write32(ringBuffer.register_base + RING_BUFFER_CONTROL, 0);
 		ringBuffer.size = 0;
 		return;
 	}
 
 	uint32 ring = ringBuffer.register_base;
 	ringBuffer.position = 0;
-	ringBuffer.space_left = ringBuffer.size;
+	// Keep one cache-line-sized guard gap so HEAD == TAIL cannot mean
+	// both empty and completely full after wraparound.
+	ringBuffer.space_left = ringBuffer.size - 8;
 
+	write32(ring + RING_BUFFER_CONTROL, 0);
+	write32(ring + RING_BUFFER_HEAD, 0);
 	write32(ring + RING_BUFFER_TAIL, 0);
 	write32(ring + RING_BUFFER_START, ringBuffer.offset);
 	write32(ring + RING_BUFFER_CONTROL,
@@ -186,15 +271,22 @@ setup_ring_buffer(ring_buffer &ringBuffer, const char* name)
 }
 
 
+// 2D drawing is deliberately CPU-only on every Intel generation supported
+// by this accelerant. The primary ring remains available to display command
+// users, but is never exposed as a 2D drawing engine.
+
+
 //	#pragma mark - engine management
 
 
-/*! Return number of hardware engines */
+/*! Return number of available synchronous software 2D engines */
 uint32
 intel_accelerant_engine_count(void)
 {
 	CALLED();
-	return 1;
+
+	// Every generation uses the same synchronous CPU raster fallback.
+	return cpu_framebuffer_is_valid() ? 1 : 0;
 }
 
 
@@ -203,14 +295,31 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 	engine_token** _engineToken)
 {
 	CALLED();
-	*_engineToken = &sEngineToken;
+	if (_engineToken == NULL)
+		return B_BAD_VALUE;
 
+	*_engineToken = NULL;
+
+	if (syncToken != NULL) {
+		status_t status = intel_sync_to_token(syncToken);
+		if (status < B_OK)
+			return status;
+	}
+
+	// Acquire the same lock used by modesets and viewport changes before
+	// validating shared framebuffer metadata. Otherwise a modeset could
+	// replace the allocation between validation and lock acquisition.
 	if (acquire_lock(&gInfo->shared_info->engine_lock) != B_OK)
 		return B_ERROR;
 
-	if (syncToken)
-		intel_sync_to_token(syncToken);
+	// All Intel generations use synchronous CPU rendering. Reject surfaces
+	// that cannot be safely addressed by the linear CPU raster implementation.
+	if (!cpu_framebuffer_is_valid()) {
+		release_lock(&gInfo->shared_info->engine_lock);
+		return B_NOT_SUPPORTED;
+	}
 
+	*_engineToken = &sEngineToken;
 	return B_OK;
 }
 
@@ -219,10 +328,28 @@ status_t
 intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 {
 	CALLED();
-	if (syncToken != NULL)
-		syncToken->engine_id = engineToken->engine_id;
+	if (engineToken != &sEngineToken)
+		return B_BAD_VALUE;
 
+	status_t status = B_OK;
+	// CPU rendering is synchronous. Drain write-combining framebuffer stores
+	// before publishing completion or releasing the engine lock.
+	asm volatile("sfence" ::: "memory");
+	if (syncToken != NULL) {
+		syncToken->engine_id = engineToken->engine_id;
+		syncToken->counter = 0;
+	}
 	release_lock(&gInfo->shared_info->engine_lock);
+	return status;
+}
+
+
+status_t
+intel_wait_engine_idle_status(void)
+{
+	// CPU rendering is synchronous. Drain write-combining framebuffer stores
+	// before reporting the 2D engine idle.
+	asm volatile("sfence" ::: "memory");
 	return B_OK;
 }
 
@@ -230,44 +357,7 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 void
 intel_wait_engine_idle(void)
 {
-	CALLED();
-
-	// Skylake acc engine not yet functional (stalls)
-	if (gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE)
-			|| gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_SOC0)) {
-		return;
-	}
-
-	{
-		QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
-		queue.PutFlush();
-	}
-
-	// TODO: this should only be a temporary solution!
-	// a better way to do this would be to acquire the engine's lock and
-	// sync to the latest token
-
-	bigtime_t start = system_time();
-
-	ring_buffer &ring = gInfo->shared_info->primary_ring_buffer;
-	uint32 head, tail;
-	while (true) {
-		head = read32(ring.register_base + RING_BUFFER_HEAD)
-			& INTEL_RING_BUFFER_HEAD_MASK;
-		tail = read32(ring.register_base + RING_BUFFER_TAIL)
-			& INTEL_RING_BUFFER_HEAD_MASK;
-
-		if (head == tail)
-			break;
-
-		if (system_time() > start + 1000000LL) {
-			// the engine seems to be locked up!
-			ERROR("engine locked up, head %" B_PRIx32 "!\n", head);
-			break;
-		}
-
-		spin(10);
-	}
+	(void)intel_wait_engine_idle_status();
 }
 
 
@@ -275,6 +365,14 @@ status_t
 intel_get_sync_token(engine_token* engineToken, sync_token* syncToken)
 {
 	CALLED();
+	if (engineToken != &sEngineToken || syncToken == NULL)
+		return B_BAD_VALUE;
+
+	syncToken->engine_id = engineToken->engine_id;
+	syncToken->counter = 0;
+
+	// CPU operations on every generation are synchronous; counter zero is
+	// the completed token. No GPU command or BCS fence is emitted.
 	return B_OK;
 }
 
@@ -283,7 +381,14 @@ status_t
 intel_sync_to_token(sync_token* syncToken)
 {
 	CALLED();
-	intel_wait_engine_idle();
+	if (syncToken == NULL)
+		return B_BAD_VALUE;
+
+	// Tokens from another engine do not refer to this command stream.
+	if (syncToken->engine_id != sEngineToken.engine_id)
+		return B_OK;
+
+	// There is no asynchronous 2D GPU queue to drain.
 	return B_OK;
 }
 
@@ -291,23 +396,130 @@ intel_sync_to_token(sync_token* syncToken)
 //	#pragma mark - engine acceleration
 
 
+// Build the CPU raster validator's description from the active framebuffer surface.
+static haswell_blt_surface
+current_haswell_blt_surface()
+{
+	intel_shared_info& info = *gInfo->shared_info;
+	haswell_blt_surface surface;
+	// Haiku's 15-bit RGB mode is stored in 16-bit framebuffer words.
+	surface.bits_per_pixel = info.bits_per_pixel == 15
+		? 16 : info.bits_per_pixel;
+	surface.virtual_width = info.current_mode.virtual_width;
+	surface.virtual_height = info.current_mode.virtual_height;
+	surface.pitch = info.bytes_per_row;
+	surface.frame_buffer_offset = info.frame_buffer_offset;
+	surface.graphics_memory_size = info.graphics_memory_size;
+	return surface;
+}
+
+// Intel Extreme 2D rendering is intentionally CPU-only on every generation.
+// Validate the active linear framebuffer mapping before touching it; formats
+// not covered by the CPU raster routines are rejected rather than guessed.
+static bool
+cpu_framebuffer_is_valid(uint8** _frameBuffer,
+	uint32* _bytesPerPixel)
+{
+	intel_shared_info& info = *gInfo->shared_info;
+	if (info.graphics_memory == NULL || info.frame_buffer == 0)
+		return false;
+
+	// Gen2-Gen5 CPU surface layout is not validated against each chipset's
+	// Intel documentation. The Intel GART maps GMADR as a CPU aperture and
+	// installs per-page GTT translations for allocations, but the generic
+	// interface does not expose PTE readback or prove the selected display
+	// plane's surface layout. Do not infer a tiled-surface FENCE register
+	// from the AGP FENCE command: the 830/845 datasheets describe that as an
+	// AGP request-queue ordering operation. Keep these generations closed
+	// until chipset-specific GTT encoding, cache policy, and linear scanout
+	// format/pitch/base semantics are verified.
+	if (info.device_type.Generation() < 6)
+		return false;
+
+	uint32 bitsPerPixel = info.bits_per_pixel;
+	if (bitsPerPixel == 15)
+		bitsPerPixel = 16;
+	if (bitsPerPixel != 8 && bitsPerPixel != 16 && bitsPerPixel != 32)
+		return false;
+
+	uint32 bytesPerPixel = bitsPerPixel / 8;
+	if (((addr_t)info.frame_buffer & (bytesPerPixel - 1)) != 0)
+		return false;
+
+	if (info.frame_buffer_offset > info.graphics_memory_size
+		|| (addr_t)info.graphics_memory > (addr_t)-1
+			- info.frame_buffer_offset
+		|| (uint8*)info.frame_buffer
+			!= info.graphics_memory + info.frame_buffer_offset) {
+		return false;
+	}
+
+	haswell_blt_surface surface = current_haswell_blt_surface();
+	surface.bits_per_pixel = bitsPerPixel;
+	if (!haswell_cpu_surface_is_valid(surface))
+		return false;
+
+	if (_frameBuffer != NULL)
+		*_frameBuffer = (uint8*)info.frame_buffer;
+	if (_bytesPerPixel != NULL)
+		*_bytesPerPixel = bitsPerPixel / 8;
+	return true;
+}
+
+
+static void
+cpu_blit(const blit_params& params)
+{
+	uint8* frameBuffer;
+	uint32 bytesPerPixel;
+	if (!cpu_framebuffer_is_valid(&frameBuffer, &bytesPerPixel))
+		return;
+
+	(void)haswell_cpu_blit_rect(current_haswell_blt_surface(), frameBuffer,
+		bytesPerPixel, params.src_left, params.src_top, params.dest_left,
+		params.dest_top, params.width, params.height);
+}
+
+
+static void
+cpu_fill(const fill_rect_params& rect, uint32 color, bool invert)
+{
+	uint8* frameBuffer;
+	uint32 bytesPerPixel;
+	if (!cpu_framebuffer_is_valid(&frameBuffer, &bytesPerPixel))
+		return;
+
+	(void)haswell_cpu_fill_rect(current_haswell_blt_surface(), frameBuffer,
+		bytesPerPixel, rect.left, rect.top, rect.right, rect.bottom, color,
+		invert);
+}
+
+static void
+cpu_fill_span(uint16 top, uint16 left, uint16 right, uint32 color)
+{
+	fill_rect_params rect;
+	rect.left = left;
+	rect.top = top;
+	rect.right = right;
+	rect.bottom = top;
+	cpu_fill(rect, color, false);
+}
+
+
+
+// All 2D engine hooks are implemented with the validated CPU raster path.
+// There are intentionally no GPU BLT packets, render-ring submissions, or
+// BCS submissions in this accelerant.
+
 void
 intel_screen_to_screen_blit(engine_token* token, blit_params* params,
 	uint32 count)
 {
-	QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
+	if (params == NULL || count == 0)
+		return;
 
-	for (uint32 i = 0; i < count; i++) {
-		xy_source_blit_command blit;
-		blit.source_left = params[i].src_left;
-		blit.source_top = params[i].src_top;
-		blit.dest_left = params[i].dest_left;
-		blit.dest_top = params[i].dest_top;
-		blit.dest_right = params[i].dest_left + params[i].width + 1;
-		blit.dest_bottom = params[i].dest_top + params[i].height + 1;
-
-		queue.Put(blit, sizeof(blit));
-	}
+	for (uint32 i = 0; i < count; i++)
+		cpu_blit(params[i]);
 }
 
 
@@ -315,18 +527,11 @@ void
 intel_fill_rectangle(engine_token* token, uint32 color,
 	fill_rect_params* params, uint32 count)
 {
-	QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
+	if (params == NULL || count == 0)
+		return;
 
-	for (uint32 i = 0; i < count; i++) {
-		xy_color_blit_command blit(false);
-		blit.dest_left = params[i].left;
-		blit.dest_top = params[i].top;
-		blit.dest_right = params[i].right + 1;
-		blit.dest_bottom = params[i].bottom + 1;
-		blit.color = color;
-
-		queue.Put(blit, sizeof(blit));
-	}
+	for (uint32 i = 0; i < count; i++)
+		cpu_fill(params[i], color, false);
 }
 
 
@@ -334,18 +539,11 @@ void
 intel_invert_rectangle(engine_token* token, fill_rect_params* params,
 	uint32 count)
 {
-	QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
+	if (params == NULL || count == 0)
+		return;
 
-	for (uint32 i = 0; i < count; i++) {
-		xy_color_blit_command blit(true);
-		blit.dest_left = params[i].left;
-		blit.dest_top = params[i].top;
-		blit.dest_right = params[i].right + 1;
-		blit.dest_bottom = params[i].bottom + 1;
-		blit.color = 0xffffffff;
-
-		queue.Put(blit, sizeof(blit));
-	}
+	for (uint32 i = 0; i < count; i++)
+		cpu_fill(params[i], 0, true);
 }
 
 
@@ -353,24 +551,16 @@ void
 intel_fill_span(engine_token* token, uint32 color, uint16* _params,
 	uint32 count)
 {
-	struct params {
+	struct span_params {
 		uint16	top;
 		uint16	left;
 		uint16	right;
-	} *params = (struct params*)_params;
+	} *params = (struct span_params*)_params;
 
-	QueueCommands queue(gInfo->shared_info->primary_ring_buffer);
+	if (params == NULL || count == 0)
+		return;
 
-	xy_setup_mono_pattern_command setup;
-	setup.background_color = color;
-	setup.pattern = 0;
-	queue.Put(setup, sizeof(setup));
-
-	for (uint32 i = 0; i < count; i++) {
-		xy_scanline_blit_command blit;
-		blit.dest_left = params[i].left;
-		blit.dest_top = params[i].top;
-		blit.dest_right = params[i].right;
-		blit.dest_bottom = params[i].top;
-	}
+	for (uint32 i = 0; i < count; i++)
+		cpu_fill_span(params[i].top, params[i].left, params[i].right,
+			color);
 }

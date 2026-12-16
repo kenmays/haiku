@@ -20,3 +20,83 @@ SimpleTest intel_reg :
 	:
 	;
 
+
+
+SimpleTest SpriteValidationTest :
+	SpriteValidationTest.cpp
+	:
+	;
+
+SimpleTest EdidTest :
+	EdidTest.cpp
+	decode_edid.c
+	:
+	;
+
+SimpleTest BacklightPwmTest :
+	BacklightPwmTest.cpp
+	:
+	;
+
+SimpleTest HaswellWatermarkTest :
+	HaswellWatermarkTest.cpp
+	:
+	;
+
+SimpleTest HaswellWatermarkStateTest :
+	HaswellWatermarkStateTest.cpp
+	:
+	;
+
+SimpleTest HaswellWatermarkRegisterTest :
+	HaswellWatermarkRegisterTest.cpp
+	:
+	;
+
+SimpleTest HaswellSpriteProgramTest :
+	HaswellSpriteProgramTest.cpp
+	:
+	;
+
+SimpleTest HaswellSpriteFormatTest :
+	HaswellSpriteFormatTest.cpp
+	:
+	;
+
+SimpleTest HaswellPowerWellTest :
+	HaswellPowerWellTest.cpp
+	:
+	;
+
+SimpleTest HaswellSpriteLifecycleTest :
+	HaswellSpriteLifecycleTest.cpp
+	:
+	;
+
+SimpleTest HaswellCursorTest :
+	HaswellCursorTest.cpp
+	:
+	;
+
+SimpleTest HaswellBlitterValidationTest :
+	HaswellBlitterValidationTest.cpp
+	:
+	;
+
+SimpleTest HaswellCpuRasterTest :
+	HaswellCpuRasterTest.cpp
+	:
+	;
+
+SimpleTest HaswellDisplayReferenceTest :
+	HaswellDisplayReferenceTest.cpp
+	:
+	;
+
+SimpleTest HaswellDdiValidationTest :
+	HaswellDdiValidationTest.cpp
+	:
+	;
+
+SEARCH on [ FGristFiles decode_edid.c ] = [
+	FDirName $(HAIKU_TOP) src add-ons accelerants common ] ;

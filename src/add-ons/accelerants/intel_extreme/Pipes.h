@@ -48,7 +48,8 @@ public:
 		void						ConfigureScalePos(display_mode* mode);
 		void						ConfigureTimings(display_mode* mode,
 										bool hardware = true,
-										port_index portIndex = INTEL_PORT_ANY);
+										port_index portIndex = INTEL_PORT_ANY,
+										addr_t transcoderOffset = 0);
 		void						ConfigureClocks(
 										const pll_divisors& divisors,
 										uint32 pixelClock,
@@ -67,7 +68,8 @@ public:
 										{ return fPanelFitter; }
 
 private:
-		void						_ConfigureTranscoder(display_mode* mode);
+		void						_ConfigureTranscoder(display_mode* mode,
+										addr_t transcoderOffset);
 
 		bool						fHasTranscoder;
 

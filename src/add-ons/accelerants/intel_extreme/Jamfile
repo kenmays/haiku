@@ -13,6 +13,7 @@ Addon intel_extreme.accelerant :
 	hooks.cpp
 	memory.cpp
 	mode.cpp
+	sprite.cpp
 	overlay.cpp
 #	overlay_3d_i965.cpp
 	pll.cpp

@@ -10,6 +10,7 @@
 #include "driver.h"
 #include "device.h"
 #include "lock.h"
+#include "linux_i915_pci_ids.h"
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -81,8 +82,6 @@ const struct supported_device {
 
 	{0x0042, INTEL_MODEL_ILKG, "IronLake Desktop"},
 	{0x0046, INTEL_MODEL_ILKGM, "IronLake Mobile"},
-	{0x0046, INTEL_MODEL_ILKGM, "IronLake Mobile"},
-	{0x0046, INTEL_MODEL_ILKGM, "IronLake Mobile"},
 
 	{0x0102, INTEL_MODEL_SNBG, "SandyBridge Desktop GT1"},
 	{0x0112, INTEL_MODEL_SNBG, "SandyBridge Desktop GT2"},
@@ -96,7 +95,6 @@ const struct supported_device {
 	{0x0162, INTEL_MODEL_IVBG, "IvyBridge Desktop GT2"},
 	{0x0156, INTEL_MODEL_IVBGM, "IvyBridge Mobile GT1"},
 	{0x0166, INTEL_MODEL_IVBGM, "IvyBridge Mobile GT2"},
-	{0x0152, INTEL_MODEL_IVBGS, "IvyBridge Server"},
 	{0x015a, INTEL_MODEL_IVBGS, "IvyBridge Server GT1"},
 	{0x016a, INTEL_MODEL_IVBGS, "IvyBridge Server GT2"},
 
@@ -183,12 +181,12 @@ const struct supported_device {
 	{0x3ea5, INTEL_MODEL_CFL,  "CoffeeLake GT3"},
 	{0x3ea6, INTEL_MODEL_CFL,  "CoffeeLake GT3"},
 
-	{0x8a56, INTEL_MODEL_CFLM, "IceLake GT1"},
-	{0x8a5c, INTEL_MODEL_CFLM, "IceLake GT1.5"},
-	{0x8a5a, INTEL_MODEL_CFLM, "IceLake GT1.5"},
-	{0x8a51, INTEL_MODEL_CFLM, "IceLake GT2"},
-	{0x8a52, INTEL_MODEL_CFLM, "IceLake GT2"},
-	{0x8a53, INTEL_MODEL_CFLM, "IceLake GT2"},
+	{0x8a56, INTEL_MODEL_ICLM, "IceLake GT1"},
+	{0x8a5c, INTEL_MODEL_ICLM, "IceLake GT1.5"},
+	{0x8a5a, INTEL_MODEL_ICLM, "IceLake GT1.5"},
+	{0x8a51, INTEL_MODEL_ICLM, "IceLake GT2"},
+	{0x8a52, INTEL_MODEL_ICLM, "IceLake GT2"},
+	{0x8a53, INTEL_MODEL_ICLM, "IceLake GT2"},
 
 	{0x9ba4, INTEL_MODEL_CML,	"CometLake GT1"},
 	{0x9ba8, INTEL_MODEL_CML,	"CometLake GT1"},
@@ -223,6 +221,44 @@ const struct supported_device {
 
 };
 
+
+// Device matching uses the first matching table entry to select a chipset
+// profile. Duplicate IDs therefore make later profiles unreachable and can
+// silently route a device through the wrong initialization path. The Linux
+// catalogue is also required to be unique because its lookup returns the
+// first platform descriptor.
+static bool
+pci_id_tables_are_unique()
+{
+	const uint32 supportedCount = sizeof(kSupportedDevices)
+		/ sizeof(kSupportedDevices[0]);
+	for (uint32 i = 0; i < supportedCount; i++) {
+		for (uint32 j = i + 1; j < supportedCount; j++) {
+			if (kSupportedDevices[i].device_id
+					== kSupportedDevices[j].device_id) {
+				ERROR("duplicate supported Intel PCI ID 0x%04x at entries %u "
+					"and %u\n", kSupportedDevices[i].device_id,
+					(unsigned)i, (unsigned)j);
+				return false;
+			}
+		}
+	}
+
+	for (uint32 i = 0; i < kIntelIgpPciIdCount; i++) {
+		for (uint32 j = i + 1; j < kIntelIgpPciIdCount; j++) {
+			if (kIntelIgpPciIds[i].device_id
+					== kIntelIgpPciIds[j].device_id) {
+				ERROR("duplicate Intel IGP catalogue PCI ID 0x%04x at "
+					"entries %u and %u\n",
+					kIntelIgpPciIds[i].device_id, (unsigned)i, (unsigned)j);
+				return false;
+			}
+		}
+	}
+
+	return true;
+}
+
 int32 api_version = B_CUR_DRIVER_API_VERSION;
 
 char* gDeviceNames[MAX_CARDS + 1];
@@ -230,6 +266,18 @@ intel_info* gDeviceInfo[MAX_CARDS];
 pci_module_info* gPCI;
 agp_gart_module_info* gGART;
 mutex gLock;
+
+
+static const char*
+intel_igp_platform_for_device(uint16 deviceID)
+{
+	for (uint32 i = 0; i < kIntelIgpPciIdCount; i++) {
+		if (kIntelIgpPciIds[i].device_id == deviceID)
+			return kIntelIgpPciIds[i].platform_info;
+	}
+
+	return NULL;
+}
 
 
 static status_t
@@ -256,6 +304,35 @@ get_next_intel_extreme(int32* _cookie, pci_info &info, uint32 &type)
 				return B_OK;
 			}
 		}
+
+		// The PCI catalogue is broader than Haiku's validated chipset
+		// profiles. Keep newer platforms visible for diagnostics, but do
+		// not pass them into a legacy register initialization path.
+		const intel_igp_platform_descriptor* platform
+			= intel_igp_platform_descriptor_for_device(info.device_id);
+		if (platform != NULL) {
+			ERROR("%s: PCI ID 0x%04x: %s (%s, %s), Linux %s family metadata: "
+				"%u-bit DMA, display=%s; Haiku initialization=%s\n",
+				__func__, info.device_id, platform->platform_name,
+				platform->graphics_ip, platform->generation_name,
+				platform->linux_driver_family == INTEL_IGP_DRIVER_XE
+					? "xe" : "i915",
+				platform->dma_mask_bits,
+				platform->has_display ? "yes" : "no",
+				platform->haiku_initialization_supported
+					? "enabled" : "not implemented");
+			ERROR("%s: refusing legacy initialization for unimplemented "
+				"Intel platform PCI ID 0x%04x\n", __func__, info.device_id);
+		} else {
+			const char* linuxPlatform
+				= intel_igp_platform_for_device(info.device_id);
+			if (linuxPlatform != NULL) {
+				ERROR("%s: PCI ID 0x%04x (%s) is known in the Intel IGP "
+					"catalogue but has no validated Haiku device profile; "
+					"refusing initialization\n",
+					__func__, info.device_id, linuxPlatform);
+			}
+		}
 	}
 
 	return B_ENTRY_NOT_FOUND;
@@ -263,8 +340,10 @@ get_next_intel_extreme(int32* _cookie, pci_info &info, uint32 &type)
 
 
 static enum pch_info
-detect_intel_pch()
+detect_intel_pch(bool* highPerformance)
 {
+	if (highPerformance != NULL)
+		*highPerformance = false;
 	pci_info info;
 
 	// find devices
@@ -290,12 +369,20 @@ detect_intel_pch()
 				ERROR("%s: Found PantherPoint PCH\n", __func__);
 				return INTEL_PCH_CPT;
 			case INTEL_PCH_LPT_DEVICE_ID:
+				if (highPerformance != NULL)
+					*highPerformance = true;
+				ERROR("%s: Found LynxPoint-H PCH\n", __func__);
+				return INTEL_PCH_LPT;
 			case INTEL_PCH_LPT_LP_DEVICE_ID:
-				ERROR("%s: Found LynxPoint PCH\n", __func__);
+				ERROR("%s: Found LynxPoint-LP PCH\n", __func__);
 				return INTEL_PCH_LPT;
 			case INTEL_PCH_WPT_DEVICE_ID:
+				if (highPerformance != NULL)
+					*highPerformance = true;
+				ERROR("%s: Found WildcatPoint-H PCH\n", __func__);
+				return INTEL_PCH_LPT;
 			case INTEL_PCH_WPT_LP_DEVICE_ID:
-				ERROR("%s: Found WildcatPoint PCH\n", __func__);
+				ERROR("%s: Found WildcatPoint-LP PCH\n", __func__);
 				return INTEL_PCH_LPT;
 			case INTEL_PCH_SPT_DEVICE_ID:
 			case INTEL_PCH_SPT_LP_DEVICE_ID:
@@ -313,7 +400,7 @@ detect_intel_pch()
 				return INTEL_PCH_CNP;
 			case INTEL_PCH_APL_LP_DEVICE_ID:
 				ERROR("%s: Found Apollo Lake PCH\n", __func__);
-				return INTEL_PCH_CNP;
+				return INTEL_PCH_APL;
 			case INTEL_PCH_CMP_DEVICE_ID:
 			case INTEL_PCH_CMP2_DEVICE_ID:
 				ERROR("%s: Found Comet Lake PCH\n", __func__);
@@ -363,6 +450,9 @@ init_hardware(void)
 {
 	CALLED();
 
+	if (!pci_id_tables_are_unique())
+		return B_BAD_DATA;
+
 	status_t status = get_module(B_PCI_MODULE_NAME,(module_info**)&gPCI);
 	if (status != B_OK) {
 		ERROR("pci module unavailable\n");
@@ -384,6 +474,9 @@ init_driver(void)
 {
 	CALLED();
 
+	if (!pci_id_tables_are_unique())
+		return B_BAD_DATA;
+
 	status_t status = get_module(B_PCI_MODULE_NAME, (module_info**)&gPCI);
 	if (status != B_OK) {
 		ERROR("pci module unavailable\n");
@@ -400,7 +493,8 @@ init_driver(void)
 	mutex_init(&gLock, "intel extreme ksync");
 
 	// find the PCH device (if any)
-	enum pch_info pchInfo = detect_intel_pch();
+	bool pchHighPerformance = false;
+	enum pch_info pchInfo = detect_intel_pch(&pchHighPerformance);
 
 	// find devices
 
@@ -445,6 +539,7 @@ init_driver(void)
 		gDeviceInfo[found]->device_identifier = kSupportedDevices[type].name;
 		gDeviceInfo[found]->device_type = kSupportedDevices[type].type;
 		gDeviceInfo[found]->pch_info = pchInfo;
+		gDeviceInfo[found]->pch_high_performance = pchHighPerformance;
 
 		dprintf(DEVICE_NAME ": (%" B_PRId32 ") %s, revision = 0x%x\n", found,
 			kSupportedDevices[type].name, info->revision);
@@ -472,15 +567,35 @@ uninit_driver(void)
 
 	mutex_destroy(&gLock);
 
-	// free device related structures
+	// Free device structures only after their GGTT apertures were
+	// successfully retired. If teardown had to pin an aperture because
+	// BCS completion, sprite fetch retirement, ring disable, or GART unmap
+	// could not be proven, keep the intel_info/pci_info backing and the
+	// module references alive. This intentional leak prevents the GART
+	// allocator or its bookkeeping from disappearing while hardware may
+	// still reference the aperture.
+	bool retainModules = false;
 	char* name;
 	for (int32 index = 0; (name = gDeviceNames[index]) != NULL; index++) {
-		free(gDeviceInfo[index]);
+		intel_info* info = gDeviceInfo[index];
+		if (info != NULL && info->aperture_pinned) {
+			ERROR("retaining pinned Intel device state and GART/PCI modules "
+				"until reset or power-cycle\n");
+			retainModules = true;
+		} else if (info != NULL) {
+			free(info->pci);
+			free(info);
+		}
 		free(name);
 	}
 
-	put_module(B_AGP_GART_MODULE_NAME);
-	put_module(B_PCI_MODULE_NAME);
+	if (!retainModules) {
+		put_module(B_AGP_GART_MODULE_NAME);
+		put_module(B_PCI_MODULE_NAME);
+	} else {
+		ERROR("keeping AGP GART and PCI module references for pinned GGTT "
+			"resources\n");
+	}
 }
 
 

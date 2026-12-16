@@ -13,6 +13,7 @@
 #include "accelerant.h"
 #include "accelerant_protos.h"
 #include "commands.h"
+#include "haswell_sprite_format.h"
 
 #include <Debug.h>
 #include <math.h>
@@ -310,9 +311,113 @@ hide_overlay(void)
 //	#pragma mark -
 
 
+static const overlay_buffer*
+allocate_haswell_sprite_overlay_buffer(color_space colorSpace, uint16 width,
+	uint16 height)
+{
+	haswell_sprite_allocation_layout layout;
+	if (haswell_compute_sprite_allocation_layout(colorSpace, width, height,
+			layout) != HASWELL_SPRITE_VALID) {
+		return NULL;
+	}
+
+	overlay* sprite = (overlay*)calloc(1, sizeof(overlay));
+	if (sprite == NULL)
+		return NULL;
+
+	Autolock locker(gInfo->shared_info->accelerant_lock);
+	if (!locker.IsLocked()) {
+		free(sprite);
+		return NULL;
+	}
+
+	status_t status = intel_allocate_memory(layout.allocation_size,
+		B_APERTURE_NON_RESERVED, sprite->buffer_base, 4096);
+	if (status != B_OK) {
+		free(sprite);
+		return NULL;
+	}
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	sprite->buffer_offset = (uint32)(sprite->buffer_base
+		- (addr_t)sharedInfo.graphics_memory);
+	sprite->allocation_size = layout.allocation_size;
+	sprite->haswell_magic = HASWELL_SPRITE_OVERLAY_MAGIC;
+
+	sprite->buffer.space = colorSpace;
+	sprite->buffer.width = width;
+	sprite->buffer.height = height;
+	sprite->buffer.bytes_per_row = layout.stride;
+	sprite->buffer.buffer = (void*)sprite->buffer_base;
+	sprite->buffer.buffer_dma = (void*)(sharedInfo.physical_graphics_memory
+		+ sprite->buffer_offset);
+
+	// Give clients deterministic initial contents. The buffer remains
+	// directly CPU-addressable through the accelerant's mapped GART aperture.
+	memset(sprite->buffer.buffer, 0, layout.allocation_size);
+	// The aperture mapping may be write-combining. Publish the cleared
+	// allocation before it can be bound to a display sprite plane.
+	asm volatile("sfence" ::: "memory");
+	return &sprite->buffer;
+}
+
+
+static status_t
+release_haswell_sprite_overlay_buffer(const overlay_buffer* buffer)
+{
+	if (buffer == NULL || gInfo == NULL || gInfo->shared_info == NULL)
+		return B_BAD_VALUE;
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	// Validate the object under the shared lock, serializing this check with
+	// per-pipe binding and release operations in other accelerant clones.
+	overlay* sprite = (overlay*)buffer;
+	if (&sprite->buffer != buffer
+		|| sprite->haswell_magic != HASWELL_SPRITE_OVERLAY_MAGIC
+		|| sprite->buffer_base == 0 || sprite->allocation_size == 0) {
+		return B_BAD_VALUE;
+	}
+
+	// Pipe-qualified reservations hold independent shared references.
+	// Never free an allocation while any A/B/C record still names it.
+	if (haswell_overlay_buffer_has_pipe_references(
+			sharedInfo.haswell_overlay_pipes, sprite->buffer_base)) {
+		return B_BUSY;
+	}
+
+	// If this is the currently scanned-out legacy allocation, only the
+	// verified retirement path may release it. On uncertainty it deliberately
+	// keeps the allocation pinned and the caller must retain the object.
+	if (sharedInfo.haswell_sprite_buffer_base == sprite->buffer_base) {
+		status_t status = intel_haswell_sprite_retire();
+		if (status != B_OK)
+			return status;
+	}
+
+	// Retirement only stops scanout. The overlay object remains the owner
+	// until this explicit release call confirms the allocator free.
+	status_t status = intel_free_memory_checked(sprite->buffer_base);
+	if (status != B_OK)
+		return status;
+	sprite->buffer_base = 0;
+
+	sprite->haswell_magic = 0;
+	free(sprite);
+	return B_OK;
+}
+
+
 uint32
 intel_overlay_count(const display_mode* mode)
 {
+	// One conservative native sprite plane is exposed on Haswell.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return 1;
+
 	// TODO: make this depending on the amount of RAM and the screen mode
 	// (and we could even have more than one when using 3D as well)
 	return 1;
@@ -325,7 +430,14 @@ intel_overlay_supported_spaces(const display_mode* mode)
 	static const uint32 kSupportedSpaces[] = {B_RGB15, B_RGB16, B_RGB32,
 		B_YCbCr422, 0};
 	static const uint32 kSupportedi965Spaces[] = {B_YCbCr422, 0};
+	static const uint32 kNoSupportedSpaces[] = {0};
+	static const uint32 kHaswellSpriteSpaces[] = {B_RGB32, B_YCbCr422, 0};
 	intel_shared_info &sharedInfo = *gInfo->shared_info;
+
+	// Only formats with an explicit Haswell memory-layout mapping are
+	// advertised by the native sprite plane.
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS))
+		return kHaswellSpriteSpaces;
 
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_96x))
 		return kSupportedi965Spaces;
@@ -337,6 +449,9 @@ intel_overlay_supported_spaces(const display_mode* mode)
 uint32
 intel_overlay_supported_features(uint32 colorSpace)
 {
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return 0;
+
 	return B_OVERLAY_COLOR_KEY
 		| B_OVERLAY_HORIZONTAL_FILTERING
 		| B_OVERLAY_VERTICAL_FILTERING
@@ -348,6 +463,11 @@ const overlay_buffer*
 intel_allocate_overlay_buffer(color_space colorSpace, uint16 width,
 	uint16 height)
 {
+	// Haswell sprite allocations use checked native-plane layout rules.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return allocate_haswell_sprite_overlay_buffer(colorSpace, width,
+			height);
+
 	TRACE("%s(width %u, height %u, colorSpace %lu)\n", __func__, width,
 		height, colorSpace);
 
@@ -427,6 +547,10 @@ intel_allocate_overlay_buffer(color_space colorSpace, uint16 width,
 status_t
 intel_release_overlay_buffer(const overlay_buffer* buffer)
 {
+	// Release through the native sprite owner, not the legacy overlay engine.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return release_haswell_sprite_overlay_buffer(buffer);
+
 	CALLED();
 
 	struct overlay* overlay = (struct overlay*)buffer;
@@ -449,6 +573,38 @@ status_t
 intel_get_overlay_constraints(const display_mode* mode,
 	const overlay_buffer* buffer, overlay_constraints* constraints)
 {
+	// The native Haswell sprite path supports only unscaled, unclipped,
+	// feature-free 1:1 presentation.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		if (mode == NULL || buffer == NULL || constraints == NULL)
+			return B_BAD_VALUE;
+		if (buffer->space != B_RGB32 && buffer->space != B_YCbCr422)
+			return B_NOT_SUPPORTED;
+		constraints->view.h_alignment = 0;
+		constraints->view.v_alignment = 0;
+		constraints->view.width_alignment
+			= buffer->space == B_YCbCr422 ? 1 : 0;
+		constraints->view.height_alignment = 0;
+		constraints->view.width.min = 1;
+		constraints->view.width.max = buffer->width;
+		constraints->view.height.min = 1;
+		constraints->view.height.max = buffer->height;
+		constraints->window.h_alignment = 0;
+		constraints->window.v_alignment = 0;
+		constraints->window.width_alignment
+			= buffer->space == B_YCbCr422 ? 1 : 0;
+		constraints->window.height_alignment = 0;
+		constraints->window.width.min = 1;
+		constraints->window.width.max = mode->timing.h_display;
+		constraints->window.height.min = 1;
+		constraints->window.height.max = mode->timing.v_display;
+		constraints->h_scale.min = 1.0f;
+		constraints->h_scale.max = 1.0f;
+		constraints->v_scale.min = 1.0f;
+		constraints->v_scale.max = 1.0f;
+		return B_OK;
+	}
+
 	CALLED();
 
 	// taken from the Radeon driver...
@@ -508,6 +664,199 @@ intel_get_overlay_constraints(const display_mode* mode,
 }
 
 
+/*
+ * The pipe-qualified implementation now has internal token, buffer-binding,
+ * configure, hide, and retirement paths. Keep the advertised ABI version at
+ * zero until the hook table integration, full PRM audit, build/test matrix,
+ * and physical A/B/C hardware validation are complete. Internal entry points
+ * are not a promise of a supported client ABI.
+ */
+// Pipe-token reservation is deliberately separate from the legacy overlay
+// token and never changes the legacy single-overlay contract.
+haswell_overlay_token
+intel_haswell_allocate_pipe_overlay(haswell_overlay_pipe pipe)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL
+		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+		|| pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
+		return 0;
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return 0;
+
+	haswell_overlay_pipe_record& record
+		= sharedInfo.haswell_overlay_pipes[pipe - INTEL_PIPE_A];
+	uint64 token = 0;
+	if (!haswell_overlay_allocate_pipe_token(record, pipe, token))
+		return 0;
+
+	return token;
+}
+
+
+status_t
+intel_haswell_release_pipe_overlay(haswell_overlay_token token,
+	haswell_overlay_pipe pipe)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL
+		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+		|| pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C || token == 0)
+		return B_BAD_VALUE;
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	haswell_overlay_pipe_record& record
+		= sharedInfo.haswell_overlay_pipes[pipe - INTEL_PIPE_A];
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token))
+		return B_BAD_VALUE;
+
+	// A reservation can only be released before it owns a surface. Active,
+	// retiring, or pinned records require the pipe-specific retirement path.
+	if (record.state != HASWELL_OVERLAY_PIPE_ALLOCATED
+		|| record.buffer_base != 0 || record.buffer_size != 0
+		|| record.pending_surface != 0)
+		return B_BUSY;
+
+	if (!haswell_overlay_invalidate_pipe_token(record, pipe, token))
+		return B_BAD_VALUE;
+
+	return B_OK;
+}
+
+
+status_t
+intel_haswell_bind_pipe_overlay_buffer(haswell_overlay_token token,
+	haswell_overlay_pipe pipe, const overlay_buffer* buffer)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL || buffer == NULL
+		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+		|| pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C || token == 0) {
+		return B_BAD_VALUE;
+	}
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	// Keep object validation and reference publication in the same critical
+	// section as buffer release.
+	overlay* sprite = (overlay*)buffer;
+	if (&sprite->buffer != buffer
+		|| sprite->haswell_magic != HASWELL_SPRITE_OVERLAY_MAGIC
+		|| sprite->buffer_base == 0 || sprite->allocation_size == 0
+		|| sprite->buffer.buffer != (void*)sprite->buffer_base) {
+		return B_BAD_VALUE;
+	}
+
+	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
+	if (sharedInfo.graphics_memory == NULL
+		|| sprite->buffer_base < apertureBase)
+		return B_BAD_DATA;
+
+	uint64 offset = sprite->buffer_base - apertureBase;
+	if (offset != sprite->buffer_offset
+		|| offset > sharedInfo.graphics_memory_size
+		|| sprite->allocation_size > sharedInfo.graphics_memory_size - offset
+		|| sprite->buffer.buffer_dma
+			!= (void*)(sharedInfo.physical_graphics_memory
+				+ sprite->buffer_offset)) {
+		return B_BAD_DATA;
+	}
+
+	haswell_overlay_pipe_record& record
+		= sharedInfo.haswell_overlay_pipes[pipe - INTEL_PIPE_A];
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token))
+		return B_BAD_VALUE;
+
+	// Pin in the kernel before publishing a shared pipe reference. The
+	// allocation registry lock makes this atomic with a concurrent free ioctl.
+	status_t status = intel_pin_display_allocation(sprite->buffer_base);
+	if (status != B_OK)
+		return status;
+
+	if (!haswell_overlay_pipe_bind_buffer(record, pipe, token,
+			sprite->buffer_base, sprite->buffer_offset,
+			sprite->allocation_size, sprite->buffer.bytes_per_row)) {
+		(void)intel_unpin_display_allocation(sprite->buffer_base);
+		return B_BUSY;
+	}
+	return B_OK;
+}
+
+
+status_t
+intel_haswell_hide_pipe_overlay(haswell_overlay_token token,
+	haswell_overlay_pipe pipe)
+{
+	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
+		return B_BAD_VALUE;
+	return intel_haswell_sprite_retire_pipe(token, (pipe_index)pipe);
+}
+
+
+status_t
+intel_haswell_configure_pipe_overlay(haswell_overlay_token token,
+	haswell_overlay_pipe pipe, const overlay_buffer* buffer,
+	const overlay_window* window, const overlay_view* view)
+{
+	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
+		return B_BAD_VALUE;
+	return intel_haswell_sprite_configure_pipe(token, (pipe_index)pipe,
+		buffer, window, view);
+}
+
+
+status_t
+intel_haswell_unbind_pipe_overlay_buffer(haswell_overlay_token token,
+	haswell_overlay_pipe pipe)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL
+		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+		|| pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C || token == 0) {
+		return B_BAD_VALUE;
+	}
+
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	if (!locker.IsLocked())
+		return B_ERROR;
+
+	haswell_overlay_pipe_record& record
+		= sharedInfo.haswell_overlay_pipes[pipe - INTEL_PIPE_A];
+	if (!haswell_overlay_validate_pipe_token(record, pipe, token))
+		return B_BAD_VALUE;
+
+	// This succeeds only before configure has armed hardware scanout.
+	// Preserve the software binding if the kernel refuses to drop its pin.
+	haswell_overlay_pipe_record previousRecord = record;
+	if (!haswell_overlay_pipe_unbind_buffer(record, pipe, token))
+		return B_BUSY;
+	status_t status = intel_unpin_display_allocation(previousRecord.buffer_base);
+	if (status != B_OK) {
+		record = previousRecord;
+		return status;
+	}
+	return B_OK;
+}
+
+
+uint32
+intel_haswell_overlay_extension_version(void)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL
+		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS))
+		return B_HASWELL_OVERLAY_EXTENSION_VERSION_NONE;
+
+	return B_HASWELL_OVERLAY_EXTENSION_VERSION_NONE;
+}
+
+
 overlay_token
 intel_allocate_overlay(void)
 {
@@ -530,8 +879,13 @@ intel_release_overlay(overlay_token overlayToken)
 	if (overlayToken != (overlay_token)gInfo->shared_info->overlay_token)
 		return B_BAD_VALUE;
 
-	atomic_and(&gInfo->shared_info->overlay_channel_used, 0);
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		status_t status = intel_haswell_sprite_hide();
+		if (status != B_OK)
+			return status;
+	}
 
+	atomic_and(&gInfo->shared_info->overlay_channel_used, 0);
 	return B_OK;
 }
 
@@ -541,6 +895,12 @@ intel_configure_overlay(overlay_token overlayToken,
 	const overlay_buffer* buffer, const overlay_window* window,
 	const overlay_view* view)
 {
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		if (overlayToken != (overlay_token)gInfo->shared_info->overlay_token)
+			return B_BAD_VALUE;
+		return intel_haswell_sprite_configure(buffer, window, view);
+	}
+
 	CALLED();
 
 	if (overlayToken != (overlay_token)gInfo->shared_info->overlay_token)

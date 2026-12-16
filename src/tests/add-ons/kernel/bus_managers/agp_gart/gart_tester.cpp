@@ -14,6 +14,13 @@ extern module_info* modules[];
 static agp_gart_module_info* sGART;
 static pci_module_info sPCI;
 static void* sApertureBase;
+static uint32 sUnboundOffsets[64];
+static uint32 sUnboundCount;
+static uint32 sBoundOffsets[64];
+static uint32 sBoundCount;
+static int32 sFailBindOffset = -1;
+static int32 sFailUnbindOffset = -1;
+static bool sFailUnbindOnce = false;
 
 
 //	#pragma mark - Kernel & PCI emulation
@@ -54,7 +61,9 @@ gart_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 	dprintf("  gart_create_aperture(%d.%d.%d, %lu bytes)\n", bus, device,
 		function, size);
 
-	sApertureBase = memalign(65536, B_PAGE_SIZE);
+	sApertureBase = memalign(65536, 65536);
+	if (sApertureBase == NULL)
+		return B_NO_MEMORY;
 	*_aperture = (void *)0x42;
 	return B_OK;
 }
@@ -64,6 +73,8 @@ void
 gart_delete_aperture(void *aperture)
 {
 	dprintf("  gart_delete_aperture(%p)\n", aperture);
+	free(sApertureBase);
+	sApertureBase = NULL;
 }
 
 
@@ -90,10 +101,14 @@ gart_set_aperture_size(void *aperture, size_t size)
 
 
 static status_t
-gart_bind_page(void *aperture, uint32 offset, addr_t physicalAddress)
+gart_bind_page(void *aperture, uint32 offset, phys_addr_t physicalAddress)
 {
 	dprintf("  gart_bind_page(%p, offset %lx, physical %lx)\n", aperture,
 		offset, physicalAddress);
+	if ((int32)offset == sFailBindOffset)
+		return B_ERROR;
+	if (sBoundCount < sizeof(sBoundOffsets) / sizeof(sBoundOffsets[0]))
+		sBoundOffsets[sBoundCount++] = offset;
 	return B_OK;
 }
 
@@ -102,6 +117,12 @@ static status_t
 gart_unbind_page(void *aperture, uint32 offset)
 {
 	dprintf("  gart_unbind_page(%p, offset %lx)\n", aperture, offset);
+	if ((int32)offset == sFailUnbindOffset && sFailUnbindOnce) {
+		sFailUnbindOnce = false;
+		return B_ERROR;
+	}
+	if (sUnboundCount < sizeof(sUnboundOffsets) / sizeof(sUnboundOffsets[0]))
+		sUnboundOffsets[sUnboundCount++] = offset;
 	return B_OK;
 }
 
@@ -152,7 +173,7 @@ static struct agp_gart_bus_module_info sGARTModuleInfo = {
 
 void
 allocate(aperture_id aperture, size_t size, size_t alignment, uint32 flags,
-	addr_t& base, addr_t& physical)
+	addr_t& base, phys_addr_t& physical)
 {
 	printf("Alloc %lu bytes, alignment %ld%s\n", size, alignment,
 		flags & B_APERTURE_NEED_PHYSICAL ? ", need-physical"
@@ -164,6 +185,108 @@ allocate(aperture_id aperture, size_t size, size_t alignment, uint32 flags,
 		printf("  -> base %lx, physical %lx\n", base, physical);
 	else
 		printf("  -> failed: %s\n", strerror(status));	
+}
+
+
+static void
+test_reserved_prefix_unbind(aperture_id aperture)
+{
+	aperture_info info;
+	status_t status = sGART->get_aperture_info(aperture, &info);
+	if (status != B_OK)
+		debugger("GART aperture info unavailable");
+
+	addr_t crossingBase = 0;
+	addr_t followingBase = 0;
+	phys_addr_t physical = 0;
+
+	// The aperture reserves its first three pages. This four-page allocation
+	// therefore has a three-page reserved prefix and a one-page GTT tail.
+	status = sGART->allocate_memory(aperture, 4 * B_PAGE_SIZE,
+		0, 0, &crossingBase, &physical);
+	if (status != B_OK)
+		debugger("GART crossing allocation failed");
+	if (crossingBase != info.base)
+		debugger("GART crossing allocation did not start at aperture base");
+
+	status = sGART->allocate_memory(aperture, 2 * B_PAGE_SIZE, 0,
+		B_APERTURE_NON_RESERVED, &followingBase, &physical);
+	if (status != B_OK)
+		debugger("GART following allocation failed");
+	if (followingBase != info.base + 4 * B_PAGE_SIZE)
+		debugger("GART following allocation is not adjacent");
+
+	sUnboundCount = 0;
+	status = sGART->free_memory(aperture, crossingBase);
+	if (status != B_OK || sUnboundCount != 1
+		|| sUnboundOffsets[0] != 3 * B_PAGE_SIZE) {
+		debugger("GART reserved-prefix unbind exceeded the bound tail");
+	}
+
+	// The following allocation begins immediately after the crossing
+	// allocation. Its PTEs must not have been cleared by the first free.
+	sUnboundCount = 0;
+	status = sGART->free_memory(aperture, followingBase);
+	if (status != B_OK || sUnboundCount != 2
+		|| sUnboundOffsets[0] != 4 * B_PAGE_SIZE
+		|| sUnboundOffsets[1] != 5 * B_PAGE_SIZE) {
+		debugger("GART unbind damaged the following allocation");
+	}
+}
+
+
+static void
+test_partial_bind_rollback(aperture_id aperture)
+{
+	aperture_info info;
+	if (sGART->get_aperture_info(aperture, &info) != B_OK)
+		debugger("GART aperture info unavailable");
+
+	addr_t base = 0;
+	phys_addr_t physical = 0;
+	sBoundCount = 0;
+	sUnboundCount = 0;
+	sFailBindOffset = info.reserved_size + 2 * B_PAGE_SIZE;
+
+	status_t status = sGART->allocate_memory(aperture, 3 * B_PAGE_SIZE, 0,
+		B_APERTURE_NON_RESERVED, &base, &physical);
+	sFailBindOffset = -1;
+
+	if (status >= B_OK || sBoundCount != 2 || sUnboundCount != 2
+		|| sBoundOffsets[0] != info.reserved_size
+		|| sBoundOffsets[1] != info.reserved_size + B_PAGE_SIZE
+		|| sUnboundOffsets[0] != info.reserved_size
+		|| sUnboundOffsets[1] != info.reserved_size + B_PAGE_SIZE) {
+		debugger("GART partial-bind rollback did not retire the mapped prefix");
+	}
+}
+
+
+static void
+test_delete_retains_on_unbind_failure(aperture_id aperture)
+{
+	aperture_info info;
+	if (sGART->get_aperture_info(aperture, &info) != B_OK)
+		debugger("GART aperture info unavailable");
+
+	addr_t base = 0;
+	phys_addr_t physical = 0;
+	status_t status = sGART->allocate_memory(aperture, B_PAGE_SIZE, 0,
+		B_APERTURE_NON_RESERVED, &base, &physical);
+	if (status != B_OK)
+		debugger("GART unbind-failure test allocation failed");
+
+	sUnboundCount = 0;
+	sFailUnbindOffset = (int32)(base - info.base);
+	sFailUnbindOnce = true;
+	status = sGART->free_memory(aperture, base);
+	if (status >= B_OK || sUnboundCount != 0)
+		debugger("GART freed memory despite an unbind failure");
+
+	sFailUnbindOffset = -1;
+	status = sGART->free_memory(aperture, base);
+	if (status != B_OK || sUnboundCount != 1)
+		debugger("GART did not retain allocation for unbind retry");
 }
 
 
@@ -179,28 +302,33 @@ test_gart()
 	printf("Aperture: base %lx, physical base %lx, size %ld, reserved %ld\n",
 		info.base, info.physical_base, info.size, info.reserved_size);
 
-	addr_t base[5], physical[5];
+	test_reserved_prefix_unbind(aperture);
+	test_partial_bind_rollback(aperture);
+	test_delete_retains_on_unbind_failure(aperture);
+
+	addr_t base[5];
+	phys_addr_t physical[5];
 	allocate(aperture, 2 * B_PAGE_SIZE, 0, 0, base[0], physical[0]);
 	allocate(aperture, 4 * B_PAGE_SIZE, 0, B_APERTURE_NON_RESERVED, base[1],
 		physical[1]);
 	allocate(aperture, 1 * B_PAGE_SIZE, 0, B_APERTURE_NEED_PHYSICAL, base[2],
 		physical[2]);
-	sGART->deallocate_memory(aperture, base[2]);
+	sGART->free_memory(aperture, base[2]);
 	allocate(aperture, 1 * B_PAGE_SIZE, 4 * B_PAGE_SIZE, 0, base[2],
 		physical[2]);
 
-	sGART->deallocate_memory(aperture, base[1]);
+	sGART->free_memory(aperture, base[1]);
 
 	allocate(aperture, 5 * B_PAGE_SIZE, 0, 0, base[1], physical[1]);
 
-	sGART->deallocate_memory(aperture, base[2]);
-	sGART->deallocate_memory(aperture, base[0]);
-	if (sGART->deallocate_memory(aperture, 0x12345) == B_OK)
+	sGART->free_memory(aperture, base[2]);
+	sGART->free_memory(aperture, base[0]);
+	if (sGART->free_memory(aperture, 0x12345) == B_OK)
 		debugger("Non-allocated succeeded to be freed!\n");
 
 	void *buffer = memalign(3 * B_PAGE_SIZE, B_PAGE_SIZE);
 	status_t status = sGART->bind_aperture(aperture, -1, (addr_t)buffer,
-		3 * B_PAGE_SIZE, 0, false, 0, &base[3]);
+		3 * B_PAGE_SIZE, 0, 0, &base[3]);
 	if (status < B_OK)
 		printf("binding memory failed: %s\n", strerror(status));
 
@@ -212,13 +340,13 @@ test_gart()
 	area_id area = create_area("test", &address, B_ANY_ADDRESS, 2 * B_PAGE_SIZE,
 		B_NO_LOCK, B_READ_AREA | B_WRITE_AREA);
 	printf("Area %ld, address %p\n", area, address);
-	status = sGART->bind_aperture(aperture, area, 0, 0, 0, false, 0, &base[4]);
+	status = sGART->bind_aperture(aperture, area, 0, 0, 0, 0, &base[4]);
 	if (status < B_OK)
 		printf("binding area failed: %s\n", strerror(status));
 
 	sGART->unbind_aperture(aperture, base[3]);
 	sGART->unbind_aperture(aperture, base[4]);
-//	sGART->deallocate_memory(aperture, base[0]);
+//	sGART->free_memory(aperture, base[0]);
 
 	free(buffer);
 	delete_area(area);

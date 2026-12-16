@@ -121,7 +121,7 @@ public:
 
 	status_t InitCheck() const { return fLock.sem >= B_OK ? B_OK : fLock.sem; }
 
-	void DeleteMemory(aperture_memory *memory);
+	status_t DeleteMemory(aperture_memory *memory);
 	aperture_memory *CreateMemory(size_t size, size_t alignment, uint32 flags);
 
 	status_t AllocateMemory(aperture_memory *memory, uint32 flags);

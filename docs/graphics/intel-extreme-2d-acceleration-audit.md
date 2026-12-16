@@ -481,7 +481,9 @@ including entries owned by a later allocation. The loop now uses the adjusted
 tail size, matching the bind range. Commit:
 `db2f95eb94f11644df428cd11dc35db28ea2c977`.
 
-The existing `gart_tester.cpp` was inspected, but its calls still use the
-pre-current GART API names/signatures and its test bus does not exercise the
-reserved-prefix crossing case. No claim is made that this regression has been
-built or run; the test harness needs repair before it can validate this path.
+The GART test harness was updated to use the current `free_memory` and
+`bind_aperture` API signatures. Its test allocator now resolves area-backed
+pages under `GART_TEST`, and a reserved-prefix regression case records the
+unbind offsets to verify that only the bound tail is retired and the following
+allocation remains untouched. The test has been added but has not yet been
+built or run in this session.

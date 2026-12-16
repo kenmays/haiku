@@ -668,3 +668,109 @@ No GPU BLT/BCS path is permitted by the project policy. Hardware cursor, overlay
 ### Evidence boundary
 
 Intel 810 PRM material supports the concept of a PTE-update alias for that chipset family. Intel 845G and 865G datasheets identify ATTBASE as the AGP aperture translation-table base, not the IGD internal GTT alias. Intel 855GM/865G datasheets and platform design guides are useful for functional capabilities, but the direct IGD programming reference needed to settle the outstanding PGTBL_CTL/alias/PTE details has not yet been located. Linux i8xx code and mailing-list investigations remain corroboration only.
+
+
+## 830M: Freedesktop driver history and Gen2 GTT audit
+
+The Freedesktop X.Org `xf86-video-intel` 2.1.0 release history records an
+830M-specific change titled **"Disable non-working GTT decoding on i830, and
+fix map/unmap of GTT"** (Eric Anholt). This is important negative evidence:
+the mature userspace driver did not treat i830 GTT decoding as universally
+reliable. The release also includes separate 830M display fixes, including
+the requirement to have Pipe A active before lighting Pipe B for the first
+time, and the need to start the plane/pipe/PLL during mode setting.
+
+References:
+- Freedesktop/X.Org driver 2.1.0 release announcement and commit summary:
+  https://lwn.net/Articles/240586/
+- Freedesktop mirrored release history:
+  https://lists.debian.org/debian-x/2013/08/msg00564.html
+- Freedesktop Intel driver manual, unified-memory and BIOS-preallocated
+  graphics-memory description:
+  https://cgit.freedesktop.org/xorg/driver/xf86-video-intel/tree/man/intel.man
+
+### Consequences for Haiku
+
+The Freedesktop history strengthens the requirement to keep the 830M GTT
+path fail-closed until its exact decode and mapping behavior is understood.
+It does not justify copying a generic later-generation GTT path into 830M.
+
+The current Haiku 8xx implementation has a specific address-role problem:
+- `PGTBL_CTL` is read into `gtt_physical_base`.
+- That value is mapped as ordinary physical memory at `gtt_base`.
+- PTE updates are then written through `gtt_base`.
+- If `PGTBL_CTL` reads zero, the code substitutes MMIO BAR + `0x10000`
+  into the same field and later writes that value back to `PGTBL_CTL`.
+
+Historical i830 AGP code instead reads the page-table base from
+`PGETBL_CTL`, retains the MMIO register mapping, and performs PTE writes
+through the MMIO PTE alias at `I810_PTE_BASE + entry * 4`. It explicitly
+notes that i830 cannot check GTT entries because the table is read-only from
+the software's perspective, and therefore callers must manage offsets.
+This is implementation corroboration, not an Intel normative definition:
+https://kernel.googlesource.com/pub/scm/linux/kernel/git/ralf/linux/%2B/linux-2.5.54/drivers/char/agp/intel-agp.c
+
+The old code also documents that the 64 MiB aperture mode still requires a
+128 KiB GTT backing table. Its i830 stolen-memory calculation reserves the
+GTT table plus a 4 KiB BIOS popup area (132 KiB total), rather than deriving
+the GTT storage size from the number of active aperture entries:
+https://kernel.googlesource.com/pub/scm/linux/kernel/git/bigeasy/linux-rt-history/%2B/587fbc64a06695c13c097b3e17b9a8c6b9125142/drivers/char/agp/agp
+art_be.c
+
+### 830M stolen-memory base
+
+Linux's x86 early-memory code explicitly states that the 830/845/85x stolen
+base is not available in a register and calculates it as
+`TOM - TSEG_SIZE - stolen_size`. For 830M specifically:
+- TOM is read from Device 0 `DRB3`, in 32 MiB units.
+- TSEG enable and size are read from Device 0 `ESMRAMC`.
+- 830M TSEG size is 512 KiB or 1 MiB when enabled.
+- The 830M stolen base is therefore `DRB3 * 32 MiB - TSEG - GMS_size`.
+
+Do not use the 865G `TOUD` method for 830M. The current Haiku GART code
+decodes the GMS size but does not calculate or validate the physical stolen
+base against TOM/TSEG. This remains a Gen2 implementation blocker.
+
+References:
+- Linux x86 early-quirks implementation:
+  https://github.com/torvalds/linux/blob/master/arch/x86/kernel/early-quirks.c
+- Linux i915 stolen-memory placement and GTT-overlap handling:
+  https://android.googlesource.com/kernel/msm/+/3a9ea3d5335330e66dc313253c055442c9db7b8e/drivers/gpu/drm/i915/i915_gem_stolen.c
+
+### PTE format and alias bounds: evidence limits
+
+The historical i830 AGP implementation corroborates:
+- 32-bit PTE writes;
+- a PTE alias beginning at MMIO offset `0x10000`;
+- entry offset `entry * 4`;
+- a valid-bit PTE for ordinary mapped pages and a scratch-page PTE for
+  unbound entries;
+- no software readback of the GTT entries.
+
+The Freedesktop 2.1.0 release record adds the warning that i830 GTT decoding
+was sufficiently problematic to require disabling it in that driver. Neither
+source establishes the complete Intel 830M PTE field definition, the precise
+maximum alias decode extent, or the exact `PGTBL_CTL` enable/address mask.
+Do not infer those details from i810, i815, 845G, or later PRMs without
+matching 830M documentation.
+
+### Required 830M implementation actions
+
+1. Split the current `gtt_physical_base` into separate backing-table physical
+   address, MMIO PTE-alias virtual address, and alias length fields.
+2. Do not program MMIO BAR + alias offset into `PGTBL_CTL`.
+3. Do not map the PGTBL backing address and write PTEs directly through that
+   mapping unless the 830M-specific Intel reference explicitly permits it.
+4. Keep 830M GTT updates disabled if the hardware decode cannot be positively
+   identified and validated; Freedesktop's historical workaround makes
+   optimistic enablement inappropriate.
+5. Preserve the 128 KiB GTT storage requirement in both 64 MiB and 128 MiB
+   aperture modes, subject to Intel 830M primary-document confirmation.
+6. Add checked stolen-base arithmetic using TOM, TSEG, and GMS; reject
+   impossible or overlapping ranges and account for the GTT reservation.
+7. Keep 830M CPU framebuffer rendering disabled until GTT mapping, PTE
+   attributes, aperture coherency, linear scanout, and page lifecycle are
+   validated. No GPU BLT/BCS drawing is part of this design.
+
+Validation status: research/documentation-only update. No driver behavior,
+build, unit test, emulator, or physical 830M validation was performed.

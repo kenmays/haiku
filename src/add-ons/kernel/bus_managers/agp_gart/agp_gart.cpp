@@ -1125,7 +1125,10 @@ allocate_memory(aperture_id id, size_t size, size_t alignment, uint32 flags,
 		physical_entry entry;
 		status = get_memory_map((void *)memory->base, B_PAGE_SIZE, &entry, 1);
 		if (status < B_OK) {
-			aperture->DeleteMemory(memory);
+			status_t cleanupStatus = aperture->DeleteMemory(memory);
+			if (cleanupStatus < B_OK)
+				ERROR("allocate_memory(): physical-base cleanup failed; "
+					"allocation retained\n");
 			return status;
 		}
 

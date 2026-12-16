@@ -314,8 +314,9 @@ geometry review:
   legacy-driver erratum workaround: if DSPACNTR is disabled, it temporarily
   enables the plane, writes the desired control fields while enabled, waits
   1 ms, and leaves the plane disabled for the subsequent framebuffer update.
-  The new framebuffer base is installed before the primary plane is
-  re-enabled through the normal DPMS/pipe power path.
+  The modeset path preserves the original DPMS plane state: it quiesces an
+  active primary plane around stride/base replacement and restores it only
+  after the new framebuffer address has been committed.
 - Analog output on the 830/845 group now explicitly prefers Pipe A. This
   follows the Intel 830M datasheet restriction that its analog port is Pipe A
   only; flexible DVO outputs can then be assigned after that fixed preference.

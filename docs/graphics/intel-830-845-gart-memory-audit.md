@@ -127,3 +127,66 @@ proven and is not generalized to the zero-sized case.
 This change does not add support for 830M local memory, nor does it establish
 that CPU rendering is safe on Gen2/Gen3. Build and runtime tests remain
 required.
+
+
+## Gen2 stolen-memory overhead: historical cross-check
+
+A further audit of the legacy Linux Intel AGP implementation found an
+important distinction between the one-page popup reservation and the GTT
+table reservation. In `intel_i830_init_gtt_entries()`, the older driver
+describes `size` as the reserved space (in KiB) at the top of stolen memory.
+For pre-G4x chipsets it computes that reservation as the aperture size in
+KiB plus another 4 KiB for the BIOS popup area, then subtracts the combined
+amount from the documented GMS allocation. The code has explicit 830/845
+cases. See the historical implementation:
+https://kernel.googlesource.com/pub/scm/linux/kernel/git/will/linux/%2B/85341c61361cc45a9cc0e11c01e8f4479ef460ac/drivers/char/agp/intel-agp.c
+
+The corresponding later Intel GTT implementation documents the Gen2
+aperture as 64 MiB or 128 MiB and computes one GTT entry per 4 KiB page.
+Each entry is a 32-bit value. Therefore the page-table storage requirement
+for those apertures is 64 KiB or 128 KiB respectively; adding the historical
+4 KiB BIOS popup reservation gives 68 KiB or 132 KiB of overhead. This is
+consistent with the formula used by the legacy AGP implementation, not with
+subtracting only 4 KiB.
+
+This is implementation corroboration, not an Intel specification. It does
+not by itself prove that Haiku's `gtt_stolen_entries` and
+`aperture_stolen_size` have exactly the same meaning as Linux's
+`gtt_entries`. In Haiku, the returned value is used as an aperture prefix
+that is preserved from normal GART allocation, while the GTT table is mapped
+separately through the chipset's GTT/MMIO path. Before changing the formula,
+the physical location of the BIOS GTT table, the stolen-memory address
+ordering, and the reserved-prefix semantics must be matched against the
+830M and 845G documentation and actual initialization sequence.
+
+### Concrete code discrepancy to resolve
+
+For Gen2, `determine_gtt_size()` derives the GTT table byte size from the
+selected aperture size (`aperture_size / 1024`), while
+`determine_gtt_stolen()` currently subtracts only one 4 KiB page from the
+GMS size. The legacy Linux formula indicates that the GTT table bytes plus
+the 4 KiB popup reservation must be accounted for when calculating the
+portion of stolen memory usable as ordinary graphics aperture pages. If the
+Haiku reserved-prefix contract is confirmed to match that layout, the Gen2
+calculation should become:
+
+```
+usable_stolen_prefix = gms_stolen_bytes - gtt_table_bytes - B_PAGE_SIZE
+```
+
+with checked arithmetic and explicit rejection if the GMS allocation is
+smaller than the required overhead. Do not apply this formula to the 830
+local-memory-only mode or to other generations without their own evidence.
+
+The next code change should first make the aperture/GTT-size input explicit
+in the decoder and add table-driven tests for both 64 MiB and 128 MiB
+apertures and each supported GMS value. It should not be merged into the
+shared all-generation subtraction path.
+
+## Updated validation status
+
+This remains a source/documentation audit only. The historical Linux code is
+used as corroboration for the GTT-plus-popup reservation model; it is not
+treated as the hardware authority. No build, unit test, emulator, or
+physical-hardware validation is claimed. CPU-only rendering policy is
+unchanged and GPU BLT/BCS remains disabled.

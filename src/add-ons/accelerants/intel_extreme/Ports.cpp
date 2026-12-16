@@ -1117,6 +1117,19 @@ AnalogPort::_DDCRegister()
 }
 
 
+pipe_index
+AnalogPort::PipePreference()
+{
+	// The 830M/830MG datasheet restricts the integrated analog port to
+	// Pipe A. Reserve it before flexible DVO ports are assigned so that
+	// a connected CRT cannot accidentally be attached to Pipe B.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_83x))
+		return INTEL_PIPE_A;
+
+	return Port::PipePreference();
+}
+
+
 addr_t
 AnalogPort::_PortRegister()
 {

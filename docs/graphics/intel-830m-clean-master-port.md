@@ -26,7 +26,9 @@ The Intel AGP/GART implementation in
   supported 32-bit physical-address range. Bind and unbind offsets are
   checked against aperture and GTT bounds.
 - GTT mapping areas are initialized to invalid IDs and partial mapping
-  cleanup only deletes areas that were actually created.
+  cleanup only deletes areas that were actually created. A detached GTT
+  mapping is explicitly released if the later aperture mapping fails, and
+  the original mapping error status is propagated to the caller.
 - The 830/845 stolen-memory decoder distinguishes bridge 0x3575 from 0x2560.
   The 845G no-preallocation encoding is represented as zero bytes;
   unsupported/reserved encodings fail instead of silently becoming 1 MiB.
@@ -50,11 +52,13 @@ enable Gen2 CPU framebuffer rendering.
 
 The 64 MiB i830 aperture has a documented historical allocation-size
 distinction: 128 KiB backing GTT allocation versus 16,384 active PTEs. The
-current implementation preserves the fixed 128 KiB table allocation, but
-the exact hardware-visible active-entry limit and any reserved entries must
-still be reconciled against a direct 830M/845G graphics programming reference.
-No out-of-range PTE initialization should be inferred from the allocation
-size alone.
+implementation now tracks these separately: storage capacity is 32,768
+dwords, while the active entry count is derived from aperture size (64 MiB
+means 16,384 4 KiB pages). Aperture sizes that are unaligned, zero, or larger
+than the backing table's capacity are rejected. Additional hardware-reserved
+entry semantics, if any, still need confirmation from a direct 830M/845G
+graphics programming reference; allocation size alone is not treated as the
+active PTE count.
 
 ## Deliberately not enabled
 

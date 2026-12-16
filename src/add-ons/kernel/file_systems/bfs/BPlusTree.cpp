@@ -847,9 +847,6 @@ BPlusTree::Validate(bool repair, bool& _errorsFound)
 
 	status = _ValidateChildren(check, 0, fHeader.RootNode(), NULL, 0, root);
 
-	if (check.ErrorsFound())
-		_errorsFound = true;
-
 	if (status != B_OK)
 		return status;
 
@@ -867,6 +864,7 @@ BPlusTree::Validate(bool repair, bool& _errorsFound)
 		check.FoundError();
 	}
 
+	_errorsFound = check.ErrorsFound();
 	return B_OK;
 }
 

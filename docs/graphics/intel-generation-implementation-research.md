@@ -214,3 +214,47 @@ them.
 Primary-source link:
 - Intel 855GM/855GME GMCH Datasheet, Order Number 252615-005:
   https://www.intel.com/content/dam/doc/datasheet/855gm-gme-chipset-graphics-memory-controller-hub-datasheet.pdf
+
+
+## 855GM/855GME cursor and overlay: current Intel revision checked
+
+The April 2005 Intel 855GM/855GME GMCH Datasheet, Order Number
+252615-005, was checked directly at its functional-description section. This
+revision itself contains the cursor and overlay descriptions; the earlier
+reference to Order Number 252615-002 is not needed to establish these
+functional capabilities.
+
+In revision 252615-005:
+- Section 6.4.6 (printed page 150) documents two hardware cursor planes,
+  normally fixed at 64 x 64 and top Z-order, with legacy invert and true-color
+  alpha blend behavior. A cursor can be assigned to pipe A or B and switched
+  between them while both pipes run.
+- Section 6.4.6.1 documents indexed cursor pixels using a four-entry palette
+  and 2-bit indices, including transparent/invert/palette interpretations.
+- Sections 6.4.6.2-6.4.6.3 document the popup plane as a second cursor/icon
+  and its indexed format, including the VGA-mode 32-bpp limitation.
+- Section 6.4.7 (printed pages 151-152) documents one overlay plane/scalar,
+  routing to primary or secondary display or bypass, plus chromakey,
+  alpha-related behavior, gamma, YUV-to-RGB conversion and color controls.
+
+This revision-005 confirmation supersedes the older-revision citation for
+these functional facts. It does not supply enough implementation detail by
+itself: the driver still needs the exact cursor/popup MMIO register definitions,
+buffer address and alignment rules, pixel packing and pitch, coordinate and
+hotspot semantics, pipe-selection/latch behavior, and safe update/retirement
+sequence from the appropriate Intel display programming reference. Do not
+derive those details from later-generation register layouts.
+
+Haiku source inspection still finds no demonstrated 855GM cursor programming
+path. The common accelerant initialization constructs Pipe objects, while
+the exposed cursor lifecycle helpers found in accelerant.h are explicitly
+Haswell-specific. Existing overlay code is a separate feature path and must
+not be treated as cursor support or as ordinary 2D rendering. Keep the
+CPU-only 2D raster policy unchanged; display cursor and video overlay planes
+are independent display-composition features, not a reason to enable BLT/BCS
+drawing.
+
+Primary-source reference:
+- Intel 855GM/855GME GMCH Datasheet, Order Number 252615-005, April 2005,
+  sections 6.4.6-6.4.7, printed pages 150-152:
+  https://www.intel.com/content/dam/doc/datasheet/855gm-gme-chipset-graphics-memory-controller-hub-datasheet.pdf

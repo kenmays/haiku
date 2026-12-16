@@ -1164,7 +1164,11 @@ AnalogPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 		link->Train(&target->timing, lanes);
 	}
 	pll_divisors divisors;
-	compute_pll_divisors(&target->timing, &divisors, false);
+	if (!compute_pll_divisors(&target->timing, &divisors, false)) {
+		ERROR("%s: no valid PLL configuration for requested pixel clock\n",
+			__func__);
+		return B_BAD_VALUE;
+	}
 
 	uint32 extraPLLFlags = 0;
 	if (gInfo->shared_info->device_type.Generation() >= 3)
@@ -1410,7 +1414,11 @@ LVDSPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 	}
 
 	pll_divisors divisors;
-	compute_pll_divisors(&hardwareTarget, &divisors, true);
+	if (!compute_pll_divisors(&hardwareTarget, &divisors, true)) {
+		ERROR("%s: no valid LVDS PLL configuration for requested pixel clock\n",
+			__func__);
+		return B_BAD_VALUE;
+	}
 
 	uint32 lvds = read32(_PortRegister())
 		| LVDS_PORT_EN | LVDS_A0A2_CLKA_POWER_UP;

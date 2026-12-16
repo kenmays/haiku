@@ -16,6 +16,11 @@ static pci_module_info sPCI;
 static void* sApertureBase;
 static uint32 sUnboundOffsets[64];
 static uint32 sUnboundCount;
+static uint32 sBoundOffsets[64];
+static uint32 sBoundCount;
+static int32 sFailBindOffset = -1;
+static int32 sFailUnbindOffset = -1;
+static bool sFailUnbindOnce = false;
 
 
 //	#pragma mark - Kernel & PCI emulation
@@ -98,6 +103,10 @@ gart_bind_page(void *aperture, uint32 offset, phys_addr_t physicalAddress)
 {
 	dprintf("  gart_bind_page(%p, offset %lx, physical %lx)\n", aperture,
 		offset, physicalAddress);
+	if ((int32)offset == sFailBindOffset)
+		return B_ERROR;
+	if (sBoundCount < sizeof(sBoundOffsets) / sizeof(sBoundOffsets[0]))
+		sBoundOffsets[sBoundCount++] = offset;
 	return B_OK;
 }
 
@@ -106,6 +115,10 @@ static status_t
 gart_unbind_page(void *aperture, uint32 offset)
 {
 	dprintf("  gart_unbind_page(%p, offset %lx)\n", aperture, offset);
+	if ((int32)offset == sFailUnbindOffset && sFailUnbindOnce) {
+		sFailUnbindOnce = false;
+		return B_ERROR;
+	}
 	if (sUnboundCount < sizeof(sUnboundOffsets) / sizeof(sUnboundOffsets[0]))
 		sUnboundOffsets[sUnboundCount++] = offset;
 	return B_OK;
@@ -220,6 +233,57 @@ test_reserved_prefix_unbind(aperture_id aperture)
 }
 
 
+static void
+test_partial_bind_rollback(aperture_id aperture)
+{
+	aperture_info info;
+	if (sGART->get_aperture_info(aperture, &info) != B_OK)
+		debugger("GART aperture info unavailable");
+
+	addr_t base = 0;
+	phys_addr_t physical = 0;
+	sBoundCount = 0;
+	sUnboundCount = 0;
+	sFailBindOffset = info.reserved_size + 2 * B_PAGE_SIZE;
+
+	status_t status = sGART->allocate_memory(aperture, 3 * B_PAGE_SIZE, 0,
+		B_APERTURE_NON_RESERVED, &base, &physical);
+	sFailBindOffset = -1;
+
+	if (status >= B_OK || sBoundCount != 2 || sUnboundCount != 2
+		|| sBoundOffsets[0] != info.reserved_size
+		|| sBoundOffsets[1] != info.reserved_size + B_PAGE_SIZE
+		|| sUnboundOffsets[0] != info.reserved_size
+		|| sUnboundOffsets[1] != info.reserved_size + B_PAGE_SIZE) {
+		debugger("GART partial-bind rollback did not retire the mapped prefix");
+	}
+}
+
+
+static void
+test_delete_retains_on_unbind_failure(aperture_id aperture)
+{
+	addr_t base = 0;
+	phys_addr_t physical = 0;
+	status_t status = sGART->allocate_memory(aperture, B_PAGE_SIZE, 0,
+		B_APERTURE_NON_RESERVED, &base, &physical);
+	if (status != B_OK)
+		debugger("GART unbind-failure test allocation failed");
+
+	sUnboundCount = 0;
+	sFailUnbindOffset = (int32)(base - 0); // Aperture test base is page-aligned.
+	sFailUnbindOnce = true;
+	status = sGART->free_memory(aperture, base);
+	if (status >= B_OK || sUnboundCount != 0)
+		debugger("GART freed memory despite an unbind failure");
+
+	sFailUnbindOffset = -1;
+	status = sGART->free_memory(aperture, base);
+	if (status != B_OK || sUnboundCount != 1)
+		debugger("GART did not retain allocation for unbind retry");
+}
+
+
 void
 test_gart()
 {
@@ -233,6 +297,8 @@ test_gart()
 		info.base, info.physical_base, info.size, info.reserved_size);
 
 	test_reserved_prefix_unbind(aperture);
+	test_partial_bind_rollback(aperture);
+	test_delete_retains_on_unbind_failure(aperture);
 
 	addr_t base[5];
 	phys_addr_t physical[5];

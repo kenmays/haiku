@@ -522,7 +522,13 @@ disable_fences()
 		// Gen2/Gen3 fence registers are 32-bit. Gen2 exposes eight
 		// registers at 0x2000. Gen3 adds registers 8-15 at 0x3000
 		// (945/G33/Pineview), matching the Intel i915 register map.
-		const int numFences = generation == 2 ? 8 : 16;
+		int numFences = 8;
+		if (generation == 3
+			&& (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_94x)
+				|| gInfo->shared_info->device_type.IsModel(INTEL_MODEL_G33)
+				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_PIN))) {
+			numFences = 16;
+		}
 		for (int i = 0; i < numFences; i++) {
 			uint32 offset = 0x2000 + ((i & 8) << 9) + ((i & 7) * 4);
 			write32(offset, 0);

@@ -41,14 +41,27 @@ The Intel AGP/GART implementation in
 ## Evidence and limits
 
 The Intel 830 Chipset Family datasheet, Order Number 298338-003, is the
-authority for the 830M GMS encodings, TSEG placement, DRB memory boundaries,
-GMADR/MMADR resources, and the distinction between ATTBASE and the internal
-graphics GTT. The Intel 810 PRM's GTT update-alias description is adjacent-
-family evidence; historical Linux i8xx code corroborates the use of the
-0x10000 MMIO PTE-update alias for 830M/845G. The 830M-specific PGTBL_CTL
-and alias details still need confirmation from an 830M graphics programming
-reference. The implementation therefore remains conservative and does not
-enable Gen2 CPU framebuffer rendering.
+primary authority for 830M/830MG functionality and platform configuration.
+It covers the GMS encodings, TSEG placement, DRB memory boundaries,
+GMADR/MMADR resources, ATTBASE, the 2D engine (section 5.4.4), dual display
+pipes (5.4.5), hardware cursor planes and hotspot behavior (5.4.6), and
+display/DDC capabilities (5.5). In particular, Intel documents two 64x64
+hardware cursors assignable to either pipe, with indexed and true-color
+formats. This establishes feature capability, not safe register programming
+or driver readiness.
+
+The datasheet's integrated-graphics PCI configuration section does not
+provide the register-level PGTBL_CTL/GTT programming detail needed to prove
+the i830 GTT backing-table and update-alias implementation. The Intel 810
+PRM's GTT update-alias description is adjacent-family evidence; historical
+Linux i8xx code corroborates the use of the 0x10000 MMIO PTE-update alias for
+830M/845G. Direct 830M register-level documentation is still needed to
+close that evidence gap. The implementation therefore remains conservative
+and does not enable Gen2 CPU framebuffer rendering or hardware cursor.
+
+Although Intel documents a 2D BLT engine for this chipset, no GPU BLT/BCS
+drawing is added: the project policy is CPU-only 2D rendering for every
+generation.
 
 The 64 MiB i830 aperture has a documented historical allocation-size
 distinction: 128 KiB backing GTT allocation versus 16,384 active PTEs. The

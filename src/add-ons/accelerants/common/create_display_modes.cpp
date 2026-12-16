@@ -330,6 +330,73 @@ ModeList::AddModes(edid1_info* info)
 		_AddMode(mode);
 	}
 
+	// Common CTA-861 progressive VIC timings. These are deliberately
+	// explicit timings (not CVT/GTF estimates): CTA VICs define exact
+	// pixel clocks, blanking intervals, and sync polarity. The caller's
+	// check_display_mode_hook remains responsible for chipset/output limits.
+	struct cta_vic_timing {
+		uint8 vic;
+		uint32 pixelClock;
+		uint16 hDisplay, hSyncStart, hSyncEnd, hTotal;
+		uint16 vDisplay, vSyncStart, vSyncEnd, vTotal;
+		uint32 flags;
+	};
+	static const cta_vic_timing kCtaVicTimings[] = {
+		{1, 25175, 640, 656, 752, 800, 480, 490, 492, 525, 0},
+		{2, 27000, 720, 736, 798, 858, 480, 489, 495, 525, 0},
+		{3, 27000, 720, 736, 798, 858, 480, 489, 495, 525, 0},
+		{4, 74250, 1280, 1390, 1430, 1650, 720, 725, 730, 750,
+			B_POSITIVE_HSYNC | B_POSITIVE_VSYNC},
+		{16, 148500, 1920, 2008, 2052, 2200, 1080, 1084, 1089, 1125,
+			B_POSITIVE_HSYNC | B_POSITIVE_VSYNC},
+		{17, 27000, 720, 732, 796, 864, 576, 581, 586, 625, 0},
+		{18, 27000, 720, 732, 796, 864, 576, 581, 586, 625, 0},
+		{19, 74250, 1280, 1720, 1760, 1980, 720, 725, 730, 750,
+			B_POSITIVE_HSYNC | B_POSITIVE_VSYNC},
+		{31, 148500, 1920, 2448, 2492, 2640, 1080, 1084, 1089, 1125,
+			B_POSITIVE_HSYNC | B_POSITIVE_VSYNC},
+		{32, 74250, 1920, 2558, 2602, 2750, 1080, 1084, 1089, 1125,
+			B_POSITIVE_HSYNC | B_POSITIVE_VSYNC},
+		{33, 74250, 1920, 2448, 2492, 2640, 1080, 1084, 1089, 1125,
+			B_POSITIVE_HSYNC | B_POSITIVE_VSYNC},
+		{34, 74250, 1920, 2008, 2052, 2200, 1080, 1084, 1089, 1125,
+			B_POSITIVE_HSYNC | B_POSITIVE_VSYNC}
+	};
+
+	for (uint32 i = 0;
+		i < info->cta_block.num_video_identification_codes; i++) {
+		// Bit 7 marks native timing for VICs 1..64. This initial table
+		// intentionally supports only the standard VIC range covered here.
+		uint8 vic = info->cta_block.video_identification_codes[i] & 0x7f;
+		for (uint32 j = 0; j < sizeof(kCtaVicTimings)
+				/ sizeof(kCtaVicTimings[0]); j++) {
+			const cta_vic_timing& cta = kCtaVicTimings[j];
+			if (cta.vic != vic)
+				continue;
+
+			display_mode mode;
+			mode.timing.pixel_clock = cta.pixelClock;
+			mode.timing.h_display = cta.hDisplay;
+			mode.timing.h_sync_start = cta.hSyncStart;
+			mode.timing.h_sync_end = cta.hSyncEnd;
+			mode.timing.h_total = cta.hTotal;
+			mode.timing.v_display = cta.vDisplay;
+			mode.timing.v_sync_start = cta.vSyncStart;
+			mode.timing.v_sync_end = cta.vSyncEnd;
+			mode.timing.v_total = cta.vTotal;
+			mode.timing.flags = cta.flags;
+			mode.space = B_RGB32;
+			mode.virtual_width = cta.hDisplay;
+			mode.virtual_height = cta.vDisplay;
+			mode.h_display_start = 0;
+			mode.v_display_start = 0;
+			mode.flags = MODE_FLAGS;
+
+			_AddMode(mode);
+			break;
+		}
+	}
+
 	// Add other modes from the base list that satisfy the display's
 	// requirements
 

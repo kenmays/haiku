@@ -77,8 +77,12 @@ programming reference.
 
 ## Deliberately not enabled
 
-- Gen2 CPU framebuffer rendering remains gated off pending proof of CPU
-  mapping/cache policy, scanout surface format/pitch/layout, and lifecycle.
+- Gen2 830/845-class CPU framebuffer rendering is now enabled experimentally
+  for hardware testing. The engine is exposed only when the active framebuffer
+  passes strict linear-format, pitch, alignment, and allocation-bound checks.
+  Gen3-Gen5 remain gated off pending their own chipset-specific review.
+  This is not yet hardware-validated; verify write-combining behavior,
+  screen-to-screen reads, and display stability on physical i830M systems.
 - Hardware cursor remains disabled for i830 until exact A/B register blocks,
   physical-address constraints, image layout, position encoding, pipe routing,
   and latch/disable sequences are verified.

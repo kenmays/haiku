@@ -54,7 +54,7 @@ gart_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 	dprintf("  gart_create_aperture(%d.%d.%d, %lu bytes)\n", bus, device,
 		function, size);
 
-	sApertureBase = memalign(65536, B_PAGE_SIZE);
+	sApertureBase = memalign(65536, 65536);
 	*_aperture = (void *)0x42;
 	return B_OK;
 }
@@ -63,7 +63,7 @@ gart_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 void
 gart_delete_aperture(void *aperture)
 {
-	dprintf("  gart_delete_aperture(%p)\n", aperture);
+	dprintf("  gart_delete_aperture(%p)\n", aperture);\n\tfree(sApertureBase);\n\tsApertureBase = NULL;
 }
 
 
@@ -185,22 +185,22 @@ test_gart()
 		physical[1]);
 	allocate(aperture, 1 * B_PAGE_SIZE, 0, B_APERTURE_NEED_PHYSICAL, base[2],
 		physical[2]);
-	sGART->deallocate_memory(aperture, base[2]);
+	sGART->free_memory(aperture, base[2]);
 	allocate(aperture, 1 * B_PAGE_SIZE, 4 * B_PAGE_SIZE, 0, base[2],
 		physical[2]);
 
-	sGART->deallocate_memory(aperture, base[1]);
+	sGART->free_memory(aperture, base[1]);
 
 	allocate(aperture, 5 * B_PAGE_SIZE, 0, 0, base[1], physical[1]);
 
-	sGART->deallocate_memory(aperture, base[2]);
-	sGART->deallocate_memory(aperture, base[0]);
-	if (sGART->deallocate_memory(aperture, 0x12345) == B_OK)
+	sGART->free_memory(aperture, base[2]);
+	sGART->free_memory(aperture, base[0]);
+	if (sGART->free_memory(aperture, 0x12345) == B_OK)
 		debugger("Non-allocated succeeded to be freed!\n");
 
 	void *buffer = memalign(3 * B_PAGE_SIZE, B_PAGE_SIZE);
 	status_t status = sGART->bind_aperture(aperture, -1, (addr_t)buffer,
-		3 * B_PAGE_SIZE, 0, false, 0, &base[3]);
+		3 * B_PAGE_SIZE, 0, 0, &base[3]);
 	if (status < B_OK)
 		printf("binding memory failed: %s\n", strerror(status));
 
@@ -212,13 +212,13 @@ test_gart()
 	area_id area = create_area("test", &address, B_ANY_ADDRESS, 2 * B_PAGE_SIZE,
 		B_NO_LOCK, B_READ_AREA | B_WRITE_AREA);
 	printf("Area %ld, address %p\n", area, address);
-	status = sGART->bind_aperture(aperture, area, 0, 0, 0, false, 0, &base[4]);
+	status = sGART->bind_aperture(aperture, area, 0, 0, 0, 0, &base[4]);
 	if (status < B_OK)
 		printf("binding area failed: %s\n", strerror(status));
 
 	sGART->unbind_aperture(aperture, base[3]);
 	sGART->unbind_aperture(aperture, base[4]);
-//	sGART->deallocate_memory(aperture, base[0]);
+//	sGART->free_memory(aperture, base[0]);
 
 	free(buffer);
 	delete_area(area);

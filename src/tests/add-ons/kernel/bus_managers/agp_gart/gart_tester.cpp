@@ -92,7 +92,7 @@ gart_set_aperture_size(void *aperture, size_t size)
 
 
 static status_t
-gart_bind_page(void *aperture, uint32 offset, addr_t physicalAddress)
+gart_bind_page(void *aperture, uint32 offset, phys_addr_t physicalAddress)
 {
 	dprintf("  gart_bind_page(%p, offset %lx, physical %lx)\n", aperture,
 		offset, physicalAddress);
@@ -156,7 +156,7 @@ static struct agp_gart_bus_module_info sGARTModuleInfo = {
 
 void
 allocate(aperture_id aperture, size_t size, size_t alignment, uint32 flags,
-	addr_t& base, addr_t& physical)
+	addr_t& base, phys_addr_t& physical)
 {
 	printf("Alloc %lu bytes, alignment %ld%s\n", size, alignment,
 		flags & B_APERTURE_NEED_PHYSICAL ? ", need-physical"
@@ -217,7 +217,7 @@ test_gart()
 
 	test_reserved_prefix_unbind(aperture);
 
-	addr_t base[5], physical[5];
+	addr_t base[5];\n\tphys_addr_t physical[5];
 	allocate(aperture, 2 * B_PAGE_SIZE, 0, 0, base[0], physical[0]);
 	allocate(aperture, 4 * B_PAGE_SIZE, 0, B_APERTURE_NON_RESERVED, base[1],
 		physical[1]);

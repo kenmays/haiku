@@ -1138,11 +1138,11 @@ intel_unbind_page(void* aperture, uint32 offset)
 {
 	//TRACE("unbind_page(offset %lx)\n", offset);
 
-	if (sInfo.bridge.device_id == 0x3575
-		&& ((offset & (B_PAGE_SIZE - 1)) != 0
-			|| offset >= sInfo.aperture_size
-			|| (offset >> GTT_PAGE_SHIFT) >= sInfo.gtt_entries))
+	if ((offset & (B_PAGE_SIZE - 1)) != 0
+		|| offset >= sInfo.aperture_size
+		|| (offset >> GTT_PAGE_SHIFT) >= sInfo.gtt_entries) {
 		return B_BAD_VALUE;
+	}
 
 	if (sInfo.scratch_page != 0)
 		set_gtt_entry(sInfo, offset, sInfo.scratch_page);

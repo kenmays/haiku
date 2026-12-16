@@ -587,7 +587,10 @@ This is a deliberately limited first VIC table, not full CTA coverage. Interlace
 - CTA Short Video Descriptors (SVD/VIC) are parsed into CTA data blocks but are not yet expanded into exact CTA timings by the common mode-list builder.
 - DisplayID extensions are currently only identified and summarized; DisplayID detailed timing blocks are not decoded into mode entries.
 - The shared display-mode sanitizer still contains a TODO for EDID and pixel-clock validation. Per-port limits must be enforced against the selected connector, not a single global maximum.
-- Mode enumeration currently takes the first EDID found across the port array. It is not yet a per-connector mode list, so mixed-output configurations need explicit connector-specific mode constraints.
+- Mode enumeration currently takes the first EDID found across the port array. The Intel accelerant currently passes no per-mode output filter to `create_display_modes()`, so the global list can include modes that are valid for the monitor but invalid for a particular port, pipe, PLL, or link. A connector-aware mode-list design is required before advertising every mode as usable on every output.
+
+- The common CTA VIC table is currently limited to progressive VIC 1–4, 16–19, and 31–34. The EDID parser retains more SVD values than this table expands; unknown VICs are intentionally not guessed or synthesized.
+- DisplayID is still metadata-only. Its raw timing payload is not yet retained in `edid1_info`, and no DisplayID Type I/II/III or DisplayID 2.x detailed timing descriptors are converted to modes.
 - LVDS panel fitting and native timing need per-generation validation. The existing VBT native timing path is not a substitute for validating all external connector timings.
 - Gen2–Gen6 maximum modes must be qualified separately for CRT RAMDAC, SDVO/DVI, LVDS single/dual-link, and Gen5/6 FDI/PCH paths. The 12-bit active-width and 13-bit total timing fields are register encoding limits, not proof that every output can drive the corresponding maximum mode.
 - No build, emulator, synthetic EDID test, or physical monitor test has been run for these latest changes.

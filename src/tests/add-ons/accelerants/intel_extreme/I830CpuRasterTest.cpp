@@ -46,7 +46,7 @@ main()
 	const uint32 width = 640;
 	const uint32 height = 32;
 
-	uint8 pixels8[64 * height + 0x00100000];
+	static uint8 pixels8[64 * height + 0x00100000];
 	memset(pixels8, 0, sizeof(pixels8));
 	haswell_blt_surface surface8 = make_i830_surface(8, width, height,
 		640, apertureOffset);
@@ -65,7 +65,7 @@ main()
 	CHECK("i830 8-bit invert result",
 		pixels8[apertureOffset + 2 * 640 + 4] == 0x59);
 
-	uint16 pixels16[640 * height + apertureOffset / 2];
+	static uint16 pixels16[640 * height + apertureOffset / 2];
 	memset(pixels16, 0, sizeof(pixels16));
 	haswell_blt_surface surface16 = make_i830_surface(16, width, height,
 		1280, apertureOffset);
@@ -77,7 +77,7 @@ main()
 	CHECK("i830 16-bit fill writes complete pixels",
 		pixels16[apertureOffset / 2 + 640 + 2] == 0x5aa5);
 
-	uint32 pixels32[640 * height + apertureOffset / 4];
+	static uint32 pixels32[640 * height + apertureOffset / 4];
 	memset(pixels32, 0, sizeof(pixels32));
 	haswell_blt_surface surface32 = make_i830_surface(32, width, height,
 		2560, apertureOffset);

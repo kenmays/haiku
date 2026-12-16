@@ -839,8 +839,8 @@ intel_map(intel_info &info)
 		// not by CPU writes to the physical GTT backing table.
 		if (gttSize != i830_GTT_SIZE
 			|| barSize < i830_GTT_BASE + i830_GTT_SIZE) {
-			ERROR("invalid i830 GTT alias window (BAR %llu, GTT %lu)\n",
-				barSize, gttSize);
+			ERROR("invalid i830 GTT alias window (BAR %" B_PRIu64
+				", GTT %lu)\n", barSize, gttSize);
 			return B_BAD_DATA;
 		}
 		info.gtt_base = (uint32*)(info.registers + i830_GTT_BASE);
@@ -897,7 +897,6 @@ intel_map(intel_info &info)
 
 	info.scratch_page = entry.address;
 
-	gttMapper.Detach();
 	mmioMapper.Detach();
 	scratchCreator.Detach();
 	apertureMapper.Detach();

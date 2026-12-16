@@ -285,3 +285,23 @@ Sources for the cross-check:
 - Historical Linux GTT code that reads the register and computes local-memory size: https://cos.googlesource.com/third_party/kernel/%2B/4c5f830c4c9d4f19c1eef356c0cd322b46d695c9/drivers/char/agp/intel-gtt.c
 
 No implementation change was made for local memory. Build and runtime validation remain outstanding; Gen2 CPU rendering stays disabled and GPU BLT/BCS stays disabled.
+
+
+## GTT backing memory versus the CPU PTE-update aperture
+
+This pass found a critical distinction that must be resolved before the Gen2 GTT path is considered safe:
+
+- The Intel 830 family datasheet defines Device 0 ATTBASE (offset B8h) as the base of the AGP graphics-aperture translation table in main DRAM. It is the AGP/host aperture translation mechanism, not proof of the integrated graphics device's GTT backing base. For the 830M/830MG integrated graphics configurations, ATTBASE is read-only; on the 830M configuration described in the datasheet, the AGP aperture interface has no functionality. Do not substitute ATTBASE for the integrated GTT's PGTBL_CTL.
+- Intel's 810 Chipset PRM (Order Number 298026-001), section 4, describes a distinct integrated graphics translation-table update aperture at MMIO offset 10000h-1FFFFh. It is write-only, each aligned dword updates a PTE for one 4 KiB page, and writes through this aperture invalidate the corresponding internal translation-cache entry. The backing GTT itself resides in system memory and is addressed by PGTBL_CTL. The PRM explicitly requires the memory manager to use the MMIO update range to maintain coherency; directly writing the backing DRAM table is not equivalent.
+- The current Haiku `intel_map()` reads the Gen2-family `PAGE_TABLE_CONTROL` value into `gtt_physical_base`, then maps that physical address with `AreaKeeper::Map()` and stores the resulting direct mapping in `gtt_base`. The fallback path, only when that register value is zero, instead points at `MMIO + i830_GTT_BASE`. Thus the two paths expose different access mechanisms: direct backing-memory writes versus the MMIO PTE-update aperture. The later `set_gtt_entry()` writes through `gtt_base`, so this difference is behaviorally significant.
+
+The 810 PRM is not a substitute for the 830M/845G chipset-specific PRM. The 830 family datasheet reviewed here documents ATTBASE and the GMCH aperture, but does not in the sections found define the integrated GTT PTE-update aperture or explicitly confirm that the 810 MMIO offset and coherency semantics carry over unchanged to 830M and 845G. Therefore this is recorded as a high-priority unresolved issue, not yet as a proven 830/845 defect or a ready-to-apply patch.
+
+### Required correction path
+
+1. Locate the 830M/845G integrated graphics programming reference that defines PGTBL_CTL, the PTE-update window, PTE write semantics, and translation-cache invalidation.
+2. If those documents confirm the 810-compatible aperture, split the current state into (a) the physical GTT backing base programmed into PGTBL_CTL and (b) the MMIO PTE-update aperture used for all `set_gtt_entry()` writes. Do not map the backing table and write it directly unless Intel explicitly permits that access path and defines the required invalidation sequence.
+3. Remove the current zero-register fallback ambiguity by validating the expected PGTBL_CTL backing address and independently mapping the documented PTE-update aperture. A zero or invalid backing base must fail closed unless a chipset-specific BIOS handoff rule is proven.
+4. Add tests for address decoding and aperture bounds; runtime validation must include a PTE readback and translation test on supported hardware or a faithful chipset model.
+
+The GTT backing-table size calculation and the number of aperture PTEs remain separate quantities. This finding does not change the existing GMS/GTT-overhead arithmetic, but it means the current Gen2 table write path cannot yet be approved. No source code was changed in this pass. No build, unit test, emulator, or physical-hardware validation is claimed. Gen2 CPU rendering remains disabled; GPU BLT/BCS remains disabled.

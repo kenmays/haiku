@@ -1110,14 +1110,20 @@ intel_bind_page(void* aperture, uint32 offset, phys_addr_t physicalAddress)
 {
 	//TRACE("bind_page(offset %lx, physical %lx)\n", offset, physicalAddress);
 
-	if (sInfo.bridge.device_id == 0x3575) {
-		if ((offset & (B_PAGE_SIZE - 1)) != 0
-			|| offset >= sInfo.aperture_size
-			|| (offset >> GTT_PAGE_SHIFT) >= sInfo.gtt_entries
-			|| (physicalAddress & (B_PAGE_SIZE - 1)) != 0
-			|| physicalAddress > 0xfffff000ULL)
-			return B_BAD_VALUE;
+	if ((offset & (B_PAGE_SIZE - 1)) != 0
+		|| offset >= sInfo.aperture_size
+		|| (offset >> GTT_PAGE_SHIFT) >= sInfo.gtt_entries
+		|| (physicalAddress & (B_PAGE_SIZE - 1)) != 0) {
+		return B_BAD_VALUE;
 	}
+
+	// Gen2 and the 915/945 variants use 32-bit PTE physical addresses.
+	// G33/Pineview and Gen4+ encode high address bits in the PTE.
+	bool supports36BitPte = sInfo.type->Generation() >= 4
+		|| sInfo.type->IsModel(INTEL_MODEL_G33)
+		|| sInfo.type->InGroup(INTEL_GROUP_PIN);
+	if (!supports36BitPte && physicalAddress > 0xfffff000ULL)
+		return B_BAD_VALUE;
 
 	set_gtt_entry(sInfo, offset, physicalAddress);
 	return B_OK;

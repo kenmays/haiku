@@ -527,6 +527,8 @@ disable_fences()
 			uint32 offset = 0x2000 + ((i & 8) << 9) + ((i & 7) * 4);
 			write32(offset, 0);
 		}
+		read32(0x2000 + ((numFences - 1) & 8) * 0x200
+			+ ((numFences - 1) & 7) * 4);
 		return;
 	}
 
@@ -541,6 +543,7 @@ disable_fences()
 			write32(offset, 0);
 			write32(offset + 4, 0);
 		}
+		read32(base + 15 * 8 + 4);
 		return;
 	}
 

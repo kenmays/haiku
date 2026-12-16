@@ -283,13 +283,26 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 		uint32 blockSize = (uint32)block->length + 1;
 		if (blockSize > dataBlockEnd - i)
 			break;
-		if (edid->cta_block.num_data_blocks
-			>= sizeof(edid->cta_block.data_blocks)
-				/ sizeof(edid->cta_block.data_blocks[0])) {
-			break;
+		// Video Data Blocks carry one-byte Short Video Descriptors. Keep
+		// their raw bytes in a dedicated bounded array so a display with
+		// many CTA blocks cannot lose modes when the diagnostic block cache
+		// (which is intentionally small) fills up.
+		if (block->tag_code == 2) {
+			const uint8* svd = (const uint8*)block + 1;
+			for (uint32 j = 0; j < block->length
+				&& edid->cta_block.num_video_identification_codes
+					< sizeof(edid->cta_block.video_identification_codes); j++) {
+				edid->cta_block.video_identification_codes[
+					edid->cta_block.num_video_identification_codes++] = svd[j];
+			}
 		}
-		memcpy(&edid->cta_block.data_blocks[edid->cta_block.num_data_blocks++],
-			block, blockSize);
+
+		if (edid->cta_block.num_data_blocks
+			< sizeof(edid->cta_block.data_blocks)
+				/ sizeof(edid->cta_block.data_blocks[0])) {
+			memcpy(&edid->cta_block.data_blocks[edid->cta_block.num_data_blocks++],
+				block, blockSize);
+		}
 		i += blockSize;
 	}
 

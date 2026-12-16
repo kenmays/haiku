@@ -514,23 +514,46 @@ assign_pipes()
 static void
 disable_fences()
 {
-	if (gInfo->shared_info->device_type.Generation() >= 6) {
-		// Gen6+ fence entries are 64-bit. This code currently writes zero
-		// only to the low dword at each entry base. Do not treat that as a
-		// fully validated fence reset until the exact Haswell/Gen6 PRM field
-		// semantics and MMIO access-width requirements have been checked.
-		// The CPU renderer remains dependent on this initialization path, so
-		// any uncertainty here must keep the framebuffer validation fail-closed.
-		int numFences = 16;
-		if (gInfo->shared_info->device_type.Generation() >= 7
-			&& !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
-			&& !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV)) {
-			numFences = 32;
-		}
+	const int generation = gInfo->shared_info->device_type.Generation();
+	if (generation < 2)
+		return;
 
-		for (int i = 0; i < numFences; i++)
-			write32(INTEL_GRAPHICS_MEMORY_FENCE_GEN6(i), 0);
+	if (generation <= 3) {
+		// Gen2/Gen3 fence registers are 32-bit. Gen2 exposes eight
+		// registers at 0x2000. Gen3 adds registers 8-15 at 0x3000
+		// (945/G33/Pineview), matching the Intel i915 register map.
+		const int numFences = generation == 2 ? 8 : 16;
+		for (int i = 0; i < numFences; i++) {
+			uint32 offset = 0x2000 + ((i & 8) << 9) + ((i & 7) * 4);
+			write32(offset, 0);
+		}
+		return;
 	}
+
+	if (generation <= 6) {
+		// Gen4/Gen5 use sixteen 64-bit fence registers at 0x3000;
+		// Gen6 relocates the same register bank to 0x100000.
+		// Clear the low dword first to invalidate each fence, then clear
+		// the high dword so stale address/pitch state is not retained.
+		const uint32 base = generation == 6 ? 0x100000 : 0x3000;
+		for (int i = 0; i < 16; i++) {
+			uint32 offset = base + i * 8;
+			write32(offset, 0);
+			write32(offset + 4, 0);
+		}
+		return;
+	}
+
+	// Preserve the existing later-generation fence handling. Gen7+ has
+	// thirty-two entries on mainstream platforms and sixteen on VLV/CHV.
+	int numFences = 16;
+	if (generation >= 7
+		&& !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+		&& !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV)) {
+		numFences = 32;
+	}
+	for (int i = 0; i < numFences; i++)
+		write32(INTEL_GRAPHICS_MEMORY_FENCE_GEN6(i), 0);
 }
 
 

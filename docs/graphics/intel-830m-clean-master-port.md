@@ -205,3 +205,49 @@ That document should be requested if obtainable. Until an i830M-specific
 register authority is found, i810 PRM register details remain explicitly
 adjacent-family evidence, and potentially unsafe register programming stays
 disabled.
+
+
+## Pipe A / Pipe B and first-overlay activation review
+
+The i830 display evidence must be interpreted narrowly:
+
+- Intel's 830M datasheet (298338-003, section 5.4.5.1) documents two display
+  pipes and says the analog port is restricted to Pipe A while DVO outputs
+  may use either pipe. This is a routing/capability restriction; it does not
+  itself specify a universal rule that Pipe A must be enabled before Pipe B
+  can be enabled for normal scanout.
+- The historical X.Org 2.1.0 change notes explicitly record an i830
+  first-use limitation: Pipe B cannot be lit the first time unless Pipe A is
+  running. The surrounding changes are in the Xv/overlay path, including
+  keeping Pipe A active when enabling the overlay for the first time.
+- Linux 3.2 i915 `intel_overlay.c` is more specific. Its
+  `i830_activate_pipe_a()` workaround is called by `intel_overlay_on()`
+  only for i830. The comment says Pipe A must be enabled to change control
+  registers. The helper checks the actual PIPEACONF enable bit, temporarily
+  sets a 640x480 mode on Pipe A when needed, enables it, and the caller
+  deactivates Pipe A after the overlay-on command sequence. This is a
+  historical software workaround, not a general modeset sequencing
+  specification for all Pipe B scanout.
+- Freedesktop's IntelRegisters page is useful for register-map discovery,
+  including PIPEACONF at 0x70008, PIPEBCONF at 0x71008, and the plane-to-pipe
+  select bit. The page explicitly describes itself as an unsystematic
+  community reference; it is not normative Intel documentation.
+- Current Haiku `overlay.cpp` writes the overlay state and submits
+  `COMMAND_OVERLAY_ON` on first display, but does not contain an
+  i830-specific Pipe A activation workaround. Its Pipe selection is set to
+  zero (Pipe A). This path therefore deserves a separate i830 overlay
+  review. It is not evidence that ordinary Pipe B modesetting is broken.
+
+### Decision
+
+Do not add a blanket Pipe A enable before every Pipe B modeset. The strongest
+corroborated defect is scoped to the i830 overlay's first activation/control
+register programming. A safe Haiku fix needs to preserve the user's current
+Pipe A mode and DPMS state, avoid a disruptive synthetic mode if possible,
+and restore state on every success and failure path. The Linux temporary
+640x480 workaround is not suitable for blind copy/paste into Haiku.
+
+Before enabling or changing this path, inspect the Haiku command queue
+overlay lifecycle, the exact i830 PIPEACONF/plane/port register offsets and
+write restrictions, and the original X.Org patch history. No i830 overlay
+activation change is made in this commit.

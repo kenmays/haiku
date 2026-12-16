@@ -566,3 +566,22 @@ Those changes require the exact 830/845 and generation-specific PRM register
 definitions or hardware traces. The next safe code change must be driven by
 those sources, then compile-tested, rather than treating a guessed register
 sequence as a fix.
+
+
+## Gen2–Gen6 display-resolution follow-up
+
+The resolution audit found that the EDID decoder already reads bounded E-EDID extension blocks and aggregates CTA detailed timings, but the shared `create_display_modes()` path only enumerated base-block detailed timings. It therefore discarded CTA-861 detailed timings. The mode-list builder now adds those CTA detailed timings, including pixel clock, active dimensions, sync offsets/widths, totals, sync polarity, and interlace state.
+
+The legacy PLL search also had an unsafe failure path: Gen2–Gen6 port setup could proceed with no valid divisor result, and the 9xx search entered the debugger when no divisor was found. The PLL calculation API now reports success/failure, initializes the candidate result, and returns failure instead of entering the debugger. Analog, LVDS, and SDVO mode setup now reject a requested timing when no valid PLL divisor can be calculated. This is an important safety prerequisite for accepting more modes; it does not itself increase a chip's electrical pixel-clock limit.
+
+### Remaining resolution work
+
+- CTA Short Video Descriptors (SVD/VIC) are parsed into CTA data blocks but are not yet expanded into exact CTA timings by the common mode-list builder.
+- DisplayID extensions are currently only identified and summarized; DisplayID detailed timing blocks are not decoded into mode entries.
+- The shared display-mode sanitizer still contains a TODO for EDID and pixel-clock validation. Per-port limits must be enforced against the selected connector, not a single global maximum.
+- Mode enumeration currently takes the first EDID found across the port array. It is not yet a per-connector mode list, so mixed-output configurations need explicit connector-specific mode constraints.
+- LVDS panel fitting and native timing need per-generation validation. The existing VBT native timing path is not a substitute for validating all external connector timings.
+- Gen2–Gen6 maximum modes must be qualified separately for CRT RAMDAC, SDVO/DVI, LVDS single/dual-link, and Gen5/6 FDI/PCH paths. The 12-bit active-width and 13-bit total timing fields are register encoding limits, not proof that every output can drive the corresponding maximum mode.
+- No build, emulator, synthetic EDID test, or physical monitor test has been run for these latest changes.
+
+The Intel 945 documentation, for example, distinguishes output-specific capabilities: its analog output and integrated LVDS have different limits, and the supported LVDS resolution varies by chipset SKU. The 945 family datasheet lists SXGA+/UXGA/QXGA support by model and notes the OEM mode tool for other refresh/resolution combinations. Those limits must not be generalized to every Gen3 device.

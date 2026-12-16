@@ -1218,8 +1218,13 @@ bind_aperture(aperture_id id, area_id area, addr_t base, size_t size,
 
 	status_t status = aperture->BindMemory(memory, base, size);
 	if (status < B_OK) {
-		if (reservedBase != 0)
-			aperture->DeleteMemory(memory);
+		// A newly created binding must be removed after a failed bind.
+		// A caller-supplied reserved allocation remains owned by its caller.
+		if (reservedBase == 0) {
+			status_t cleanupStatus = aperture->DeleteMemory(memory);
+			if (cleanupStatus < B_OK)
+				ERROR("bind_aperture(): cleanup failed; allocation retained\n");
+		}
 
 		return status;
 	}

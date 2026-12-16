@@ -190,3 +190,64 @@ used as corroboration for the GTT-plus-popup reservation model; it is not
 treated as the hardware authority. No build, unit test, emulator, or
 physical-hardware validation is claimed. CPU-only rendering policy is
 unchanged and GPU BLT/BCS remains disabled.
+
+
+## Gen2 GTT entry-count and stolen-prefix correction
+
+The follow-up source audit found a second, more fundamental unit error in
+`intel_map()`. `determine_gtt_size()` returns the byte size of the GTT
+PTE storage (for the 830/845 aperture, aperture bytes divided by 1024).
+It does not return a count of 4 KiB pages. Each PTE is a 32-bit dword and
+maps one 4 KiB aperture page. Therefore:
+
+- 64 MiB aperture: 64 KiB PTE storage / 4 = 16,384 PTEs.
+- 128 MiB aperture: 128 KiB PTE storage / 4 = 32,768 PTEs.
+
+The prior code incorrectly divided the GTT storage byte size by
+`B_PAGE_SIZE`, yielding 16 or 32 entries, and compared the stolen prefix
+byte count directly with the GTT storage byte count. That comparison used
+different units and rejected normal 830/845 stolen-memory configurations.
+The corrected code divides GTT storage by `sizeof(uint32)`, divides the
+stolen prefix by `B_PAGE_SIZE`, and compares the resulting PTE counts.
+The table mapping itself remains `gttSize` bytes.
+
+The Gen2 stolen-memory calculation now subtracts the GTT PTE storage size
+and the 4 KiB BIOS popup reservation from the decoded GMS size. This matches
+the documented GTT sizing relationship and the historical Intel AGP driver
+implementation. It is limited to the 830/845 group; later chipset families
+retain their existing sizing path.
+
+### Resulting Gen2 usable stolen prefixes
+
+| GMS allocation | 64 MiB aperture (64 KiB GTT + 4 KiB popup) | 128 MiB aperture (128 KiB GTT + 4 KiB popup) |
+|---|---:|---:|
+| 512 KiB | 444 KiB / 111 pages | 380 KiB / 95 pages |
+| 1 MiB | 956 KiB / 239 pages | 892 KiB / 223 pages |
+| 8 MiB | 8,124 KiB / 2,031 pages | 8,060 KiB / 2,015 pages |
+
+The 845G no-preallocation encoding remains a valid zero-sized prefix. The
+830M local-memory-only encoding remains unsupported until its RDRAM channel
+configuration and physical mapping are implemented from the 830 chipset
+documentation. The 830/845 aperture-size selection remains independent of
+GMS and must continue to follow the GMCH memory-aperture field.
+
+### Source change
+
+Commit `c6f9714446c4f3cac191991b204a1d9414becaa2` updates
+`src/add-ons/kernel/busses/agp_gart/intel_gart.cpp` to:
+- pass the detected GTT storage size into the stolen-memory decoder;
+- subtract GTT storage plus the 4 KiB popup area for 830/845 only, with
+  checked subtraction;
+- count GTT entries as 32-bit PTEs, not pages of PTE storage;
+- count the stolen prefix as 4 KiB aperture pages and validate the two
+  counts in the same units.
+
+This corrects the prior geometry check that compared unlike byte quantities.
+It does not prove the CPU cache policy, display scanout layout, or full
+Gen2 rendering lifecycle. No GPU BLT/BCS path is enabled.
+
+## Validation status after correction
+
+Source was fetched and the updated file was committed through the repository
+API. No Haiku build, unit test, emulator run, or physical 830M/845G test was
+performed. The Gen2 CPU-rendering safety gate remains in place.

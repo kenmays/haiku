@@ -856,7 +856,7 @@ intel_map(intel_info &info)
 			ERROR("invalid i830 GTT alias window (GTT %lu)\\n", gttSize);
 			return B_BAD_DATA;
 		}
-		info.gtt_base = (uint32*)(info.registers + i830_GTT_BASE);
+		info.gtt_base = (uint32*)((addr_t)info.registers + i830_GTT_BASE);
 	} else {
 		AreaKeeper gttMapper;
 		info.gtt_area = gttMapper.Map("intel GMCH gtt",

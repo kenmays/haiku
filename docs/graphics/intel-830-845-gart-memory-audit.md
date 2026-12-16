@@ -384,3 +384,28 @@ zero-register fallback remains suspect and must not be generalized.
 No source code changed in this pass. No build, test, emulator, or physical
 hardware validation is claimed. Gen2 CPU rendering remains disabled and
 GPU BLT/BCS remains disabled.
+
+
+## Gen2 64 MiB aperture: active PTE bytes versus backing GATT allocation
+
+A historical Linux i830/845 implementation exposes a sizing distinction that the current Haiku path does not model. Its aperture-size table uses 16,384 active entries for the 64 MiB aperture, but explicitly comments that the 64 MiB mode still requires a 128 KiB GATT allocation. The same source gives 32,768 active entries for the 128 MiB aperture. The 64 MiB case therefore has 64 KiB of active dword PTE payload but a 128 KiB backing allocation requirement in that implementation. See the historical i830 table and initialization code:
+https://kernel.googlesource.com/pub/scm/linux/kernel/git/ralf/linux/+/linux-2.5.54/drivers/char/agp/intel-agp.c
+A later Linux copy retains the same explicit 64 MiB/128 KiB comment:
+https://android.googlesource.com/kernel/tegra/+/bfd4e66b8d0dfcdbe3f5ccff45757f098bdbb26e/drivers/char/agp/intel-agp.c
+
+Haiku currently derives gttSize as frameBufferSize / 1024, maps that many bytes from the PGTBL_CTL backing address, and derives gtt_entries as gttSize / sizeof(uint32). In 64 MiB mode that yields a 64 KiB mapping and 16,384 entries. The active-entry count is consistent with a 64 MiB aperture, but the mapped backing allocation is only half the size expected by the historical i830 implementation. For 128 MiB, both calculations yield 128 KiB and 32,768 entries, so the discrepancy is specific to the 64 MiB mode.
+
+This evidence requires three quantities to be represented independently:
+1. aperture page count (aperture_size / B_PAGE_SIZE);
+2. active PTE payload bytes (active_entry_count * sizeof(uint32));
+3. chipset-required backing GTT allocation bytes.
+
+The MMIO update alias must also be sized independently from all three. The current gttSize variable is doing double duty as both the mapped backing allocation size and the active PTE array size. Do not fix this by simply doubling gttSize: the 830M/845G Intel programming reference must confirm whether the additional 64 KiB is reserved backing storage, required hardware-visible table space, or an artifact of the historical AGP allocator order. In particular, an oversized mapping must not cause Haiku to write past the active PTE count.
+
+### Required source correction after Intel confirmation
+
+Introduce distinct values for gtt_entry_count, derived from the decoded aperture size; gtt_pte_bytes, derived from entry count and PTE width; gtt_backing_bytes, derived from the chipset's documented allocation rule; and gtt_update_window_bytes, derived from the documented MMIO alias extent.
+
+Map the backing range using gtt_backing_bytes, initialize exactly gtt_entry_count entries, and validate that the update alias covers the active PTE byte range. Preserve the existing fail-closed Gen2 CPU-rendering gate until the backing allocation and update mechanism are established from Intel documentation.
+
+This finding is corroborated by Linux historical implementation, not yet proven by a direct 830M/845G Intel PRM citation. No source code changed in this pass. No build, test, emulator, or physical-hardware validation is claimed. CPU-only 2D rendering policy remains in force; GPU BLT/BCS remains disabled.

@@ -991,10 +991,29 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 	uint16 gmchControl = get_pci_config(sInfo.bridge,
 		INTEL_GRAPHICS_MEMORY_CONTROL, 2) | MEMORY_CONTROL_ENABLED;
 	set_pci_config(sInfo.bridge, INTEL_GRAPHICS_MEMORY_CONTROL, 2, gmchControl);
+	if (sInfo.bridge.device_id == 0x3575) {
+		uint16 enabledControl = get_pci_config(sInfo.bridge,
+			INTEL_GRAPHICS_MEMORY_CONTROL, 2);
+		if ((enabledControl & MEMORY_CONTROL_ENABLED) == 0) {
+			ERROR("i830 GMCH graphics aperture failed to enable (GGC=0x%04x)\\n",
+				enabledControl);
+			intel_unmap(sInfo);
+			return B_ERROR;
+		}
+	}
 
-	write32(sInfo.registers + INTEL_PAGE_TABLE_CONTROL,
-		sInfo.gtt_physical_base | PAGE_TABLE_ENABLED);
-	read32(sInfo.registers + INTEL_PAGE_TABLE_CONTROL);
+	uint32 pageTableValue = sInfo.gtt_physical_base | PAGE_TABLE_ENABLED;
+	write32(sInfo.registers + INTEL_PAGE_TABLE_CONTROL, pageTableValue);
+	uint32 pageTableReadback = read32(sInfo.registers
+		+ INTEL_PAGE_TABLE_CONTROL);
+	if (sInfo.bridge.device_id == 0x3575
+		&& (pageTableReadback & (0xfffff000 | PAGE_TABLE_ENABLED))
+			!= (pageTableValue & (0xfffff000 | PAGE_TABLE_ENABLED))) {
+		ERROR("i830 PGTBL_CTL readback mismatch (wrote 0x%08x, read 0x%08x)\\n",
+			pageTableValue, pageTableReadback);
+		intel_unmap(sInfo);
+		return B_BAD_DATA;
+	}
 
 	if (sInfo.scratch_page != 0) {
 		for (size_t i = sInfo.gtt_stolen_entries; i < sInfo.gtt_entries; i++) {

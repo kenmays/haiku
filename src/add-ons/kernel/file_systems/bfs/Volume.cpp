@@ -357,14 +357,19 @@ Volume::ValidateBlockRun(block_run run)
 	int32 group = run.AllocationGroup();
 	uint32 start = run.Start();
 	uint32 length = run.Length();
-	off_t groupStart = (off_t)group << AllocationGroupShift();
+	off_t groupStart = 0;
+	off_t blocksInGroup = 0;
 
 	// The last allocation group can be shorter than the others. Validate
 	// against the blocks that actually belong to this group, not just the
 	// maximum allocation group size.
-	off_t blocksInGroup = group >= 0 && group < (int32)AllocationGroups()
-		? min_c((off_t)1 << AllocationGroupShift(),
-			NumBlocks() - groupStart) : 0;
+	if (group >= 0 && group < (int32)AllocationGroups()) {
+		groupStart = (off_t)group << AllocationGroupShift();
+		if (groupStart < NumBlocks()) {
+			blocksInGroup = min_c((off_t)1 << AllocationGroupShift(),
+				NumBlocks() - groupStart);
+		}
+	}
 
 	if (group < 0 || group >= (int32)AllocationGroups()
 		|| groupStart >= NumBlocks()

@@ -60,12 +60,12 @@ main()
 	CHECK("i830 8-bit fill leaves bytes before surface untouched",
 		pixels8[apertureOffset - 1] == 0);
 	CHECK("i830 8-bit invert",
-		haswell_cpu_fill_rect(surface8, pixels8, 1, 4, 2, 19, 7,
+		haswell_cpu_fill_rect(surface8, pixels8 + apertureOffset, 1, 4, 2, 19, 7,
 			0, true));
 	CHECK("i830 8-bit invert result",
 		pixels8[apertureOffset + 2 * 640 + 4] == 0x59);
 	CHECK("i830 one-row span fill",
-		haswell_cpu_fill_rect(surface8, pixels8, 1, 22, 9, 30, 9,
+		haswell_cpu_fill_rect(surface8, pixels8 + apertureOffset, 1, 22, 9, 30, 9,
 			0x3c, false));
 	CHECK("i830 span fill writes the complete span",
 		pixels8[apertureOffset + 9 * 640 + 22] == 0x3c

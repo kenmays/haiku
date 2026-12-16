@@ -412,8 +412,9 @@ change touching intel_extreme has been exhaustively reviewed.
 
 ### Generation-specific findings and corrections
 
-- Gen2/Gen3 use 32-bit fence registers. Gen2 has eight entries at 0x2000;
-  Gen3 has sixteen, with entries 8-15 at 0x3000 on 945/G33/Pineview.
+- Gen2/Gen3 use 32-bit fence registers. Gen2 and 915-class Gen3 have eight
+  entries at 0x2000. 945/G33/Pineview add entries 8-15 at 0x3000. The reset
+  touches only registers defined for the detected chipset.
 - Gen4/Gen5 use sixteen 64-bit fence entries at 0x3000. Gen6 relocates the
   64-bit bank to 0x100000. The accelerant now invalidates these fence entries
   before CPU framebuffer drawing, clearing both halves for 64-bit entries and
@@ -436,12 +437,19 @@ change touching intel_extreme has been exhaustively reviewed.
   GTT BAR (BAR 3); i965/i965M use the GTT window after the 512 KiB MMIO
   register block; G4x/Ironlake and later retain their +2 MiB window.
   Each selected window is checked against the reported BAR size before
-  mapping.
+  mapping. Legacy 32-bit PTE platforms reject physical page addresses above
+  4 GiB instead of silently truncating them; G33/Pineview and Gen4+ use their
+  documented high-address PTE encoding. The scratch page is checked against
+  the same address-width constraint.
 - The CPU raster test now passes a framebuffer-relative pointer, matching
   the accelerant ABI: shared_info.frame_buffer already points at
   graphics_memory + frame_buffer_offset. The surface offset remains part of
   aperture bounds validation and must not be added a second time by the
   raster helper.
+- Fixed the kernel driver's status-page allocation output argument. The
+  allocator now receives the address of shared_info.status_page rather than
+  the pointer value, so a successful allocation can publish the returned
+  virtual address.
 
 ### References used for the cross-generation register audit
 

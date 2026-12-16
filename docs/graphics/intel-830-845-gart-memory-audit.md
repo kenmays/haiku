@@ -305,3 +305,38 @@ The 810 PRM is not a substitute for the 830M/845G chipset-specific PRM. The 830 
 4. Add tests for address decoding and aperture bounds; runtime validation must include a PTE readback and translation test on supported hardware or a faithful chipset model.
 
 The GTT backing-table size calculation and the number of aperture PTEs remain separate quantities. This finding does not change the existing GMS/GTT-overhead arithmetic, but it means the current Gen2 table write path cannot yet be approved. No source code was changed in this pass. No build, unit test, emulator, or physical-hardware validation is claimed. Gen2 CPU rendering remains disabled; GPU BLT/BCS remains disabled.
+
+
+## Gen2 GTT update mechanism: authoritative adjacent-family evidence and code-path consequence
+
+A focused follow-up found the exact Intel description of the GTT update alias in the Intel 810 Chipset Family PRM, Order Number 298026-001, section 4, “Graphics Translation Table Range Definition”:
+
+- MMIO offset range `0x10000–0x1FFFF`, write-only, aligned dword/qword accesses.
+- The range is an alias that allows the memory manager to update the GTT; each page-table write invalidates the corresponding internal translation-cache entry.
+- The backing GTT resides in system memory and its base is programmed through `PGTBL_CTL`; despite the backing table being directly CPU-addressable, the PRM says updates must use the alias to preserve coherency.
+- One dword PTE maps one 4 KiB logical page. The PRM's 64 MiB example has 16K entries and a 64 KiB backing table.
+
+The 830M/845G evidence is now stronger than a generic analogy: Linux's i8xx GTT implementation explicitly selects the i8xx driver for PCI IDs 830M (`0x3577`) and 845G (`0x2562`), maps the graphics MMIO BAR, and sets its GTT update pointer to `MMIO + 0x10000`. The historical 830/845 AGP implementation likewise uses the PGTBL_CTL value as the backing-table bus address while programming entries through the MMIO alias. These are implementation corroborations, not a substitute for a chipset-specific 830M/845G PRM, but they show that the two addresses have distinct roles in the established i8xx driver model.
+
+### Haiku source finding
+
+In `src/add-ons/kernel/busses/agp_gart/intel_gart.cpp`, `intel_map()` currently:
+
+1. Reads `PAGE_TABLE_CONTROL` into `gtt_physical_base`.
+2. Maps that backing physical address as `gtt_base` using `AreaKeeper::Map()`.
+3. If the register is zero, changes `gtt_physical_base` to `MMIO + i830_GTT_BASE` and maps that alias as if it were the backing table.
+4. `set_gtt_entry()` writes through `gtt_base`.
+
+Therefore the normal path writes PTEs directly into backing system memory, bypassing the documented cache-coherent update alias. The zero-register fallback, by contrast, writes through the alias but mislabels its address as the backing table. This is not merely a logging issue: the two paths have different hardware semantics. The old fallback comment cites i865 behavior, but it should not be treated as a general way to infer or fabricate a backing-table address.
+
+### Safe implementation direction
+
+For the i8xx family, retain the `PGTBL_CTL`-derived backing physical address as separate state for validation/diagnostics, but direct all CPU PTE writes through a separately mapped MMIO alias at the documented PTE update offset. Do not map the backing table as the write target. Validate that the MMIO BAR covers the entire update aperture and that the update window is correctly aligned before using it. Fail closed on an invalid/zero backing base unless a documented chipset handoff rule proves that case is valid; do not silently substitute the alias address for the backing base.
+
+The Intel 810 PRM directly proves the alias semantics for 810; the 830M/845G application is corroborated by the shared i8xx Linux implementation and chipset family. Before broadening the code change to all `INTEL_FAMILY_8xx` devices, check each supported 85x/865 variant's programming reference and the existing Haiku family classification. This pass records the concrete defect and implementation direction but does not change source code yet. Build, tests, emulator, and physical-hardware validation remain outstanding. Gen2 CPU rendering stays disabled; GPU BLT/BCS stays disabled.
+
+References:
+- Intel 810 Chipset Family PRM, Order Number 298026-001, section 4, GTT Range Definition: https://downloads.bl4ckb0x.de/download.intel.com/design/chipsets/manuals/29802601.pdf
+- Linux i8xx GTT setup (`i830_setup()` maps MMIO and selects `reg_addr + I810_PTE_BASE`): https://cos.googlesource.com/third_party/kernel/+/refs/heads/main-R125-cos-6.12/drivers/char/agp/intel-gtt.c
+- Linux i8xx chipset table associates 830M and 845G with the i8xx GTT driver: https://cos.googlesource.com/third_party/kernel/+/67d1c0a25c05e2105d12abd9c0172d2d5c0e7654/drivers/char/agp/intel-gtt.c
+- Historical Linux 830/845 implementation obtains backing address from PGTBL_CTL and separately maps the MMIO PTE window: https://kernel.googlesource.com/pub/scm/linux/kernel/git/ralf/linux/+/linux-2.5.54/drivers/char/agp/intel-agp.c

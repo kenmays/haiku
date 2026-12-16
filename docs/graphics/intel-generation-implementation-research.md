@@ -409,3 +409,37 @@ architecture. Register-level runtime programming remains unverified and
 disabled. The shared I845/I865 capability metadata is flagged as
 over-permissive; no source correction is claimed in this research-only
 commit.
+
+
+## I845/I865 cursor metadata correction
+
+The over-permissive shared I845/I865 capability entry identified above has
+now been corrected in `intel_cursor_capabilities.h`:
+
+- I845 and I865 are separate platform identifiers.
+- I845 metadata limits cursor width to 64 pixels; I865 permits widths through
+  512 pixels.
+- Both require widths in 64-pixel increments and independently bound height
+  to the 10-bit size field (1-1023).
+- The I845 size encoder now rejects widths other than 64.
+- The shared legacy dimension validator now applies each platform's maximum
+  width rather than treating I845 and I865 as interchangeable.
+- The legacy stride-control encoder rejects widths that are not multiples
+  of 64.
+
+The platform split and width rules are corroborated by Linux i915's
+`cursor_size_ok()` and current `i845_cursor_size_ok()` paths. The 845G
+datasheet confirms the hardware cursor plane and single-pipe architecture,
+but the complete matching register programming reference is still missing.
+Consequently, this is a correction to dormant validation metadata only; it
+does not enable cursor programming or prove buffer address/latch semantics.
+The metadata header is not currently connected to the runtime cursor path.
+No build or hardware validation is claimed for this change.
+
+References:
+- Linux i915 legacy cursor validation:
+  https://cos.googlesource.com/third_party/kernel/%2B/44e98edcd11a48619b342d8f442d447b094ab2fc/drivers/gpu/drm/i915/intel_display.c
+- Current Linux i915 legacy cursor validation:
+  https://linux.googlesource.com/linux/kernel/git/torvalds/linux/%2B/6f8319e3e9a44dd537d17f41565a8453c560a581/drivers/gpu/drm/i915/display/intel_cursor.c
+- Intel 845G/GL/GV GMCH Datasheet, Order Number 290746-002:
+  https://bitsavers.org/components/intel/_dataSheets/290746-002_845G_845GL_845GV_Chipset_200210.pdf

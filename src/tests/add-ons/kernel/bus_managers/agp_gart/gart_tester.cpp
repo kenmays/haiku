@@ -65,7 +65,9 @@ gart_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 void
 gart_delete_aperture(void *aperture)
 {
-	dprintf("  gart_delete_aperture(%p)\n", aperture);\n\tfree(sApertureBase);\n\tsApertureBase = NULL;
+	dprintf("  gart_delete_aperture(%p)\n", aperture);
+	free(sApertureBase);
+	sApertureBase = NULL;
 }
 
 

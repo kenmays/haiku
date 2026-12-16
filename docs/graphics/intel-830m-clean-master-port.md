@@ -287,3 +287,69 @@ No Haiku build, unit tests, emulator run, or physical Intel hardware test was
 performed as part of this reimplementation. The PCI ID catalogue imported
 from the old branch covers Gen2 through Gen11; later-generation IDs through
 Xe2-LPG remain a separate extension task.
+
+
+## i830M GTT initialization and display follow-up (2026-12-16)
+
+The clean-master implementation was re-audited against the actual call path and
+additional Intel/legacy-driver evidence. This uncovered and corrected an
+initialization-order defect that was not visible in the earlier static GTT
+geometry review:
+
+- The graphics driver calls the GART `map_aperture()` interface with a zero
+  size. The i830 GART path previously calculated active PTE entries and
+  validated the aperture before it had copied the framebuffer BAR size into
+  `info.aperture_size`. The i830 path therefore rejected a zero-sized
+  aperture before mapping could complete. Aperture BAR base/size resolution
+  now happens before GTT geometry calculation.
+- For bridge ID 0x3575, the active aperture size is now decoded from the
+  GMCH graphics-control `MEMORY_MASK` field (64 MiB or 128 MiB), and the BAR
+  must cover that configured size. This keeps active PTE count tied to the
+  chipset's configured aperture rather than an assumed default.
+- After enabling the GMCH graphics aperture, the driver reads back GGC and
+  rejects initialization if the enable bit did not latch. It also checks
+  the i830 `PGTBL_CTL` base and enable-bit readback before writing scratch
+  PTEs. Failed checks release the mappings established for that aperture.
+- The i830 primary display-plane control path now follows the documented
+  legacy-driver erratum workaround: if DSPACNTR is disabled, it temporarily
+  enables the plane, writes the desired control fields while enabled, waits
+  1 ms, and leaves the plane disabled for the subsequent framebuffer update.
+  The new framebuffer base is installed before the primary plane is
+  re-enabled through the normal DPMS/pipe power path.
+- Analog output on the 830/845 group now explicitly prefers Pipe A. This
+  follows the Intel 830M datasheet restriction that its analog port is Pipe A
+  only; flexible DVO outputs can then be assigned after that fixed preference.
+
+### Evidence used for these changes
+
+- Intel 830 Chipset Family GMCH-M Datasheet, 298338-003, sections 5.4.5 and
+  5.5: planes/pipes/ports and the analog Pipe A restriction:
+  https://e-nexty.dxp.nexty-ele.com/en/product_files/download?lc_code=ja&maker_code=INT&product_file_id=705503&product_id=2425659&product_part_number=82830MP
+- Historical Linux i830 AGP/GART code: fixed 128 KiB GATT even in 64 MiB
+  aperture mode, with 16,384 active entries for that aperture:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/ralf/linux/%2B/linux-2.5.54/drivers/char/agp/intel-agp.c
+- Linux intelfb's i830M DSPACNTR erratum sequence (temporary enable, write
+  control fields, 1 ms delay, disable before stride/base, then enable for
+  scanout):
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux.git/%2B/1da177e4c3f41524e886b7f1b8a0c1fc7321cac2/drivers/video/intelfb/intelfbhw.c
+- Current Linux i8xx GTT implementation checks GMCH enable readback and
+  documents the PTE valid/system-cached flags. Haiku continues to use the
+  uncached valid PTE form for the conservative CPU-rendering path:
+  https://sources.debian.org/src/linux/6.1.4-1/drivers/char/agp/intel-gtt.c
+
+### Remaining limitations
+
+These source changes close the identified aperture-size ordering defect and
+add the verified display-plane/analog-routing behavior. They do not close the
+missing i830M-specific public graphics PRM gap. In particular, the available
+Intel 830 datasheet still does not fully specify the register-level
+PGTBL_CTL/GTT update-alias contract, PTE cache semantics, all plane timing and
+latch requirements, or complete cold-start/resume sequencing. Adjacent i810
+PRM and Linux source remain corroboration rather than normative i830M
+register authority.
+
+No Haiku build, unit tests, emulator boot, or physical i830M hardware test has
+been performed. Do not call this hardware-validated support. Gen2 CPU
+framebuffer rendering remains gated until CPU mapping/cache behavior,
+scanout format/pitch constraints, and lifecycle are independently verified;
+GPU BLT/BCS drawing and hardware cursor remain disabled.

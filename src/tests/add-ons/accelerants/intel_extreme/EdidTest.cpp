@@ -64,6 +64,11 @@ main()
 		return fail("CTA native detailed timing count was not merged");
 	if (!decoded.cta_block.ycbcr422_supported)
 		return fail("CTA flags were not merged");
+	if (decoded.cta_block.num_video_identification_codes != 2
+		|| decoded.cta_block.video_identification_codes[0] != 16
+		|| decoded.cta_block.video_identification_codes[1] != 31) {
+		return fail("CTA Short Video Descriptors were not decoded across extensions");
+	}
 	if (decoded.cta_block.num_detailed_timings != 1)
 		return fail("CTA detailed timing was not decoded");
 	if (decoded.displayid_block.tag != 0x70

@@ -424,14 +424,15 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	if (info.graphics_memory == NULL || info.frame_buffer == 0)
 		return false;
 
-	// Gen2-Gen5 CPU surface layout and aperture mapping have not been
-	// validated against each chipset's Intel documentation. In particular,
-	// do not infer a tiled-surface FENCE register from the AGP FENCE command:
-	// the 830/845 datasheets describe the latter as an AGP request-queue
-	// ordering operation. Their graphics engines also use tiling, so a
-	// graphics-aperture pointer and bounds check alone cannot prove that CPU
-	// writes address a linear scanout surface. Keep these generations closed
-	// until the exact display-surface layout and GTT/UMA mapping are proven.
+	// Gen2-Gen5 CPU surface layout is not validated against each chipset's
+	// Intel documentation. The Intel GART maps GMADR as a CPU aperture and
+	// installs per-page GTT translations for allocations, but the generic
+	// interface does not expose PTE readback or prove the selected display
+	// plane's surface layout. Do not infer a tiled-surface FENCE register
+	// from the AGP FENCE command: the 830/845 datasheets describe that as an
+	// AGP request-queue ordering operation. Keep these generations closed
+	// until chipset-specific GTT encoding, cache policy, and linear scanout
+	// format/pitch/base semantics are verified.
 	if (info.device_type.Generation() < 6)
 		return false;
 

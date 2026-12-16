@@ -842,6 +842,22 @@ intel_map(intel_info &info)
 		ERROR("graphics aperture BAR has zero size\\n");
 		return B_BAD_DATA;
 	}
+	if (info.bridge.device_id == 0x3575) {
+		// The 830M GMCH graphics-control register, not a guessed default,
+		// selects the 64 MiB or 128 MiB aperture. The PCI BAR supplies the
+		// base and must cover the configured aperture; limit the mapping to
+		// the actual GMCH aperture even if the BAR resource is larger.
+		uint16 gmchControl = gtt_memory_config(info);
+		size_t configuredApertureSize
+			= (gmchControl & MEMORY_MASK) == i830_FRAME_BUFFER_64M
+				? (64 << 20) : (128 << 20);
+		if (info.aperture_size < configuredApertureSize) {
+			ERROR("i830 aperture BAR size %lu is smaller than GMCH aperture %lu\\n",
+				info.aperture_size, configuredApertureSize);
+			return B_BAD_DATA;
+		}
+		info.aperture_size = configuredApertureSize;
+	}
 
 	size_t gttSize = determine_gtt_size(info);
 	size_t stolenSize = 0;

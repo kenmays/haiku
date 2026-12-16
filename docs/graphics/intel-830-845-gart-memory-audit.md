@@ -89,3 +89,19 @@ Do not infer GMADR size from GMS.
 This is a source/documentation audit only. No build, unit test, emulator, or
 physical-hardware validation is claimed. The CPU-only 2D rendering policy is
 unchanged; no GPU BLT/BCS path is enabled.
+
+
+## GTT geometry validation added
+
+The mapping path now rejects invalid geometry before mapping the GTT: a zero
+GTT size, a non-page-aligned GTT or stolen-prefix size, or a stolen prefix
+larger than the GTT. This prevents a zero-length mapping or a later scratch
+fill/unbind path from operating on an impossible GTT geometry. The entry
+counts use `B_PAGE_SIZE` consistently with the kernel page-size contract.
+
+This is a defensive invariant check, not a resolution of the one-page
+subtraction. The scratch page is a separate kernel allocation; current code
+uses it as the PTE target for non-stolen aperture entries and on unbind.
+That use alone does not prove that the stolen prefix must be reduced by one
+page. The exact chipset memory map and allocator reservation semantics still
+need authoritative confirmation.

@@ -534,3 +534,55 @@ Primary references:
 
 Validation status: research/documentation only. No Gen2 source changes,
 builds, unit tests, or hardware validation were performed.
+
+
+## Intel 815 PRM: stronger adjacent-family GTT semantics (not 830M proof)
+
+The Intel 82815 Graphics Controller Programmer's Reference Manual, Order
+Number 298237-001 (July 2000), provides a particularly complete description of
+the earlier integrated-graphics GTT interface. This is direct authority for
+82815 only; it is adjacent-family evidence, not a substitute for an 830M,
+845G, 855GM, or 865G PRM.
+
+The PRM's section 3.4.1 (printed page 41) states that:
+- the graphics controller has a 64 MiB logical graphics address space, mapped
+  in 4 KiB pages;
+- the GTT is allocated in system RAM and its 4 KiB-aligned physical base is
+  programmed through the graphics controller's PGTBL register;
+- 16K 32-bit entries form a 64 KiB table;
+- PTE writes must go through the graphics MMIO alias at 0x10000-0x1FFFF,
+  allowing the controller to snoop writes and invalidate graphics TLBs;
+- direct writes to the backing table in system memory are explicitly
+  disallowed for coherent updates.
+
+Section 4 (printed page 43) further defines the alias as write-only with
+aligned dword/qword access, requires qword alignment for pairs of dword PTEs,
+and identifies the PTE fields: valid bit, 4 KiB physical page address, and
+T1:T0 target/cache class. The documented encodings distinguish local memory,
+non-snooped main memory, cacheable/snooped main memory, and a reserved value.
+The PRM also warns that pages mapped through the graphics aperture must be
+accessed through that aperture: direct physical accesses to the same backing
+pages can violate coherency because aperture reads may prefetch and writes may
+remain buffered in the GMCH.
+
+This yields two important constraints for the Haiku audit:
+1. A CPU pointer to the GTT backing allocation is not interchangeable with a
+   pointer to the GTT update alias. The alias is the coherency-preserving PTE
+   write interface.
+2. A successful CPU mapping of backing RAM does not by itself prove that CPU
+   framebuffer access through the aperture is coherent. PTE cache-class bits
+   and the chipset's aperture access path must be checked independently.
+
+Do not copy the 815 64 KiB table size, exact alias window, PGTBL register
+semantics, or PTE bit layout into Gen2. The 830M/845G/855GM/865G variants may
+share concepts while differing in geometry and register definitions. The
+current 8xx source must therefore remain unchanged until chipset-specific
+Intel documentation confirms the corresponding fields and extents.
+
+Primary reference:
+- Intel 82815 Chipset: Graphics Controller PRM, Order Number 298237-001,
+  July 2000, sections 3.4.1 and 4, printed pages 41 and 43:
+  https://downloads.bl4ckb0x.de/download.intel.com/design/chipsets/manuals/29823701.pdf
+
+Validation status: documentation-only research update. No driver behavior,
+build, unit test, or hardware validation changed or is claimed.

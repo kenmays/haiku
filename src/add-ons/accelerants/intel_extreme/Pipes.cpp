@@ -34,10 +34,41 @@
 // PLANE: 7
 
 
+static void
+program_primary_plane_color_mode(uint32 colorMode)
+{
+	const addr_t controlRegister = INTEL_DISPLAY_A_CONTROL;
+	const uint32 colorMask = gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE)
+		? (DISPLAY_CONTROL_COLOR_MASK_SKY | DISPLAY_CONTROL_GAMMA)
+		: (DISPLAY_CONTROL_COLOR_MASK | DISPLAY_CONTROL_GAMMA);
+	uint32 control = read32(controlRegister);
+	uint32 desired = (control & ~colorMask) | colorMode;
+
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_83x)
+		&& (control & DISPLAY_CONTROL_ENABLED) == 0) {
+		// i830M display-plane erratum: DSPACNTR's other fields cannot be
+		// reliably changed while the primary plane is disabled. Match the
+		// established intelfb sequence: temporarily enable, write the new
+		// control value while enabled, wait, then leave it disabled until
+		// the new framebuffer base and stride have been programmed.
+		write32(controlRegister, control | DISPLAY_CONTROL_ENABLED);
+		write32(controlRegister, desired | DISPLAY_CONTROL_ENABLED);
+		spin(1000);
+		write32(controlRegister, desired & ~DISPLAY_CONTROL_ENABLED);
+	} else {
+		write32(controlRegister, desired);
+	}
+	read32(controlRegister);
+}
+
+
 void
 program_pipe_color_modes(uint32 colorMode)
 {
-	// All pipes get the same color mode
+	// All pipes get the same color mode. i830M has a primary-plane control
+	// register erratum, handled by the dedicated helper above.
+	program_primary_plane_color_mode(colorMode);
+
 	if (gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE)) {
 		write32(INTEL_DISPLAY_A_CONTROL, (read32(INTEL_DISPLAY_A_CONTROL)
 			& ~(DISPLAY_CONTROL_COLOR_MASK_SKY | DISPLAY_CONTROL_GAMMA))

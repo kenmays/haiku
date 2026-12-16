@@ -590,6 +590,11 @@ determine_gtt_size(intel_info &info)
 	uint16 memoryConfig = gtt_memory_config(info);
 	size_t gttSize = 0;
 
+	// The i830 uses a 128 KiB GTT even when the graphics aperture is
+	// configured for 64 MiB. Do not size the table as apertureSize / 1024.
+	if (info.bridge.device_id == 0x3575)
+		return i830_GTT_SIZE;
+
 	if (info.type->IsModel(INTEL_MODEL_965)) {
 		switch (memoryConfig & i965_GTT_MASK) {
 			case i965_GTT_128K:
@@ -710,10 +715,21 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 static void
 intel_unmap(intel_info &info)
 {
-	delete_area(info.registers_area);
-	delete_area(info.gtt_area);
-	delete_area(info.scratch_area);
-	delete_area(info.aperture_area);
+	if (info.registers_area >= B_OK)
+		delete_area(info.registers_area);
+	if (info.gtt_area >= B_OK)
+		delete_area(info.gtt_area);
+	if (info.scratch_area >= B_OK)
+		delete_area(info.scratch_area);
+	if (info.aperture_area >= B_OK)
+		delete_area(info.aperture_area);
+	info.registers_area = -1;
+	info.gtt_area = -1;
+	info.scratch_area = -1;
+	info.aperture_area = -1;
+	info.gtt_base = NULL;
+	info.registers = NULL;
+	info.aperture_base = 0;
 	info.aperture_size = 0;
 }
 
@@ -770,6 +786,13 @@ intel_map(intel_info &info)
 		info.gtt_physical_base = read32(info.registers
 			+ INTEL_PAGE_TABLE_CONTROL) & ~PAGE_TABLE_ENABLED;
 		if (info.gtt_physical_base == 0) {
+			// The PGTBL_CTL value is the physical GTT backing address.
+			// An MMIO PTE alias is not a valid substitute for that address.
+			if (info.bridge.device_id == 0x3575) {
+				ERROR("i830 PGTBL_CTL has no backing-table address\n");
+				return B_BAD_DATA;
+			}
+
 			// TODO: not sure how this is supposed to work under Linux/FreeBSD,
 			// but on my i865, this code is needed for Haiku.
 			ERROR("Use GTT address fallback.\n");
@@ -810,13 +833,27 @@ intel_map(intel_info &info)
 	TRACE("GTT base %" B_PRIxPHYSADDR ", size %lu, entries %lu, stolen %lu\n",
 		info.gtt_physical_base, gttSize, info.gtt_entries, stolenSize);
 
-	AreaKeeper gttMapper;
-	info.gtt_area = gttMapper.Map("intel GMCH gtt",
-		info.gtt_physical_base, gttSize, B_ANY_KERNEL_ADDRESS,
-		B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA, (void**)&info.gtt_base);
-	if (gttMapper.InitCheck() < B_OK) {
-		ERROR("could not map GTT!\n");
-		return info.gtt_area;
+	info.gtt_area = -1;
+	if (info.bridge.device_id == 0x3575) {
+		// i830 PTEs are updated through the MMIO alias at 0x10000,
+		// not by CPU writes to the physical GTT backing table.
+		if (gttSize != i830_GTT_SIZE
+			|| barSize < i830_GTT_BASE + i830_GTT_SIZE) {
+			ERROR("invalid i830 GTT alias window (BAR %llu, GTT %lu)\n",
+				barSize, gttSize);
+			return B_BAD_DATA;
+		}
+		info.gtt_base = (uint32*)(info.registers + i830_GTT_BASE);
+	} else {
+		AreaKeeper gttMapper;
+		info.gtt_area = gttMapper.Map("intel GMCH gtt",
+			info.gtt_physical_base, gttSize, B_ANY_KERNEL_ADDRESS,
+			B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA, (void**)&info.gtt_base);
+		if (gttMapper.InitCheck() < B_OK) {
+			ERROR("could not map GTT!\n");
+			return info.gtt_area;
+		}
+		gttMapper.Detach();
 	}
 
 	info.aperture_physical_base = info.display.u.h0.base_registers[fbIndex];

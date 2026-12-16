@@ -340,3 +340,47 @@ References:
 - Linux i8xx GTT setup (`i830_setup()` maps MMIO and selects `reg_addr + I810_PTE_BASE`): https://cos.googlesource.com/third_party/kernel/+/refs/heads/main-R125-cos-6.12/drivers/char/agp/intel-gtt.c
 - Linux i8xx chipset table associates 830M and 845G with the i8xx GTT driver: https://cos.googlesource.com/third_party/kernel/+/67d1c0a25c05e2105d12abd9c0172d2d5c0e7654/drivers/char/agp/intel-gtt.c
 - Historical Linux 830/845 implementation obtains backing address from PGTBL_CTL and separately maps the MMIO PTE window: https://kernel.googlesource.com/pub/scm/linux/kernel/git/ralf/linux/+/linux-2.5.54/drivers/char/agp/intel-agp.c
+
+
+
+## Historical Gen2 MMIO-window bounds cross-check
+
+A second historical Linux source review narrows the MMIO mapping question without
+turning it into a chipset specification. The Linux 2.5.54 i830/845 AGP setup
+maps 128 pages (512 KiB) starting at the MMIO BAR, reads the backing-table
+base from PGTBL_CTL, and keeps the table's physical base separate from the
+MMIO register mapping. Its GTT update pointer is the MMIO mapping plus
+I810_PTE_BASE (0x10000). The implementation is available at:
+https://kernel.googlesource.com/pub/scm/linux/kernel/git/ralf/linux/+/linux-2.5.54/drivers/char/agp/intel-agp.c
+
+This establishes that the historical driver expected the MMIO mapping to
+cover substantially more than the 64 KiB alias range specified by the 810
+PRM, and that its mapping was large enough to contain a 128 KiB update
+window beginning at 0x10000. It is still implementation evidence: mapping
+512 KiB does not, by itself, prove that every byte through 0x2ffff is a
+valid PTE-update alias on both 830M and 845G. The exact Gen2 decode length
+and allowed access widths must still come from the 830M/845G graphics
+programming reference.
+
+The same historical source's aperture-size table comments that 64 MiB mode
+still requires a 128 KiB GATT allocation, while its active entry count is
+16,384. This is a warning not to conflate (a) the number of active PTEs,
+(b) bytes occupied by those dword PTEs, and (c) the allocator's backing
+allocation order. Haiku currently computes a 64 KiB PTE array for a 64 MiB
+aperture and maps exactly that amount from PGTBL_CTL. The historical
+allocation-order comment is not sufficient authority to change Haiku's
+mapping or stolen-memory arithmetic, but it must be reconciled before the
+Gen2 table allocation is declared complete.
+
+### Implementation decision
+
+Do not patch the Gen2 update path based only on the 810 alias's 64 KiB range
+or on Linux's 512 KiB MMIO mapping. Before changing source, obtain a direct
+830M/845G register definition for the update aperture's extent and the
+backing GTT allocation size. Until then, the current direct-backing write
+path remains a documented risk, not an approved implementation. The
+zero-register fallback remains suspect and must not be generalized.
+
+No source code changed in this pass. No build, test, emulator, or physical
+hardware validation is claimed. Gen2 CPU rendering remains disabled and
+GPU BLT/BCS remains disabled.

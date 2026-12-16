@@ -88,6 +88,11 @@ SimpleTest HaswellCpuRasterTest :
 	:
 	;
 
+SimpleTest I830CpuRasterTest :
+	I830CpuRasterTest.cpp
+	:
+	;
+
 SimpleTest HaswellDisplayReferenceTest :
 	HaswellDisplayReferenceTest.cpp
 	:

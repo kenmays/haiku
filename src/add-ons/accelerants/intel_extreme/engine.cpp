@@ -484,9 +484,13 @@ static void
 cpu_blit(const blit_params& params)
 {
 	// The GART aperture is mapped write-combining when supported. A blit
-	// reads its source while writing its destination, so drain earlier WC
+	// reads its source while writing its destination, so complete prior WC
 	// stores before issuing those loads (including fill-then-blit batches).
-	asm volatile("mfence" ::: "memory");
+	// Use Haiku's locked atomic barrier rather than MFENCE: some i830M systems
+	// pair the chipset with Pentium III-M CPUs, which provide SFENCE but not
+	// MFENCE.
+	int32 memoryBarrier = 0;
+	atomic_add(&memoryBarrier, 0);
 
 	uint8* frameBuffer;
 	uint32 bytesPerPixel;

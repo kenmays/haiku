@@ -115,3 +115,71 @@ This is a research roadmap, not a support declaration. Where a chipset-specific 
 ## Validation status
 
 Research consolidation only; no driver behavior changed by this document. No build, unit test, emulator run or physical-hardware validation is claimed. Gen2-Gen5 CPU drawing remains gated by existing safety checks. GPU BLT/BCS drawing remains disabled by policy.
+
+
+## 855GM/855GME display capabilities: direct Intel datasheet evidence
+
+The Intel 855GM/855GME GMCH Datasheet, Order Number 252615-002 (September
+2003), section 6.4.6 (printed page 157), states that the GMCH supports two
+hardware cursors. The usual cursor size is fixed at 64 x 64; the plane has
+fixed top Z-order, supports legacy invert behavior and true-color alpha
+blending, can be assigned to pipe A or B, and can be dynamically switched
+between pipes when both are running. Cursor data may be indexed (2-bit indices
+through a four-entry palette) or true color. Section 6.4.6.2 documents the
+popup plane as a second cursor/icon with separate indexed color behavior and
+VGA-mode limitations.
+
+Section 6.4.7 documents one overlay plane and scalar. It may be connected to
+primary or secondary display or bypassed; the datasheet describes source and
+destination chromakeying, alpha behavior, gamma correction, YUV-to-RGB
+conversion, and color controls. The overlay's simultaneous-display limits
+and routing restrictions must be honored. This is display composition/video
+functionality, not proof of a GPU BLT path being required for ordinary 2D
+rasterization.
+
+The same datasheet's register description identifies Device 2 as the IGD and
+lists its GMADR, MMADR and IOBAR. MMADR reserves 512 KiB for IGD registers and
+instruction ports (section 4.11.11, printed page 127). This establishes the
+size of the mapped register resource, but the datasheet text located so far
+does not explicitly identify the GTT PTE update alias or its exact extent.
+
+### Haiku's legacy alias constant
+
+Inspection of the active branch's
+`headers/private/graphics/intel_extreme/intel_extreme.h` finds:
+
+- `INTEL_PAGE_TABLE_CONTROL = 0x02020`
+- `i830_GTT_BASE = 0x10000`, with the existing comment `(- 0x2ffff)`
+- `i965_GTT_BASE = 0x80000`, with the existing comment `(- 0xfffff)`
+
+The 0x10000-0x2ffff interval is 128 KiB. The 855GM MMADR BAR's 512 KiB
+resource is large enough to contain this interval if based at the expected
+MMIO origin. Historical Linux i8xx code also uses MMIO + 0x10000 for GTT PTE
+updates on 830M, 845G, 855GM and 865-class devices. These facts strongly
+corroborate the legacy Haiku constant and its 128 KiB extent, but the 855GM
+datasheet register description found here does not itself call this range a
+GTT update alias. Treat the semantic proof as chipset-family corroboration,
+not direct Intel text, until the corresponding GTT programming description
+or PRM is located.
+
+The existing Haiku range comment is useful evidence of intended bounds, not
+a hardware authority. Before using it in code, verify the exact BAR index,
+resource length, register mapping base, and PTE count for each 8xx model.
+Do not apply the same bounds to all 8xx devices without per-family validation.
+
+### Updated 855GM cursor capability classification
+
+For 855GM/855GME, mark the following as hardware-present according to Intel:
+- two cursor planes with the documented normal 64 x 64 size and format modes;
+- cursor-to-pipe assignment and dynamic pipe switching;
+- a separate popup/icon plane;
+- one overlay plane/scalar with documented color and video processing.
+
+Mark the following as not yet proven implemented in Haiku:
+- cursor register programming and buffer format/layout;
+- popup plane programming;
+- overlay plane allocation, routing, format and synchronization;
+- cursor/overlay buffer lifetime across modeset, suspend and device teardown.
+
+Do not transfer these capabilities or limitations to 830M/845G, 865G, or later
+generations without their own Intel references.

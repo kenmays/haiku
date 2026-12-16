@@ -287,8 +287,7 @@ static bool
 cpu_raster_generation_is_supported()
 {
 	const DeviceType& type = gInfo->shared_info->device_type;
-	return type.Generation() >= 6
-		|| (type.Generation() == 2 && type.InGroup(INTEL_GROUP_83x));
+	return type.Generation() >= 2 && type.Generation() <= 6;
 }
 
 
@@ -298,8 +297,9 @@ intel_accelerant_engine_count(void)
 {
 	CALLED();
 
-	// CPU-only raster is available on validated Gen6+ paths and the
-	// experimental 830/845 Gen2 path. A live framebuffer is checked later.
+	// Gen2 through Gen6 use the synchronous CPU raster path. A live,
+	// linear framebuffer is checked at acquisition time before any hook
+	// can access the surface.
 	return cpu_raster_generation_is_supported() ? 1 : 0;
 }
 
@@ -438,12 +438,11 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	if (info.graphics_memory == NULL || info.frame_buffer == 0)
 		return false;
 
-	// Gen2 830/845-class hardware is enabled for experimental CPU-only
-	// 2D testing. It is admitted only through the same strict linear-surface
-	// bounds checks below; Gen3-Gen5 remain disabled pending their own review.
-	// The i830 path uses the GMADR CPU aperture and GTT translations, while
-	// display scanout continues to use the legacy linear plane base + pitch
-	// addressing programmed by mode.cpp. No GPU BLT/BCS command is used.
+	// Gen2 through Gen6 are admitted only through strict linear-surface
+	// bounds checks. Their GTT/fence setup is generation-specific, but the
+	// raster operations below touch only the active CPU-mapped framebuffer;
+	// no GPU BLT/BCS command is used. The display engine continues to scan
+	// out the linear plane surface programmed by mode.cpp.
 	// Do not infer a tiled-surface FENCE register from the AGP FENCE command:
 	// the 830/845 datasheets describe that as AGP request-queue ordering.
 	if (!cpu_raster_generation_is_supported())

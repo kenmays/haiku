@@ -781,6 +781,13 @@ intel_map(intel_info &info)
 	if (get_memory_map(scratchAddress, B_PAGE_SIZE, &entry, 1) != B_OK)
 		return B_ERROR;
 
+	if (info.bridge.device_id == 0x3575
+		&& ((entry.address & (B_PAGE_SIZE - 1)) != 0
+			|| entry.address > 0xfffff000ULL)) {
+		ERROR("i830 scratch page is outside the supported 32-bit GTT range\n");
+		return B_BAD_DATA;
+	}
+
 	// TODO: Review these
 	if (info.type->InFamily(INTEL_FAMILY_8xx)) {
 		uint32 pageTableControl = read32(info.registers

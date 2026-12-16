@@ -177,7 +177,7 @@ static inline bool
 intel_i845_cursor_encode_control(uint32_t width, uint32_t stride,
 	uint32_t& control)
 {
-	if (width == 0 || width > 512)
+	if (width == 0 || width > 512 || (width & 63) != 0)
 		return false;
 
 	uint32_t paddedWidth = 1;

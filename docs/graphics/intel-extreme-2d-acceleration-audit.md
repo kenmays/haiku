@@ -487,3 +487,48 @@ pages under `GART_TEST`, and a reserved-prefix regression case records the
 unbind offsets to verify that only the bound tail is retired and the following
 allocation remains untouched. The test has been added but has not yet been
 built or run in this session.
+
+
+## GART bind/unbind failure and backing-page lifetime hardening
+
+A second lifecycle defect was found while extending the reserved-prefix test:
+`BindMemory()` returned immediately after a page-map or `bind_page()` failure,
+even if earlier pages in the same allocation had already been installed. The
+caller could then free the backing pages while a prefix of GTT entries still
+referenced them.
+
+The generic GART manager now:
+
+- Tracks the successfully bound prefix and attempts to unbind it when a later
+  page-map or bind operation fails.
+- Flushes the GART TLB after a successful partial rollback.
+- Marks the allocation as still bound if rollback itself fails, so deletion
+  retries the owned range.
+- Makes `DeleteMemory()` return the unbind status and refuse to release backing
+  pages or remove the allocation record when unbinding fails. A caller can retry
+  `free_memory()`; the aperture destructor logs and retains backing pages rather
+  than freeing memory still potentially referenced by GTT entries.
+- Cleans up newly created `bind_aperture()` allocations after a failed bind,
+  while preserving caller-owned reserved allocations.
+- Corrects the `GART_TEST` physical-base path to inspect the backing area rather
+  than the aperture virtual address.
+
+The GART tester now includes three focused cases: reserved-prefix crossing
+unbind range, rollback after a mid-allocation bind failure, and retention/retry
+when unbind initially fails. These are source-level regression tests only; they
+have not been compiled or executed in this environment.
+
+## 845G ATTBASE is not the integrated-graphics GTT PTE specification
+
+Intel's 845G/845GL/845GV datasheet, document 290746-002, defines Device 0
+ATTBASE (B8h) as the base of the Graphics Aperture Translation Table in main
+SDRAM. It also specifies that APEN must remain disabled until the aperture
+range and translation table are initialized, and that ATTBASE changes require
+the GTLB to be disabled. These are important AGP aperture rules, but ATTBASE
+must not be conflated with the integrated graphics GTT register/table mapped
+by Haiku's Intel GART provider. The 845 datasheet section reviewed here does
+not establish the integrated-graphics GTT PTE bit layout or CPU cache policy.
+No Gen2/Gen3 PTE encoding or cache-mode change is authorized from ATTBASE alone.
+
+The current CPU-only rendering policy and Gen2–Gen5 fail-closed gate remain
+unchanged.

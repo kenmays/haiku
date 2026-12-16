@@ -937,7 +937,8 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 		for (size_t i = sInfo.gtt_stolen_entries; i < sInfo.gtt_entries; i++) {
 			set_gtt_entry(sInfo, i << GTT_PAGE_SHIFT, sInfo.scratch_page);
 		}
-		read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
+		if (sInfo.bridge.device_id != 0x3575)
+			read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
 	}
 
 	asm("wbinvd;");
@@ -1001,7 +1002,10 @@ intel_unbind_page(void* aperture, uint32 offset)
 void
 intel_flush_tlbs(void* aperture)
 {
-	read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
+	// The i830 GTT alias is write-only for software; do not use the
+	// later-generation readback idiom on its PTE window.
+	if (sInfo.bridge.device_id != 0x3575)
+		read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
 	asm("wbinvd;");
 }
 

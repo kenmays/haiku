@@ -456,21 +456,16 @@ compute_pll_divisors(display_timing* current, pll_divisors* divisors, bool isLVD
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x)
 		|| (gInfo->shared_info->pch_info != INTEL_PCH_NONE)) {
 		return compute_dpll_g4x(current, divisors, isLVDS);
-	} else if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV)) {
-		ERROR("%s: TODO: CherryView\n", __func__);
-		return false;
-	} else if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)) {
-		ERROR("%s: TODO: VallyView\n", __func__);
-		return false;
-	} else
-		return compute_dpll_9xx(current, divisors, isLVDS);
+	}
 
-	TRACE("%s: found: p = %" B_PRId32 " (p1 = %" B_PRId32 ", "
-		"p2 = %" B_PRId32 "), n = %" B_PRId32 ", m = %" B_PRId32 " "
-		"(m1 = %" B_PRId32 ", m2 = %" B_PRId32 ")\n", __func__,
-		divisors->p, divisors->p1, divisors->p2, divisors->n,
-		divisors->m, divisors->m1, divisors->m2);
-	return true;
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV)
+		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)) {
+		ERROR("%s: PLL calculation is not implemented for this generation\n",
+			__func__);
+		return false;
+	}
+
+	return compute_dpll_9xx(current, divisors, isLVDS);
 }
 
 

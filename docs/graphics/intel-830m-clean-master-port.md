@@ -12,7 +12,7 @@ ported as discrete changes so current upstream fixes remain intact.
 The Intel AGP/GART implementation in
 `src/add-ons/kernel/busses/agp_gart/intel_gart.cpp` now includes:
 
-- i830 bridge 0x3575 uses the fixed 128 KiB GTT allocation size.
+- i830 bridge 0x3575 uses the fixed 128 KiB GTT backing allocation.
 - i830 PGTBL_CTL is decoded with the 32-bit physical-base mask
   `0xfffff000`. A zero backing-table address fails closed; the MMIO PTE
   update alias is not substituted for the backing address.
@@ -33,10 +33,10 @@ The Intel AGP/GART implementation in
   The 845G no-preallocation encoding is represented as zero bytes;
   unsupported/reserved encodings fail instead of silently becoming 1 MiB.
   830M local-memory-only mode remains unsupported.
-- The 830/845 stolen prefix accounts for the chipset-specific GTT storage
-  plus the 4 KiB BIOS popup reservation, using checked subtraction.
-  GTT storage bytes, PTE count, and stolen-prefix page count are kept in
-  their respective units and validated before the mapping is used.
+- The 830/845 stolen prefix accounts for the chipset-reserved GTT backing
+  allocation plus the 4 KiB BIOS popup reservation, using checked
+  subtraction. GTT backing bytes, active PTE count, and stolen-prefix page
+  count are kept in their respective units and validated before mapping.
 
 ## Evidence and limits
 
@@ -63,15 +63,17 @@ Although Intel documents a 2D BLT engine for this chipset, no GPU BLT/BCS
 drawing is added: the project policy is CPU-only 2D rendering for every
 generation.
 
-The 64 MiB i830 aperture has a documented historical allocation-size
-distinction: 128 KiB backing GTT allocation versus 16,384 active PTEs. The
-implementation now tracks these separately: storage capacity is 32,768
-dwords, while the active entry count is derived from aperture size (64 MiB
-means 16,384 4 KiB pages). Aperture sizes that are unaligned, zero, or larger
-than the backing table's capacity are rejected. Additional hardware-reserved
-entry semantics, if any, still need confirmation from a direct 830M/845G
-graphics programming reference; allocation size alone is not treated as the
-active PTE count.
+The i830 has a 128 KiB backing GTT allocation even in 64 MiB aperture mode.
+That backing allocation contains 32,768 dword slots, while a 64 MiB aperture
+has 16,384 active 4 KiB PTEs. The code uses the fixed backing allocation for
+the chipset's reserved storage geometry and derives the active entry count
+from the aperture size. These are different quantities and must not be
+substituted for one another. Historical Linux i830 AGP code explicitly
+records that the 64 MiB mode still requires a 128 KiB GATT while selecting
+16,384 active entries. This is strong implementation corroboration, not an
+Intel normative specification. Additional hardware-reserved entry
+semantics, if any, still need confirmation from a direct 830M/845G graphics
+programming reference.
 
 ## Deliberately not enabled
 
@@ -93,12 +95,11 @@ unit test, emulator run, or physical 830M/845G hardware test has been
 performed in this environment. Do not treat PCI-ID recognition or successful
 source commits as proof of working hardware support.
 
-
 ## i830M reference document register
 
-The following is the current public reference set located for this work. The
-revision number and publication date below identify the document revision,
-not the date of the web mirror or crawler.
+The following is the current public reference set located for this work.
+Revision numbers and publication dates identify document revisions, not the
+date of the web mirror or crawler.
 
 ### Intel primary sources
 
@@ -133,6 +134,8 @@ not the date of the web mirror or crawler.
    the latest located revision and explicitly differentiates 830MP, 830M,
    and 830MG SKUs. Use -003 as the baseline; earlier revisions are useful
    only to understand historical changes, not as the current authority.
+   Archive index:
+   https://www.datasheetarchive.com/?q=82830
 
 ### Adjacent-family Intel reference (corroboration only)
 
@@ -140,14 +143,13 @@ not the date of the web mirror or crawler.
    Revision 1.0, Order Number **298026-001**.
    Public copy:
    https://downloads.bl4ckb0x.de/download.intel.com/design/chipsets/manuals/29802601.pdf
-   This is the only directly located Intel graphics PRM with detailed
+   This is the directly located Intel graphics PRM with detailed
    register-level descriptions of the legacy GTT update alias and PGTBL_CTL.
-   Its text says GTT entries are updated through the MMIO alias at
-   0x10000–0x1ffff, with write-only dword/qword access, and that a 64 MiB
-   aperture uses 16K active 4 KiB PTEs (64 KiB table). It is **i810**, not
-   i830M. Treat these details as hypotheses/corroboration for i830M until
-   verified against i830M-specific documentation or silicon behavior; do
-   not silently promote them to i830M normative requirements.
+   Its text describes GTT entries updated through the MMIO alias at
+   0x10000–0x1ffff, with write-only dword/qword access, and a 64 MiB aperture
+   using 16K active 4 KiB PTEs (64 KiB of PTE data). It is **i810**, not
+   i830M. Treat these details as adjacent-family corroboration until verified
+   against i830M-specific documentation or silicon behavior.
 
 5. **Intel 82845G/82845GL/82845GV GMCH Datasheet**, October 2002,
    Order Number **290746-002**.
@@ -168,21 +170,28 @@ not the date of the web mirror or crawler.
    programming specification. It may be useful as a behavior/compatibility
    reference where a legally available package can be inspected.
 
-7. **Linux intelfb documentation**:
+7. **Linux i830 AGP/GART implementation**, historical kernel source:
+   https://git.zx2c4.com/linux-rng/tree/drivers/char/agp/intel-agp.c?id=d02e30c31c57683a66ed68a1bcff900ca78f6d56
+   The i830-specific setup table explicitly pairs a 128 KiB GATT allocation
+   with 16,384 active entries in 64 MiB mode. It is strong implementation
+   corroboration for the backing-size/active-entry distinction, not an Intel
+   specification.
+
+8. **Linux intelfb documentation**:
    https://docs.kernel.org/fb/intelfb.html
    This describes the historical Linux framebuffer driver's supported
    chipset family and runtime options. It is implementation documentation,
    not an Intel authority.
 
-8. **Linux i810 register definitions**:
+9. **Linux i810 register definitions**:
    https://codebrowser.dev/linux/linux/drivers/video/fbdev/i810/i810_regs.h.html
    These definitions identify the source PRM as Intel 810 PRM 298026-001.
    Use only as an implementation cross-check.
 
-9. **Freedesktop Intel chipset reference notes**:
-   https://dri.freedesktop.org/wiki/Intel/
-   Useful for high-level pipe/output capability comparison across i8xx
-   generations. It is secondary documentation and must not override Intel.
+10. **Freedesktop Intel chipset reference notes**:
+    https://dri.freedesktop.org/wiki/Intel/
+    Useful for high-level pipe/output capability comparison across i8xx
+    generations. It is secondary documentation and must not override Intel.
 
 ### Unresolved document gap
 

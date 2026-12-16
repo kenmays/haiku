@@ -562,6 +562,10 @@ determine_gtt_size(intel_info &info)
 	uint16 memoryConfig = gtt_memory_config(info);
 	size_t gttSize = 0;
 
+	// The i830 uses a fixed 128 KiB GTT even with a 64 MiB aperture.
+	if (info.bridge.device_id == 0x3575)
+		return i830_GTT_SIZE;
+
 	if (info.type->IsModel(INTEL_MODEL_965)) {
 		switch (memoryConfig & i965_GTT_MASK) {
 			case i965_GTT_128K:
@@ -682,10 +686,21 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 static void
 intel_unmap(intel_info &info)
 {
-	delete_area(info.registers_area);
-	delete_area(info.gtt_area);
-	delete_area(info.scratch_area);
-	delete_area(info.aperture_area);
+	if (info.registers_area >= B_OK)
+		delete_area(info.registers_area);
+	if (info.gtt_area >= B_OK)
+		delete_area(info.gtt_area);
+	if (info.scratch_area >= B_OK)
+		delete_area(info.scratch_area);
+	if (info.aperture_area >= B_OK)
+		delete_area(info.aperture_area);
+	info.registers_area = -1;
+	info.gtt_area = -1;
+	info.scratch_area = -1;
+	info.aperture_area = -1;
+	info.gtt_base = NULL;
+	info.registers = NULL;
+	info.aperture_base = 0;
 	info.aperture_size = 0;
 }
 
@@ -737,14 +752,28 @@ intel_map(intel_info &info)
 	if (get_memory_map(scratchAddress, B_PAGE_SIZE, &entry, 1) != B_OK)
 		return B_ERROR;
 
+	if (info.bridge.device_id == 0x3575
+		&& ((entry.address & (B_PAGE_SIZE - 1)) != 0
+			|| entry.address > 0xfffff000ULL)) {
+		ERROR("i830 scratch page is outside the supported 32-bit GTT range\\n");
+		return B_BAD_DATA;
+	}
+
 	// TODO: Review these
 	if (info.type->InFamily(INTEL_FAMILY_8xx)) {
-		info.gtt_physical_base = read32(info.registers
-			+ INTEL_PAGE_TABLE_CONTROL) & ~PAGE_TABLE_ENABLED;
+		uint32 pageTableControl = read32(info.registers
+			+ INTEL_PAGE_TABLE_CONTROL);
+		info.gtt_physical_base = info.bridge.device_id == 0x3575
+			? pageTableControl & 0xfffff000
+			: pageTableControl & ~PAGE_TABLE_ENABLED;
 		if (info.gtt_physical_base == 0) {
+			if (info.bridge.device_id == 0x3575) {
+				ERROR("i830 PGTBL_CTL has no backing-table address\\n");
+				return B_BAD_DATA;
+			}
 			// TODO: not sure how this is supposed to work under Linux/FreeBSD,
 			// but on my i865, this code is needed for Haiku.
-			ERROR("Use GTT address fallback.\n");
+			ERROR("Use GTT address fallback.\\n");
 			info.gtt_physical_base = info.display.u.h0.base_registers[mmioIndex]
 				+ i830_GTT_BASE;
 		}
@@ -764,13 +793,26 @@ intel_map(intel_info &info)
 	TRACE("GTT base %" B_PRIxPHYSADDR ", size %lu, entries %lu, stolen %lu\n",
 		info.gtt_physical_base, gttSize, info.gtt_entries, stolenSize);
 
-	AreaKeeper gttMapper;
-	info.gtt_area = gttMapper.Map("intel GMCH gtt",
-		info.gtt_physical_base, gttSize, B_ANY_KERNEL_ADDRESS,
-		B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA, (void**)&info.gtt_base);
-	if (gttMapper.InitCheck() < B_OK) {
-		ERROR("could not map GTT!\n");
-		return info.gtt_area;
+	info.gtt_area = -1;
+	if (info.bridge.device_id == 0x3575) {
+		// i830 PTE writes use the MMIO alias at 0x10000, not CPU writes
+		// to the physical GTT backing table.
+		if (gttSize != i830_GTT_SIZE
+			|| barSize < i830_GTT_BASE + i830_GTT_SIZE) {
+			ERROR("invalid i830 GTT alias window (GTT %lu)\\n", gttSize);
+			return B_BAD_DATA;
+		}
+		info.gtt_base = (uint32*)(info.registers + i830_GTT_BASE);
+	} else {
+		AreaKeeper gttMapper;
+		info.gtt_area = gttMapper.Map("intel GMCH gtt",
+			info.gtt_physical_base, gttSize, B_ANY_KERNEL_ADDRESS,
+			B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA, (void**)&info.gtt_base);
+		if (gttMapper.InitCheck() < B_OK) {
+			ERROR("could not map GTT!\\n");
+			return info.gtt_area;
+		}
+		gttMapper.Detach();
 	}
 
 	info.aperture_physical_base = info.display.u.h0.base_registers[fbIndex];
@@ -814,7 +856,6 @@ intel_map(intel_info &info)
 
 	info.scratch_page = entry.address;
 
-	gttMapper.Detach();
 	mmioMapper.Detach();
 	scratchCreator.Detach();
 	apertureMapper.Detach();
@@ -854,6 +895,7 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 		for (size_t i = sInfo.gtt_stolen_entries; i < sInfo.gtt_entries; i++) {
 			set_gtt_entry(sInfo, i << GTT_PAGE_SHIFT, sInfo.scratch_page);
 		}
+		if (sInfo.bridge.device_id != 0x3575)
 		read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
 	}
 
@@ -898,6 +940,15 @@ intel_bind_page(void* aperture, uint32 offset, phys_addr_t physicalAddress)
 {
 	//TRACE("bind_page(offset %lx, physical %lx)\n", offset, physicalAddress);
 
+	if (sInfo.bridge.device_id == 0x3575) {
+		if ((offset & (B_PAGE_SIZE - 1)) != 0
+			|| offset >= sInfo.aperture_size
+			|| (offset >> GTT_PAGE_SHIFT) >= sInfo.gtt_entries
+			|| (physicalAddress & (B_PAGE_SIZE - 1)) != 0
+			|| physicalAddress > 0xfffff000ULL)
+			return B_BAD_VALUE;
+	}
+
 	set_gtt_entry(sInfo, offset, physicalAddress);
 	return B_OK;
 }
@@ -907,6 +958,12 @@ static status_t
 intel_unbind_page(void* aperture, uint32 offset)
 {
 	//TRACE("unbind_page(offset %lx)\n", offset);
+
+	if (sInfo.bridge.device_id == 0x3575
+		&& ((offset & (B_PAGE_SIZE - 1)) != 0
+			|| offset >= sInfo.aperture_size
+			|| (offset >> GTT_PAGE_SHIFT) >= sInfo.gtt_entries))
+		return B_BAD_VALUE;
 
 	if (sInfo.scratch_page != 0)
 		set_gtt_entry(sInfo, offset, sInfo.scratch_page);
@@ -918,7 +975,8 @@ intel_unbind_page(void* aperture, uint32 offset)
 void
 intel_flush_tlbs(void* aperture)
 {
-	read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
+	if (sInfo.bridge.device_id != 0x3575)
+		read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
 	asm("wbinvd;");
 }
 

@@ -677,6 +677,22 @@ Aperture::BindMemory(aperture_memory *memory, addr_t address, size_t size)
 
 			physicalAddress = entry.address;
 		} else {
+#if defined(GART_TEST)
+			// The test allocator backs the aperture allocation with an area
+			// instead of vm_page objects. Resolve the test area's page map in
+			// the same way as externally supplied memory below.
+			area_info areaInfo;
+			status = get_area_info(memory->area, &areaInfo);
+			if (status < B_OK)
+				return status;
+
+			physical_entry entry;
+			status = get_memory_map((uint8*)areaInfo.address + offset,
+				B_PAGE_SIZE, &entry, 1);
+			if (status < B_OK)
+				return status;
+			physicalAddress = entry.address;
+#else
 			uint32 index = offset >> PAGE_SHIFT;
 			vm_page *page;
 			if ((memory->flags & B_APERTURE_NEED_PHYSICAL) != 0)
@@ -686,6 +702,7 @@ Aperture::BindMemory(aperture_memory *memory, addr_t address, size_t size)
 
 			physicalAddress
 				= (phys_addr_t)page->physical_page_number << PAGE_SHIFT;
+#endif
 		}
 
 		status = fModule->bind_page(fPrivateAperture, start + offset,

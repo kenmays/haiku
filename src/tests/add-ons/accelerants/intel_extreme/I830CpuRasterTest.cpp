@@ -64,6 +64,12 @@ main()
 			0, true));
 	CHECK("i830 8-bit invert result",
 		pixels8[apertureOffset + 2 * 640 + 4] == 0x59);
+	CHECK("i830 one-row span fill",
+		haswell_cpu_fill_rect(surface8, pixels8, 1, 22, 9, 30, 9,
+			0x3c, false));
+	CHECK("i830 span fill writes the complete span",
+		pixels8[apertureOffset + 9 * 640 + 22] == 0x3c
+			&& pixels8[apertureOffset + 9 * 640 + 30] == 0x3c);
 
 	static uint16 pixels16[640 * height + apertureOffset / 2];
 	memset(pixels16, 0, sizeof(pixels16));

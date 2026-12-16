@@ -321,28 +321,39 @@ gtt_memory_config(intel_info &info)
 }
 
 
-static size_t
-determine_gtt_stolen(intel_info &info)
+static status_t
+determine_gtt_stolen(intel_info &info, size_t &stolenSize)
 {
 	uint16 memoryConfig = gtt_memory_config(info);
-	size_t memorySize = 1 << 20; // 1 MB
+	size_t memorySize = 0;
 
 	if (info.type->InGroup(INTEL_GROUP_83x)) {
-		// Older chips
-		switch (memoryConfig & STOLEN_MEMORY_MASK) {
-			case i830_LOCAL_MEMORY_ONLY:
-				// TODO: determine its size!
-				ERROR("getting local memory size not implemented.\n");
-				break;
-			case i830_STOLEN_512K:
-				memorySize >>= 1;
-				break;
-			case i830_STOLEN_1M:
-				// default case
-				break;
-			case i830_STOLEN_8M:
-				memorySize *= 8;
-				break;
+		// 830M and 845G share a driver group but not the same GMS
+		// encodings. Decode by host bridge ID.
+		if (info.bridge.device_id == 0x2560) {
+			switch (memoryConfig & STOLEN_MEMORY_MASK) {
+				case 0x00:
+					stolenSize = 0;
+					return B_OK;
+				case i830_STOLEN_512K: memorySize = 512 << 10; break;
+				case i830_STOLEN_1M: memorySize = 1 << 20; break;
+				case i830_STOLEN_8M: memorySize = 8 << 20; break;
+				default:
+					ERROR("unsupported 845G stolen-memory encoding 0x%02x\n", memoryConfig & STOLEN_MEMORY_MASK);
+					return B_BAD_DATA;
+			}
+		} else {
+			switch (memoryConfig & STOLEN_MEMORY_MASK) {
+				case i830_LOCAL_MEMORY_ONLY:
+					ERROR("830M local-memory-only mode is not supported\n");
+					return B_NOT_SUPPORTED;
+				case i830_STOLEN_512K: memorySize = 512 << 10; break;
+				case i830_STOLEN_1M: memorySize = 1 << 20; break;
+				case i830_STOLEN_8M: memorySize = 8 << 20; break;
+				default:
+					ERROR("unsupported 830M stolen-memory encoding 0x%02x\n", memoryConfig & STOLEN_MEMORY_MASK);
+					return B_BAD_DATA;
+			}
 		}
 	} else if (info.type->InGroup(INTEL_GROUP_SNB)
 		|| info.type->InGroup(INTEL_GROUP_IVB)
@@ -553,7 +564,10 @@ determine_gtt_stolen(intel_info &info)
 		// TODO: error out!
 		memorySize = 4096;
 	}
-	return memorySize - 4096;
+	if (memorySize < B_PAGE_SIZE)
+		return B_BAD_DATA;
+	stolenSize = memorySize - B_PAGE_SIZE;
+	return B_OK;
 }
 
 
@@ -757,7 +771,10 @@ intel_map(intel_info &info)
 	}
 
 	size_t gttSize = determine_gtt_size(info);
-	size_t stolenSize = determine_gtt_stolen(info);
+	size_t stolenSize = 0;
+	status_t stolenStatus = determine_gtt_stolen(info, stolenSize);
+	if (stolenStatus != B_OK)
+		return stolenStatus;
 
 	// Do not map or enable a GTT whose geometry cannot represent the
 	// reserved stolen-memory prefix. In particular, a zero-sized or

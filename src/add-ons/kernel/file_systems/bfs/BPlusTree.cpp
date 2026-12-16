@@ -793,6 +793,8 @@ BPlusTree::InitCheck()
 status_t
 BPlusTree::Validate(bool repair, bool& _errorsFound)
 {
+	_errorsFound = false;
+
 	TreeCheck check(this);
 	if (check.InitCheck() != B_OK)
 		return B_NO_MEMORY;
@@ -831,6 +833,7 @@ BPlusTree::Validate(bool repair, bool& _errorsFound)
 		if (node->OverflowLink() != BPLUSTREE_FREE) {
 			dprintf("inode %" B_PRIdOFF ": free node at %" B_PRIdOFF
 				" misses free mark!\n", fStream->ID(), freeOffset);
+			check.FoundError();
 		}
 		freeOffset = node->LeftLink();
 	}
@@ -854,12 +857,14 @@ BPlusTree::Validate(bool repair, bool& _errorsFound)
 		dprintf("inode %" B_PRIdOFF ": found %" B_PRIu32 " max levels, "
 			"declared %" B_PRIu32 "!\n", fStream->ID(), check.MaxLevels(),
 			fHeader.MaxNumberOfLevels());
+		check.FoundError();
 	}
 
 	if ((off_t)check.VisitedCount() != fHeader.MaximumSize() / fNodeSize) {
 		dprintf("inode %" B_PRIdOFF ": visited %" B_PRIuSIZE " from %" B_PRIdOFF
 			" nodes.\n", fStream->ID(), check.VisitedCount(),
 			fHeader.MaximumSize() / fNodeSize);
+		check.FoundError();
 	}
 
 	return B_OK;

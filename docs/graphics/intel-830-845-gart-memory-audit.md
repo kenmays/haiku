@@ -424,3 +424,19 @@ Intel source reviewed:
 - Intel 4 Series Chipset Family Datasheet, section 9.1.10, GTTMMADR: https://www.intel.com/content/dam/www/public/us/en/documents/datasheets/4-chipset-family-datasheet.pdf#page=282
 
 This is cross-generation corroboration only, not direct 830M/845G register authority. No source behavior is changed by this finding. Build, unit-test, emulator, and physical-hardware validation remain outstanding. Gen2 CPU rendering remains disabled; GPU BLT/BCS remains disabled.
+
+
+## 845G datasheet distinction: AGP ATTBASE is not the IGD GTT update alias
+
+The 845G/GL/GV GMCH datasheet's Device 0 register description identifies ATTBASE at PCI configuration offset B8h as the base of the **AGP Graphics Aperture Translation Table** in main SDRAM. It is used by the GMCH aperture-address translation and GTLB logic. It is not a definition of the integrated graphics device's PTE-update MMIO alias, and it must not be substituted for the IGD GTT base or update-window address.
+
+The same datasheet's memory-system map distinguishes the AGP graphics aperture from the integrated graphics device's GMADR graphics translation window and MMADR register/instruction-port range. This reinforces that similarly named translation structures on the GMCH and IGD must be kept separate in driver analysis.
+
+For this Haiku implementation, the Gen2 path reads the display function's MMIO PGTBL_CTL register at offset 0x2020 and uses that value as the backing-table physical base. The historical Linux i830 path corroborates this as the backing-table base and separately uses the MMIO mapping plus 0x10000 for PTE updates. The 845G ATTBASE register does not resolve the remaining question of the precise 830M/845G IGD update-alias extent or whether the 64 MiB mode needs 128 KiB of backing allocation.
+
+Source reviewed:
+- Intel 82845G/82845GL/82845GV GMCH Datasheet, Order Number 290746-002, section 3.5.1.29, ATTBASE (Device 0, B8h); mirror search result: https://studylib.net/doc/8155902/845g-gl-gv-chipset-datasheet
+- Intel 82845G/82845GL/82845GV GMCH Datasheet, system memory address map; same document.
+- Historical Linux i830 AGP implementation: https://android.googlesource.com/kernel/msm/+/ca7335948e294faf8adf65f2c95ca18ea78540db/drivers/char/agp/intel-gtt.c
+
+This is a clarification of register ownership, not a new Gen2 hardware programming authorization. No source behavior is changed. Do not map ATTBASE as the IGD PTE update aperture. Gen2 CPU rendering remains disabled; GPU BLT/BCS remains disabled. Build, test, emulator, and hardware validation remain outstanding.

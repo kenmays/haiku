@@ -478,3 +478,59 @@ Primary Intel references:
 
 Validation status: documentation-only clarification. No Gen2 mapping behavior
 was changed; no build, unit test, emulator, or hardware validation is claimed.
+
+
+## Gen2/early Gen3 GTT evidence boundary: ATTBASE is not the IGD GTT base
+
+A review of the Intel 845G/GL/GV GMCH datasheet narrows what can be claimed
+from the public chipset documentation:
+
+- Device 2 (integrated graphics) configuration space lists GMADR at 10h and
+  MMADR at 14h. Its documented register map does not list a separate GTT
+  modification BAR or a GTT backing-base PCI configuration register.
+- Device 0 ATTBASE at B8h is explicitly the *Graphics Aperture Translation
+  Table Base* in main SDRAM. It belongs to the GMCH AGP aperture translation
+  path and its GTLB. The datasheet says it should be changed only with the
+  GTLB disabled.
+- Therefore ATTBASE must not be substituted for the IGD's internal graphics
+  translation table base, and the existence of ATTBASE does not establish
+  the IGD PGTBL_CTL backing address or a PTE update alias.
+
+The 865G/865GV datasheet describes the same Device 0 ATTBASE/AGP aperture
+translation function. The 855GM datasheet likewise documents AGPCTRL/GTLB
+controls separately from the integrated graphics device's GMADR/MMADR
+configuration. These are important parallel translation mechanisms, not
+proof of the IGD GTT programming interface.
+
+The 810 PRM is useful only as adjacent-family evidence: it explicitly
+documents a GTT PTE-write alias at MMIO offsets 10000h–1FFFFh and explains
+that alias writes snoop/invalidate graphics TLB entries. No direct Intel
+830M/845G/855GM/865G PRM located in this review has yet established that
+same alias range and exact PGTBL_CTL programming semantics for each of those
+chipsets. The historical i8xx Linux AGP implementation's shared 10000h
+offset is corroboration, not an Intel normative source.
+
+Consequently:
+- Do not repurpose Device 0 ATTBASE as the Gen2 IGD GTT base.
+- Do not treat GMADR or MMADR as proof of the GTT alias range.
+- Do not program PGTBL_CTL with MMIO + 10000h merely because the 810 PRM
+  documents that offset on 810.
+- Keep the current Haiku fallback unmodified pending the exact 830M/845G/
+  855GM/865G graphics programming reference or an Intel register definition
+  that directly establishes its semantics.
+- The i865 fallback remains an observed compatibility workaround only; it
+  is not validated by the primary sources collected so far.
+
+Primary references:
+- Intel 82845G/GL/GV GMCH Datasheet, Device 2 register map and Device 0
+  ATTBASE definition:
+  https://bitsavers.org/components/intel/_dataSheets/290746-002_845G_845GL_845GV_Chipset_200210.pdf
+- Intel 82865G/865GV GMCH Datasheet, Device 0 ATTBASE definition:
+  https://www.ersinelektronik.com/class/INNOVAEditor/assets/rg82865.pdf
+- Intel 855GM/855GME GMCH Datasheet, AGPCTRL/GTLB description:
+  https://www.intel.co.jp/content/dam/doc/datasheet/855gm-gme-chipset-graphics-memory-controller-hub-datasheet.pdf
+- Intel 810 Chipset Family PRM, GTT alias section:
+  https://downloads.bl4ckb0x.de/download.intel.com/design/chipsets/manuals/29802601.pdf
+
+Validation status: research/documentation only. No Gen2 source changes,
+builds, unit tests, or hardware validation were performed.

@@ -27,6 +27,7 @@
 #include "pll.h"
 #include "Ports.h"
 #include "utility.h"
+#include "intel_backlight_pwm.h"
 
 
 #undef TRACE
@@ -272,15 +273,32 @@ create_mode_list(void)
 }
 
 
-void
+status_t
 wait_for_vblank(void)
 {
-	acquire_sem_etc(gInfo->shared_info->vblank_sem, 1, B_RELATIVE_TIMEOUT,
+	return acquire_sem_etc(gInfo->shared_info->vblank_sem, 1, B_RELATIVE_TIMEOUT,
 		21000);
 		// With the output turned off via DPMS, we might not get any interrupts
 		// anymore that's why we don't wait forever for it. At 50Hz, we're sure
 		// to get a vblank in at most 20ms, so there is no need to wait longer
 		// than that.
+}
+
+
+status_t
+wait_for_pipe_vblank(pipe_index pipe)
+{
+	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
+		return B_BAD_VALUE;
+
+	sem_id sem = gInfo->shared_info->haswell_pipe_vblank_sem[
+		pipe - INTEL_PIPE_A];
+	if (sem < B_OK)
+		return B_NO_INIT;
+
+	// This semaphore is signalled only by the matching pipe's interrupt.
+	// The timeout remains bounded for DPMS-off and lost-interrupt cases.
+	return acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 21000);
 }
 
 
@@ -335,19 +353,46 @@ intel_propose_display_mode(display_mode* target, const display_mode* low,
 }
 
 
+static void
+restore_cursor_after_failed_modeset()
+{
+	if (gInfo != NULL && gInfo->shared_info != NULL
+		&& gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)) {
+		status_t status = intel_haswell_cursor_restore();
+		if (status != B_OK) {
+			ERROR("%s: Unable to restore Haswell cursor after failed modeset (%"
+				B_PRId32 ")\n", __func__, status);
+		}
+	}
+}
+
+
 status_t
 intel_set_display_mode(display_mode* mode)
 {
 	if (mode == NULL)
 		return B_BAD_VALUE;
 
+	// Apollo Lake/Broxton uses per-port DDI PLLs and PHY sequencing. The
+	// generic Port::SetDisplayMode() path below still computes and programs
+	// legacy pipe DPLLs; allowing APL through it can select an invalid clock
+	// configuration. Keep modesetting disabled until the BXT port-PLL,
+	// DDI-PHY, and link-training path is implemented.
+	if (gInfo != NULL && gInfo->shared_info != NULL
+		&& gInfo->shared_info->pch_info == INTEL_PCH_APL) {
+		ERROR("%s: Apollo Lake modesetting is not supported by the legacy "
+			"PLL path\n", __func__);
+		return B_NOT_SUPPORTED;
+	}
+
 	TRACE("%s(%" B_PRIu16 "x%" B_PRIu16 ", virtual: %" B_PRIu16 "x%" B_PRIu16 ")\n", __func__,
 		mode->timing.h_display, mode->timing.v_display, mode->virtual_width, mode->virtual_height);
 
 	display_mode target = *mode;
 
-	if (intel_propose_display_mode(&target, &target, &target) != B_OK)
-		return B_BAD_VALUE;
+	status_t proposeStatus = intel_propose_display_mode(&target, &target, &target);
+	if (proposeStatus != B_OK)
+		return proposeStatus;
 
 	uint32 colorMode, bytesPerRow, bitsPerPixel;
 	get_color_space_format(target, colorMode, bytesPerRow, bitsPerPixel);
@@ -359,37 +404,132 @@ intel_set_display_mode(display_mode* mode)
 	intel_shared_info &sharedInfo = *gInfo->shared_info;
 	Autolock locker(sharedInfo.accelerant_lock);
 
+	// A pipe-qualified extension plane is independently owned from the
+	// legacy sprite. Do not change pipe routing or disable a pipe while any
+	// such plane is active, transitional, or pinned. The check is under the
+	// same accelerant_lock as all per-pipe lifecycle operations.
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
+		status_t pipeOverlayStatus
+			= intel_haswell_sprite_check_pipe_modeset_locked();
+		if (pipeOverlayStatus != B_OK)
+			return pipeOverlayStatus;
+	}
+
+	// Retire the Haswell cursor and sprite before DPMS or framebuffer
+	// changes. Both surfaces are retained if a vblank latch cannot be
+	// confirmed, so the display engine never scans freed storage.
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
+		status_t cursorStatus = intel_haswell_cursor_retire();
+		if (cursorStatus != B_OK)
+			return cursorStatus;
+
+		status_t spriteStatus = intel_haswell_sprite_retire();
+		if (spriteStatus != B_OK) {
+			restore_cursor_after_failed_modeset();
+			return spriteStatus;
+		}
+	}
+
+	// Every generation uses the synchronous CPU 2D engine. Serialize every
+	// framebuffer transition against CPU raster callbacks before replacing
+	// the shared surface metadata. SFENCE drains write-combining stores.
+	// The old framebuffer is freed only after dropping engine_lock because
+	// the kernel free ioctl acquires that lock itself.
+	bool engineLockHeld = false;
+	status_t lockStatus = acquire_lock(&sharedInfo.engine_lock);
+	if (lockStatus != B_OK) {
+		restore_cursor_after_failed_modeset();
+		return lockStatus;
+	}
+	engineLockHeld = true;
+
+	status_t idleStatus = intel_wait_engine_idle_status();
+	if (idleStatus != B_OK) {
+		release_lock(&sharedInfo.engine_lock);
+		engineLockHeld = false;
+		restore_cursor_after_failed_modeset();
+		return idleStatus;
+	}
+
 	// First register dump
 	//dump_registers();
 
 	// TODO: This may not be neccesary
 	set_display_power_mode(B_DPMS_OFF);
 
-	// free old and allocate new frame buffer in graphics memory
-
-	intel_free_memory(sharedInfo.frame_buffer);
-
-	addr_t base;
-	if (intel_allocate_memory(bytesPerRow * target.virtual_height, 0,
-			base) < B_OK) {
-		// oh, how did that happen? Unfortunately, there is no really good way
-		// back. Try to restore a framebuffer for the previous mode, at least.
-		if (intel_allocate_memory(sharedInfo.current_mode.virtual_height
-				* sharedInfo.bytes_per_row, 0, base) == B_OK) {
-			sharedInfo.frame_buffer = base;
-			sharedInfo.frame_buffer_offset = base
-				- (addr_t)sharedInfo.graphics_memory;
-			set_frame_buffer_base();
-		}
-
-		ERROR("%s: Failed to allocate framebuffer !\n", __func__);
-		return B_NO_MEMORY;
+	// Allocate and validate the replacement before releasing the current
+	// framebuffer. This preserves the old allocation if allocation or
+	// aperture validation fails.
+	uint64 frameBufferSize = (uint64)bytesPerRow * target.virtual_height;
+	if (bytesPerRow == 0 || target.virtual_height == 0
+		|| frameBufferSize > UINT32_MAX
+		|| sharedInfo.graphics_memory == NULL
+		|| sharedInfo.graphics_memory_size == 0) {
+		ERROR("%s: Invalid framebuffer dimensions or aperture\n", __func__);
+		if (engineLockHeld)
+			release_lock(&sharedInfo.engine_lock);
+		restore_cursor_after_failed_modeset();
+		set_display_power_mode(sharedInfo.dpms_mode);
+		return B_BAD_VALUE;
 	}
 
-	// clear frame buffer before using it
-	memset((uint8*)base, 0, bytesPerRow * target.virtual_height);
+	addr_t base;
+	status_t allocationStatus = intel_allocate_memory(
+		(size_t)frameBufferSize, 0, base);
+	if (allocationStatus != B_OK) {
+		ERROR("%s: Failed to allocate framebuffer (%" B_PRId32 ")\n",
+			__func__, allocationStatus);
+		if (engineLockHeld)
+			release_lock(&sharedInfo.engine_lock);
+		restore_cursor_after_failed_modeset();
+		set_display_power_mode(sharedInfo.dpms_mode);
+		return allocationStatus;
+	}
+
+	addr_t apertureBase = (addr_t)sharedInfo.graphics_memory;
+	uint64 apertureOffset = base >= apertureBase
+		? (uint64)(base - apertureBase) : ~(uint64)0;
+	if (apertureOffset > sharedInfo.graphics_memory_size
+		|| frameBufferSize > sharedInfo.graphics_memory_size - apertureOffset
+		|| apertureOffset > UINT32_MAX) {
+		if (engineLockHeld)
+			release_lock(&sharedInfo.engine_lock);
+		status_t freeStatus = intel_free_memory_checked(base);
+		if (freeStatus != B_OK)
+			ERROR("%s: Failed to free invalid framebuffer allocation (%"
+				B_PRId32 ")\n", __func__, freeStatus);
+		ERROR("%s: Framebuffer allocation is outside the graphics aperture\n",
+			__func__);
+		restore_cursor_after_failed_modeset();
+		set_display_power_mode(sharedInfo.dpms_mode);
+		return B_BAD_DATA;
+	}
+
+	// Clear the new allocation before publishing it to the display engine.
+	memset((uint8*)base, 0, (size_t)frameBufferSize);
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
+		// The framebuffer mapping may be write-combining. Ensure its initial
+		// contents reach memory before any pipe/plane can fetch this surface.
+		asm volatile("sfence" ::: "memory");
+	}
+
+	addr_t oldFrameBuffer = sharedInfo.frame_buffer;
+	uint32 oldFrameBufferOffset = sharedInfo.frame_buffer_offset;
+	display_mode oldMode = sharedInfo.current_mode;
+	uint32 oldBytesPerRow = sharedInfo.bytes_per_row;
+	uint32 oldBitsPerPixel = sharedInfo.bits_per_pixel;
+	uint32 oldColorMode = 0;
+	uint32 oldModeBytesPerRow = 0;
+	uint32 oldModeBitsPerPixel = 0;
+	get_color_space_format(oldMode, oldColorMode, oldModeBytesPerRow,
+		oldModeBitsPerPixel);
+	if (oldBytesPerRow == 0)
+		oldBytesPerRow = oldModeBytesPerRow;
+	if (oldBitsPerPixel == 0)
+		oldBitsPerPixel = oldModeBitsPerPixel;
+
 	sharedInfo.frame_buffer = base;
-	sharedInfo.frame_buffer_offset = base - (addr_t)sharedInfo.graphics_memory;
+	sharedInfo.frame_buffer_offset = (uint32)apertureOffset;
 
 #if 0
 	if ((gInfo->head_mode & HEAD_MODE_TESTING) != 0) {
@@ -475,16 +615,93 @@ intel_set_display_mode(display_mode* mode)
 	write32(INTEL_VGA_DISPLAY_CONTROL, VGA_DISPLAY_DISABLED);
 	read32(INTEL_VGA_DISPLAY_CONTROL);
 
-	// Go over each port and set the display mode
+	// Program every connected output. A partial success is not a successful
+	// modeset: remember the first error and restore the previous configuration
+	// before releasing either framebuffer.
+	status_t modeStatus = B_OK;
+	uint32 programmedPortCount = 0;
 	for (uint32 i = 0; i < gInfo->port_count; i++) {
-		if (gInfo->ports[i] == NULL)
-			continue;
-		if (!gInfo->ports[i]->IsConnected())
+		if (gInfo->ports[i] == NULL || !gInfo->ports[i]->IsConnected())
 			continue;
 
 		status_t status = gInfo->ports[i]->SetDisplayMode(&target, colorMode);
-		if (status != B_OK)
-			ERROR("%s: Unable to set display mode!\n", __func__);
+		if (status != B_OK) {
+			ERROR("%s: Port %s failed to set mode (%" B_PRId32 ")\n",
+				__func__, gInfo->ports[i]->PortName(), status);
+			modeStatus = status;
+			break;
+		}
+		programmedPortCount++;
+	}
+	if (modeStatus == B_OK && programmedPortCount == 0) {
+		ERROR("%s: No connected output accepted the requested mode\n", __func__);
+		modeStatus = B_NO_INIT;
+	}
+
+	if (modeStatus != B_OK) {
+		bool rollbackSucceeded = oldFrameBuffer != 0
+			&& oldMode.timing.h_display != 0 && oldMode.timing.v_display != 0;
+
+		if (rollbackSucceeded) {
+			sharedInfo.frame_buffer = oldFrameBuffer;
+			sharedInfo.frame_buffer_offset = oldFrameBufferOffset;
+			sharedInfo.current_mode = oldMode;
+			sharedInfo.bytes_per_row = oldBytesPerRow;
+			sharedInfo.bits_per_pixel = oldBitsPerPixel;
+
+			for (uint32 i = 0; i < gInfo->port_count; i++) {
+				if (gInfo->ports[i] == NULL || !gInfo->ports[i]->IsConnected())
+					continue;
+				status_t rollbackStatus = gInfo->ports[i]->SetDisplayMode(
+					&oldMode, oldColorMode);
+				if (rollbackStatus != B_OK) {
+					ERROR("%s: Failed to restore port %s (%" B_PRId32 ")\n",
+						__func__, gInfo->ports[i]->PortName(), rollbackStatus);
+					rollbackSucceeded = false;
+				}
+			}
+
+			program_pipe_color_modes(oldColorMode);
+			set_frame_buffer_base();
+
+			if (rollbackSucceeded && sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
+				status_t cursorStatus = intel_haswell_cursor_restore();
+				if (cursorStatus != B_OK) {
+					ERROR("%s: Cursor restore failed during modeset rollback (%"
+						B_PRId32 ")\n", __func__, cursorStatus);
+					rollbackSucceeded = false;
+				}
+			}
+		}
+
+		if (rollbackSucceeded) {
+			set_display_power_mode(sharedInfo.dpms_mode);
+		} else {
+			// A failed rollback leaves the display state uncertain. Keep both
+			// allocations registered and request display-off rather than risk
+			// freeing storage that scanout may still reference.
+			set_display_power_mode(B_DPMS_OFF);
+			ERROR("%s: Modeset rollback was not confirmed; retaining framebuffer "
+				"allocations and leaving display power off\n", __func__);
+			if (oldFrameBuffer == 0) {
+				// First modeset: retain the newly allocated surface because
+				// hardware may have latched it before the port failure.
+				sharedInfo.frame_buffer = base;
+				sharedInfo.frame_buffer_offset = (uint32)apertureOffset;
+			}
+		}
+
+		if (engineLockHeld)
+			release_lock(&sharedInfo.engine_lock);
+
+		if (rollbackSucceeded) {
+			status_t freeStatus = intel_free_memory_checked(base);
+			if (freeStatus != B_OK)
+				ERROR("%s: Failed to free rejected framebuffer (%" B_PRId32 ")\n",
+					__func__, freeStatus);
+		}
+
+		return modeStatus;
 	}
 
 	TRACE("%s: Port configuration completed successfully!\n", __func__);
@@ -518,8 +735,28 @@ intel_set_display_mode(display_mode* mode)
 		// triggers writing back double-buffered registers
 		// which is INTEL_DISPLAY_X_BYTES_PER_ROW only apparantly
 
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
+		status_t cursorStatus = intel_haswell_cursor_restore();
+		if (cursorStatus != B_OK)
+			ERROR("%s: Unable to restore Haswell cursor on new pipe (%"
+				B_PRId32 ")\n", __func__, cursorStatus);
+	}
+
 	// Second register dump
 	//dump_registers();
+
+	if (engineLockHeld)
+		release_lock(&sharedInfo.engine_lock);
+
+	// The new framebuffer is now active. Retire the previous allocation only
+	// after CPU raster work was blocked across the metadata/mode transition.
+	if (oldFrameBuffer != 0) {
+		status_t freeStatus = intel_free_memory_checked(oldFrameBuffer);
+		if (freeStatus != B_OK) {
+			ERROR("%s: old framebuffer retained after failed post-modeset release "
+				"(%" B_PRId32 ")\n", __func__, freeStatus);
+		}
+	}
 
 	return B_OK;
 }
@@ -583,6 +820,21 @@ intel_get_edid_info(void* info, size_t size, uint32* _version)
 static int32_t
 intel_get_backlight_register(bool period)
 {
+	if (gInfo->shared_info->pch_info == INTEL_PCH_APL) {
+		// Apollo Lake uses the BXT controller selected by the VBT. Controller
+		// 1 requires the utility-pin PWM route; controller 0 is the primary.
+		if (gInfo->shared_info->backlight_controller == 0) {
+			if (period)
+				return PCH_SOUTH_BLC_PWM_PERIOD;
+			return PCH_SOUTH_BLC_PWM_DUTY_CYCLE;
+		}
+		if (gInfo->shared_info->backlight_controller == 1) {
+			if (period)
+				return BXT_BLC_PWM_PERIOD2;
+			return BXT_BLC_PWM_DUTY_CYCLE2;
+		}
+		return -1;
+	}
 	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
 		if (period)
 			return PCH_SOUTH_BLC_PWM_PERIOD;
@@ -603,13 +855,230 @@ intel_get_backlight_register(bool period)
 }
 
 
+// VBT stores minimum brightness as a 0..255 coefficient, not as a
+// hardware PWM count. Keep the same conservative cap used by i915 (64/255)
+// and scale it to the active controller period before comparing it with duty.
+static uint32_t
+intel_backlight_minimum_duty(uint32_t period)
+{
+	uint32_t minimum = std::min((uint32_t)gInfo->shared_info->min_brightness,
+		(uint32_t)64);
+	return (uint32_t)(((uint64)minimum * period) / 255);
+}
+
+
+/*
+ * Read the firmware-selected PWM increment. These are read-only checks:
+ * changing either chicken register after firmware setup can alter the
+ * programmed backlight frequency and is deliberately outside this path.
+ */
+static status_t
+intel_get_legacy_pch_pwm_increment(bool* alternate)
+{
+	if (alternate == NULL)
+		return B_BAD_VALUE;
+
+	switch (gInfo->shared_info->pch_info) {
+		case INTEL_PCH_LPT:
+			*alternate = (read32(INTEL_SOUTH_CHICKEN2)
+				& INTEL_LPT_PWM_GRANULARITY) != 0;
+			return B_OK;
+		case INTEL_PCH_SPT:
+			*alternate = (read32(INTEL_SOUTH_CHICKEN1)
+				& INTEL_SPT_PWM_GRANULARITY) != 0;
+			return B_OK;
+		default:
+			return B_NOT_SUPPORTED;
+	}
+}
+
+
+/*
+ * Validate the VBT PWM frequency against the clock and increment selected
+ * by firmware. The active period remains authoritative and is never changed.
+ */
+static status_t
+intel_validate_legacy_pch_pwm_period(uint32_t activePeriod)
+{
+	if (activePeriod == 0)
+		return B_NOT_SUPPORTED;
+
+	bool alternate = false;
+	status_t status = intel_get_legacy_pch_pwm_increment(&alternate);
+	if (status != B_OK)
+		return status;
+
+	uint32_t expectedPeriod = 0;
+	uint32_t frequency = gInfo->shared_info->backlight_pwm_frequency;
+	bool valid = false;
+
+	switch (gInfo->shared_info->pch_info) {
+		case INTEL_PCH_LPT:
+			valid = intel_lpt_backlight_pwm_period(
+				gInfo->shared_info->backlight_pch_high_performance,
+				frequency, alternate, &expectedPeriod);
+			break;
+		case INTEL_PCH_SPT:
+			valid = intel_spt_backlight_pwm_period(frequency,
+				alternate, &expectedPeriod);
+			break;
+		default:
+			return B_NOT_SUPPORTED;
+	}
+
+	if (!valid || expectedPeriod == 0)
+		return B_NOT_SUPPORTED;
+
+	TRACE("%s: PWM period active=%" B_PRIu32 " expected=%" B_PRIu32
+		" increment=%s\n", __func__, activePeriod, expectedPeriod,
+		alternate ? "alternate" : "default");
+
+	if (activePeriod != expectedPeriod)
+		return B_NOT_SUPPORTED;
+
+	return B_OK;
+}
+
+
+/*
+ * Validate the firmware-owned active period before changing legacy PWM duty.
+ * The live period is authoritative; do not rewrite it based on VBT frequency.
+ */
+static status_t
+intel_validate_legacy_backlight_pwm_period(uint32_t activePeriod)
+{
+	const int generation = gInfo->shared_info->device_type.Generation();
+	if (generation < 2 || generation > 4)
+		return B_OK;
+
+	// i915 treats the live PWM maximum register as authoritative. VBT's
+	// frequency is a programming hint/fallback, not a requirement that the
+	// firmware-programmed period exactly equal a recomputed value. This
+	// driver only changes duty; it never rewrites the active period.
+	return intel_legacy_backlight_active_period_valid(generation,
+		activePeriod) ? B_OK : B_NOT_SUPPORTED;
+}
+
+
+/*
+ * VLV/CHV expose independent PWM controllers for pipes A and B. Select the
+ * only enabled controller; if firmware left both enabled or both disabled,
+ * do not guess which panel controller owns the backlight.
+ */
+static status_t
+intel_get_vlv_backlight_registers(int32_t* periodRegister,
+	int32_t* dutyRegister, bool* activeLow)
+{
+	if (periodRegister == NULL || dutyRegister == NULL || activeLow == NULL)
+		return B_BAD_VALUE;
+
+	uint32 controlA = read32(VLV_BLC_PWM_CTL2_A);
+	uint32 controlB = read32(VLV_BLC_PWM_CTL2_B);
+	uint32 pipe;
+	if (!intel_backlight_select_enabled_pipe(
+			(controlA & BLM_PWM_ENABLE) != 0,
+			(controlB & BLM_PWM_ENABLE) != 0, &pipe)) {
+		TRACE("%s: no unique enabled VLV/CHV PWM pipe (A=%08" B_PRIx32
+			" B=%08" B_PRIx32 ")\n", __func__, controlA, controlB);
+		return B_NOT_SUPPORTED;
+	}
+
+	if (pipe == 0) {
+		*periodRegister = VLV_BLC_PWM_CTL_A;
+		*dutyRegister = VLV_BLC_PWM_CTL_A;
+		*activeLow = intel_backlight_pwm_active_low(controlA, BLM_POLARITY_I965);
+	} else {
+		*periodRegister = VLV_BLC_PWM_CTL_B;
+		*dutyRegister = VLV_BLC_PWM_CTL_B;
+		*activeLow = intel_backlight_pwm_active_low(controlB, BLM_POLARITY_I965);
+	}
+
+	return B_OK;
+}
+
+
+/*
+ * VLV/CHV select either the S0ix reference clock or the display raw clock
+ * through CBR1_VLV. The S0ix source is fixed; raw-clock mode uses the
+ * CCK-derived HRAWCLK and fails closed if that clock is unavailable.
+ */
+static status_t
+intel_validate_vlv_backlight_pwm_period(uint32_t activePeriod)
+{
+	if (activePeriod == 0)
+		return B_NOT_SUPPORTED;
+
+	bool rawClockSelected = (read32(INTEL_CBR1_VLV)
+		& INTEL_CBR_PWM_CLOCK_MUX_SELECT) != 0;
+	uint32_t expectedPeriod = 0;
+	if (!intel_vlv_backlight_pwm_period(
+			gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV),
+			rawClockSelected, gInfo->shared_info->hraw_clock,
+			gInfo->shared_info->backlight_pwm_frequency, &expectedPeriod)
+		|| expectedPeriod == 0) {
+		return B_NOT_SUPPORTED;
+	}
+
+	TRACE("%s: PWM period active=%" B_PRIu32 " expected=%" B_PRIu32
+		" clock=%s\n", __func__, activePeriod, expectedPeriod,
+		rawClockSelected ? "raw" : "S0ix");
+
+	return activePeriod == expectedPeriod ? B_OK : B_NOT_SUPPORTED;
+}
+
+
+/*
+ * Read polarity from the register that owns it on each legacy controller.
+ * Pineview stores it in the low bit of BLC_PWM_CTL; Gen4 uses the companion
+ * BLC_PWM_CTL2 register; split-PCH platforms use the PCH control register.
+ * VLV/CHV select their pipe-qualified control block from the unique enabled
+ * PWM controller before entering the brightness path.
+ */
+static bool
+intel_legacy_backlight_active_low()
+{
+	const DeviceType& deviceType = gInfo->shared_info->device_type;
+
+	if (gInfo->shared_info->pch_info > INTEL_PCH_NONE
+		&& gInfo->shared_info->pch_info < INTEL_PCH_CNP) {
+		return intel_backlight_pwm_active_low(
+			read32(BLC_PWM_PCH_CTL1), BLM_PCH_POLARITY);
+	}
+
+	if (deviceType.InGroup(INTEL_GROUP_PIN)) {
+		return intel_backlight_pwm_active_low(read32(MCH_BLC_PWM_CTL), BLM_POLARITY_PNV);
+	}
+
+	if (deviceType.Generation() == 4) {
+		return intel_backlight_pwm_active_low(read32(MCH_BLC_PWM_CTL2), BLM_POLARITY_I965);
+	}
+
+	return false;
+}
+
+
 status_t
 intel_set_brightness(float brightness)
 {
 	CALLED();
 
-	if (brightness < 0 || brightness > 1)
+	// Use a positive range test so NaN is rejected as well. Comparisons
+	// against NaN are false, which would otherwise let it reach the float-to-
+	// integer conversion used for the hardware duty-cycle value.
+	if (!(brightness >= 0 && brightness <= 1))
 		return B_BAD_VALUE;
+
+	int32_t periodRegister = intel_get_backlight_register(true);
+	int32_t dutyRegister = intel_get_backlight_register(false);
+	if (periodRegister < 0 || dutyRegister < 0)
+		return B_NOT_SUPPORTED;
+	bool activeLow = false;
+	const bool vlvBacklight = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV);
+	if (vlvBacklight && intel_get_vlv_backlight_registers(&periodRegister,
+			dutyRegister, &activeLow) != B_OK) {
+		return B_NOT_SUPPORTED;
+	}
 
 	// The "duty cycle" is a proportion of the period (0 = backlight off,
 	// period = maximum brightness).
@@ -619,32 +1088,83 @@ intel_set_brightness(float brightness)
 	// at least a little bit on for now.
 
 	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
-		uint32_t period = read32(intel_get_backlight_register(true));
+		// CNP and later PCH platforms derive their PWM period from the
+		// detected display raw clock. Validate the VBT frequency against the
+		// 16-bit period field, but retain the firmware-programmed period as
+		// the source of truth; this path never changes the controller period.
+		uint32_t expectedPeriod;
+		bool periodValid = gInfo->shared_info->pch_info == INTEL_PCH_APL
+			? intel_bxt_backlight_pwm_period(
+				gInfo->shared_info->backlight_pwm_frequency, &expectedPeriod)
+			: intel_cnp_backlight_pwm_period(gInfo->shared_info->hraw_clock,
+				gInfo->shared_info->backlight_pwm_frequency, &expectedPeriod);
+		if (!periodValid) {
+			return B_NOT_SUPPORTED;
+		}
 
-		uint32_t duty = (uint32_t)(period * brightness);
-		duty = std::max(duty, (uint32_t)gInfo->shared_info->min_brightness);
+		// The controller must already be enabled by firmware or a
+		// platform-specific initialization path. Updating duty while disabled
+		// does not turn the controller on.
+		uint32_t controlRegister = gInfo->shared_info->pch_info == INTEL_PCH_APL
+			&& gInfo->shared_info->backlight_controller == 1
+			? BXT_BLC_PWM_CONTROL2 : PCH_SOUTH_BLC_PWM_CONTROL;
+		if (gInfo->shared_info->pch_info == INTEL_PCH_APL
+			&& gInfo->shared_info->backlight_controller == 1
+			&& !intel_bxt_util_pin_pwm_route_valid(read32(UTIL_PIN_CTL))) {
+			return B_NOT_SUPPORTED;
+		}
+		uint32_t control = read32(controlRegister);
+		if ((control & BLM_BXT_PWM_ENABLE) == 0)
+			return B_NOT_SUPPORTED;
+		activeLow = intel_backlight_pwm_active_low(control, BLM_BXT_PWM_POLARITY);
 
-		write32(intel_get_backlight_register(false), duty);
+		uint32_t period = read32(periodRegister)
+			& BLM_BXT_PWM_VALUE_MASK;
+		if (period == 0 || period != expectedPeriod) {
+			TRACE("%s: refusing brightness update: PWM period active=%" B_PRIu32
+				" expected=%" B_PRIu32 "\n", __func__, period, expectedPeriod);
+			return B_NOT_SUPPORTED;
+		}
+
+		uint32_t logicalDuty = (uint32_t)(period * brightness);
+		logicalDuty = std::max(logicalDuty,
+			intel_backlight_minimum_duty(period));
+		uint32_t duty = intel_backlight_pwm_duty(logicalDuty, period,
+			activeLow);
+
+		write32(dutyRegister, duty);
 	} else if (gInfo->shared_info->pch_info >= INTEL_PCH_LPT) {
+		uint32_t period = read32(periodRegister) >> 16;
+		if (intel_validate_legacy_pch_pwm_period(period) != B_OK)
+			return B_NOT_SUPPORTED;
+
 		if (gInfo->shared_info->pch_info == INTEL_PCH_LPT) {
-			// Set the override bit, otherwise the PCH PWM takes its duty cycle from the
-			// CPU register (0x48254) and ignores BLC_PWM_PCH_CTL2.
+			// On Lynx Point, PCH PWM ignores the PCH duty-cycle field until
+			// override mode is selected. Do not change routing until a valid
+			// period has been confirmed above.
 			uint32_t pchCtl1 = read32(BLC_PWM_PCH_CTL1);
 			if ((pchCtl1 & BLM_PCH_OVERRIDE_ENABLE) == 0) {
 				write32(BLC_PWM_PCH_CTL1, pchCtl1 | BLM_PCH_OVERRIDE_ENABLE);
-				// Post read so the write reaches the hardware before the duty cycle
+				// Posting read orders the override before the duty-cycle write.
 				read32(BLC_PWM_PCH_CTL1);
 			}
 		}
-		uint32_t period = read32(intel_get_backlight_register(true)) >> 16;
 
 		uint32_t duty = (uint32_t)(period * brightness) & 0xffff;
-		duty = std::max(duty, (uint32_t)gInfo->shared_info->min_brightness);
+		duty = std::max(duty, intel_backlight_minimum_duty(period));
+		if (duty > period)
+			duty = period;
 
-		write32(intel_get_backlight_register(false), duty | (period << 16));
+		// LPT/SPT polarity is controlled by the PCH PWM control register.
+		// Convert only the duty count; preserve the active period.
+		activeLow = intel_legacy_backlight_active_low();
+		if (activeLow)
+			duty = intel_backlight_pwm_duty(duty, period, true);
+
+		write32(dutyRegister, duty | (period << 16));
 	} else {
 		// On older devices there is a single register with both period and duty cycle
-		uint32 tmp = read32(intel_get_backlight_register(true));
+		uint32 tmp = read32(periodRegister);
 		bool legacyMode = false;
 		if (gInfo->shared_info->device_type.Generation() == 2
 			|| gInfo->shared_info->device_type.IsModel(INTEL_MODEL_915M)
@@ -653,6 +1173,11 @@ intel_set_brightness(float brightness)
 		}
 
 		uint32_t period = tmp >> 16;
+		if ((gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV))
+			&& intel_validate_vlv_backlight_pwm_period(period) != B_OK) {
+			return B_NOT_SUPPORTED;
+		}
 
 		uint32_t mask = 0xffff;
 		uint32_t shift = 0;
@@ -664,6 +1189,9 @@ intel_set_brightness(float brightness)
 			shift = 1;
 			period = tmp >> 17;
 		}
+
+		if (intel_validate_legacy_backlight_pwm_period(period) != B_OK)
+			return B_NOT_SUPPORTED;
 
 		if (period == 0)
 			return B_ERROR;
@@ -685,10 +1213,16 @@ intel_set_brightness(float brightness)
 				sizeof(brightnessLegacy));
 		}
 
-		duty = std::max(duty, (uint32_t)gInfo->shared_info->min_brightness);
+		duty = std::max(duty, intel_backlight_minimum_duty(period));
+		if (!vlvBacklight)
+			activeLow = intel_legacy_backlight_active_low();
+		if (activeLow && legacyMode)
+			return B_NOT_SUPPORTED;
+		if (activeLow)
+			duty = intel_backlight_pwm_duty(duty, period, true);
 		duty <<= shift;
 
-		write32(intel_get_backlight_register(false), (duty & mask) | (tmp & ~mask));
+		write32(dutyRegister, (duty & mask) | (tmp & ~mask));
 	}
 
 	return B_OK;
@@ -705,12 +1239,50 @@ intel_get_brightness(float* brightness)
 
 	uint32_t duty;
 	uint32_t period;
+	int32_t periodRegister = intel_get_backlight_register(true);
+	int32_t dutyRegister = intel_get_backlight_register(false);
+	if (periodRegister < 0 || dutyRegister < 0)
+		return B_NOT_SUPPORTED;
+	bool activeLow = false;
+	const bool vlvBacklight = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV);
+	if (vlvBacklight && intel_get_vlv_backlight_registers(&periodRegister,
+			dutyRegister, &activeLow) != B_OK) {
+		return B_NOT_SUPPORTED;
+	}
 
 	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
-		period = read32(intel_get_backlight_register(true));
-		duty = read32(intel_get_backlight_register(false));
+		uint32_t expectedPeriod;
+		bool periodValid = gInfo->shared_info->pch_info == INTEL_PCH_APL
+			? intel_bxt_backlight_pwm_period(
+				gInfo->shared_info->backlight_pwm_frequency, &expectedPeriod)
+			: intel_cnp_backlight_pwm_period(gInfo->shared_info->hraw_clock,
+				gInfo->shared_info->backlight_pwm_frequency, &expectedPeriod);
+		if (!periodValid)
+			return B_NOT_SUPPORTED;
+
+		uint32_t controlRegister = gInfo->shared_info->pch_info == INTEL_PCH_APL
+			&& gInfo->shared_info->backlight_controller == 1
+			? BXT_BLC_PWM_CONTROL2 : PCH_SOUTH_BLC_PWM_CONTROL;
+		if (gInfo->shared_info->pch_info == INTEL_PCH_APL
+			&& gInfo->shared_info->backlight_controller == 1
+			&& !intel_bxt_util_pin_pwm_route_valid(read32(UTIL_PIN_CTL))) {
+			return B_NOT_SUPPORTED;
+		}
+		uint32_t control = read32(controlRegister);
+		if ((control & BLM_BXT_PWM_ENABLE) == 0)
+			return B_NOT_SUPPORTED;
+		activeLow = intel_backlight_pwm_active_low(control, BLM_BXT_PWM_POLARITY);
+
+		period = read32(periodRegister) & BLM_BXT_PWM_VALUE_MASK;
+		duty = read32(dutyRegister) & BLM_BXT_PWM_VALUE_MASK;
+		if (period == 0 || period != expectedPeriod) {
+			TRACE("%s: refusing brightness read: PWM period active=%" B_PRIu32
+				" expected=%" B_PRIu32 "\n", __func__, period, expectedPeriod);
+			return B_NOT_SUPPORTED;
+		}
 	} else {
-		uint32 tmp = read32(intel_get_backlight_register(true));
+		uint32 tmp = read32(periodRegister);
 		bool legacyMode = false;
 		if (gInfo->shared_info->device_type.Generation() == 2
 			|| gInfo->shared_info->device_type.IsModel(INTEL_MODEL_915M)
@@ -718,7 +1290,34 @@ intel_get_brightness(float* brightness)
 			legacyMode = (tmp & BLM_LEGACY_MODE) != 0;
 		}
 		period = tmp >> 16;
-		duty = read32(intel_get_backlight_register(false)) & 0xffff;
+		uint32 activePeriod = period;
+		if (gInfo->shared_info->device_type.Generation() < 4)
+			activePeriod >>= 1;
+		if (intel_validate_legacy_backlight_pwm_period(activePeriod) != B_OK)
+			return B_NOT_SUPPORTED;
+		if ((gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+				|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV))
+			&& intel_validate_vlv_backlight_pwm_period(period) != B_OK) {
+			return B_NOT_SUPPORTED;
+		}
+		if ((gInfo->shared_info->pch_info == INTEL_PCH_LPT
+				|| gInfo->shared_info->pch_info == INTEL_PCH_SPT)
+			&& intel_validate_legacy_pch_pwm_period(period) != B_OK) {
+			return B_NOT_SUPPORTED;
+		}
+		if (gInfo->shared_info->pch_info == INTEL_PCH_LPT) {
+			uint32 pchCtl1 = read32(BLC_PWM_PCH_CTL1);
+			uint32 cpuCtl2 = read32(PCH_BLC_PWM_CTL2);
+			bool cpuMode = (pchCtl1 & BLM_PCH_PWM_ENABLE) != 0
+				&& (pchCtl1 & BLM_PCH_OVERRIDE_ENABLE) == 0
+				&& (cpuCtl2 & BLM_PWM_ENABLE) != 0;
+			duty = cpuMode ? read32(PCH_BLC_PWM_CTL) & 0xffff
+				: read32(dutyRegister) & 0xffff;
+			// The PCH control owns output polarity in both CPU-PWM and
+			// PCH-override routing modes.
+			activeLow = intel_backlight_pwm_active_low(pchCtl1, BLM_PCH_POLARITY);
+		} else
+			duty = read32(dutyRegister) & 0xffff;
 		if (legacyMode) {
 			period *= 0xff;
 
@@ -733,10 +1332,23 @@ intel_get_brightness(float* brightness)
 			period >>= 1;
 			duty >>= 1;
 		}
+
+		if (!vlvBacklight && gInfo->shared_info->pch_info != INTEL_PCH_LPT)
+			activeLow = intel_legacy_backlight_active_low();
+		if (activeLow && legacyMode)
+			return B_NOT_SUPPORTED;
 	}
 
 	if (period == 0)
-		return B_ERROR;
+		return B_NOT_SUPPORTED;
+
+	// Firmware can leave a stale duty value above the programmed period.
+	// Report a bounded user-space value rather than brightness > 100%.
+	if (duty > period)
+		duty = period;
+
+	if (activeLow)
+		duty = intel_backlight_pwm_logical_duty(duty, period, true);
 
 	*brightness = (float)duty / period;
 
@@ -797,11 +1409,20 @@ intel_move_display(uint16 horizontalStart, uint16 verticalStart)
 		|| verticalStart + mode.timing.v_display > mode.virtual_height)
 		return B_BAD_VALUE;
 
+	// Serialize the pan/offset update against CPU raster callbacks. The
+	// surface registers arm the display-plane update, but changing the
+	// viewport metadata while a renderer is using the shared framebuffer
+	// would otherwise let a single operation straddle two viewport states.
+	status_t status = acquire_lock(&sharedInfo.engine_lock);
+	if (status != B_OK)
+		return status;
+
 	mode.h_display_start = horizontalStart;
 	mode.v_display_start = verticalStart;
 
 	set_frame_buffer_base();
 
+	release_lock(&sharedInfo.engine_lock);
 	return B_OK;
 }
 

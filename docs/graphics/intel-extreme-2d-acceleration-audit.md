@@ -532,3 +532,24 @@ No Gen2/Gen3 PTE encoding or cache-mode change is authorized from ATTBASE alone.
 
 The current CPU-only rendering policy and Gen2–Gen5 fail-closed gate remain
 unchanged.
+
+
+## Intel GART MMIO register addressing correction
+
+The Intel GART provider's MMIO base in `intel_info` was typed as
+`vuint32*`, while the register constants (including
+`INTEL_PAGE_TABLE_CONTROL = 0x2020`) are byte offsets. Expressions such as
+`registers + INTEL_PAGE_TABLE_CONTROL` therefore scaled the offset by four
+before the volatile 32-bit access. The base is now byte-addressed
+(`uint8*`), so PGTBL_CTL is accessed at MMIO byte offset 0x2020 as specified
+by Intel's graphics register map. The fix is limited to the Intel GART
+provider's register base; GTT entries remain a `uint32*` array and continue
+to use dword indexing.
+
+The Intel 845G/GL/GV datasheet also confirms that GC.GMS bits 6:4 select
+preallocated graphics memory (512 KB, 1 MB, or 8 MB for documented enabled
+encodings), while GC.GMEMS bit 0 independently selects the GMADR aperture
+size (128 MB or 64 MB). The current GART helper groups 830 and 845 devices
+under a shared legacy profile. Its default handling for zero/reserved GMS
+encodings and the 830 local-memory-only encoding still needs a device-specific
+audit; no assumption is made that all encodings share the same meaning.

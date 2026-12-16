@@ -764,7 +764,7 @@ intel_map(intel_info &info)
 	// truncated GTT must fail before its entries are accessed below.
 	if (gttSize == 0 || (gttSize % B_PAGE_SIZE) != 0
 		|| (stolenSize % B_PAGE_SIZE) != 0 || stolenSize > gttSize) {
-		ERROR("invalid GTT geometry: GTT size %lu, stolen size %lu\\n",
+		ERROR("invalid GTT geometry: GTT size %lu, stolen size %lu\n",
 			gttSize, stolenSize);
 		return B_BAD_DATA;
 	}

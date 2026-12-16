@@ -105,3 +105,25 @@ uses it as the PTE target for non-stolen aperture entries and on unbind.
 That use alone does not prove that the stolen prefix must be reduced by one
 page. The exact chipset memory map and allocator reservation semantics still
 need authoritative confirmation.
+
+
+## Device-specific stolen-memory decoding
+
+The shared 830/845 decoder has been changed to distinguish the host bridge
+IDs. For 845G (bridge 0x2560), GMS=000 now represents zero preallocated
+memory, while the documented 512 KiB, 1 MiB, and 8 MiB settings are decoded
+explicitly. Other encodings are rejected. For 830M (bridge 0x3575), the
+512 KiB, 1 MiB, and 8 MiB encodings are decoded explicitly; the legacy
+local-memory-only setting is rejected with B_NOT_SUPPORTED because this GART
+path has not established how that local memory is exposed and mapped. Other
+encodings are rejected instead of silently assuming 1 MiB.
+
+The stolen-memory decoder now returns a status separately from the byte
+count, so a valid zero-sized 845G configuration is distinguishable from an
+unsupported/reserved configuration. The existing one-page reduction remains
+in place for nonzero allocations; its chipset-level rationale is still not
+proven and is not generalized to the zero-sized case.
+
+This change does not add support for 830M local memory, nor does it establish
+that CPU rendering is safe on Gen2/Gen3. Build and runtime tests remain
+required.

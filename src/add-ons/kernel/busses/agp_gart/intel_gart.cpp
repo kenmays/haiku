@@ -325,7 +325,7 @@ static status_t
 determine_gtt_stolen(intel_info &info, size_t &stolenSize)
 {
 	uint16 memoryConfig = gtt_memory_config(info);
-	size_t memorySize = 0;
+	size_t memorySize = 1 << 20; // Default for later chipset families
 
 	if (info.type->InGroup(INTEL_GROUP_83x)) {
 		// 830M and 845G share a driver group but not the same GMS

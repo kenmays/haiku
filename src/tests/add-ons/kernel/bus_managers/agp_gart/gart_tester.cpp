@@ -263,6 +263,10 @@ test_partial_bind_rollback(aperture_id aperture)
 static void
 test_delete_retains_on_unbind_failure(aperture_id aperture)
 {
+	aperture_info info;
+	if (sGART->get_aperture_info(aperture, &info) != B_OK)
+		debugger("GART aperture info unavailable");
+
 	addr_t base = 0;
 	phys_addr_t physical = 0;
 	status_t status = sGART->allocate_memory(aperture, B_PAGE_SIZE, 0,
@@ -271,7 +275,7 @@ test_delete_retains_on_unbind_failure(aperture_id aperture)
 		debugger("GART unbind-failure test allocation failed");
 
 	sUnboundCount = 0;
-	sFailUnbindOffset = (int32)(base - 0); // Aperture test base is page-aligned.
+	sFailUnbindOffset = (int32)(base - info.base);
 	sFailUnbindOnce = true;
 	status = sGART->free_memory(aperture, base);
 	if (status >= B_OK || sUnboundCount != 0)

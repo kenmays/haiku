@@ -443,3 +443,38 @@ References:
   https://linux.googlesource.com/linux/kernel/git/torvalds/linux/%2B/6f8319e3e9a44dd537d17f41565a8453c560a581/drivers/gpu/drm/i915/display/intel_cursor.c
 - Intel 845G/GL/GV GMCH Datasheet, Order Number 290746-002:
   https://bitsavers.org/components/intel/_dataSheets/290746-002_845G_845GL_845GV_Chipset_200210.pdf
+
+
+## GTT backing storage versus update alias: Intel 4 Series primary-source cross-check
+
+The Intel 4 Series Chipset Family Datasheet, section 9.1.10 (GTTMMADR,
+printed page 282), explicitly defines the Global GTT modification range as a
+PCI memory BAR alias. Software writes PTE values through that alias; PTEs
+cannot be written directly to the global GTT backing memory. The device
+snoops writes to the alias to invalidate cached translations. The same
+register description places GTTADR at GTTMMADR + 2 MiB, with the MMIO base
+at GTTMMADR. The companion GMGC/GGMS description identifies preallocated
+main memory for the GTT separately from the modification range.
+
+This is direct Intel evidence for the separation of:
+- the physical backing-table allocation and base programmed for translation;
+- the MMIO/PCI PTE-update alias used by software to modify entries;
+- the number of active PTEs and the size of the reserved backing allocation.
+
+It is not evidence that Gen2 830M/845G/855GM/865G use the same BAR layout,
+alias offset, alias extent, or GTT allocation geometry. In particular, do
+not transplant the 4 Series +2 MiB GTTADR offset to 8xx hardware. The Gen2
+fallback in `intel_gart.cpp` still conflates the PGTBL_CTL backing base
+with MMIO + `i830_GTT_BASE`; this remains a high-priority unresolved
+correctness issue, not a validated workaround. The existing i865 report that
+the fallback was needed on one Haiku setup is a compatibility observation,
+not proof that the alias address is a valid PGTBL_CTL backing-table address.
+
+Primary Intel references:
+- Intel 4 Series Chipset Family Datasheet, section 9.1.10, GTTMMADR:
+  https://www.intel.com/content/dam/www/public/us/en/documents/datasheets/4-chipset-family-datasheet.pdf
+- Intel 4 Series Chipset Family Datasheet, section 9.2.18, MGGC/GGMS:
+  https://www.intel.com/content/dam/www/public/us/en/documents/datasheets/4-chipset-family-datasheet.pdf
+
+Validation status: documentation-only clarification. No Gen2 mapping behavior
+was changed; no build, unit test, emulator, or hardware validation is claimed.

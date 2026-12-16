@@ -664,8 +664,24 @@ Pipe::Enable(bool enable)
 	if (enable) {
 		write32(pipeReg, read32(pipeReg) | INTEL_PIPE_ENABLED);
 		wait_for_vblank();
-		write32(planeReg, (read32(planeReg) | DISPLAY_CONTROL_ENABLED)
-			& ~DISPLAY_CONTROL_TILE_MODE_MASK);
+
+		uint32 planeControl = (read32(planeReg) | DISPLAY_CONTROL_ENABLED)
+			& ~DISPLAY_CONTROL_TILE_MODE_MASK;
+		if (gInfo->shared_info->device_type.Generation() <= 4
+			&& fPipeIndex <= INTEL_PIPE_B) {
+			// Gen2-Gen4 planes can feed either pipe. Do not inherit a
+			// firmware-selected cross-route when enabling our plane.
+			planeControl &= ~DISPLAY_CONTROL_PIPE_SELECT_MASK;
+			if (fPipeIndex == INTEL_PIPE_B)
+				planeControl |= DISPLAY_CONTROL_PIPE_B;
+
+			// On i965/G4x the tile offset register is used for tiled
+			// scanout instead of the linear plane base. Haiku uses linear
+			// surfaces, so explicitly clear stale firmware tile offsets.
+			if (gInfo->shared_info->device_type.Generation() == 4)
+				write32(INTEL_DISPLAY_A_OFFSET_HAS + fPlaneOffset, 0);
+		}
+		write32(planeReg, planeControl);
 
 		// The legacy CPT watermark registers are not Haswell WM_PIPE.
 		// Haswell Gen7.5 uses WM_PIPE A/B/C in the north-shared register

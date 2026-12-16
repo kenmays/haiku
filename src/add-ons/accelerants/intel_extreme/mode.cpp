@@ -713,7 +713,20 @@ intel_set_display_mode(display_mode* mode)
 	set_display_power_mode(sharedInfo.dpms_mode);
 
 	// Changing bytes per row seems to be ignored if the plane/pipe is turned
-	// off
+	// off. The i830 primary plane is the exception for the framebuffer
+	// replacement sequence: quiesce its fetch after the pipe has been powered
+	// up, program stride and base, then restore the exact previous enable state.
+	bool restoreI830PrimaryPlane = false;
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_83x)) {
+		uint32 planeControl = read32(INTEL_DISPLAY_A_CONTROL);
+		restoreI830PrimaryPlane
+			= (planeControl & DISPLAY_CONTROL_ENABLED) != 0;
+		if (restoreI830PrimaryPlane) {
+			write32(INTEL_DISPLAY_A_CONTROL,
+				planeControl & ~DISPLAY_CONTROL_ENABLED);
+			read32(INTEL_DISPLAY_A_CONTROL);
+		}
+	}
 
 	// Always set both pipes, just in case
 	// TODO rework this when we get multiple head support with different
@@ -734,6 +747,12 @@ intel_set_display_mode(display_mode* mode)
 	set_frame_buffer_base();
 		// triggers writing back double-buffered registers
 		// which is INTEL_DISPLAY_X_BYTES_PER_ROW only apparantly
+
+	if (restoreI830PrimaryPlane) {
+		write32(INTEL_DISPLAY_A_CONTROL,
+			read32(INTEL_DISPLAY_A_CONTROL) | DISPLAY_CONTROL_ENABLED);
+		read32(INTEL_DISPLAY_A_CONTROL);
+	}
 
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
 		status_t cursorStatus = intel_haswell_cursor_restore();

@@ -836,7 +836,21 @@ intel_map(intel_info &info)
 		return B_BAD_DATA;
 	}
 
-	info.gtt_entries = gttSize / sizeof(uint32);
+	size_t gttStorageEntries = gttSize / sizeof(uint32);
+	if (info.bridge.device_id == 0x3575) {
+		// The i830's 128 KiB backing allocation is larger than the active
+		// PTE range for a 64 MiB aperture. Only aperture pages are active.
+		if (info.aperture_size == 0
+			|| (info.aperture_size % B_PAGE_SIZE) != 0
+			|| info.aperture_size / B_PAGE_SIZE > gttStorageEntries) {
+			ERROR("i830 aperture size %lu exceeds GTT capacity %lu\\n",
+				info.aperture_size, gttStorageEntries * B_PAGE_SIZE);
+			return B_BAD_DATA;
+		}
+		info.gtt_entries = info.aperture_size / B_PAGE_SIZE;
+	} else {
+		info.gtt_entries = gttStorageEntries;
+	}
 	info.gtt_stolen_entries = stolenSize / B_PAGE_SIZE;
 	if (info.gtt_stolen_entries > info.gtt_entries) {
 		ERROR("stolen prefix has %lu pages but GTT has only %lu entries\\n",
@@ -905,6 +919,13 @@ intel_map(intel_info &info)
 	}
 	if (apertureMapper.InitCheck() < B_OK) {
 		ERROR("could not map graphics aperture!\n");
+		// The GTT mapper was detached earlier; release it explicitly when
+		// a later aperture mapping failure aborts initialization.
+		if (info.gtt_area >= B_OK) {
+			delete_area(info.gtt_area);
+			info.gtt_area = -1;
+			info.gtt_base = NULL;
+		}
 		return info.aperture_area;
 	}
 
@@ -934,8 +955,9 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 
 	sInfo.aperture_size = size;
 
-	if (intel_map(sInfo) < B_OK)
-		return B_ERROR;
+	status_t status = intel_map(sInfo);
+	if (status != B_OK)
+		return status;
 
 	uint16 gmchControl = get_pci_config(sInfo.bridge,
 		INTEL_GRAPHICS_MEMORY_CONTROL, 2) | MEMORY_CONTROL_ENABLED;

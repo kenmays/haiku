@@ -457,6 +457,26 @@ intel_set_display_mode(display_mode* mode)
 	// TODO: This may not be neccesary
 	set_display_power_mode(B_DPMS_OFF);
 
+	if (sharedInfo.device_type.Generation() <= 4) {
+		// Firmware may leave either primary plane enabled, cross-routed, or
+		// scanning a tiled surface. Quiesce both planes before changing any
+		// legacy port/pipe state. Gen2/3 plane updates latch on BASE; Gen4
+		// updates latch on SURFACE.
+		write32(INTEL_VGA_DISPLAY_CONTROL, VGA_DISPLAY_DISABLED);
+		read32(INTEL_VGA_DISPLAY_CONTROL);
+		write32(INTEL_DISPLAY_A_CONTROL,
+			read32(INTEL_DISPLAY_A_CONTROL) & ~DISPLAY_CONTROL_ENABLED);
+		write32(INTEL_DISPLAY_B_CONTROL,
+			read32(INTEL_DISPLAY_B_CONTROL) & ~DISPLAY_CONTROL_ENABLED);
+		uint32 latchA = sharedInfo.device_type.Generation() == 4
+			? INTEL_DISPLAY_A_SURFACE : INTEL_DISPLAY_A_BASE;
+		uint32 latchB = sharedInfo.device_type.Generation() == 4
+			? INTEL_DISPLAY_B_SURFACE : INTEL_DISPLAY_B_BASE;
+		write32(latchA, read32(latchA));
+		write32(latchB, read32(latchB));
+		read32(latchB);
+	}
+
 	// Allocate and validate the replacement before releasing the current
 	// framebuffer. This preserves the old allocation if allocation or
 	// aperture validation fails.
@@ -709,49 +729,37 @@ intel_set_display_mode(display_mode* mode)
 	// We set the same color mode across all pipes
 	program_pipe_color_modes(colorMode);
 
-	// TODO: This may not be neccesary (see DPMS OFF at top)
-	set_display_power_mode(sharedInfo.dpms_mode);
+	const bool legacyPlaneSequencing
+		= sharedInfo.device_type.Generation() <= 4;
 
-	// Changing bytes per row seems to be ignored if the plane/pipe is turned
-	// off. The i830 primary plane is the exception for the framebuffer
-	// replacement sequence: quiesce its fetch after the pipe has been powered
-	// up, program stride and base, then restore the exact previous enable state.
-	bool restoreI830PrimaryPlane = false;
-	if (sharedInfo.device_type.InGroup(INTEL_GROUP_83x)) {
-		uint32 planeControl = read32(INTEL_DISPLAY_A_CONTROL);
-		restoreI830PrimaryPlane
-			= (planeControl & DISPLAY_CONTROL_ENABLED) != 0;
-		if (restoreI830PrimaryPlane) {
-			write32(INTEL_DISPLAY_A_CONTROL,
-				planeControl & ~DISPLAY_CONTROL_ENABLED);
-			read32(INTEL_DISPLAY_A_CONTROL);
-		}
-	}
-
-	// Always set both pipes, just in case
-	// TODO rework this when we get multiple head support with different
-	// resolutions
-	if (sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)) {
-		write32(INTEL_DISPLAY_A_BYTES_PER_ROW, bytesPerRow >> 6);
-		write32(INTEL_DISPLAY_B_BYTES_PER_ROW, bytesPerRow >> 6);
-	} else {
+	if (legacyPlaneSequencing) {
+		// On Gen2-Gen4 the plane must be programmed while disabled. Set
+		// stride and framebuffer base before DPMS re-enables any plane;
+		// otherwise firmware stride/base state can be latched for scanout.
+		sharedInfo.current_mode = target;
+		sharedInfo.bytes_per_row = bytesPerRow;
+		sharedInfo.bits_per_pixel = bitsPerPixel;
 		write32(INTEL_DISPLAY_A_BYTES_PER_ROW, bytesPerRow);
 		write32(INTEL_DISPLAY_B_BYTES_PER_ROW, bytesPerRow);
-	}
+		set_frame_buffer_base();
+		read32(INTEL_DISPLAY_B_BASE);
+		set_display_power_mode(sharedInfo.dpms_mode);
+	} else {
+		// Newer display engines use their normal modeset/DPMS sequencing.
+		set_display_power_mode(sharedInfo.dpms_mode);
 
-	// update shared info
-	sharedInfo.current_mode = target;
-	sharedInfo.bytes_per_row = bytesPerRow;
-	sharedInfo.bits_per_pixel = bitsPerPixel;
+		if (sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)) {
+			write32(INTEL_DISPLAY_A_BYTES_PER_ROW, bytesPerRow >> 6);
+			write32(INTEL_DISPLAY_B_BYTES_PER_ROW, bytesPerRow >> 6);
+		} else {
+			write32(INTEL_DISPLAY_A_BYTES_PER_ROW, bytesPerRow);
+			write32(INTEL_DISPLAY_B_BYTES_PER_ROW, bytesPerRow);
+		}
 
-	set_frame_buffer_base();
-		// triggers writing back double-buffered registers
-		// which is INTEL_DISPLAY_X_BYTES_PER_ROW only apparantly
-
-	if (restoreI830PrimaryPlane) {
-		write32(INTEL_DISPLAY_A_CONTROL,
-			read32(INTEL_DISPLAY_A_CONTROL) | DISPLAY_CONTROL_ENABLED);
-		read32(INTEL_DISPLAY_A_CONTROL);
+		sharedInfo.current_mode = target;
+		sharedInfo.bytes_per_row = bytesPerRow;
+		sharedInfo.bits_per_pixel = bitsPerPixel;
+		set_frame_buffer_base();
 	}
 
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {

@@ -46,7 +46,7 @@ main()
 	const uint32 width = 640;
 	const uint32 height = 32;
 
-	static uint8 pixels8[64 * height + 0x00100000];
+	static uint8 pixels8[640 * height + 0x00100000];
 	memset(pixels8, 0, sizeof(pixels8));
 	haswell_blt_surface surface8 = make_i830_surface(8, width, height,
 		640, apertureOffset);

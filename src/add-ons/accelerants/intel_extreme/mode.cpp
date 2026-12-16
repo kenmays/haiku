@@ -171,6 +171,18 @@ set_frame_buffer_base()
 	// multiple framebuffers, they should get different addresses here.
 	set_frame_buffer_registers(0);
 	set_frame_buffer_registers(INTEL_DISPLAY_OFFSET);
+
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_83x)) {
+		// The i830 primary plane was left disabled while its color-control
+		// fields were updated. Its new base and stride are now installed, so
+		// it is safe to make the plane fetch the replacement framebuffer.
+		addr_t controlRegister = INTEL_DISPLAY_A_CONTROL;
+		uint32 control = read32(controlRegister);
+		if ((control & DISPLAY_CONTROL_ENABLED) == 0) {
+			write32(controlRegister, control | DISPLAY_CONTROL_ENABLED);
+			read32(controlRegister);
+		}
+	}
 }
 
 

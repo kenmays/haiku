@@ -1489,6 +1489,10 @@ struct intel_brightness_legacy {
 #define DISPLAY_CONTROL_RGB64_SKY		(0x06UL << 24)
 #define DISPLAY_CONTROL_TILE_MODE_MASK	(7UL << 10)
 
+// Gen2-Gen4 primary planes can be routed to either display pipe.
+#define DISPLAY_CONTROL_PIPE_SELECT_MASK	(3UL << 24)
+#define DISPLAY_CONTROL_PIPE_B			(1UL << 24)
+
 // INTEL_DISPLAY_A_PIPE_CONTROL ILK+
 #define INTEL_PIPE_DITHER_TYPE_MASK		(0x0000000c)
 #define INTEL_PIPE_DITHER_TYPE_SP		(0 << 2)

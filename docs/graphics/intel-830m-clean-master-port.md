@@ -92,3 +92,107 @@ These changes have been committed to the clean branch, but no Haiku build,
 unit test, emulator run, or physical 830M/845G hardware test has been
 performed in this environment. Do not treat PCI-ID recognition or successful
 source commits as proof of working hardware support.
+
+
+## i830M reference document register
+
+The following is the current public reference set located for this work. The
+revision number and publication date below identify the document revision,
+not the date of the web mirror or crawler.
+
+### Intel primary sources
+
+1. **Intel 830 Chipset Family: 82830 Graphics and Memory Controller Hub
+   (GMCH-M) Datasheet**, January 2002, Order Number **298338-003**.
+   Public copy:
+   https://e-nexty.dxp.nexty-ele.com/en/product_files/download?lc_code=ja&maker_code=INT&product_file_id=705503&product_id=2425659&product_part_number=82830MP
+   This is the principal 830M/830MG source. Relevant sections include:
+   - 2.6–2.7: integrated graphics and display interfaces.
+   - 4.5.3: 830M/830MG integrated graphics PCI configuration registers
+     (Device #2, including GMADR/MMADR).
+   - 5.4.4: 2D engine and BLT capability overview.
+   - 5.4.5: planes, engines, and dual-display pipe assignment.
+   - 5.4.6: dual hardware cursors, cursor formats, and hotspot behavior.
+   - 5.5.1–5.5.3: analog output, DDC, DVO, and simultaneous display.
+   - 5.7.9: internal graphics power states.
+   Important limitation: this datasheet does not expose a full register-level
+   graphics PRM for PGTBL_CTL/GTT alias programming. Searching its text for
+   PGTBL_CTL yields no match.
+
+2. **Intel 830 Chipset Family Platform Design Guide**, October 2001,
+   Order Number **298339-002**.
+   Public copy:
+   https://datasheet.datasheetarchive.com/originals/distributors/Datasheets-14/DSA-278715.pdf
+   This is a board/platform design guide, not a graphics programming manual.
+   Use it for platform topology, signal routing, memory, AGP, display-port
+   electrical/design constraints, and power design. It does not replace the
+   GMCH-M datasheet for functional register semantics.
+
+3. **Intel 830M Chipset Family datasheet revisions 298338-001, -002, and
+   -003** are indexed in public archives. Revision -003 (January 2002) is
+   the latest located revision and explicitly differentiates 830MP, 830M,
+   and 830MG SKUs. Use -003 as the baseline; earlier revisions are useful
+   only to understand historical changes, not as the current authority.
+
+### Adjacent-family Intel reference (corroboration only)
+
+4. **Intel 810 Chipset Family Programmer's Reference Manual**, November 1999,
+   Revision 1.0, Order Number **298026-001**.
+   Public copy:
+   https://downloads.bl4ckb0x.de/download.intel.com/design/chipsets/manuals/29802601.pdf
+   This is the only directly located Intel graphics PRM with detailed
+   register-level descriptions of the legacy GTT update alias and PGTBL_CTL.
+   Its text says GTT entries are updated through the MMIO alias at
+   0x10000–0x1ffff, with write-only dword/qword access, and that a 64 MiB
+   aperture uses 16K active 4 KiB PTEs (64 KiB table). It is **i810**, not
+   i830M. Treat these details as hypotheses/corroboration for i830M until
+   verified against i830M-specific documentation or silicon behavior; do
+   not silently promote them to i830M normative requirements.
+
+5. **Intel 82845G/82845GL/82845GV GMCH Datasheet**, October 2002,
+   Order Number **290746-002**.
+   Public copy:
+   https://bitsavers.org/components/intel/_dataSheets/290746-002_845G_845GL_845GV_Chipset_200210.pdf
+   This is an adjacent later chipset, not an 830M manual. It is useful for
+   comparing GMCH/IGD configuration, DRAM/stolen-memory controls, AGP
+   aperture translation (ATTBASE), and the evolution of display and graphics
+   interfaces. Do not conflate its AGP ATTBASE with the internal graphics
+   PGTBL_CTL/GTT mechanism.
+
+### Official software and historical implementation references
+
+6. **Intel 830M Chipset Family Graphics Driver for Windows XP**, version
+   14.7, dated 2004-08-31, listed on Intel's support page:
+   https://www.intel.com/content/www/us/en/support/products/81531/graphics/legacy-graphics/graphics-drivers-for-intel-82830m-graphics-and-memory-controller-hub-gmch.html
+   This is an official historical binary driver package, not a public
+   programming specification. It may be useful as a behavior/compatibility
+   reference where a legally available package can be inspected.
+
+7. **Linux intelfb documentation**:
+   https://docs.kernel.org/fb/intelfb.html
+   This describes the historical Linux framebuffer driver's supported
+   chipset family and runtime options. It is implementation documentation,
+   not an Intel authority.
+
+8. **Linux i810 register definitions**:
+   https://codebrowser.dev/linux/linux/drivers/video/fbdev/i810/i810_regs.h.html
+   These definitions identify the source PRM as Intel 810 PRM 298026-001.
+   Use only as an implementation cross-check.
+
+9. **Freedesktop Intel chipset reference notes**:
+   https://dri.freedesktop.org/wiki/Intel/
+   Useful for high-level pipe/output capability comparison across i8xx
+   generations. It is secondary documentation and must not override Intel.
+
+### Unresolved document gap
+
+No publicly accessible, i830M-specific graphics Programmer's Reference
+Manual (with complete MMIO register descriptions, PGTBL_CTL semantics,
+GTT PTE format/update behavior, display-plane registers, cursor register
+latching, and modeset sequencing) was located in this search. Intel's
+datasheet itself points to the *Intel 830M PC10 Product Requirements* for
+some dual-display constraints and says to contact an Intel representative.
+That document should be requested if obtainable. Until an i830M-specific
+register authority is found, i810 PRM register details remain explicitly
+adjacent-family evidence, and potentially unsafe register programming stays
+disabled.

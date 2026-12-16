@@ -1621,7 +1621,11 @@ DigitalPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 	}
 
 	pll_divisors divisors;
-	compute_pll_divisors(&target->timing, &divisors, false);
+	if (!compute_pll_divisors(&target->timing, &divisors, false)) {
+		ERROR("%s: no valid PLL configuration for requested pixel clock\n",
+			__func__);
+		return B_BAD_VALUE;
+	}
 
 	uint32 extraPLLFlags = 0;
 	if (gInfo->shared_info->device_type.Generation() >= 3)

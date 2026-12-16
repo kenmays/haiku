@@ -279,14 +279,28 @@ setup_ring_buffer(ring_buffer &ringBuffer, const char* name)
 //	#pragma mark - engine management
 
 
+// Report the engine based on chipset capability, not on whether a
+// framebuffer has already been allocated. The accelerant engine count can be
+// queried before the first modeset; acquire_engine() performs the stricter
+// active-surface validation before granting access.
+static bool
+cpu_raster_generation_is_supported()
+{
+	const DeviceType& type = gInfo->shared_info->device_type;
+	return type.Generation() >= 6
+		|| (type.Generation() == 2 && type.InGroup(INTEL_GROUP_83x));
+}
+
+
 /*! Return number of available synchronous software 2D engines */
 uint32
 intel_accelerant_engine_count(void)
 {
 	CALLED();
 
-	// Every generation uses the same synchronous CPU raster fallback.
-	return cpu_framebuffer_is_valid() ? 1 : 0;
+	// CPU-only raster is available on validated Gen6+ paths and the
+	// experimental 830/845 Gen2 path. A live framebuffer is checked later.
+	return cpu_raster_generation_is_supported() ? 1 : 0;
 }
 
 
@@ -432,9 +446,7 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	// addressing programmed by mode.cpp. No GPU BLT/BCS command is used.
 	// Do not infer a tiled-surface FENCE register from the AGP FENCE command:
 	// the 830/845 datasheets describe that as AGP request-queue ordering.
-	const bool gen2_83x_cpu_test = info.device_type.Generation() == 2
-		&& info.device_type.InGroup(INTEL_GROUP_83x);
-	if (info.device_type.Generation() < 6 && !gen2_83x_cpu_test)
+	if (!cpu_raster_generation_is_supported())
 		return false;
 
 	uint32 bitsPerPixel = info.bits_per_pixel;
@@ -471,6 +483,11 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 static void
 cpu_blit(const blit_params& params)
 {
+	// The GART aperture is mapped write-combining when supported. A blit
+	// reads its source while writing its destination, so drain earlier WC
+	// stores before issuing those loads (including fill-then-blit batches).
+	asm volatile("mfence" ::: "memory");
+
 	uint8* frameBuffer;
 	uint32 bytesPerPixel;
 	if (!cpu_framebuffer_is_valid(&frameBuffer, &bytesPerPixel))
@@ -516,7 +533,7 @@ void
 intel_screen_to_screen_blit(engine_token* token, blit_params* params,
 	uint32 count)
 {
-	if (params == NULL || count == 0)
+	if (token != &sEngineToken || params == NULL || count == 0)
 		return;
 
 	for (uint32 i = 0; i < count; i++)
@@ -528,7 +545,7 @@ void
 intel_fill_rectangle(engine_token* token, uint32 color,
 	fill_rect_params* params, uint32 count)
 {
-	if (params == NULL || count == 0)
+	if (token != &sEngineToken || params == NULL || count == 0)
 		return;
 
 	for (uint32 i = 0; i < count; i++)
@@ -540,7 +557,7 @@ void
 intel_invert_rectangle(engine_token* token, fill_rect_params* params,
 	uint32 count)
 {
-	if (params == NULL || count == 0)
+	if (token != &sEngineToken || params == NULL || count == 0)
 		return;
 
 	for (uint32 i = 0; i < count; i++)
@@ -558,7 +575,7 @@ intel_fill_span(engine_token* token, uint32 color, uint16* _params,
 		uint16	right;
 	} *params = (struct span_params*)_params;
 
-	if (params == NULL || count == 0)
+	if (token != &sEngineToken || params == NULL || count == 0)
 		return;
 
 	for (uint32 i = 0; i < count; i++)

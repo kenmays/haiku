@@ -394,6 +394,11 @@ out-of-aperture framebuffer surfaces.
   therefore does not reconnect the old app_server drawing hooks. The driver
   accelerant hooks are kept as a separate low-level/test interface.
   Review: https://review.haiku-os.org/c/haiku/+/8616
+- Gerrit change 5752, "intel_extreme: hdmi max data rate in VBT could be used
+  to limit refresh rates" (2022-10-20), is relevant to Gen2-Gen6 display-mode
+  testing rather than CPU raster. It uses VBT link limits to constrain mode
+  refresh rates when the HDMI bandwidth is lower than the monitor range.
+  Review: https://review.haiku-os.org/c/haiku/+/5752
 - The 2020 intel_extreme tester call described the supported/stability baseline
   as i845 through Sandy Bridge and requested real-device boot/native-mode and
   GLTeapot/vsync testing. This is useful historical validation context, but

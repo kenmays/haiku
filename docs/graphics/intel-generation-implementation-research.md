@@ -346,3 +346,66 @@ Primary reference:
 Implementation status: research only. No 865G cursor or GTT runtime path
 was added. All non-Haswell cursor operations remain disabled; CPU-only 2D
 rendering policy remains unchanged.
+
+
+## 845G/845GL/845GV cursor and display audit
+
+The Intel 82845G/82845GL/82845GV GMCH Datasheet, Order Number
+290746-002 (October 2002), provides direct functional evidence in sections
+4.4.2.3-4.4.3 (printed pages 128-130):
+
+- The cursor plane is normally 64 x 64, with a fixed top Z-order; legacy
+  display modes may invert the pixels beneath the cursor.
+- The GMCH display consists of a single pipe. Do not infer two independent
+  cursor pipes from the presence of other display ports.
+- The overlay plane is a separate video/graphics composition feature.
+- The product feature list identifies hardware color-cursor support and
+  32-bit alpha-blended and programmable 3-color transparent cursor modes.
+
+The datasheet's functional chapter does not provide the complete cursor MMIO
+register programming sequence, address alignment, pitch/stride encoding,
+cursor-buffer address-space requirements, position encoding, or safe update
+and retirement sequence. Its Device 2 PCI configuration map documents GMADR
+and MMADR, but that alone is not enough to authorize cursor programming.
+Do not use a later-generation CURACNTR/CURABASE sequence as a substitute for
+the matching 845G display-register reference.
+
+### I845/I865 metadata discrepancy
+
+The active branch's `intel_cursor_capabilities.h` currently groups I845 and
+I865 into one `INTEL_CURSOR_PLATFORM_I845_I865` capability entry. Its
+dimension validator accepts any nonzero width up to 512 pixels and any
+height up to 1023 pixels. The same header's I845 size encoder accepts widths
+up to 512 without enforcing the documented/known platform distinction.
+
+A review of Linux i915's legacy cursor implementation shows a materially
+different platform split: for 845G and 865G it requires cursor width to be a
+multiple of 64 pixels; the maximum width is 64 on 845G and 512 on 865G; and
+height is limited by the 10-bit size field (up to 1023). The implementation
+also computes the ARGB stride as `roundup_pow_of_two(width) * 4`, selecting
+256, 512, 1024, or 2048 bytes, and disables the cursor before changing
+base/size/stride. This is useful corroboration, not Intel normative authority.
+
+Therefore the shared I845/I865 metadata validator is too permissive to be
+used as an implementation gate. It must be split into chipset-specific
+capabilities (at minimum distinct I845 and I865 width limits), and the
+stride, physical-address, register-update and cursor-retirement rules must
+be verified against Intel register documentation before any runtime path is
+enabled. No runtime cursor code was changed in this audit.
+
+Primary source:
+- Intel 82845G/82845GL/82845GV GMCH Datasheet, Order Number 290746-002,
+  October 2002, sections 4.4.2.3-4.4.3, printed pages 128-130:
+  https://bitsavers.org/components/intel/_dataSheets/290746-002_845G_845GL_845GV_Chipset_200210.pdf
+
+Corroborating implementation reference:
+- Linux i915 legacy cursor programming and validation:
+  https://cos.googlesource.com/third_party/kernel/+/f6740c1899d2ee2c4c9ec5301d4b712d4e706a79/drivers/gpu/drm/i915/intel_display.c
+  (see `i845_update_cursor()`, `cursor_size_ok()`, and
+  `intel_crtc_update_cursor()`).
+
+Implementation status: Intel confirms the 845G cursor plane and single-pipe
+architecture. Register-level runtime programming remains unverified and
+disabled. The shared I845/I865 capability metadata is flagged as
+over-permissive; no source correction is claimed in this research-only
+commit.

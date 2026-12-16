@@ -699,9 +699,11 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 		// SandyBridge, IronLake, IvyBridge, Haswell
 		physicalAddress |= (physicalAddress >> 28) & 0x0ff0;
 		physicalAddress |= 0x02; // cache control, l3 cacheable
-	} else if (info.type->Generation() >= 4) {
-		// Intel 9xx minus 91x, 94x, G33
-		// possible high bits are stored in the lower end
+	} else if (info.type->Generation() >= 4
+		|| info.type->IsModel(INTEL_MODEL_G33)
+		|| info.type->InGroup(INTEL_GROUP_PIN)) {
+		// i965 and later, plus G33/Pineview: 36-bit PTE addresses store
+		// the high physical-address bits in the low address field.
 		physicalAddress |= (physicalAddress >> 28) & 0x00f0;
 		// TODO: cache control?
 	}

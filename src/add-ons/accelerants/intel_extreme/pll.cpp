@@ -268,7 +268,7 @@ compute_pll_p(pll_divisors* divisors)
 }
 
 
-static void
+static bool
 compute_dpll_g4x(display_timing* current, pll_divisors* divisors, bool isLVDS)
 {
 	float requestedPixelClock = current->pixel_clock / 1000.0f;
@@ -326,6 +326,7 @@ compute_dpll_g4x(display_timing* current, pll_divisors* divisors, bool isLVDS)
 
 	float best = requestedPixelClock;
 	pll_divisors bestDivisors;
+	memset(&bestDivisors, 0, sizeof(bestDivisors));
 
 	for (divisors->n = limits.min.n; divisors->n <= limits.max.n;
 			divisors->n++) {
@@ -355,14 +356,18 @@ compute_dpll_g4x(display_timing* current, pll_divisors* divisors, bool isLVDS)
 			}
 		}
 	}
+	if (best == requestedPixelClock)
+		return false;
+
 	*divisors = bestDivisors;
 	TRACE("%s: best MHz: %g (error: %g)\n", __func__,
 		(referenceClock * divisors->m) / (divisors->n * divisors->p),
 		best);
+	return true;
 }
 
 
-static void
+static bool
 compute_dpll_9xx(display_timing* current, pll_divisors* divisors, bool isLVDS)
 {
 	float requestedPixelClock = current->pixel_clock / 1000.0f;
@@ -434,36 +439,38 @@ compute_dpll_9xx(display_timing* current, pll_divisors* divisors, bool isLVDS)
 		}
 	}
 
-	*divisors = bestDivisors;
-
 	if (best == requestedPixelClock)
-		debugger("No valid PLL configuration found");
-	else {
-		TRACE("%s: best MHz: %g (error: %g)\n", __func__,
-			(referenceClock * divisors->m) / (divisors->n * divisors->p),
-			best);
-	}
+		return false;
+
+	*divisors = bestDivisors;
+	TRACE("%s: best MHz: %g (error: %g)\n", __func__,
+		(referenceClock * divisors->m) / (divisors->n * divisors->p),
+		best);
+	return true;
 }
 
 
-void
+bool
 compute_pll_divisors(display_timing* current, pll_divisors* divisors, bool isLVDS)
 {
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x)
 		|| (gInfo->shared_info->pch_info != INTEL_PCH_NONE)) {
-		compute_dpll_g4x(current, divisors, isLVDS);
+		return compute_dpll_g4x(current, divisors, isLVDS);
 	} else if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV)) {
 		ERROR("%s: TODO: CherryView\n", __func__);
+		return false;
 	} else if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)) {
 		ERROR("%s: TODO: VallyView\n", __func__);
+		return false;
 	} else
-		compute_dpll_9xx(current, divisors, isLVDS);
+		return compute_dpll_9xx(current, divisors, isLVDS);
 
 	TRACE("%s: found: p = %" B_PRId32 " (p1 = %" B_PRId32 ", "
 		"p2 = %" B_PRId32 "), n = %" B_PRId32 ", m = %" B_PRId32 " "
 		"(m1 = %" B_PRId32 ", m2 = %" B_PRId32 ")\n", __func__,
 		divisors->p, divisors->p1, divisors->p2, divisors->n,
 		divisors->m, divisors->m1, divisors->m2);
+	return true;
 }
 
 

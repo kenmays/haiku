@@ -106,10 +106,15 @@ CheckVisitor::WriteBackCheckBitmap()
 		}
 	}
 
-	Control().stats.freed = GetVolume()->UsedBlocks() - usedBlocks
-		+ Control().stats.missing;
-	if (Control().stats.freed < 0)
-		Control().stats.freed = 0;
+	uint64 usedBlocksOnVolume = GetVolume()->UsedBlocks();
+	if (usedBlocks <= usedBlocksOnVolume) {
+		Control().stats.freed = usedBlocksOnVolume - usedBlocks
+			+ Control().stats.missing;
+	} else {
+		uint64 excess = usedBlocks - usedBlocksOnVolume;
+		Control().stats.freed = Control().stats.missing > excess
+			? Control().stats.missing - excess : 0;
+	}
 
 	// Should we fix errors? Were there any errors we can fix?
 	if ((Control().flags & BFS_FIX_BITMAP_ERRORS) != 0
@@ -155,7 +160,12 @@ CheckVisitor::WriteBackCheckBitmap()
 				FATAL(("error writing bitmap: %s\n", strerror(status)));
 				return status;
 			}
-			transaction.Done();
+			status = transaction.Done();
+			if (status != B_OK) {
+				FATAL(("error committing bitmap transaction: %s\n",
+					strerror(status)));
+				return status;
+			}
 		}
 	}
 
@@ -416,8 +426,9 @@ CheckVisitor::_RemoveInvalidNode(Inode* parent, BPlusTree* tree,
 	}
 
 	if (status == B_OK) {
-		entry_cache_remove(GetVolume()->ID(), parent->ID(), name);
-		transaction.Done();
+		status = transaction.Done();
+		if (status == B_OK)
+			entry_cache_remove(GetVolume()->ID(), parent->ID(), name);
 	}
 
 	return status;
@@ -440,8 +451,11 @@ bool
 CheckVisitor::_CheckBitmapIsUsedAt(off_t block) const
 {
 	size_t size = _BitmapSize();
-	uint32 index = block / 32;	// 32bit resolution
-	if (index > size / 4)
+	if (block < 0)
+		return false;
+
+	size_t index = block / 32;	// 32bit resolution
+	if (index >= size / sizeof(uint32))
 		return false;
 
 	return BFS_ENDIAN_TO_HOST_INT32(fCheckBitmap[index])
@@ -453,8 +467,11 @@ void
 CheckVisitor::_SetCheckBitmapAt(off_t block)
 {
 	size_t size = _BitmapSize();
-	uint32 index = block / 32;	// 32bit resolution
-	if (index > size / 4)
+	if (block < 0)
+		return;
+
+	size_t index = block / 32;	// 32bit resolution
+	if (index >= size / sizeof(uint32))
 		return;
 
 	fCheckBitmap[index] |= HOST_ENDIAN_TO_BFS_INT32(1UL << (block & 0x1f));

@@ -817,8 +817,49 @@ intel_map(intel_info &info)
 		}
 	} else if (info.type->InGroup(INTEL_GROUP_91x)) {
 		info.gtt_physical_base = get_pci_config(info.display, i915_GTT_BASE, 4);
+	} else if (info.type->Generation() == 3) {
+		// 945, G33 and Pineview expose the GTT through the dedicated
+		// PCI GTT BAR (BAR 3), like the earlier 915 family. It is not
+		// located at MMIO + 2 MiB; that address can belong to an unrelated
+		// PCI device behind the bridge.
+		const uint32 gttBar = 3;
+		info.gtt_physical_base
+			= info.display.u.h0.base_registers[gttBar];
+		if ((info.display.u.h0.base_register_flags[gttBar]
+				& PCI_address_type) == PCI_address_type_64) {
+			info.gtt_physical_base |= (uint64)
+				info.display.u.h0.base_registers[gttBar + 1] << 32;
+		}
+		uint64 gttBarSize
+			= info.display.u.h0.base_register_sizes[gttBar];
+		if ((info.display.u.h0.base_register_flags[gttBar]
+				& PCI_address_type) == PCI_address_type_64) {
+			gttBarSize |= (uint64)
+				info.display.u.h0.base_register_sizes[gttBar + 1] << 32;
+		}
+		if (info.gtt_physical_base == 0 || gttBarSize < gttSize) {
+			ERROR("invalid Gen3 GTT BAR: base 0x%" B_PRIxPHYSADDR
+				", size %llu, required %lu\\n",
+				info.gtt_physical_base, (unsigned long long)gttBarSize,
+				gttSize);
+			return B_BAD_DATA;
+		}
+	} else if (info.type->IsModel(INTEL_MODEL_965)) {
+		// i965's GTT aperture follows the 512 KiB register block inside
+		// the 1 MiB MMIO BAR. G4x and later use the distinct +2 MiB layout.
+		const size_t gttOffset = 512 << 10;
+		if (barSize < gttOffset || gttSize > barSize - gttOffset) {
+			ERROR("i965 MMIO BAR too small for GTT window\\n");
+			return B_BAD_DATA;
+		}
+		info.gtt_physical_base = addr + gttOffset;
 	} else {
-		// 945+?
+		// G4x and Ironlake use the GTT window at MMIO + 2 MiB.
+		if (barSize < (2UL << 20)
+			|| gttSize > barSize - (2UL << 20)) {
+			ERROR("MMIO BAR too small for GTT window\\n");
+			return B_BAD_DATA;
+		}
 		info.gtt_physical_base = addr + (2UL << 20);
 	}
 

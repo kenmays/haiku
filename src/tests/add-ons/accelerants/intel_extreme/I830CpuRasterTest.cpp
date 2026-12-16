@@ -53,7 +53,7 @@ main()
 	CHECK("i830 8-bit linear surface is valid",
 		haswell_cpu_surface_is_valid(surface8));
 	CHECK("i830 8-bit fill",
-		haswell_cpu_fill_rect(surface8, pixels8, 1, 4, 2, 19, 7,
+		haswell_cpu_fill_rect(surface8, pixels8 + apertureOffset, 1, 4, 2, 19, 7,
 			0xa6, false));
 	CHECK("i830 8-bit fill respects aperture offset",
 		pixels8[apertureOffset + 2 * 640 + 4] == 0xa6);
@@ -78,7 +78,7 @@ main()
 	CHECK("i830 16-bit linear surface is valid",
 		haswell_cpu_surface_is_valid(surface16));
 	CHECK("i830 16-bit fill",
-		haswell_cpu_fill_rect(surface16, (uint8*)pixels16, 2,
+		haswell_cpu_fill_rect(surface16, (uint8*)pixels16 + apertureOffset, 2,
 			2, 1, 17, 5, 0x5aa5, false));
 	CHECK("i830 16-bit fill writes complete pixels",
 		pixels16[apertureOffset / 2 + 640 + 2] == 0x5aa5);
@@ -90,7 +90,7 @@ main()
 	CHECK("i830 32-bit linear surface is valid",
 		haswell_cpu_surface_is_valid(surface32));
 	CHECK("i830 32-bit fill",
-		haswell_cpu_fill_rect(surface32, (uint8*)pixels32, 4,
+		haswell_cpu_fill_rect(surface32, (uint8*)pixels32 + apertureOffset, 4,
 			0, 0, 3, 1, 0x12345678, false));
 	CHECK("i830 32-bit fill writes complete pixels",
 		pixels32[apertureOffset / 4] == 0x12345678
@@ -101,7 +101,7 @@ main()
 	for (uint32 i = 0; i < 32; i++)
 		pixels8[apertureOffset + i] = (uint8)i;
 	CHECK("i830 rightward overlapping screen blit",
-		haswell_cpu_blit_rect(surface8, pixels8, 1,
+		haswell_cpu_blit_rect(surface8, pixels8 + apertureOffset, 1,
 			0, 0, 2, 0, 15, 0));
 	CHECK("i830 overlapping blit has memmove semantics",
 		pixels8[apertureOffset] == 0

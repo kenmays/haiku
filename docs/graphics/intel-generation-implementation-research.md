@@ -780,3 +780,91 @@ documentation.
 
 Validation status: research/documentation-only update. No driver behavior,
 build, unit test, emulator, or physical 830M validation was performed.
+
+
+## 830M: Intel 82830M datasheet cross-check and implementation update
+
+Primary document inspected: **Intel 830 Chipset Family: 82830 Graphics and
+Memory Controller Hub (GMCH-M) Datasheet**, January 2002, Order Number
+298338-003. This is an Intel-authored chipset datasheet (available copy:
+https://e-nexty.dxp.nexty-ele.com/en/product_files/download?lc_code=ja&maker_code=INT&product_file_id=705503&product_id=2425659&product_part_number=82830MP).
+
+Relevant normative details:
+
+- Device 0 GCC1 is at PCI configuration offset 0x52. Bits 6:4 (GMS) select
+  512 KiB, 1 MiB, or 8 MiB of pre-allocated main memory for the internal
+  graphics device. Other encodings are reserved in this revision.
+- The datasheet explicitly says TSEG is pre-allocated first and graphics
+  memory after it. Its 64 MiB example with 512 KiB TSEG and 1 MiB graphics
+  memory places TSEG at 0x03f80000-0x03ffffff and graphics memory at
+  0x03e80000-0x03f7ffff.
+- Device 0 ESMRAMC is at PCI configuration offset 0x91. Bit 0 enables TSEG;
+  bit 1 selects 512 KiB versus 1 MiB.
+- DRB0-DRB3 are at offsets 0x60-0x63. They describe cumulative SDRAM row
+  boundaries in 32 MiB units. DRB3 is the final populated row boundary for
+  this platform's four-row memory configuration; Intel specifies a 1 GiB
+  maximum SDRAM size.
+- Device 2 (IGD) exposes GMADR at config offset 0x10 (64 or 128 MiB aperture)
+  and MMADR at offset 0x14 (512 KiB register window). The datasheet does not
+  list a separate Device 2 GTT BAR.
+- Device 0 ATTBASE at offset 0xb8 is the AGP Graphics Aperture Translation
+  Table in main DRAM. Intel explicitly says ATTBASE is read-only when the
+  830M/830MG internal graphics device is used. It is not the IGD's PGTBL_CTL
+  and must not be substituted for the internal GTT backing address.
+- The datasheet describes TSEG as top-of-physical-memory and says non-SMM
+  accesses to enabled TSEG are invalid/forwarded to the hub interface. Never
+  expose TSEG pages as general RAM or graphics pages.
+- The datasheet says local graphics memory is no longer supported in this
+  revision. Treat legacy GMS local-memory encoding as unsupported for this
+  internal-graphics configuration.
+
+The 830M stolen-base calculation is therefore grounded as:
+`DRB3 * 32 MiB - (TSEG enabled ? TSEG size : 0) - GMS graphics size`.
+The Linux early-quirks implementation independently uses this same
+830M-specific rule. This is a placement calculation, not permission to map
+the reserved range as ordinary RAM.
+
+### GTT implementation change
+
+The Haiku i830 path now:
+- fixes the GTT allocation at 128 KiB even with the 64 MiB aperture;
+- rejects a zero PGTBL_CTL backing address rather than writing the MMIO alias
+  address back into PGTBL_CTL;
+- uses the i830 MMIO PTE-update alias beginning at `MMIO + 0x10000`,
+  bounded to the 128 KiB alias window, instead of CPU-writing the physical
+  GTT backing table;
+- avoids reading back the i830 PTE alias, consistent with the early i830
+  AGP implementation's warning that software cannot read GTT entries;
+- validates i830 GTT page offsets and 32-bit, page-aligned physical addresses
+  before programming PTEs.
+
+The alias, PGETBL_CTL address mask, and PTE valid-bit behavior are still
+corroborated by early Linux i830 AGP code, not fully specified by this
+datasheet. The exact Freedesktop/X.Org 2.1.0 change titled
+"Disable non-working GTT decoding on i830, and fix map/unmap of GTT" remains
+to be inspected at patch level before deciding whether any further workaround
+is required. The release announcement alone does not identify the precise
+decode path being disabled.
+
+### Current completion boundary
+
+This change corrects the i830 GTT access model in the Haiku AGP GART path.
+It does **not** complete the i830 display driver. The following remain
+unverified or unimplemented:
+- the full IGD PGTBL_CTL and PTE definitions from an i830 graphics PRM;
+- exact cache/coherency rules for CPU framebuffer access and page reuse;
+- i830-specific primary-plane surface, pitch, tiling/linear, and scanout
+  programming validation;
+- full i830 modeset sequencing, including the Pipe A prerequisite for first
+  Pipe B activation and plane/pipe/PLL startup;
+- i830 hardware cursor runtime path and its physical-address/alignment rules;
+- display synchronization, backlight policy, suspend/resume, and reset
+  behavior;
+- compile, unit-test, emulator, and physical-hardware validation.
+
+No GPU BLT/BCS drawing is part of this implementation. CPU-only 2D remains
+the required architecture, but the Gen2 CPU framebuffer gate must remain
+closed until the outstanding memory and scanout requirements are proven.
+
+Validation status: source changes committed; no build or hardware test has
+been run in this environment.

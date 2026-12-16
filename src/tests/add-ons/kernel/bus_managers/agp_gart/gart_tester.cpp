@@ -176,13 +176,18 @@ allocate(aperture_id aperture, size_t size, size_t alignment, uint32 flags,
 static void
 test_reserved_prefix_unbind(aperture_id aperture)
 {
+	aperture_info info;
+	status_t status = sGART->get_aperture_info(aperture, &info);
+	if (status != B_OK)
+		debugger("GART aperture info unavailable");
+
 	addr_t crossingBase = 0;
 	addr_t followingBase = 0;
 	phys_addr_t physical = 0;
 
 	// The aperture reserves its first three pages. This four-page allocation
 	// therefore has a three-page reserved prefix and a one-page GTT tail.
-	status_t status = sGART->allocate_memory(aperture, 4 * B_PAGE_SIZE,
+	status = sGART->allocate_memory(aperture, 4 * B_PAGE_SIZE,
 		0, 0, &crossingBase, &physical);
 	if (status != B_OK)
 		debugger("GART crossing allocation failed");

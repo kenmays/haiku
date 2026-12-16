@@ -1,0 +1,117 @@
+# Intel graphics generation implementation research
+
+## Policy and evidence standard
+
+Intel PRMs, chipset datasheets, and platform design guides are normative. Linux i915 and historical drivers are corroborating implementation references, not hardware authorities.
+
+The rendering policy is CPU-only software 2D on every generation. Do not submit GPU render or BLT/BCS commands for 2D drawing. Display scanout, hardware cursor, overlay/sprite planes, vblank, and memory translation are separate capabilities. PCI-ID recognition is not generation support.
+
+## Research findings
+
+### 855GM/855GME
+
+Intel's official 855GM/855GME GMCH datasheet identifies the integrated graphics controller as Device 2, distinct from the host bridge/DRAM controller Device 0. The Intel 855GM platform design guide lists a 350 MHz integrated 24-bit RAMDAC and hardware color-cursor support.
+
+This confirms a hardware color-cursor capability on the analog display path for the documented 855GM platform. It does not prove Haiku cursor programming, digital-output cursor behavior, or identical behavior on 865. The matching IGD display register reference is still needed for cursor dimensions, format, hotspot, base alignment, activation/latch sequence, and vblank behavior.
+
+### 830M/845G GTT address roles
+
+The 845G datasheet's Device 0 ATTBASE register at PCI configuration offset B8h is the AGP Graphics Aperture Translation Table base in main SDRAM, used by GMCH aperture translation/GTLB. It is not the IGD's GTT PTE-update alias.
+
+The Intel 810 PRM documents an adjacent-family IGD GTT update window at MMIO 0x10000-0x1FFFF. Writes through that range update GTT entries and invalidate corresponding internal translation-cache entries. The backing GTT is in system memory and its base is controlled by PGTBL_CTL. Historical Linux i8xx code corroborates this split for 830M/845G: PGTBL_CTL provides the backing-table bus address while CPU PTE writes use graphics MMIO plus 0x10000.
+
+Qualification: the Intel 810 PRM is not a direct 830M/845G PRM. Exact update-window size and write semantics still require 830M/845G-specific authoritative confirmation. Do not generalize the 810 range to 855/865.
+
+The current Haiku 8xx mapping still treats the PGTBL_CTL-derived address as the CPU PTE-write mapping. Its zero-base fallback substitutes MMIO+GTT offset for that backing address and then maps it as backing storage. These are distinct address roles. Before enabling Gen2 mapping, represent separately: backing physical base, PTE update alias, active PTE count, and allocated backing-table byte size.
+
+For a 64 MiB aperture, active payload is 16,384 32-bit entries = 64 KiB. For 128 MiB, it is 32,768 entries = 128 KiB. Historical Linux i830 code indicates a 128 KiB GATT allocation may be used even for a 64 MiB aperture. Direct Intel evidence has not resolved this discrepancy. Do not change backing allocation size until the required hardware allocation and accessible-entry count are established.
+
+### Gen4 GTT architecture
+
+The Intel 965/G35 PRM describes global GTT and PPGTT as physically contiguous, page-aligned arrays of 32-bit PTEs in main memory. PPGTT is per-process/per-context; display and cursor clients use global virtual memory. Therefore display/cursor mappings must be present in the global address space even when PPGTT is available.
+
+Intel publishes separate 965/G35 PRM volumes for Graphics Core, 3D/Media, Display Registers, and Subsystem/Cores. The Graphics Core volume is not sufficient to implement display planes or cursor; use the Display Registers volume for register sequences and restrictions.
+
+### Gen5 and later reference structure
+
+Intel's public Broadwell PRM is split into command/register/structure references and functional volumes, including Memory Views, Display, PCIe Configuration, MMIO, and Workarounds. The Ivy Bridge PRM similarly separates memory/commands, display engines, PCI registers, and Blitter. Keep memory translation, display programming, and command engines as separate audits. Blitter documentation is relevant to proving that BCS is not exposed as the CPU-only 2D renderer; do not implement a GPU BLT path.
+
+## Generation research matrix
+
+| Generation | Intel authorities required | Completion audit |
+|---|---|---|
+| Gen2 830M/845G | 830 family datasheet; 845G/GL/GV datasheet; chipset-specific IGD register material; 810 PRM only as adjacent-family corroboration | GMS/GTT geometry, stolen memory, PGTBL_CTL backing, alias bounds, PTE/cache bits, display plane, cursor, vblank, reset and CPU framebuffer mapping |
+| Gen2.5 855GM/865G | 855GM/855GME GMCH datasheet and platform design guide; 865G datasheet and IGD register material | Function ownership, GTT alias/PTE format per chipset, display/cursor registers, panel/analog/digital routing, overlay, vblank and cache policy |
+| Gen3 915/945 | Matching 915G/915GM and 945G/945GM datasheets/PRMs | GTT base/size/PTE encoding, stolen memory, plane formats/pitches, cursor variants, panel fitter, interrupts/vblank, modeset/teardown |
+| Gen4 965/G33/GM45/G45 | Intel 965/G35/G45 PRM volumes 1-4 and matching datasheets | GGTT/PPGTT, GTTADR writes, PTE/cache attributes, plane/cursor variants, watermark/FIFO, LVDS/DVO routing, vblank and power sequencing |
+| Gen5 Ironlake | Ironlake PRM volumes for display, memory interface, PCI and MMIO | Split CPU/PCH display architecture, GGTT/PTE behavior, pipe/transcoder/PCH routing, cursor/sprite, watermarks, interrupts and panel power |
+| Gen6 Sandy Bridge | Sandy Bridge PRM memory, MMIO, display and PCI volumes | GGTT/cache control, plane/cursor/sprite, FDI/PCH, vblank, power wells, CPU mapping and teardown |
+| Gen7 Ivy Bridge | Ivy Bridge PRM volumes 1a-1g, 3a-3d and 4a-4c | GGTT/PTE, plane/cursor/sprite formats, watermark, pipe routing, vblank/interrupts and panel/DP/HDMI sequencing |
+| Gen7.5 Haswell | Haswell PRM volumes 1-12, especially Memory Views, Display, PCIe Configuration and MMIO | 8086:0412 platform config, GGTT/PPGTT, A/B/C plane/sprite/cursor routing, formats/stride, watermarks, vblank, power wells, modeset/teardown |
+| Gen8 Broadwell | Broadwell PRM volumes 1-15, especially Memory Views, Display, PCIe, MMIO and Workarounds | GGTT/PPGTT, display topology, cursor/plane restrictions, workarounds, watermark, power and reset |
+| Gen9 through Xe2 | Exact PRM and platform datasheet for each family; no neighboring-family assumptions | GGTT/PTE, display topology, cursor/plane capabilities, watermark, power, interrupts and exact PCI IDs |
+
+This is a research roadmap, not a support declaration. Where a chipset-specific PRM is unavailable and only a datasheet or adjacent-family PRM exists, mark the register behavior unverified and keep the feature disabled until primary evidence is found.
+
+## Cross-cutting implementation requirements
+
+### CPU framebuffer and GART
+
+1. Validate linear scanout base, byte pitch, pixel format, dimensions, allocation size, physical backing and addressability.
+2. Prove the CPU mapping addresses the same storage the active display plane scans out. GART aperture and GMADR BAR are not interchangeable by assumption.
+3. Establish cache attributes for every mapping. Write-combining does not replace correct PTE cache bits or chipset snooping rules.
+4. Use checked arithmetic for pitch*height, page counts, offsets and aperture bounds.
+5. Pin backing pages until GTT entries are invalidated and hardware is quiescent. On failed unbind, retain pages still potentially referenced by hardware.
+6. Model mode change, suspend/resume, GPU reset, close and failed initialization as explicit lifetime transitions.
+
+### CPU-only rendering and tearing
+
+1. Raster hooks write only to the validated CPU framebuffer and serialize with modesets/viewport changes.
+2. Flush write-combining stores before publishing synchronous completion.
+3. A CPU sync token represents completion of CPU stores only. It is not a hardware BCS completion fence.
+4. Prevent framebuffer replacement while a CPU renderer holds its lock.
+5. A CPU store fence does not make direct writes to the currently scanned buffer tear-free. Tear-free presentation needs a supported page-flip/vblank path or documented safe update strategy.
+6. Test odd pitches, supported formats, clipping, overlap, pan, resize, modeset and repeated teardown.
+
+### Cursor and overlay/sprite planes
+
+1. Hardware cursor is independent of 2D drawing acceleration.
+2. Obtain per-platform cursor plane count, dimensions, format, alpha/key behavior, hotspot, alignment, address space and latch/vblank rules from the Display PRM.
+3. Validate cursor-buffer pinning/retirement on disable, modeset, close and reset.
+4. Overlay/sprite planes need independent routing, format, stride, scaling, color conversion and vblank validation. Never infer A/B routing from another generation.
+
+### Validation
+
+- Add table-driven tests for generation-specific decoders and PTE encoders, including reserved encodings and overflow.
+- Test GTT alias bounds, active PTE count vs backing allocation, partial bind rollback, failed-unbind retention and teardown.
+- Test framebuffer pitch/format/size and unsupported layouts.
+- Test cursor/plane state machines for enable, update, disable, modeset, timeout and buffer retirement.
+- Build the kernel driver, accelerant and test targets for affected configurations. Run static analysis where supported.
+- Emulator tests are not hardware proof. Record physical tests by PCI ID, stepping, BIOS, connector, mode, pixel format and observed result.
+
+## Immediate blockers in priority order
+
+1. Find direct 830M/845G IGD evidence for GTT alias size and PTE/cache bits; settle whether 64 MiB aperture mode reserves 64 or 128 KiB for backing storage.
+2. Locate the exact Haiku legacy GTT alias constant and verify MMIO BAR coverage before changing 8xx mapping.
+3. Audit 855/865 independently; do not carry 830/845 assumptions across the broad 8xx family test.
+4. Complete 915/945 PTE, stolen-memory, display, cursor and panel research.
+5. Build a per-generation capability matrix for CPU framebuffer safety, hardware cursor, overlay/sprite, vblank/page flip and outputs.
+6. Complete Haswell 8086:0412 display/GTT validation from its own PRM, including pipe/plane routing and format/stride.
+7. Reconcile all command submission paths with CPU-only 2D policy; do not expose GPU BLT/BCS as the 2D engine.
+
+## References
+
+- Intel 855GM/855GME GMCH Datasheet: https://www.intel.com/content/dam/doc/datasheet/855gm-gme-chipset-graphics-memory-controller-hub-datasheet.pdf
+- Intel 855GM/855GME Platform Design Guide: https://www.intel.com/content/dam/doc/design-guide/855gm-855gme-chipset-platform-design-guide.pdf
+- Intel 845G/845GL/845GV Datasheet, 290746-002: https://bitsavers.org/components/intel/_dataSheets/290746-002_845G_845GL_845GV_Chipset_200210.pdf
+- Intel 965/G35 PRM: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-965-and-g35-chipset.html
+- Intel Ivy Bridge PRM: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-core-processor-2012.html
+- Intel Haswell PRM: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-core-processor-2013.html
+- Intel Broadwell PRM: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/broadwell.html
+- Intel 810 PRM adjacent-family GTT evidence: https://www.x.org/docs/intel/810/810.pdf
+- Linux i915 memory-management overview: https://www.kernel.org/doc/html/v6.9/gpu/i915.html
+- Historical Linux i830/845 GTT implementation: https://kernel.googlesource.com/pub/scm/linux/kernel/git/ralf/linux/%2B/linux-2.5.54/drivers/char/agp/intel-agp.c
+
+## Validation status
+
+Research consolidation only; no driver behavior changed by this document. No build, unit test, emulator run or physical-hardware validation is claimed. Gen2-Gen5 CPU drawing remains gated by existing safety checks. GPU BLT/BCS drawing remains disabled by policy.

@@ -369,10 +369,82 @@ latch requirements, or complete cold-start/resume sequencing. Adjacent i810
 PRM and Linux source remain corroboration rather than normative i830M
 register authority.
 
-The Gen2 830/845 CPU-only raster gate has been opened experimentally
-for hardware testing, but no Haiku build, unit tests, emulator boot, or
-physical i830M hardware test has yet been performed. Do not call this
+The Gen2-Gen6 CPU-only raster gate has now been opened behind active
+framebuffer validation, but no Haiku build, unit tests, emulator boot, or
+physical Intel hardware test has yet been performed. Do not call this
 hardware-validated support. Physical testing must verify write-combining
 reads/writes, scanout stability, overlap blits, and mode/DPMS transitions.
 GPU BLT/BCS drawing and i830 hardware cursor remain disabled. Gen3-Gen5
 CPU raster remains gated pending separate validation.
+
+
+## Gen2-Gen6 CPU-only raster enablement and Gerrit review (2026-12-16)
+
+The requested scope is now Gen2 through Gen6. The CPU raster hooks remain
+synchronous and do not submit GPU BLT/BCS drawing commands. Engine acquisition
+continues to reject missing, non-linear, misaligned, unsupported-format, or
+out-of-aperture framebuffer surfaces.
+
+### Haiku Gerrit history reviewed
+
+- Gerrit change 8616, "app_server: drop legacy 2D hardware acceleration"
+  (2024-11-30), records the upstream decision to remove the legacy app_server
+  call path. Its rationale includes lack of active use, poor performance on
+  older systems, and rendering/flicker/double-buffering problems. This work
+  therefore does not reconnect the old app_server drawing hooks. The driver
+  accelerant hooks are kept as a separate low-level/test interface.
+  Review: https://review.haiku-os.org/c/haiku/+/8616
+- The 2020 intel_extreme tester call described the supported/stability baseline
+  as i845 through Sandy Bridge and requested real-device boot/native-mode and
+  GLTeapot/vsync testing. This is useful historical validation context, but
+  does not constitute test evidence for the new CPU raster callbacks.
+  Discussion: https://discuss.haiku-os.org/t/call-for-testers-intel-extreme-driver/9200
+
+The Gerrit review host's live change pages were not retrievable in this
+research pass; change 8616 was identified through its Gerrit-generated
+commit notification archive. No claim is made that every historical Gerrit
+change touching intel_extreme has been exhaustively reviewed.
+
+### Generation-specific findings and corrections
+
+- Gen2/Gen3 use 32-bit fence registers. Gen2 has eight entries at 0x2000;
+  Gen3 has sixteen, with entries 8-15 at 0x3000 on 945/G33/Pineview.
+- Gen4/Gen5 use sixteen 64-bit fence entries at 0x3000. Gen6 relocates the
+  64-bit bank to 0x100000. The accelerant now invalidates these fence entries
+  before CPU framebuffer drawing, clearing both halves for 64-bit entries.
+  This prevents firmware-left tiling fences from transforming CPU writes to
+  a framebuffer expected to be linear.
+- The GART's former generic MMIO+2 MiB GTT assumption was incorrect for
+  several legacy platforms. Gen3 945/G33/Pineview now use the dedicated
+  GTT BAR (BAR 3); i965/i965M use the GTT window after the 512 KiB MMIO
+  register block; G4x/Ironlake and later retain their +2 MiB window.
+  Each selected window is checked against the reported BAR size before
+  mapping.
+- The CPU raster test now passes a framebuffer-relative pointer, matching
+  the accelerant ABI: shared_info.frame_buffer already points at
+  graphics_memory + frame_buffer_offset. The surface offset remains part of
+  aperture bounds validation and must not be added a second time by the
+  raster helper.
+
+### References used for the cross-generation register audit
+
+- Linux i915 register definitions document the fence banks and offsets for
+  Gen2/Gen3, Gen4/Gen5, and Gen6:
+  https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/i915/i915_reg.h
+- Linux GTT mapping logic corroborates the 512 KiB i965 window and +2 MiB
+  G4x/Ironlake/Gen6 window:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/tip/tip/+/refs/heads/perf/urgent/drivers/char/agp/intel-gtt.c
+- The 2026 MacBook4,1 investigation documents the dedicated Gen3 GTT BAR,
+  i965 window, GTT entry geometry, and inherited Gen4/5 fences. It is
+  independent field evidence, not an Intel normative document:
+  https://kvantos.github.io/posts/haiku-on-macbook41/
+
+### Validation status
+
+The source now enables CPU-only accelerant engine hooks for Gen2-Gen6,
+provided the active framebuffer passes validation. The dedicated raster test
+has not been compiled or run, and no Gen2-Gen6 physical hardware test has
+been performed. The register-location and fence-reset changes must be
+validated on representative 830/845, 915/945, i965, Ironlake, and Sandy
+Bridge systems before claiming stable support. Display cold-start, EDID,
+DPMS, resume, and backlight behavior remain separate validation areas.

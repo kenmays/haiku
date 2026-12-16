@@ -75,7 +75,7 @@ Intel normative specification. Additional hardware-reserved entry
 semantics, if any, still need confirmation from a direct 830M/845G graphics
 programming reference.
 
-## Deliberately not enabled
+## Experimental CPU-only raster testing enabled; GPU features remain disabled
 
 - Gen2 830/845-class CPU framebuffer rendering is now enabled experimentally
   for hardware testing. The engine is exposed only when the active framebuffer
@@ -353,8 +353,10 @@ latch requirements, or complete cold-start/resume sequencing. Adjacent i810
 PRM and Linux source remain corroboration rather than normative i830M
 register authority.
 
-No Haiku build, unit tests, emulator boot, or physical i830M hardware test has
-been performed. Do not call this hardware-validated support. Gen2 CPU
-framebuffer rendering remains gated until CPU mapping/cache behavior,
-scanout format/pitch constraints, and lifecycle are independently verified;
-GPU BLT/BCS drawing and hardware cursor remain disabled.
+The Gen2 830/845 CPU-only raster gate has been opened experimentally
+for hardware testing, but no Haiku build, unit tests, emulator boot, or
+physical i830M hardware test has yet been performed. Do not call this
+hardware-validated support. Physical testing must verify write-combining
+reads/writes, scanout stability, overlap blits, and mode/DPMS transitions.
+GPU BLT/BCS drawing and i830 hardware cursor remain disabled. Gen3-Gen5
+CPU raster remains gated pending separate validation.

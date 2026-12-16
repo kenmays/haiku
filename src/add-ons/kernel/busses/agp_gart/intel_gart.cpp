@@ -594,7 +594,8 @@ determine_gtt_size(intel_info &info)
 	if (info.bridge.device_id == 0x3575)
 		return i830_GTT_SIZE;
 
-	if (info.type->IsModel(INTEL_MODEL_965)) {
+	if (info.type->IsModel(INTEL_MODEL_965)
+		|| info.type->IsModel(INTEL_MODEL_965M)) {
 		switch (memoryConfig & i965_GTT_MASK) {
 			case i965_GTT_128K:
 				gttSize = 128 << 10;

@@ -468,3 +468,20 @@ multi-adapter claim must account for this limitation.
 - `src/add-ons/accelerants/intel_extreme/engine.cpp`
 - `headers/private/graphics/AGP.h`
 - `docs/develop/busses/agp_gart/ReadMe.rst`
+
+
+### GART reserved-prefix unbind correction
+
+The audit found and fixed a generic GART teardown bug in
+`Aperture::UnbindMemory()`. `BindMemory()` advances the base and reduces the
+size when an allocation overlaps the reserved stolen-memory prefix; unbind
+previously advanced the base but iterated over the original allocation size.
+That could clear GTT entries beyond the allocation's actually bound tail,
+including entries owned by a later allocation. The loop now uses the adjusted
+tail size, matching the bind range. Commit:
+`db2f95eb94f11644df428cd11dc35db28ea2c977`.
+
+The existing `gart_tester.cpp` was inspected, but its calls still use the
+pre-current GART API names/signatures and its test bus does not exercise the
+reserved-prefix crossing case. No claim is made that this regression has been
+built or run; the test harness needs repair before it can validate this path.

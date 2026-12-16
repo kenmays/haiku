@@ -793,10 +793,13 @@ intel_map(intel_info &info)
 	if (get_memory_map(scratchAddress, B_PAGE_SIZE, &entry, 1) != B_OK)
 		return B_ERROR;
 
-	if (info.bridge.device_id == 0x3575
+	bool supports36BitPte = info.type->Generation() >= 4
+		|| info.type->IsModel(INTEL_MODEL_G33)
+		|| info.type->InGroup(INTEL_GROUP_PIN);
+	if (!supports36BitPte
 		&& ((entry.address & (B_PAGE_SIZE - 1)) != 0
 			|| entry.address > 0xfffff000ULL)) {
-		ERROR("i830 scratch page is outside the supported 32-bit GTT range\\n");
+		ERROR("Gen2/Gen3 scratch page is outside the supported 32-bit GTT range\\n");
 		return B_BAD_DATA;
 	}
 

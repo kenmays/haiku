@@ -574,6 +574,14 @@ The resolution audit found that the EDID decoder already reads bounded E-EDID ex
 
 The legacy PLL search also had an unsafe failure path: Gen2–Gen6 port setup could proceed with no valid divisor result, and the 9xx search entered the debugger when no divisor was found. The PLL calculation API now reports success/failure, initializes the candidate result, and returns failure instead of entering the debugger. Analog, LVDS, and SDVO mode setup now reject a requested timing when no valid PLL divisor can be calculated. This is an important safety prerequisite for accepting more modes; it does not itself increase a chip's electrical pixel-clock limit.
 
+### CTA Short Video Descriptor progress
+
+CTA Video Data Blocks are now decoded into a separate bounded SVD list, rather than relying on the small diagnostic data-block cache. This preserves advertised VIC bytes across multiple CTA extensions and prevents later video blocks from being lost merely because eight diagnostic records have already been retained. The EDID regression test now checks SVD aggregation across two CTA extensions.
+
+The common mode builder now expands the following CTA-861 progressive VIC timings into explicit pixel-clock/blanking/sync modes when the display advertises them: VIC 1–4, 16–19, and 31–34. These entries use CTA timings, not generated CVT/GTF approximations. The port's existing mode-check hook still needs to validate each timing against the selected Intel pipe, PLL and physical output.
+
+This is a deliberately limited first VIC table, not full CTA coverage. Interlaced VICs, VICs outside this subset, fractional-rate variants, YCbCr/deep-colour link bandwidth, HDMI VSDB VICs, and DisplayID timings remain unsupported by this enumeration path. Do not interpret the presence of a VIC in EDID as proof that every Gen2–Gen6 output can transmit it.
+
 ### Remaining resolution work
 
 - CTA Short Video Descriptors (SVD/VIC) are parsed into CTA data blocks but are not yet expanded into exact CTA timings by the common mode-list builder.

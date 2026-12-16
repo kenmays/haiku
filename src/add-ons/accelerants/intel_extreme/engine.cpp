@@ -424,16 +424,17 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	if (info.graphics_memory == NULL || info.frame_buffer == 0)
 		return false;
 
-	// Gen2-Gen5 CPU surface layout is not validated against each chipset's
-	// Intel documentation. The Intel GART maps GMADR as a CPU aperture and
-	// installs per-page GTT translations for allocations, but the generic
-	// interface does not expose PTE readback or prove the selected display
-	// plane's surface layout. Do not infer a tiled-surface FENCE register
-	// from the AGP FENCE command: the 830/845 datasheets describe that as an
-	// AGP request-queue ordering operation. Keep these generations closed
-	// until chipset-specific GTT encoding, cache policy, and linear scanout
-	// format/pitch/base semantics are verified.
-	if (info.device_type.Generation() < 6)
+	// Gen2 830/845-class hardware is enabled for experimental CPU-only
+	// 2D testing. It is admitted only through the same strict linear-surface
+	// bounds checks below; Gen3-Gen5 remain disabled pending their own review.
+	// The i830 path uses the GMADR CPU aperture and GTT translations, while
+	// display scanout continues to use the legacy linear plane base + pitch
+	// addressing programmed by mode.cpp. No GPU BLT/BCS command is used.
+	// Do not infer a tiled-surface FENCE register from the AGP FENCE command:
+	// the 830/845 datasheets describe that as AGP request-queue ordering.
+	const bool gen2_83x_cpu_test = info.device_type.Generation() == 2
+		&& info.device_type.InGroup(INTEL_GROUP_83x);
+	if (info.device_type.Generation() < 6 && !gen2_83x_cpu_test)
 		return false;
 
 	uint32 bitsPerPixel = info.bits_per_pixel;

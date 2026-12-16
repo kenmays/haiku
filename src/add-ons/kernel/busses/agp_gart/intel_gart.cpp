@@ -819,7 +819,8 @@ intel_map(intel_info &info)
 				+ i830_GTT_BASE;
 		}
 	} else if (info.type->InGroup(INTEL_GROUP_91x)) {
-		info.gtt_physical_base = get_pci_config(info.display, i915_GTT_BASE, 4);
+		info.gtt_physical_base = get_pci_config(info.display, i915_GTT_BASE, 4)
+			& ~(phys_addr_t)0xf;
 	} else if (info.type->Generation() == 3) {
 		// 945, G33 and Pineview expose the GTT through the dedicated
 		// PCI GTT BAR (BAR 3), like the earlier 915 family. It is not

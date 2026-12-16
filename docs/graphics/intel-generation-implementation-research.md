@@ -868,3 +868,34 @@ closed until the outstanding memory and scanout requirements are proven.
 
 Validation status: source changes committed; no build or hardware test has
 been run in this environment.
+
+
+### 830M display and cursor capabilities from Intel datasheet
+
+The same Intel 298338-003 datasheet establishes the hardware capability boundary:
+- Two display pipes are present. Analog output is restricted to Pipe A; DVO
+  outputs may use Pipe A or Pipe B.
+- Two hardware cursor planes are present. Each is normally 64x64, with a
+  fixed top Z-order; the cursor can use legacy inversion or true-color alpha
+  blending, and can be assigned to either pipe and switched between them.
+- Cursor data can use a two-bit indexed format and a four-entry palette, or
+  true-color format. Hotspot handling permits negative/out-of-range XY
+  offsets with clipping.
+- A separate popup/icon plane exists, but it is not a normal desktop cursor
+  requirement and has different format limitations.
+
+The Freedesktop 2.1.0 release announcement independently records three
+830M-specific modeset behaviors: Pipe A must be active before Pipe B is lit
+for the first time; plane/pipe/PLL startup belongs in mode setting; and the
+legacy backlight path follows the BIOS configuration. These are driver
+workarounds, not register-level Intel definitions.
+
+Haiku currently has only dormant i830 cursor capability metadata; the
+runtime cursor entry points remain unsupported for i830. Do not enable them
+until the exact cursor A/B register blocks, base-address alignment, image
+layout, position/hotspot encoding, pipe switching, and safe disable/latch
+sequence are established from the i830 graphics programming reference.
+Likewise, generic pipe offsets are not proof that the i830 modeset sequence
+is correct. The public chipset datasheet describes capabilities but does not
+supply the full IGD register programming sequences required for a safe
+accelerant implementation.

@@ -1122,8 +1122,14 @@ allocate_memory(aperture_id id, size_t size, size_t alignment, uint32 flags,
 		*_physicalBase
 			= (phys_addr_t)memory->page->physical_page_number * B_PAGE_SIZE;
 #else
-		physical_entry entry;
-		status = get_memory_map((void *)memory->base, B_PAGE_SIZE, &entry, 1);
+		area_info areaInfo;
+		status = get_area_info(memory->area, &areaInfo);
+		if (status == B_OK) {
+			physical_entry entry;
+			status = get_memory_map(areaInfo.address, B_PAGE_SIZE, &entry, 1);
+			if (status == B_OK)
+				*_physicalBase = entry.address;
+		}
 		if (status < B_OK) {
 			status_t cleanupStatus = aperture->DeleteMemory(memory);
 			if (cleanupStatus < B_OK)
@@ -1131,8 +1137,6 @@ allocate_memory(aperture_id id, size_t size, size_t alignment, uint32 flags,
 					"allocation retained\n");
 			return status;
 		}
-
-		*_physicalBase = entry.address;
 #endif
 	}
 

@@ -619,7 +619,11 @@ Aperture::UnbindMemory(aperture_memory *memory)
 	addr_t start = base - Base();
 	TRACE("unbind %ld bytes at %lx\n", size, start);
 
-	for (addr_t offset = 0; offset < memory->size; offset += B_PAGE_SIZE) {
+	// Match the range actually bound by BindMemory(). When an allocation
+	// overlaps the reserved stolen-memory prefix, base and size above are
+	// advanced/reduced to the non-reserved tail. Iterating memory->size here
+	// would unbind unrelated GTT entries beyond that tail.
+	for (addr_t offset = 0; offset < size; offset += B_PAGE_SIZE) {
 		status_t status = fModule->unbind_page(fPrivateAperture, start + offset);
 		if (status < B_OK)
 			return status;

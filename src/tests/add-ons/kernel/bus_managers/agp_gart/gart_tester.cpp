@@ -14,6 +14,8 @@ extern module_info* modules[];
 static agp_gart_module_info* sGART;
 static pci_module_info sPCI;
 static void* sApertureBase;
+static uint32 sUnboundOffsets[64];
+static uint32 sUnboundCount;
 
 
 //	#pragma mark - Kernel & PCI emulation
@@ -102,6 +104,8 @@ static status_t
 gart_unbind_page(void *aperture, uint32 offset)
 {
 	dprintf("  gart_unbind_page(%p, offset %lx)\n", aperture, offset);
+	if (sUnboundCount < sizeof(sUnboundOffsets) / sizeof(sUnboundOffsets[0]))
+		sUnboundOffsets[sUnboundCount++] = offset;
 	return B_OK;
 }
 
@@ -167,6 +171,38 @@ allocate(aperture_id aperture, size_t size, size_t alignment, uint32 flags,
 }
 
 
+static void
+test_reserved_prefix_unbind(aperture_id aperture)
+{
+	addr_t crossingBase = 0;
+	addr_t followingBase = 0;
+	addr_t physical = 0;
+
+	// The aperture reserves its first three pages. This four-page allocation
+	// therefore has a three-page reserved prefix and a one-page GTT tail.
+	allocate(aperture, 4 * B_PAGE_SIZE, 0, 0, crossingBase, physical);
+	allocate(aperture, 2 * B_PAGE_SIZE, 0, B_APERTURE_NON_RESERVED,
+		followingBase, physical);
+
+	sUnboundCount = 0;
+	status_t status = sGART->free_memory(aperture, crossingBase);
+	if (status != B_OK || sUnboundCount != 1
+		|| sUnboundOffsets[0] != 3 * B_PAGE_SIZE) {
+		debugger("GART reserved-prefix unbind exceeded the bound tail");
+	}
+
+	// The following allocation begins immediately after the crossing
+	// allocation. Its PTEs must not have been cleared by the first free.
+	sUnboundCount = 0;
+	status = sGART->free_memory(aperture, followingBase);
+	if (status != B_OK || sUnboundCount != 2
+		|| sUnboundOffsets[0] != 4 * B_PAGE_SIZE
+		|| sUnboundOffsets[1] != 5 * B_PAGE_SIZE) {
+		debugger("GART unbind damaged the following allocation");
+	}
+}
+
+
 void
 test_gart()
 {
@@ -178,6 +214,8 @@ test_gart()
 	sGART->get_aperture_info(aperture, &info);
 	printf("Aperture: base %lx, physical base %lx, size %ld, reserved %ld\n",
 		info.base, info.physical_base, info.size, info.reserved_size);
+
+	test_reserved_prefix_unbind(aperture);
 
 	addr_t base[5], physical[5];
 	allocate(aperture, 2 * B_PAGE_SIZE, 0, 0, base[0], physical[0]);

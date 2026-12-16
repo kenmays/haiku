@@ -844,7 +844,8 @@ intel_map(intel_info &info)
 				gttSize);
 			return B_BAD_DATA;
 		}
-	} else if (info.type->IsModel(INTEL_MODEL_965)) {
+	} else if (info.type->IsModel(INTEL_MODEL_965)
+		|| info.type->IsModel(INTEL_MODEL_965M)) {
 		// i965's GTT aperture follows the 512 KiB register block inside
 		// the 1 MiB MMIO BAR. G4x and later use the distinct +2 MiB layout.
 		const size_t gttOffset = 512 << 10;

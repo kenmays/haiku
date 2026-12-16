@@ -17,7 +17,8 @@ enum intel_legacy_cursor_platform {
 	INTEL_CURSOR_PLATFORM_I830,
 	INTEL_CURSOR_PLATFORM_I85X,
 	INTEL_CURSOR_PLATFORM_I915_I945,
-	INTEL_CURSOR_PLATFORM_I845_I865,
+	INTEL_CURSOR_PLATFORM_I845,
+	INTEL_CURSOR_PLATFORM_I865,
 	INTEL_CURSOR_PLATFORM_G4X,
 	INTEL_CURSOR_PLATFORM_GEN5,
 	INTEL_CURSOR_PLATFORM_GEN6
@@ -27,6 +28,7 @@ enum intel_legacy_cursor_platform {
 struct intel_legacy_cursor_capabilities {
 	uint32_t minimumPhysicalAlignment;
 	uint32_t maximumStride;
+	uint32_t maximumCursorWidth;
 	bool usesArgb32;
 	bool hasStrideField;
 	bool hasIndependentHeight;
@@ -49,12 +51,14 @@ intel_legacy_cursor_capabilities_for_platform(
 			// Almador erratum: 32bpp cursor surface is 16 KiB aligned.
 			result.minimumPhysicalAlignment = 16 * 1024;
 			result.maximumStride = 256 * 4;
+			result.maximumCursorWidth = 64;
 			result.requiresPipeSelect = true;
 			break;
 
 		case INTEL_CURSOR_PLATFORM_I85X:
 			result.minimumPhysicalAlignment = 256;
 			result.maximumStride = 256 * 4;
+			result.maximumCursorWidth = 64;
 			result.requiresPipeSelect = true;
 			break;
 
@@ -62,12 +66,22 @@ intel_legacy_cursor_capabilities_for_platform(
 			result.minimumPhysicalAlignment = vt-dWorkaround
 				? 64 * 1024 : 4 * 1024;
 			result.maximumStride = 256 * 4;
+			result.maximumCursorWidth = 256;
 			result.requiresPipeSelect = true;
 			break;
 
-		case INTEL_CURSOR_PLATFORM_I845_I865:
+		case INTEL_CURSOR_PLATFORM_I845:
+			result.minimumPhysicalAlignment = 32;
+			result.maximumStride = 256;
+			result.maximumCursorWidth = 64;
+			result.hasStrideField = true;
+			result.hasIndependentHeight = true;
+			break;
+
+		case INTEL_CURSOR_PLATFORM_I865:
 			result.minimumPhysicalAlignment = 32;
 			result.maximumStride = 2048;
+			result.maximumCursorWidth = 512;
 			result.hasStrideField = true;
 			result.hasIndependentHeight = true;
 			break;
@@ -78,6 +92,7 @@ intel_legacy_cursor_capabilities_for_platform(
 			result.minimumPhysicalAlignment = vt-dWorkaround
 				? 64 * 1024 : 4 * 1024;
 			result.maximumStride = 256 * 4;
+			result.maximumCursorWidth = 256;
 			result.usesPipeLocalRegisters = true;
 			result.requiresTrickleFeedDisable
 				= platform == INTEL_CURSOR_PLATFORM_GEN6;
@@ -123,9 +138,16 @@ intel_legacy_cursor_dimensions_valid(
 	if (width == 0 || height == 0)
 		return false;
 
-	if (capabilities.hasIndependentHeight)
-		return width <= capabilities.maximumStride / 4
-			&& height <= 1023;
+	if (capabilities.hasIndependentHeight) {
+		// 845G supports a 64-pixel-wide cursor; 865G supports widths
+		// through 512 in 64-pixel increments. Height is independently
+		// encoded in the 10-bit size field.
+		return width <= capabilities.maximumCursorWidth
+			&& (width & 63) == 0 && height <= 1023;
+	}
+
+	if (width > capabilities.maximumCursorWidth)
+		return false;
 
 	if (width != 64 && width != 128 && width != 256)
 		return false;
@@ -142,7 +164,7 @@ static inline bool
 intel_i845_cursor_encode_size(uint32_t width, uint32_t height,
 	uint32_t& size)
 {
-	if (width == 0 || width > 512
+	if (width != 64
 		|| height == 0 || height > 1023)
 		return false;
 

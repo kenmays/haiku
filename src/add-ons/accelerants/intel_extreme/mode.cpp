@@ -730,7 +730,8 @@ intel_set_display_mode(display_mode* mode)
 	program_pipe_color_modes(colorMode);
 
 	const bool legacyPlaneSequencing
-		= sharedInfo.device_type.Generation() <= 4;
+		= sharedInfo.device_type.Generation() <= 4
+			&& !sharedInfo.device_type.InGroup(INTEL_GROUP_83x);
 
 	if (legacyPlaneSequencing) {
 		// On Gen2-Gen4 the plane must be programmed while disabled. Set
@@ -745,8 +746,23 @@ intel_set_display_mode(display_mode* mode)
 		read32(INTEL_DISPLAY_B_BASE);
 		set_display_power_mode(sharedInfo.dpms_mode);
 	} else {
-		// Newer display engines use their normal modeset/DPMS sequencing.
+		// i830/845 have a separate plane-control erratum: stride changes are
+		// ignored while the plane is disabled. Power the pipe/plane first,
+		// then quiesce its fetch around the stride/base update. Other newer
+		// generations retain their existing DPMS sequencing.
 		set_display_power_mode(sharedInfo.dpms_mode);
+
+		bool restoreI830PrimaryPlane = false;
+		if (sharedInfo.device_type.InGroup(INTEL_GROUP_83x)) {
+			uint32 planeControl = read32(INTEL_DISPLAY_A_CONTROL);
+			restoreI830PrimaryPlane
+				= (planeControl & DISPLAY_CONTROL_ENABLED) != 0;
+			if (restoreI830PrimaryPlane) {
+				write32(INTEL_DISPLAY_A_CONTROL,
+					planeControl & ~DISPLAY_CONTROL_ENABLED);
+				read32(INTEL_DISPLAY_A_CONTROL);
+			}
+		}
 
 		if (sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)) {
 			write32(INTEL_DISPLAY_A_BYTES_PER_ROW, bytesPerRow >> 6);
@@ -760,6 +776,12 @@ intel_set_display_mode(display_mode* mode)
 		sharedInfo.bytes_per_row = bytesPerRow;
 		sharedInfo.bits_per_pixel = bitsPerPixel;
 		set_frame_buffer_base();
+
+		if (restoreI830PrimaryPlane) {
+			write32(INTEL_DISPLAY_A_CONTROL,
+				read32(INTEL_DISPLAY_A_CONTROL) | DISPLAY_CONTROL_ENABLED);
+			read32(INTEL_DISPLAY_A_CONTROL);
+		}
 	}
 
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {

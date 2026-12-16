@@ -251,3 +251,39 @@ Before enabling or changing this path, inspect the Haiku command queue
 overlay lifecycle, the exact i830 PIPEACONF/plane/port register offsets and
 write restrictions, and the original X.Org patch history. No i830 overlay
 activation change is made in this commit.
+
+
+## Reimplementation of the prior Intel work branch
+
+The Intel changes from `work/haswell-0412-2d-foundation` were reimplemented
+on the clean `master`-based branch without importing its divergent commit
+history. The source branch was 1,387 commits ahead of its merge base and
+49 commits behind current `master`; its net change set contained 88 files.
+
+- Ported the final Intel-related source, header, documentation, and test
+  contents for 85 paths in one clean-baseline snapshot commit:
+  `f7b74e00b67cf2189b7e17645690e01cb999dd98`.
+- Ported the Intel modeset implementation separately, retaining the current
+  master Broadwell framebuffer-offset condition:
+  `75443b4d73219f59fa411cea3ee5a3a3885b60de`.
+- Did not copy the source branch's `AGENTS.md` policy edit.
+- Did not replace `intel_gart.cpp`: the clean branch already contains the
+  i830-specific GTT fixes plus additional safe mapping-state initialization,
+  byte-addressed MMIO pointer arithmetic, active-PTE versus backing-storage
+  geometry validation, failure cleanup, and error propagation. The source
+  branch's older version would regress those safeguards.
+- The port includes the CPU-only 2D engine policy for every generation,
+  E-EDID/DDC changes, generation-aware PCI identification, display/PLL and
+  backlight work, Haswell sprite lifecycle and validation, cursor capability
+  audits, GART tests, and app_server modeset transition safeguards.
+
+The source branch's final Intel-related tree and the reimplemented branch
+now match for the ported paths; the intentional source-tree difference is
+`intel_gart.cpp`, where the clean-branch implementation is retained. The
+clean branch remains based directly on current `master` and does not inherit
+the old branch's 1,387-commit history.
+
+No Haiku build, unit tests, emulator run, or physical Intel hardware test was
+performed as part of this reimplementation. The PCI ID catalogue imported
+from the old branch covers Gen2 through Gen11; later-generation IDs through
+Xe2-LPG remain a separate extension task.

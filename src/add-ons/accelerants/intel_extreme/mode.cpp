@@ -475,6 +475,7 @@ intel_set_display_mode(display_mode* mode)
 		write32(latchA, read32(latchA));
 		write32(latchB, read32(latchB));
 		read32(latchB);
+		wait_for_vblank();
 	}
 
 	// Allocate and validate the replacement before releasing the current

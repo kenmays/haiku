@@ -409,3 +409,18 @@ Introduce distinct values for gtt_entry_count, derived from the decoded aperture
 Map the backing range using gtt_backing_bytes, initialize exactly gtt_entry_count entries, and validate that the update alias covers the active PTE byte range. Preserve the existing fail-closed Gen2 CPU-rendering gate until the backing allocation and update mechanism are established from Intel documentation.
 
 This finding is corroborated by Linux historical implementation, not yet proven by a direct 830M/845G Intel PRM citation. No source code changed in this pass. No build, test, emulator, or physical-hardware validation is claimed. CPU-only 2D rendering policy remains in force; GPU BLT/BCS remains disabled.
+
+
+## Cross-generation Intel PRM check: global GTT versus PPGTT
+
+A review of Intel's Haswell Open Source PRM, Memory Views chapter, provides a useful terminology and sizing cross-check. It distinguishes the global GTT from the per-process GTT (PPGTT): both are memory-resident arrays of DWord PTEs, but the global GTT must be programmed through its hardware-defined GTTADR update range, whereas the PPGTT is programmed directly in memory. The PRM explicitly lists global-GTT sizes of 128 KiB, 256 KiB, and 512 KiB for 128 MiB, 256 MiB, and 512 MiB apertures, respectively; its separate 64 KiB option applies to the PPGTT, not the global GTT.
+
+This is important when evaluating the older Linux i830 comment that 64 MiB aperture mode still reserves a 128 KiB GATT allocation. The Haswell PRM does not prove the Gen2 allocation rule, and its 64 KiB PPGTT option must not be misapplied as evidence that an i830 global GTT can be 64 KiB. It does, however, confirm that Intel treats the global update alias and backing page-table memory as distinct resources, and that table allocation size is a hardware-model property rather than necessarily just active PTE payload bytes.
+
+The current Haiku Gen2 implementation still derives the backing mapping size as aperture_size / 1024 (64 KiB for 64 MiB and 128 KiB for 128 MiB), and writes entries through that backing mapping. The 64 MiB mapping therefore remains unresolved against the historical i830 128 KiB allocation note. Do not simply double the mapping until the 830M/845G programming reference confirms the exact table allocation, addressable entry count, and any reserved entries. Likewise, do not infer the Gen2 update-window length from Haswell's GTTADR layout.
+
+Intel source reviewed:
+- Intel Open Source HD Graphics Haswell PRM, Memory Views, “Graphics Translation Tables”: https://cdrdv2-public.intel.com/690966/intel-gfx-prm-osrc-hsw-memory-views.pdf#page=33
+- Intel 4 Series Chipset Family Datasheet, section 9.1.10, GTTMMADR: https://www.intel.com/content/dam/www/public/us/en/documents/datasheets/4-chipset-family-datasheet.pdf#page=282
+
+This is cross-generation corroboration only, not direct 830M/845G register authority. No source behavior is changed by this finding. Build, unit-test, emulator, and physical-hardware validation remain outstanding. Gen2 CPU rendering remains disabled; GPU BLT/BCS remains disabled.

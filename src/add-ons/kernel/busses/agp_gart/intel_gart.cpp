@@ -981,6 +981,18 @@ intel_bind_page(void* aperture, uint32 offset, phys_addr_t physicalAddress)
 {
 	//TRACE("bind_page(offset %lx, physical %lx)\n", offset, physicalAddress);
 
+	if (sInfo.bridge.device_id == 0x3575) {
+		// i830 PTEs are 32-bit physical page addresses plus VALID. The
+		// chipset's documented TOM limit is 1 GiB; reject addresses that
+		// cannot be represented rather than silently truncating them.
+		if ((offset & (B_PAGE_SIZE - 1)) != 0
+			|| offset >= sInfo.aperture_size
+			|| (offset >> GTT_PAGE_SHIFT) >= sInfo.gtt_entries
+			|| (physicalAddress & (B_PAGE_SIZE - 1)) != 0
+			|| physicalAddress > 0xfffff000ULL)
+			return B_BAD_VALUE;
+	}
+
 	set_gtt_entry(sInfo, offset, physicalAddress);
 	return B_OK;
 }
@@ -990,6 +1002,12 @@ static status_t
 intel_unbind_page(void* aperture, uint32 offset)
 {
 	//TRACE("unbind_page(offset %lx)\n", offset);
+
+	if (sInfo.bridge.device_id == 0x3575
+		&& ((offset & (B_PAGE_SIZE - 1)) != 0
+			|| offset >= sInfo.aperture_size
+			|| (offset >> GTT_PAGE_SHIFT) >= sInfo.gtt_entries))
+		return B_BAD_VALUE;
 
 	if (sInfo.scratch_page != 0)
 		set_gtt_entry(sInfo, offset, sInfo.scratch_page);

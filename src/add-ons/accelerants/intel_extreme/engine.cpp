@@ -480,17 +480,23 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 }
 
 
+// Complete pending write-combining stores before any CPU read from the
+// framebuffer. The locked operation is supported by legacy Pentium III-M
+// systems; do not require MFENCE, which those CPUs do not implement.
+static void
+cpu_framebuffer_read_barrier()
+{
+	int32 memoryBarrier = 0;
+	atomic_add(&memoryBarrier, 0);
+}
+
+
 static void
 cpu_blit(const blit_params& params)
 {
-	// The GART aperture is mapped write-combining when supported. A blit
-	// reads its source while writing its destination, so complete prior WC
-	// stores before issuing those loads (including fill-then-blit batches).
-	// Use Haiku's locked atomic barrier rather than MFENCE: some i830M systems
-	// pair the chipset with Pentium III-M CPUs, which provide SFENCE but not
-	// MFENCE.
-	int32 memoryBarrier = 0;
-	atomic_add(&memoryBarrier, 0);
+	// A blit reads its source while writing its destination, including
+	// fill-then-blit batches on a write-combining aperture.
+	cpu_framebuffer_read_barrier();
 
 	uint8* frameBuffer;
 	uint32 bytesPerPixel;
@@ -506,6 +512,11 @@ cpu_blit(const blit_params& params)
 static void
 cpu_fill(const fill_rect_params& rect, uint32 color, bool invert)
 {
+	// Inversion is a read-modify-write operation. Order earlier WC writes
+	// before reading the pixels to be inverted.
+	if (invert)
+		cpu_framebuffer_read_barrier();
+
 	uint8* frameBuffer;
 	uint32 bytesPerPixel;
 	if (!cpu_framebuffer_is_valid(&frameBuffer, &bytesPerPixel))

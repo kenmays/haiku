@@ -377,7 +377,7 @@ Volume::ValidateBlockRun(block_run run)
 		|| length == 0
 		|| length > (uint64)blocksInGroup - start) {
 		Panic();
-		FATAL(("*** invalid run(%d,%d,%d)\\n", group, start, length));
+		FATAL(("*** invalid run(%d,%d,%d)\n", group, start, length));
 		return B_BAD_DATA;
 	}
 	return B_OK;

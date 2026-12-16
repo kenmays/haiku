@@ -385,3 +385,86 @@ The Intel 845GE/845PE Specification Update, Order Number 251955-003 (June 2003),
 - Not claimed: full Gen2 display initialization, cursor, overlay, backlight, EDID/DDC, or tear-free presentation.
 
 This section is an audit update, not a Gen2 enablement change. Keep the Gen2–Gen5 engine-count gate until every required hardware and lifecycle condition is proven.
+
+
+## Intel GART aperture mapping audit — CPU access and remaining Gen2 gates
+
+The GART implementation has now been traced through the generic AGP/GART manager
+and the Intel bus implementation. This narrows (but does not close) the Gen2
+CPU-surface question.
+
+### What the current Haiku code actually maps
+
+- `intel_extreme_init()` calls `gGART->map_aperture()`, then copies the
+  returned aperture base and size into shared driver state.
+- The Intel GART provider maps the display device's graphics-memory BAR
+  (`GMADR`) into a CPU area. It requests write-combining memory first and
+  falls back to the default memory type if that mapping fails.
+- The same provider maps the GTT page table, enables the GTT, and initializes
+  non-stolen GTT entries to a scratch page. The CPU-visible aperture is
+  therefore not a direct pointer to a contiguous allocation of physical RAM:
+  it is a CPU mapping of the graphics aperture whose GPU/GMCH translations are
+  controlled by GTT entries.
+- The generic GART allocator creates a contiguous aperture virtual range and,
+  unless `B_APERTURE_NEED_PHYSICAL` is requested, allocates a vector of wired
+  pages. `Aperture::BindMemory()` installs one GTT entry per page, in aperture
+  order. With `B_APERTURE_NEED_PHYSICAL`, it instead allocates a physically
+  contiguous page run. The CPU aperture address is contiguous in either case;
+  the backing physical pages need not be contiguous in the ordinary case.
+- The Intel GTT entry helper uses generation-specific encoding. For Gen2/Gen3
+  it currently writes the low 32-bit physical page address plus the valid bit;
+  the later generation paths add high-address and cache-control fields. The
+  Gen2 PTE encoding, cache policy, and interaction with CPU write-combining
+  must still be checked against the exact 830/845 documentation before
+  enabling CPU rendering there.
+- The generic GART API exposes the aperture base, physical base, size and
+  reserved size, but does not expose a readback/validation API for the
+  per-allocation GTT PTEs. The driver can prove its own allocation bounds; it
+  cannot currently prove from this API that every active PTE still maps the
+  expected backing page.
+
+### Consequences for CPU-only 2D
+
+A contiguous CPU pointer into the GMADR aperture is expected by this design,
+and a scatter-gather backing allocation is not by itself evidence of a broken
+linear CPU view: the GTT makes the aperture pages appear consecutively. The
+existing CPU rasterizer must nevertheless remain gated until the selected
+display plane's surface format, pitch, base address, tiling/linear mode and
+fetch behavior are verified for each chipset family. The CPU mapping's cache
+attributes and the chipset-specific GTT PTE format must also be validated.
+
+The CPU-only policy remains in force. This audit does not enable GPU BLT/BCS,
+does not establish that a vblank-synchronized copy is tear-free, and does not
+authorize Gen2–Gen5 CPU raster hooks. The current `Generation() < 6` rejection
+is retained.
+
+### Additional architectural limitation
+
+The Intel GART provider stores its active bridge/display/GTT/aperture state in
+a single static `sInfo` object and explicitly documents that only one AGP
+bridge is supported. The Intel graphics driver can enumerate multiple devices,
+but this GART provider is not a per-device multi-bridge implementation. Any
+multi-adapter claim must account for this limitation.
+
+### Remaining evidence required before relaxing the Gen2 gate
+
+1. Confirm the 830M/830MG and 845G/GL/GV GTT entry bit layout and required
+   cache attributes from their own Intel documentation.
+2. Confirm the aperture mapping's CPU memory type and required ordering rules
+   for these chipsets; do not extrapolate Haswell/SNB rules.
+3. Confirm the actual primary-plane base, pitch, pixel format and linear/tiled
+   selection for each supported device/revision.
+4. Verify the selected plane scans from the same GTT-mapped surface the CPU
+   writes, including mode changes and teardown.
+5. Add targeted tests for page-order mapping, allocation bounds, PTE retirement
+   and display-reference lifetime; retain fail-closed behavior if any
+   prerequisite cannot be observed.
+
+### Source paths reviewed
+
+- `src/add-ons/kernel/bus_managers/agp_gart/agp_gart.cpp`
+- `src/add-ons/kernel/busses/agp_gart/intel_gart.cpp`
+- `src/add-ons/kernel/drivers/graphics/intel_extreme/intel_extreme.cpp`
+- `src/add-ons/accelerants/intel_extreme/engine.cpp`
+- `headers/private/graphics/AGP.h`
+- `docs/develop/busses/agp_gart/ReadMe.rst`

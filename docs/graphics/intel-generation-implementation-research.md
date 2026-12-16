@@ -183,3 +183,34 @@ Mark the following as not yet proven implemented in Haiku:
 
 Do not transfer these capabilities or limitations to 830M/845G, 865G, or later
 generations without their own Intel references.
+
+
+## Primary-source correction: 855GM datasheet and the legacy GTT alias
+
+The current Intel-hosted 855GM/855GME GMCH Datasheet is Order Number
+252615-005 (April 2005). Its section 4.11 identifies the IGD as Device 2,
+Function 0 and documents GMADR at PCI offset 10h, MMADR at 14h, and IOBAR at
+18h. Section 4.11.11 states that MMADR allocates 512 KiB for IGD registers
+and instruction ports. This is stronger primary-source evidence for the
+resource layout than the older 252615-002 mirror used for the display feature
+description. The current Intel-hosted copy is linked below.
+
+The 855 datasheet does not, in the portions examined, name the 0x10000 GTT
+PTE-update alias or define its semantics. Haiku's header comment gives a
+128 KiB range (0x10000-0x2ffff), and the 512 KiB MMADR resource contains that
+offset interval. Historical Linux i8xx code applies the same +0x10000 update
+address to 830M, 845G, 855GM and 865-class devices. Thus the mapping is
+strongly corroborated, but the semantic rule still is not directly quoted
+from the 855 datasheet. Keep the 855 mapping as a separately verified
+implementation target only after checking the exact 855 GTT programming
+description and PTE encoding; do not infer 830/845 details from 855.
+
+The 855GM display feature description cited above is in Intel Order Number
+252615-002, section 6.4.6-6.4.7, pages 157-158. The 2005 252615-005 revision
+should be preferred for configuration-register facts; verify whether later
+revision changes or errata affect cursor/overlay details before implementing
+them.
+
+Primary-source link:
+- Intel 855GM/855GME GMCH Datasheet, Order Number 252615-005:
+  https://www.intel.com/content/dam/doc/datasheet/855gm-gme-chipset-graphics-memory-controller-hub-datasheet.pdf

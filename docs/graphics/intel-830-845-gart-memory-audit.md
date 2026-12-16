@@ -271,3 +271,17 @@ The current determine_gtt_size() Gen2 branch uses the MEMORY_MASK selection for 
 4. Add a runtime check that the decoded aperture size agrees with the actual GMADR BAR length where the PCI interface exposes a reliable length.
 
 No code behavior was changed by this audit. No build, unit test, emulator, or physical-hardware validation is claimed. CPU-only 2D rendering policy remains in force; GPU BLT/BCS remains disabled.
+
+
+## 830M local-memory-only mode: new lead, not yet enabled
+
+The legacy Linux Intel AGP register header identifies an 830M MMIO register named RDRAM_CHANNEL_TYPE at offset 0x03010. Its decoder uses ND = bit 5 and DDT = bits 4:3, with a DDT size table of {0, 16, 32, 64} MiB, and computes local memory as (ND + 1) * DDT_size. The corresponding historical AGP code reads this byte from the mapped graphics MMIO range when GCC1.GMS selects local-memory-only mode. This is useful implementation evidence, and it explains why simply treating the mode as 1 MiB is wrong.
+
+However, the reviewed Intel 830 chipset datasheet sections so far establish the GMS encoding and identify the graphics/MMIO register ranges, but have not yet yielded an authoritative definition of the RDRAM_CHANNEL_TYPE MMIO register, its bit fields, or the addressability/ownership of the resulting local memory. Linux's register header and code are corroboration only, not authority under this project's documentation rule. The current B_NOT_SUPPORTED rejection must therefore remain. Do not read offset 0x3010 or allocate from the computed size until the Intel register definition and physical mapping are confirmed.
+
+Sources for the cross-check:
+- Intel 830 Chipset Family Datasheet, Order Number 298338-003, Device #0 configuration register table (GCC0 at 50h, GCC1 at 52h) and Device #2 register table (GMADR/MMADR ranges): https://e-nexty.dxp.nexty-ele.com/en/product_files/download?lc_code=ja&maker_code=INT&product_file_id=705503&product_id=2425659&product_part_number=82830MP
+- Historical Linux Intel AGP register definitions (RDRAM_CHANNEL_TYPE=0x03010, ND/DDT masks): https://kernel.googlesource.com/pub/scm/linux/kernel/git/mricon/linux/%2B/refs/heads/b4/docs-pgp-guide/drivers/char/agp/intel-agp.h
+- Historical Linux GTT code that reads the register and computes local-memory size: https://cos.googlesource.com/third_party/kernel/%2B/4c5f830c4c9d4f19c1eef356c0cd322b46d695c9/drivers/char/agp/intel-gtt.c
+
+No implementation change was made for local memory. Build and runtime validation remain outstanding; Gen2 CPU rendering stays disabled and GPU BLT/BCS stays disabled.

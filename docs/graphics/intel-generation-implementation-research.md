@@ -691,9 +691,14 @@ References:
 
 ### Consequences for Haiku
 
-The Freedesktop history strengthens the requirement to keep the 830M GTT
-path fail-closed until its exact decode and mapping behavior is understood.
-It does not justify copying a generic later-generation GTT path into 830M.
+The Freedesktop history is a warning that one or more i830 GTT-decoding
+paths were not reliable in that driver. The release summary alone does not
+establish whether the disabled path was CPU aperture decoding, a particular
+GTT mapping mode, or another decode mechanism; it must not be interpreted as
+proof that all GTT PTE updates or graphics-aperture translation were disabled.
+The exact patch must be inspected before translating this workaround into
+Haiku behavior. It does not justify copying a generic later-generation GTT
+path into 830M.
 
 The current Haiku 8xx implementation has a specific address-role problem:
 - `PGTBL_CTL` is read into `gtt_physical_base`.
@@ -714,8 +719,7 @@ The old code also documents that the 64 MiB aperture mode still requires a
 128 KiB GTT backing table. Its i830 stolen-memory calculation reserves the
 GTT table plus a 4 KiB BIOS popup area (132 KiB total), rather than deriving
 the GTT storage size from the number of active aperture entries:
-https://kernel.googlesource.com/pub/scm/linux/kernel/git/bigeasy/linux-rt-history/%2B/587fbc64a06695c13c097b3e17b9a8c6b9125142/drivers/char/agp/agp
-art_be.c
+https://kernel.googlesource.com/pub/scm/linux/kernel/git/bigeasy/linux-rt-history/%2B/587fbc64a06695c13c097b3e17b9a8c6b9125142/drivers/char/agp/agpgart_be.c
 
 ### 830M stolen-memory base
 
@@ -747,12 +751,13 @@ The historical i830 AGP implementation corroborates:
   unbound entries;
 - no software readback of the GTT entries.
 
-The Freedesktop 2.1.0 release record adds the warning that i830 GTT decoding
-was sufficiently problematic to require disabling it in that driver. Neither
-source establishes the complete Intel 830M PTE field definition, the precise
-maximum alias decode extent, or the exact `PGTBL_CTL` enable/address mask.
-Do not infer those details from i810, i815, 845G, or later PRMs without
-matching 830M documentation.
+The Freedesktop 2.1.0 release record adds a warning about a non-working i830
+GTT-decoding path, but the release summary does not define the scope of that
+workaround. Neither it nor the historical AGP implementation establishes the
+complete Intel 830M PTE field definition, the precise maximum alias decode
+extent, or the exact `PGTBL_CTL` enable/address mask. Do not infer those
+details from i810, i815, 845G, or later PRMs without matching 830M
+documentation.
 
 ### Required 830M implementation actions
 
@@ -761,9 +766,10 @@ matching 830M documentation.
 2. Do not program MMIO BAR + alias offset into `PGTBL_CTL`.
 3. Do not map the PGTBL backing address and write PTEs directly through that
    mapping unless the 830M-specific Intel reference explicitly permits it.
-4. Keep 830M GTT updates disabled if the hardware decode cannot be positively
-   identified and validated; Freedesktop's historical workaround makes
-   optimistic enablement inappropriate.
+4. Keep the questionable 830M GTT decode path fail-closed until the exact
+   Freedesktop workaround and matching Intel decode definition are inspected.
+   Do not disable all GTT translation or PTE updates based only on the release
+   summary.
 5. Preserve the 128 KiB GTT storage requirement in both 64 MiB and 128 MiB
    aperture modes, subject to Intel 830M primary-document confirmation.
 6. Add checked stolen-base arithmetic using TOM, TSEG, and GMS; reject

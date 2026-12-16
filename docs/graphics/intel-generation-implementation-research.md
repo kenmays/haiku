@@ -573,6 +573,28 @@ This yields two important constraints for the Haiku audit:
    framebuffer access through the aperture is coherent. PTE cache-class bits
    and the chipset's aperture access path must be checked independently.
 
+The active Haiku source was rechecked against this 815 model. In
+`src/add-ons/kernel/busses/agp_gart/intel_gart.cpp`, the 8xx path reads
+`INTEL_PAGE_TABLE_CONTROL` into `gtt_physical_base`, maps that address as
+`info.gtt_base`, and `set_gtt_entry()` writes PTE dwords directly through
+that mapping. If the register points to ordinary backing RAM, this direct
+write path bypasses the update alias required by the 815 PRM. The zero-value
+fallback is even more sensitive: it assigns MMIO BAR + `i830_GTT_BASE` to
+`gtt_physical_base`, maps it as if it were backing storage, and later writes
+that value back to `INTEL_PAGE_TABLE_CONTROL`. The 815 PRM's documented PGTBL
+register expects the physical base of the system-memory table, not the MMIO
+alias. This is a concrete architectural mismatch against the 815 reference,
+but it is not yet proof that the 8xx code is wrong on 830M/845G/855GM/865G;
+those chipsets need their own register definition before changing behavior.
+
+The next source change, once validated by the matching Intel documentation,
+should model at least two distinct values: the physical backing-table base
+programmed into the chipset page-table-base register, and the MMIO alias used
+for PTE writes. It must also validate alias BAR coverage and use the
+chipset-specific PTE cache/target encoding. The current implementation must
+not be described as a confirmed correct 8xx mapping merely because its
+fallback has worked on one i865 system.
+
 Do not copy the 815 64 KiB table size, exact alias window, PGTBL register
 semantics, or PTE bit layout into Gen2. The 830M/845G/855GM/865G variants may
 share concepts while differing in geometry and register definitions. The

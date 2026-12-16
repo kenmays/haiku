@@ -258,3 +258,27 @@ Primary-source reference:
 - Intel 855GM/855GME GMCH Datasheet, Order Number 252615-005, April 2005,
   sections 6.4.6-6.4.7, printed pages 150-152:
   https://www.intel.com/content/dam/doc/datasheet/855gm-gme-chipset-graphics-memory-controller-hub-datasheet.pdf
+
+
+### 855GM AGP ATTBASE is not the IGD global GTT
+
+Revision 252615-005 section 4.8.31 (printed page 84) defines Device 0
+ATTBASE at configuration offset B8h-BBh as the base of the Graphics Aperture
+Translation Table in main DDR SDRAM. The GMCH uses this table, including its
+GTLB, to translate Graphics Aperture addresses into physical DDR SDRAM
+addresses; the base is 4 KiB aligned. This is the AGP graphics-aperture
+translation mechanism and must not be confused with the IGD's global GTT
+backing table selected through the IGD PGTBL_CTL register, nor with a
+memory-mapped PTE update alias.
+
+The current 855GM/855GME datasheet's Device 2 IGD PCI configuration register
+list documents GMADR, MMADR and IOBAR, but the searched revision does not
+define PGTBL_CTL, name the global GTT, or describe the 0x10000 PTE update
+alias. Therefore ATTBASE cannot close the outstanding Gen2.5 IGD GTT
+implementation gap. Keep these address spaces and their backing allocations
+separate in code and documentation.
+
+Reference: Intel 855GM/855GME GMCH Datasheet, Order Number 252615-005,
+sections 4.8.30-4.8.31 (printed pages 83-84) and 4.11 (IGD configuration
+register list):
+https://www.intel.com/content/dam/doc/datasheet/855gm-gme-chipset-graphics-memory-controller-hub-datasheet.pdf

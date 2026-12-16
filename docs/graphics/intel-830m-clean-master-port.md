@@ -78,11 +78,20 @@ programming reference.
 ## Experimental CPU-only raster testing enabled; GPU features remain disabled
 
 - Gen2 830/845-class CPU framebuffer rendering is now enabled experimentally
-  for hardware testing. The engine is exposed only when the active framebuffer
-  passes strict linear-format, pitch, alignment, and allocation-bound checks.
+  for hardware testing. The engine count is advertised from chipset capability
+  before the first modeset; engine acquisition then requires a live framebuffer
+  with validated linear format, pitch, alignment, aperture offset, and bounds.
   Gen3-Gen5 remain gated off pending their own chipset-specific review.
-  This is not yet hardware-validated; verify write-combining behavior,
-  screen-to-screen reads, and display stability on physical i830M systems.
+- The CPU blit and rectangle-invert paths issue a full locked atomic barrier
+  before reading the write-combining GMADR aperture. This avoids requiring
+  MFENCE on legacy Pentium III-M systems; engine release/idle retains SFENCE
+  to drain CPU stores before completion is published.
+- A dedicated I830CpuRasterTest target now exercises 8/16/32-bit linear
+  surfaces, 64-byte pitches, aperture offsets, fill, invert, overlapping
+  screen blits, and invalid-surface rejection. It is added to the Jamfile but
+  has not yet been built or executed.
+- This is not yet hardware-validated; verify WC behavior, screen-to-screen
+  reads, display stability, and mode transitions on physical i830M systems.
 - Hardware cursor remains disabled for i830 until exact A/B register blocks,
   physical-address constraints, image layout, position encoding, pipe routing,
   and latch/disable sequences are verified.

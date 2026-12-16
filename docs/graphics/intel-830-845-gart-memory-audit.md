@@ -251,3 +251,23 @@ Gen2 rendering lifecycle. No GPU BLT/BCS path is enabled.
 Source was fetched and the updated file was committed through the repository
 API. No Haiku build, unit test, emulator run, or physical 830M/845G test was
 performed. The Gen2 CPU-rendering safety gate remains in place.
+
+
+## Gen2 aperture-size decoder cross-check
+
+The aperture-size selection is independent of GMS and is now cross-checked against the chipset register definitions:
+
+- **830M:** Intel 830 Chipset Family Datasheet, Order Number 298338-003, section 4.5.1.33 (APSIZE, Device 0, offset B4h), documents the aperture sizing controls and states that APSIZE is read-only when the 830M/830MG internal graphics device is used. The same chipset's GMCH control register contains the GMEMS selection used by the Gen2 driver path. Linux's intel_gtt_mappable_entries() reads I830_GMCH_CTRL and selects 64 MiB when I830_GMCH_MEM_MASK equals I830_GMCH_MEM_64M, otherwise 128 MiB. This corroborates the Haiku MEMORY_MASK / i830_FRAME_BUFFER_64M decision; it is not a replacement for the Intel register definition.
+- **845G/GL/GV:** Intel 845G/GL/GV GMCH Datasheet, Order Number 290746-002, section 3.5.1.15 (GC, Device 0, offset 52h), explicitly defines GC.GMEMS[0]: 0 selects a 128 MiB GMADR aperture and 1 selects 64 MiB. GC.GMS[6:4] independently selects the stolen-memory allocation. The aperture must therefore never be inferred from GMS.
+- The 845 datasheet also defines APSIZE at Device 0 offset B4h and ATTBASE at B8h. ATTBASE describes the chipset's AGP aperture translation table in main SDRAM; it must not be conflated with the integrated graphics GTT register programmed through Haiku's PAGE_TABLE_CONTROL path.
+
+The current determine_gtt_size() Gen2 branch uses the MEMORY_MASK selection for the 830M 64 MiB case and otherwise selects 128 MiB. This agrees with the documented 830/845 GMEMS aperture selection as represented by the existing shared Gen2 register constants and with the historical Linux Gen2 aperture decoder. The code does not yet independently read the PCI BAR length and compare it against this decoded value; that remains a worthwhile defensive consistency check before the aperture is mapped.
+
+### Remaining Gen2 blockers
+
+1. Confirm the exact physical placement and ownership of the integrated GTT PTE table on both 830M and 845G, and reconcile the PAGE_TABLE_CONTROL register with the separate 845 ATTBASE AGP translation-table register.
+2. Establish the 830M local-memory-only RDRAM channel size and address map from Intel's register documentation before supporting that mode.
+3. Prove the GTT cache attributes, CPU mapping attributes, scanout surface layout, and teardown/quiescence requirements before enabling Gen2 CPU rendering.
+4. Add a runtime check that the decoded aperture size agrees with the actual GMADR BAR length where the PCI interface exposes a reliable length.
+
+No code behavior was changed by this audit. No build, unit test, emulator, or physical-hardware validation is claimed. CPU-only 2D rendering policy remains in force; GPU BLT/BCS remains disabled.

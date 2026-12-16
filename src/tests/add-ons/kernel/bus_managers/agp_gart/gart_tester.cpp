@@ -62,6 +62,8 @@ gart_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 		function, size);
 
 	sApertureBase = memalign(65536, 65536);
+	if (sApertureBase == NULL)
+		return B_NO_MEMORY;
 	*_aperture = (void *)0x42;
 	return B_OK;
 }

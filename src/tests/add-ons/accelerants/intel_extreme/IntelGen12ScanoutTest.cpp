@@ -15,6 +15,19 @@
 int
 main()
 {
+	CHECK(intel_tgl_required_power_well_for_pipe_mask(0) == 0);
+	CHECK(intel_tgl_basic_dbuf_slice_mask(0) == 0);
+	for (uint32 pipeMask = 1; pipeMask <= 0x0f; pipeMask++) {
+		uint32 expectedPowerWell = (pipeMask & 8) != 0 ? 5
+			: (pipeMask & 4) != 0 ? 4
+			: (pipeMask & 2) != 0 ? 3 : 1;
+		CHECK(intel_tgl_required_power_well_for_pipe_mask(pipeMask)
+			== expectedPowerWell);
+		CHECK(intel_tgl_basic_dbuf_slice_mask(pipeMask) == 3);
+	}
+	CHECK(intel_tgl_required_power_well_for_pipe_mask(0x10) == 0);
+	CHECK(intel_tgl_basic_dbuf_slice_mask(0x10) == 0);
+
 	const uint32 enabled = 1u << 31;
 	const uint32 tileMask = 7u << 10;
 	const uint32 formatMask = (0x1fu << 23) | (0x7fu << 16);

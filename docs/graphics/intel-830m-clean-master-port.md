@@ -643,3 +643,37 @@ filter: `FDILink::PreTrain()` still chooses the link parameters during
 modesetting, and the mode-list builder does not yet run an equivalent
 non-destructive per-port calculation. DisplayPort source/sink link rate
 discovery and Gen4's fixed 4-lane/270 MHz assumption also remain unresolved.
+
+
+## DisplayPort sink capability and FDI capacity guards (2026-12-16)
+
+The Gen4 and Gen6 legacy DisplayPort modeset paths now read the sink's
+DPCD receiver-capability bytes at addresses 0x00000–0x00002 before writing
+the DisplayPort M/N registers. The code requires a valid DisplayPort 1.0-or-
+newer DPCD revision, a legal advertised lane count (1, 2, or 4), and sink
+support for the fixed 2.70 Gbit/s rate currently programmed by these paths.
+Gen4's implementation still assumes four lanes; Gen6 validates the active
+source lane count against the sink's advertised maximum. Gen4 pipe timings
+are programmed only after the sink capability check succeeds.
+
+This is a safety guard, not full DisplayPort link negotiation. The driver does
+not yet select 1.62 Gbit/s when a sink lacks 2.70 Gbit/s support, change the
+source lane count to match a lower-capability sink, or filter the global mode
+list by each connector's complete source/sink capabilities. Such sinks may
+be rejected even when a lower-rate configuration could carry the requested
+mode. DPCD reads also depend on a working AUX channel and a powered sink;
+failure is treated as unknown capability and fails the modeset closed.
+
+The FDI pre-training path now rejects null/zero timing inputs, zero or
+unrepresentable FDI link frequency, invalid color depth, TX/RX lane-count
+mismatch, and modes whose 5%-margin payload requirement exceeds the
+BIOS-configured active lane capacity. Capacity arithmetic uses 64-bit
+intermediates and rounds required lanes upward. The current BIOS-configured
+lane count is preserved because the driver's FDI training sequence remains
+disabled; this change does not enable or claim successful FDI training.
+
+No build, unit test, emulator run, or physical DP/FDI hardware test has been
+performed for these guards. Validate DPCD reads on DP and eDP hardware,
+including AUX power sequencing, and test both legacy PCH FDI and Sandy
+Bridge/Ivy Bridge configurations before treating these paths as hardware
+validated.

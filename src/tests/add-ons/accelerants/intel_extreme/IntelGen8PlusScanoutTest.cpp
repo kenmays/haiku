@@ -43,32 +43,32 @@ main()
 	// wrong-offset surfaces rather than enabling CPU writes to them.
 	planes[0].control |= 1u << 10;
 	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
-		formatMask, format32, surface, pitch / 64, offset, 4,
+		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 	planes[0].control &= ~tiled;
 	planes[0].control |= 1;
 	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
-		formatMask, format32, surface, pitch / 64, offset, 4,
+		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 	planes[0].control &= ~3u;
 	planes[0].control = enabled | (5u << 24);
 	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
-		formatMask, format32, surface, pitch / 64, offset, 4,
+		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 	planes[0].control = enabled | format32;
 	planes[0].surface += 4096;
 	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
-		formatMask, format32, surface, pitch / 64, offset, 4,
+		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 	planes[0].surface = surface;
 	planes[0].stride++;
 	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
-		formatMask, format32, surface, pitch / 64, offset, 4,
+		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 	planes[0].stride = pitch / 64;
 	planes[0].offset++;
 	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
-		formatMask, format32, surface, pitch / 64, offset, 4,
+		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 
 	// Every active primary plane must use the same validated surface.
@@ -78,7 +78,7 @@ main()
 	planes[1].stride = pitch / 64;
 	planes[1].offset = offset;
 	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
-		formatMask, format32, surface, pitch / 64, offset, 4,
+		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 
 	// Broadwell Gen8 stores its byte stride in 64-byte units and retains the
@@ -112,7 +112,7 @@ main()
 	planes[0].control = 0;
 	planes[1].control = 0;
 	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
-		formatMask, format32, surface, pitch / 64, offset, 4,
+		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 
 	printf("Gen8+ linear scanout tests passed\n");

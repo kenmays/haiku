@@ -6,6 +6,7 @@
 #define INTEL_LINEAR_SCANOUT_VALIDATION_H
 
 #include <SupportDefs.h>
+#include <stddef.h>
 
 
 // Register snapshot for one primary display plane. Keep this validator free

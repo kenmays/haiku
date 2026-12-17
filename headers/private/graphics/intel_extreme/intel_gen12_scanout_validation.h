@@ -19,6 +19,7 @@ struct intel_gen12_scanout_plane {
 	uint32 size;
 	uint32 position;
 	uint32 watermark0;
+	uint32 bufferConfig;
 };
 
 inline bool
@@ -62,6 +63,15 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 	uint32 y = plane.offset >> 16;
 	if ((uint64)x * bytesPerPixel >= pitch
 		|| (uint64)y * pitch + (uint64)x * bytesPerPixel >= surfaceSize)
+		return false;
+
+	// Level-zero watermark demand must fit inside the DBUF range reserved
+	// for this plane. PLANE_BUF_CFG start/end values are inclusive.
+	uint32 bufferStart = plane.bufferConfig & 0x7ff;
+	uint32 bufferEnd = (plane.bufferConfig >> 16) & 0x7ff;
+	uint32 watermarkBlocks = plane.watermark0 & 0x7ff;
+	if (bufferStart > bufferEnd
+		|| watermarkBlocks > bufferEnd - bufferStart + 1)
 		return false;
 
 	return true;

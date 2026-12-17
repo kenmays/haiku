@@ -741,7 +741,7 @@ static status_t
 set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 {
 	const size_t entryIndex = offset >> GTT_PAGE_SHIFT;
-		if ((offset & (B_PAGE_SIZE - 1)) != 0
+	if ((offset & (B_PAGE_SIZE - 1)) != 0
 		|| entryIndex >= info.gtt_entries
 		|| (physicalAddress & (B_PAGE_SIZE - 1)) != 0) {
 		return B_BAD_VALUE;
@@ -962,12 +962,6 @@ intel_map(intel_info &info)
 	}
 	info.gtt_entries = gttSize / gttEntrySize;
 	info.gtt_stolen_entries = stolenSize / B_PAGE_SIZE;
-	if (info.gtt_entries > SIZE_MAX / B_PAGE_SIZE
-		|| info.aperture_size > info.gtt_entries * B_PAGE_SIZE) {
-		ERROR("GTT capacity does not cover aperture (GTT entries %lu, "
-			"aperture %lu)\n", info.gtt_entries, info.aperture_size);
-		return B_BAD_DATA;
-	}
 	if (info.gtt_stolen_entries > info.gtt_entries) {
 		ERROR("stolen prefix has %lu pages but GTT has only %lu entries\n",
 			info.gtt_stolen_entries, info.gtt_entries);
@@ -1010,6 +1004,15 @@ intel_map(intel_info &info)
 		}
 	} else if (info.aperture_size == 0)
 		info.aperture_size = info.display.u.h0.base_register_sizes[fbIndex];
+
+	// Do this after decoding BAR2: map_aperture() asks for the aperture size
+	// as zero and the actual BAR size is discovered here.
+	if (info.gtt_entries > SIZE_MAX / B_PAGE_SIZE
+		|| info.aperture_size > info.gtt_entries * B_PAGE_SIZE) {
+		ERROR("GTT capacity does not cover aperture (GTT entries %lu, "
+			"aperture %lu)\n", info.gtt_entries, info.aperture_size);
+		return B_BAD_DATA;
+	}
 
 	ERROR("detected %ld MB of stolen memory, aperture size %ld MB, "
 		"GTT size %ld KB\n", (stolenSize + (1023 << 10)) >> 20,

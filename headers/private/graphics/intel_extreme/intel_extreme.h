@@ -1638,6 +1638,43 @@ struct intel_brightness_legacy {
 	// programmed for use on either pipe)
 #define BLM_LEGACY_MODE					(1 << 16)
 
+
+// Intel PWM controller metadata and register definitions used by the
+// generation-aware, firmware-preserving backlight path.
+#define INTEL_BACKLIGHT_CONTROL_PMIC		0
+#define INTEL_BACKLIGHT_CONTROL_LPSS		1
+#define INTEL_BACKLIGHT_CONTROL_DISPLAY_DDI	2
+#define INTEL_BACKLIGHT_CONTROL_DSI_DCS		3
+#define INTEL_BACKLIGHT_CONTROL_PANEL		4
+#define INTEL_CBR1_VLV						(0x70400 | REGS_SOUTH_SHARED)
+#define INTEL_CBR_PWM_CLOCK_MUX_SELECT	(1UL << 30)
+#define INTEL_SOUTH_CHICKEN1				(0xc2000 | REGS_SOUTH_SHARED)
+#define INTEL_SPT_PWM_GRANULARITY		(1UL << 0)
+#define INTEL_SOUTH_CHICKEN2				(0xc2004 | REGS_SOUTH_SHARED)
+#define INTEL_LPT_PWM_GRANULARITY		(1UL << 5)
+#define MCH_BLC_PWM_CTL2				(0x1250 | REGS_NORTH_PIPE_AND_PORT)
+#define BLM_POLARITY_I965				(1UL << 28)
+#define BLM_POLARITY_PNV				(1UL << 0)
+#define BLM_PCH_PWM_ENABLE				(1UL << 31)
+#define BLM_PCH_POLARITY				(1UL << 29)
+#define BLM_PWM_ENABLE					(1UL << 31)
+#define BLM_BXT_PWM_ENABLE				(1UL << 31)
+#define BLM_BXT_PWM_POLARITY			(1UL << 29)
+#define BLM_BXT_PWM_VALUE_MASK			0xffff
+#define BXT_BLC_PWM_CONTROL2				(0x8350 | REGS_SOUTH_SHARED)
+#define BXT_BLC_PWM_PERIOD2				(0x8354 | REGS_SOUTH_SHARED)
+#define BXT_BLC_PWM_DUTY_CYCLE2			(0x8358 | REGS_SOUTH_SHARED)
+#define UTIL_PIN_CTL					(0x8400 | REGS_NORTH_SHARED)
+#define UTIL_PIN_ENABLE					(1UL << 31)
+#define UTIL_PIN_PIPE_MASK				(3UL << 29)
+#define UTIL_PIN_MODE_MASK				(0xfUL << 24)
+#define UTIL_PIN_MODE_PWM				(1UL << 24)
+#define UTIL_PIN_POLARITY				(1UL << 22)
+#define VLV_BLC_PWM_CTL2_A				(0x1250 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_BLC_PWM_CTL2_B				(0x1350 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_BLC_PWM_CTL_A				(0x1254 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_BLC_PWM_CTL_B				(0x1354 | REGS_NORTH_PIPE_AND_PORT)
+
 // ring buffer commands
 
 #define COMMAND_NOOP					0x00

@@ -17,6 +17,8 @@ public:
 virtual								~PanelFitter();
 
 		bool						IsEnabled();
+		bool						IsScalingWithinLimits(uint32 sourceWidth,
+							uint32 sourceHeight);
 		void						Enable(const display_timing& timing);
 		void						Disable();
 

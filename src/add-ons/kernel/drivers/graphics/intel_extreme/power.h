@@ -129,10 +129,14 @@
 // code owns the shared PMIC bus. That path also requires preventing C6/C7
 // entry and notifying PUNIT-dependent clients.
 //
-// Haiku has a Bay Trail-capable PCH I2C controller, but it currently has no
-// shared PMIC/PUNIT coordinator or equivalent ValleyView CPU latency/idle
-// coordination. A lock private to intel_extreme is insufficient. Keep PUNIT
-// power-well changes disabled until the required system-wide contracts exist.
+// Haiku has a Bay Trail-capable PCH I2C controller, but its mutex only
+// serializes users of that one controller (acquire_bus/release_bus); it does
+// not coordinate PUNIT sideband transactions with PMIC clients on other paths.
+// The generic x86 CPU module currently exposes MTRR operations, not a CPU
+// latency/idle constraint API. No shared PMIC/PUNIT coordinator or equivalent
+// ValleyView CPU latency/idle coordination is present in these interfaces. A
+// lock private to intel_extreme is insufficient. Keep PUNIT power-well changes
+// disabled until the required system-wide contracts exist.
 #define VLV_IOSF_PORT_PUNIT			0x04
 #define VLV_IOSF_OPCODE_PRIVATE_READ	0x06
 #define VLV_IOSF_OPCODE_PRIVATE_WRITE	0x07

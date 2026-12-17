@@ -190,6 +190,67 @@ FDIReceiver::EnablePLL(uint32 lanes)
 		return;
 	}
 
+	//Link bit depth: this should be globally known per FDI link (i.e. laptop panel 3x6, rest 3x8)
+	//currently using BIOS preconfigured setup
+	//value &= ~FDI_DP_PORT_WIDTH_MASK;
+	//value |= FDI_RX_LINK_BPC(INTEL_PIPE_8BPC);
+
+	value &= ~FDI_DP_PORT_WIDTH_MASK;
+	value |= FDI_DP_PORT_WIDTH(lanes);
+
+	//first update config, -then- enable PLL to be sure config is indeed updated
+	write32(targetRegister, value);
+	read32(targetRegister);
+
+	write32(targetRegister, value | FDI_RX_PLL_ENABLED);
+	read32(targetRegister);
+	spin(200); // warmup 10us + dmi delay 20us, be generous
+}
+
+
+void
+FDIReceiver::DisablePLL()
+{
+	CALLED();
+	uint32 targetRegister = FDI_RX_CTL(fPipeIndex);
+	write32(targetRegister, read32(targetRegister) & ~FDI_RX_PLL_ENABLED);
+	read32(targetRegister);
+	spin(100);
+}
+
+
+void
+FDIReceiver::SwitchClock(bool toPCDClock)
+{
+	CALLED();
+	uint32 targetRegister = FDI_RX_CTL(fPipeIndex);
+	write32(targetRegister, (read32(targetRegister) & ~FDI_RX_CLOCK_MASK)
+		| (toPCDClock ? FDI_RX_CLOCK_PCD : FDI_RX_CLOCK_RAW));
+	read32(targetRegister);
+	spin(200);
+}
+
+
+// #pragma mark - FDILink
+
+
+FDILink::FDILink(pipe_index pipeIndex)
+	:
+	fTransmitter(pipeIndex),
+	fReceiver(pipeIndex),
+	fPipeIndex(pipeIndex)
+{
+}
+
+
+status_t
+FDILink::PreTrain(display_timing* target, uint32* linkBandwidth, uint32* lanes, uint32* bitsPerPixel)
+{
+	CALLED();
+
+	uint32 txControl = FDI_TX_CTL(fPipeIndex);
+	uint32 rxControl = FDI_RX_CTL(fPipeIndex);
+
 	if (target == NULL || linkBandwidth == NULL || lanes == NULL
 		|| bitsPerPixel == NULL || target->pixel_clock == 0)
 		return B_BAD_VALUE;
@@ -213,24 +274,22 @@ FDIReceiver::EnablePLL(uint32 lanes)
 			break;
 		default:
 			*bitsPerPixel = 0;
-			ERROR("%s: FDI illegal link colordepth set.\\n", __func__);
+			ERROR("%s: FDI illegal link colordepth set.\n", __func__);
 			return B_BAD_DATA;
 	}
-	TRACE("%s: FDI Link %s:\\n", __func__,
+	TRACE("%s: FDI Link %s:\n", __func__,
 		(fPipeIndex == INTEL_PIPE_A) ? "A" : "B");
-	TRACE("%s: FDI Link Colordepth: %" B_PRIu32 "\\n", __func__,
+	TRACE("%s: FDI Link Colordepth: %" B_PRIu32 "\n", __func__,
 		*bitsPerPixel);
 
-	// fdi_link_frequency is stored in MHz. The link M/N path uses kHz/10,
-	// matching the 8b/10b payload calculation below. Guard zero and perform
-	// the conversion in 64 bits before narrowing to the register-path value.
+	// fdi_link_frequency is stored in MHz. The link M/N path uses kHz/10.
 	uint64 bandwidth = (uint64)gInfo->shared_info->fdi_link_frequency * 100;
 	if (bandwidth == 0 || bandwidth > UINT32_MAX / 8)
 		return B_BAD_DATA;
 	*linkBandwidth = (uint32)bandwidth;
 
-	// Reserve 5% for spread-spectrum clock tolerance. Use 64-bit arithmetic
-	// and round up so a marginal mode cannot be accepted with too few lanes.
+	// Reserve 5% for spread-spectrum clock tolerance and round up the
+	// required lane count using 64-bit arithmetic.
 	uint64 requiredBits = (uint64)target->pixel_clock * *bitsPerPixel * 21;
 	requiredBits = (requiredBits + 19) / 20;
 	uint64 laneCapacity = (uint64)*linkBandwidth * 8;
@@ -243,17 +302,16 @@ FDIReceiver::EnablePLL(uint32 lanes)
 	if (txLanes == 0 || txLanes > 4 || rxLanes != txLanes
 		|| requiredLanes == 0 || requiredLanes > txLanes) {
 		ERROR("%s: FDI lane capacity/configuration invalid (required %" B_PRIu64
-			", TX %" B_PRIu32 ", RX %" B_PRIu32 ")\\n", __func__,
+			", TX %" B_PRIu32 ", RX %" B_PRIu32 ")\n", __func__,
 			requiredLanes, txLanes, rxLanes);
 		return B_NOT_SUPPORTED;
 	}
 
-	// Link training is still disabled in this driver. Preserve the active
-	// BIOS-configured lane count, but only after proving it can carry the
-	// requested mode and that TX/RX agree.
+	// Link training remains disabled. Preserve the BIOS-configured lane
+	// count only after proving it can carry the requested mode.
 	*lanes = txLanes;
 	TRACE("%s: FDI required lanes: %" B_PRIu64 ", active lanes: %" B_PRIu32
-		"\\n", __func__, requiredLanes, *lanes);
+		"\n", __func__, requiredLanes, *lanes);
 
 	TRACE("%s: FDI TX ctrl before: 0x%" B_PRIx32 "\n", __func__, read32(txControl));
 	TRACE("%s: FDI RX ctrl before: 0x%" B_PRIx32 "\n", __func__, read32(rxControl));

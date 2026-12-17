@@ -1000,6 +1000,19 @@ intel_extreme_init(intel_info &info)
 		return info.aperture;
 	}
 
+	// Validate the aperture metadata before creating any allocations or
+	// detaching areas. The accelerant relies on this size and physical base
+	// matching the GART's actual (possibly GGTT-capacity-limited) mapping.
+	aperture_info apertureInfo;
+	status_t apertureInfoStatus = gGART->get_aperture_info(info.aperture,
+		&apertureInfo);
+	if (apertureInfoStatus != B_OK) {
+		ERROR("error: could not query GART aperture metadata (%" B_PRId32
+			")\n", apertureInfoStatus);
+		unmap_aperture_after_init_failure(info);
+		return apertureInfoStatus;
+	}
+
 	info.graphics_allocation_lock = create_sem(1,
 		"intel extreme graphics allocation registry");
 	if (info.graphics_allocation_lock < B_OK) {
@@ -1187,9 +1200,6 @@ intel_extreme_init(intel_info &info)
 	// no errors, so keep areas and mappings
 	sharedCreator.Detach();
 	mmioMapper.Detach();
-
-	aperture_info apertureInfo;
-	gGART->get_aperture_info(info.aperture, &apertureInfo);
 
 	info.shared_info->registers_area = info.registers_area;
 	info.shared_info->graphics_memory = (uint8*)info.aperture_base;

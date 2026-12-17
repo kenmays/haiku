@@ -34,6 +34,30 @@ main()
 	CHECK(!intel_tgl_cdclk_state_is_ready(cdclkPll, 343));
 	CHECK(!intel_tgl_cdclk_state_is_ready(cdclkPll, 344 | (2u << 22)));
 
+	// Tiger Lake PRM Vol. 12 CDCLK PLL ratio/divider table.
+	const uint32 pllEnabled = (1u << 31) | (1u << 30);
+	const uint32 ref24 = 0u << 29;
+	const uint32 ref19_2 = 1u << 29;
+	const uint32 ref38_4 = 2u << 29;
+	CHECK(intel_tgl_cdclk_configuration_is_valid(ref24,
+		pllEnabled | 15u, 359));
+	CHECK(intel_tgl_cdclk_configuration_is_valid(ref24,
+		pllEnabled | 54u, (1u << 22) | 647u));
+	CHECK(intel_tgl_cdclk_configuration_is_valid(ref19_2,
+		pllEnabled | 68u, (1u << 22) | 651u));
+	CHECK(intel_tgl_cdclk_configuration_is_valid(ref19_2,
+		pllEnabled | 58u, 1112u));
+	CHECK(intel_tgl_cdclk_configuration_is_valid(ref38_4,
+		pllEnabled | 9u, 344u));
+	CHECK(intel_tgl_cdclk_configuration_is_valid(ref38_4,
+		pllEnabled | 34u, 1304u));
+	CHECK(!intel_tgl_cdclk_configuration_is_valid(ref24,
+		pllEnabled | 18u, 344u));
+	CHECK(!intel_tgl_cdclk_configuration_is_valid(ref19_2,
+		pllEnabled | 68u, 1304u));
+	CHECK(!intel_tgl_cdclk_configuration_is_valid(3u << 29,
+		pllEnabled | 18u, 344u));
+
 	CHECK(intel_tgl_required_power_well_for_pipe_mask(0) == 0);
 	CHECK(intel_tgl_basic_dbuf_slice_mask(0) == 0);
 	CHECK(intel_tgl_basic_plane_buffer_config(0) == 0x009f0000);

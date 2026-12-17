@@ -446,24 +446,43 @@ compute_dpll_9xx(display_timing* current, pll_divisors* divisors, bool isLVDS)
 }
 
 
-void
+status_t
 compute_pll_divisors(display_timing* current, pll_divisors* divisors, bool isLVDS)
 {
+	if (current == NULL || divisors == NULL || gInfo == NULL
+		|| gInfo->shared_info == NULL)
+		return B_BAD_VALUE;
+
+	// Never leave caller-owned divider storage uninitialized. ValleyView and
+	// CherryView use DPIO PLLs and cannot be passed through the legacy
+	// pipe-DPLL programming path. Their clock calculators and programming
+	// sequences must be implemented together before modesetting is allowed.
+	memset(divisors, 0, sizeof(*divisors));
+
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)) {
+		ERROR("%s: ValleyView DPIO PLL programming is not implemented\n",
+			__func__);
+		return B_NOT_SUPPORTED;
+	}
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV)) {
+		ERROR("%s: CherryView DPIO PLL programming is not implemented\n",
+			__func__);
+		return B_NOT_SUPPORTED;
+	}
+
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x)
 		|| (gInfo->shared_info->pch_info != INTEL_PCH_NONE)) {
 		compute_dpll_g4x(current, divisors, isLVDS);
-	} else if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV)) {
-		ERROR("%s: TODO: CherryView\n", __func__);
-	} else if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)) {
-		ERROR("%s: TODO: VallyView\n", __func__);
-	} else
+	} else {
 		compute_dpll_9xx(current, divisors, isLVDS);
+	}
 
 	TRACE("%s: found: p = %" B_PRId32 " (p1 = %" B_PRId32 ", "
 		"p2 = %" B_PRId32 "), n = %" B_PRId32 ", m = %" B_PRId32 " "
 		"(m1 = %" B_PRId32 ", m2 = %" B_PRId32 ")\n", __func__,
 		divisors->p, divisors->p1, divisors->p2, divisors->n,
 		divisors->m, divisors->m1, divisors->m2);
+	return B_OK;
 }
 
 

@@ -533,6 +533,13 @@ intel_init_accelerant(int device)
 	if (status != B_OK)
 		return status;
 
+	// This must precede probe_ports(), which performs GMBUS/EDID access.
+	status = initialize_tgl_display_core_early();
+	if (status != B_OK) {
+		uninit_common();
+		return status;
+	}
+
 	intel_shared_info &info = *gInfo->shared_info;
 
 	init_lock(&info.accelerant_lock, "intel extreme accelerant");

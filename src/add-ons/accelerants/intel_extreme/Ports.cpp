@@ -1422,6 +1422,36 @@ LVDSPort::_PortRegister()
 
 
 status_t
+LVDSPort::ValidateDisplayMode(const display_mode& mode) const
+{
+	status_t status = Port::ValidateDisplayMode(mode);
+	if (status != B_OK)
+		return status;
+
+	// Match SetDisplayMode()'s hardware timing selection without changing
+	// panel, pipe, PLL, or FDI state. A scaled mode is driven at the VBT
+	// native panel timing; otherwise the requested timing is used.
+	display_timing hardwareTarget = mode.timing;
+	if (gInfo->shared_info->device_type.Generation() <= 6
+		&& gInfo->shared_info->device_type.Generation() >= 3
+		&& gInfo->shared_info->got_vbt) {
+		const display_timing& panelTiming = gInfo->shared_info->panel_timing;
+		if (panelTiming.h_display == 0 || panelTiming.v_display == 0
+			|| panelTiming.pixel_clock == 0)
+			return B_BAD_DATA;
+
+		if (panelTiming.h_display != mode.timing.h_display
+			|| panelTiming.v_display != mode.timing.v_display)
+			hardwareTarget = panelTiming;
+	}
+
+	pll_divisors divisors;
+	return compute_pll_divisors(&hardwareTarget, &divisors, true)
+		? B_OK : B_BAD_VALUE;
+}
+
+
+status_t
 LVDSPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 {
 	CALLED();

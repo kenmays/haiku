@@ -127,6 +127,21 @@
 #define VLV_PUNIT_POWER_WELL_DPIO_CMN_BC	5
 #define VLV_PUNIT_PWRGT_MASK(well)		(3UL << ((well) * 2))
 #define VLV_PUNIT_PWRGT_POWER_ON(well)	(0UL << ((well) * 2))
+#define VLV_PUNIT_PWRGT_CLOCK_GATE(well)	(1UL << ((well) * 2))
+#define VLV_PUNIT_PWRGT_RESET(well)		(2UL << ((well) * 2))
+#define VLV_PUNIT_PWRGT_POWER_GATE(well)	(3UL << ((well) * 2))
+
+// Other documented ValleyView power-well indices. Keep the sparse
+// numbering: these are PUNIT fields, not an ordinal list of display wells.
+#define VLV_PUNIT_POWER_WELL_RENDER		0
+#define VLV_PUNIT_POWER_WELL_MEDIA		1
+#define VLV_PUNIT_POWER_WELL_DISPLAY2D	3
+#define VLV_PUNIT_POWER_WELL_DPIO_TX_B_01	6
+#define VLV_PUNIT_POWER_WELL_DPIO_TX_B_23	7
+#define VLV_PUNIT_POWER_WELL_DPIO_TX_C_01	8
+#define VLV_PUNIT_POWER_WELL_DPIO_TX_C_23	9
+#define VLV_PUNIT_POWER_WELL_DPIO_RX0		10
+#define VLV_PUNIT_POWER_WELL_DPIO_RX1		11
 
 // ValleyView DPIO CRI clock source (not a complete PHY power-well init).
 #define VLV_DPLL_B					(0x6018 | REGS_NORTH_PIPE_AND_PORT)

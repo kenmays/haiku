@@ -625,10 +625,8 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 	bool needsSecondDbuf = false;
 	const bool isTigerLake = deviceType.InGroup(INTEL_GROUP_TGL);
 	// The Gen12 CPU scanout path does not yet reserve a separate cursor
-	// DBUF allocation. Keep the software engine unavailable while the
-	// hardware cursor is active.
-	if ((read32(INTEL_CURSOR_CONTROL) & CURSOR_ENABLED) != 0)
-		return false;
+	// DBUF allocation. The cursor is attached to Pipe A in this accelerant;
+	// check it only if Pipe A is actually active.
 	if (isTigerLake
 		&& (read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0) {
 		return false;
@@ -639,6 +637,10 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		plane.control = read32(INTEL_DISPLAY_A_CONTROL + offset);
 		if ((plane.control & DISPLAY_CONTROL_ENABLED) == 0)
 			continue;
+		if (offset == 0
+			&& (read32(INTEL_CURSOR_CONTROL) & CURSOR_ENABLED) != 0) {
+			return false;
+		}
 
 		// Only read the remaining plane and DBUF registers after confirming
 		// that this pipe is active; inactive pipes may be power-gated.

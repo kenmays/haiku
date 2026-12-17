@@ -1143,7 +1143,17 @@ intel_extreme_init(intel_info &info)
 	if (info.device_type.InFamily(INTEL_FAMILY_8xx))
 		info.shared_info->single_head_locked = 1;
 
-	if (info.device_type.InFamily(INTEL_FAMILY_SER5)) {
+	if (info.device_type.InGroup(INTEL_GROUP_VLV)) {
+		// ValleyView has its own DPIO DPLL, not the Gen6/Gen7 pipe DPLL.
+		// Linux i915's intel_limits_vlv constrains the output dot clock to
+		// 25-270 MHz (VCO 4-6 GHz, n=1..7, m1=2..3, m2=11..156,
+		// p1=2..3, p2=2..20). The default 27 MHz reference is for HDMI/DP;
+		// LVDS/eDP use panel/VBT-selected 96/100 MHz references and must
+		// be handled by the future port-aware DPIO PLL implementation.
+		info.shared_info->pll_info.reference_frequency = 27000;
+		info.shared_info->pll_info.max_frequency = 270000;
+		info.shared_info->pll_info.min_frequency = 25000;
+	} else if (info.device_type.InFamily(INTEL_FAMILY_SER5)) {
 		info.shared_info->pll_info.reference_frequency = 120000;// 120 MHz
 		info.shared_info->pll_info.max_frequency = 350000;
 			// 350 MHz RAM DAC speed

@@ -728,7 +728,8 @@ Pipe::Enable(bool enable)
 		uint32 planeControl = read32(planeReg) | DISPLAY_CONTROL_ENABLED;
 		planeControl &= ~DISPLAY_CONTROL_TILE_MODE_MASK;
 		if (gInfo->shared_info->device_type.Generation() >= 12) {
-			planeControl &= ~3u; // PLANE_CTL rotation: unrotated linear scanout.
+			// Unrotated, non-flipped, synchronous linear scanout only.
+			planeControl &= ~((3u) | (1UL << 8) | (1UL << 9));
 			// The CPU path does not program CCS or media tile-status
 			// surfaces, so both display decompression modes must be off.
 			planeControl &= ~((1UL << 15) | (1UL << 4));

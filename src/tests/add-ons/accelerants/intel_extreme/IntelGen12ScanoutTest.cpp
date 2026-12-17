@@ -58,6 +58,23 @@ main()
 	CHECK(!intel_tgl_cdclk_configuration_is_valid(3u << 29,
 		pllEnabled | 18u, 344u));
 
+	intel_tgl_procmon_values procmon;
+	CHECK(intel_tgl_get_procmon_values(0u << 24, procmon));
+	CHECK(procmon.dw1 == 0x00000000 && procmon.dw9 == 0x62ab67bb
+		&& procmon.dw10 == 0x51914f96);
+	CHECK(intel_tgl_get_procmon_values((1u << 24) | (0u << 26), procmon));
+	CHECK(procmon.dw9 == 0x86e172c7 && procmon.dw10 == 0x77ca5eab);
+	CHECK(intel_tgl_get_procmon_values((1u << 24) | (1u << 26), procmon));
+	CHECK(procmon.dw9 == 0x93f87fe1 && procmon.dw10 == 0x8ae871c5);
+	CHECK(intel_tgl_get_procmon_values((2u << 24) | (0u << 26), procmon));
+	CHECK(procmon.dw9 == 0x98fa82dd && procmon.dw10 == 0x89e46dc1);
+	CHECK(intel_tgl_get_procmon_values((2u << 24) | (1u << 26), procmon));
+	CHECK(procmon.dw1 == 0x00440000 && procmon.dw9 == 0x9a00ab25
+		&& procmon.dw10 == 0x8ae38ff1);
+	CHECK(!intel_tgl_get_procmon_values((0u << 24) | (1u << 26), procmon));
+	CHECK(!intel_tgl_get_procmon_values((3u << 24), procmon));
+	CHECK(!intel_tgl_get_procmon_values((1u << 24) | (2u << 26), procmon));
+
 	CHECK(intel_tgl_required_power_well_for_pipe_mask(0) == 0);
 	CHECK(intel_tgl_basic_dbuf_slice_mask(0) == 0);
 	CHECK(intel_tgl_basic_plane_buffer_config(0) == 0x009f0000);

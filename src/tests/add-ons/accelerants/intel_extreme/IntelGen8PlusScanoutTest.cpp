@@ -46,11 +46,11 @@ main()
 		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 	planes[0].control &= ~tiled;
-	planes[0].control |= 1u << 14;
+	planes[0].control |= 1;
 	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
 		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
-	planes[0].control &= ~(3u << 14);
+	planes[0].control &= ~3u;
 	planes[0].control = enabled | (5u << 24);
 	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
 		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
@@ -103,7 +103,7 @@ main()
 	planes[0].offset = offset;
 	planes[0].size = 0;
 	planes[0].position = 0;
-	CHECK(intel_gen8plus_scanout_is_valid(planes, 3, enabled, 7u << 10, 3u << 14,
+	CHECK(intel_gen8plus_scanout_is_valid(planes, 3, enabled, 7u << 10, 3,
 		0xfu << 26, 6u << 26, surface, pitch / 64, offset, 0, 0, 4,
 		(uint64)pitch * 1080, pitch));
 

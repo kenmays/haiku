@@ -9,6 +9,8 @@
 
 #include "power.h"
 
+#include <OS.h>
+
 
 #undef TRACE
 #define TRACE_POWER
@@ -20,6 +22,44 @@
 
 #define ERROR(x...) dprintf("intel_extreme: " x)
 #define CALLED(x...) TRACE("CALLED %s\n", __PRETTY_FUNCTION__)
+
+
+/*
+ * Enable the ValleyView DPIO CRI clock source. This is only the clock-source
+ * part of i915's DPIO common-power-well bring-up: the PUNIT power-well
+ * handshake and DPIO common-reset sequencing are intentionally not performed
+ * here. Callers must not treat this helper alone as proof that DPIO is ready.
+ */
+status_t
+intel_vlv_enable_dpio_cri_clock(intel_info& info)
+{
+	if (!info.device_type.InGroup(INTEL_GROUP_VLV))
+		return B_NOT_SUPPORTED;
+
+	const uint32 value = read32(info, VLV_DPLL_B);
+	const uint32 enabled = value | VLV_DPLL_VGA_MODE_DISABLE
+		| VLV_DPLL_REF_CLK_ENABLE | VLV_DPLL_INTEGRATED_CRI_CLK;
+	if (enabled != value)
+		write32(info, VLV_DPLL_B, enabled);
+
+	// i915 waits 1 us before proceeding with the DPIO common power well.
+	// Keep the delay here, but do not deassert DPIO common reset or access
+	// DPIO registers until the missing PUNIT power-well path is implemented.
+	snooze(1);
+
+	const uint32 readback = read32(info, VLV_DPLL_B);
+	if ((readback & (VLV_DPLL_VGA_MODE_DISABLE
+			| VLV_DPLL_REF_CLK_ENABLE
+			| VLV_DPLL_INTEGRATED_CRI_CLK))
+		!= (VLV_DPLL_VGA_MODE_DISABLE | VLV_DPLL_REF_CLK_ENABLE
+			| VLV_DPLL_INTEGRATED_CRI_CLK)) {
+		ERROR("ValleyView DPIO CRI clock source did not latch
+");
+		return B_ERROR;
+	}
+
+	return B_OK;
+}
 
 
 status_t

@@ -871,7 +871,9 @@ intel_vlv_iosf_transaction_locked(intel_info& info, uint32 deviceFunction,
 		return B_BAD_VALUE;
 
 	// IOSF standard-MMIO transactions are used for DPIO (opcodes 0/1);
-	// private-register transactions are used for CCK (opcodes 6/7).
+	// private-register transactions are used for CCK (opcodes 6/7). The
+	// caller must hold info.sideband_lock. DPIO callers must also ensure the
+	// PHY CRI clock is running and the relevant panel/PLL locks are released.
 	const uint32 request = (deviceFunction << 24) | (opcode << 16)
 		| (port << 8) | (0xf << 4) | 1;
 

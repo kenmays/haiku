@@ -893,6 +893,23 @@ intel_map(intel_info &info)
 		return B_BAD_DATA;
 	}
 
+	if (info.type->InGroup(INTEL_GROUP_VLV)) {
+		// The VLV PRM places the GTT table in GSM immediately below BDSM.
+		// Validate the BIOS-programmed bases before writing through GTTADR;
+		// the legacy PGTBL_CTL register is not available on this platform.
+		uint32 dataStolenBase = get_pci_config(info.display, 0x5c, 4)
+			& 0xfff00000;
+		uint32 gttStolenBase = get_pci_config(info.display, 0x70, 4)
+			& 0xfff00000;
+		if (dataStolenBase == 0 || gttStolenBase == 0
+			|| (uint64)gttStolenBase + gttSize != dataStolenBase) {
+			ERROR("invalid ValleyView stolen-memory layout: BDSM 0x%08"
+				B_PRIx32 ", BGSM 0x%08" B_PRIx32 ", GGMS %lu\\n",
+				dataStolenBase, gttStolenBase, gttSize);
+			return B_BAD_DATA;
+		}
+	}
+
 	if (info.type->InGroup(INTEL_GROUP_VLV)
 		&& (barSize < (2UL << 20) + gttSize)) {
 		ERROR("ValleyView GTT alias exceeds GTTMMADR BAR (BAR %llu, GTT %lu)\\n",

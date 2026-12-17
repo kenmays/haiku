@@ -15,6 +15,10 @@
 int
 main()
 {
+	CHECK(intel_tgl_raw_clock_value(1u << 8) == (23u << 16));
+	CHECK(intel_tgl_raw_clock_value(0) == ((18u << 16)
+		| (1u << 11) | (4u << 26)));
+
 	const uint32 cdclkPll = (1u << 31) | (1u << 30) | 20u;
 	CHECK(intel_tgl_cdclk_state_is_ready(cdclkPll, 344));
 	CHECK(!intel_tgl_cdclk_state_is_ready(1u << 31, 344));

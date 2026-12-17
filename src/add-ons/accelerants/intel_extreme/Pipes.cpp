@@ -40,7 +40,7 @@ program_pipe_color_modes(uint32 colorMode)
 	// All pipes get the same color mode
 	if (gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE)) {
 		const uint32 planeOffsets[] = {0, INTEL_PLANE_OFFSET,
-			INTEL_PLANE_OFFSET * 2, 0xf000};
+			INTEL_PLANE_OFFSET * 2, INTEL_PLANE_OFFSET * 3};
 		const uint32 generation
 			= gInfo->shared_info->device_type.Generation();
 		uint32 pipeCount = generation >= 12 ? 4 : 3;
@@ -93,10 +93,10 @@ Pipe::Pipe(pipe_index pipeIndex)
 			break;
 		case INTEL_PIPE_D:
 			TRACE("Pipe D.\n");
-			fPipeOffset = 0xf000;
-			// Gen12 Pipe D uses the corresponding 0xf000 universal-plane
-			// register block as well as the pipe/transcoder block.
-			fPlaneOffset = 0xf000;
+			// Pipe D is at 0x73000 (offset 0x3000 from Pipe A).
+			// 0x7f000 is the EDP transcoder block, not Pipe D.
+			fPipeOffset = 0x3000;
+			fPlaneOffset = 0x3000;
 			break;
 		default:
 			TRACE("Pipe A.\n");

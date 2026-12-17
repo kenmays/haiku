@@ -328,15 +328,21 @@ Pipe::ConfigureScalePos(display_mode* target)
 	// could have a larger plane and scroll through it).
 	if ((gInfo->shared_info->device_type.Generation() <= 4)
 		|| gInfo->shared_info->device_type.HasDDI()) {
-		// This is "reserved" on G35 and GMA965, but needed on 945 (for which
-		// there is no public documentation), and I assume earlier devices as
-		// well.
-		//
-		// IMPORTANT WARNING: height and width are swapped when compared to the other registers!
-		// Be careful when editing this code and don't accidentally swap them!
-		write32(INTEL_DISPLAY_A_IMAGE_SIZE + fPipeOffset,
-			((uint32)(target->timing.v_display - 1) << 16)
-			| ((uint32)target->timing.h_display - 1));
+		// This register is "reserved" on G35 and GMA965, but needed on
+		// 945 (for which there is no public documentation), and likely on
+		// earlier devices as well. Legacy primary planes encode width in
+		// the upper half and height in the lower half. The universal-plane
+		// PLANE_SIZE register used by Haswell+ DDI platforms instead follows
+		// the documented height[28:16], width[12:0] layout.
+		uint32 planeSize;
+		if (gInfo->shared_info->device_type.Generation() >= 8) {
+			planeSize = ((uint32)(target->timing.v_display - 1) << 16)
+				| ((uint32)target->timing.h_display - 1);
+		} else {
+			planeSize = ((uint32)(target->timing.h_display - 1) << 16)
+				| ((uint32)target->timing.v_display - 1);
+		}
+		write32(INTEL_DISPLAY_A_IMAGE_SIZE + fPipeOffset, planeSize);
 	}
 }
 

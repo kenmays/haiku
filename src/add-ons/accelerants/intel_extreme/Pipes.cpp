@@ -39,12 +39,16 @@ program_pipe_color_modes(uint32 colorMode)
 {
 	// All pipes get the same color mode
 	if (gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE)) {
-		write32(INTEL_DISPLAY_A_CONTROL, (read32(INTEL_DISPLAY_A_CONTROL)
-			& ~(DISPLAY_CONTROL_COLOR_MASK_SKY | DISPLAY_CONTROL_GAMMA))
-			| colorMode);
-		write32(INTEL_DISPLAY_B_CONTROL, (read32(INTEL_DISPLAY_B_CONTROL)
-			& ~(DISPLAY_CONTROL_COLOR_MASK_SKY | DISPLAY_CONTROL_GAMMA))
-			| colorMode);
+		const uint32 planeOffsets[] = {0, INTEL_PLANE_OFFSET,
+			INTEL_PLANE_OFFSET * 2, 0xf000};
+		uint32 pipeCount = gInfo->shared_info->device_type.Generation() >= 12
+			? 4 : 3;
+		for (uint32 i = 0; i < pipeCount; i++) {
+			addr_t control = INTEL_DISPLAY_A_CONTROL + planeOffsets[i];
+			write32(control, (read32(control)
+				& ~(DISPLAY_CONTROL_COLOR_MASK_SKY | DISPLAY_CONTROL_GAMMA))
+				| colorMode);
+		}
 	} else {
 		write32(INTEL_DISPLAY_A_CONTROL, (read32(INTEL_DISPLAY_A_CONTROL)
 			& ~(DISPLAY_CONTROL_COLOR_MASK | DISPLAY_CONTROL_GAMMA))
@@ -82,7 +86,9 @@ Pipe::Pipe(pipe_index pipeIndex)
 		case INTEL_PIPE_D:
 			TRACE("Pipe D.\n");
 			fPipeOffset = 0xf000;
-			//no fPlaneOffset..
+			// Gen12 Pipe D uses the corresponding 0xf000 universal-plane
+			// register block as well as the pipe/transcoder block.
+			fPlaneOffset = 0xf000;
 			break;
 		default:
 			TRACE("Pipe A.\n");

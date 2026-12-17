@@ -18,6 +18,7 @@ struct intel_gen12_scanout_plane {
 	uint32 offset;
 	uint32 size;
 	uint32 position;
+	uint32 watermark0;
 };
 
 inline bool
@@ -46,7 +47,10 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 		|| plane.stride != expectedStride
 		|| plane.offset != expectedOffset
 		|| plane.size != expectedSize
-		|| plane.position != expectedPosition)
+		|| plane.position != expectedPosition
+		|| (plane.watermark0 & (1UL << 31)) == 0
+		|| ((plane.watermark0 >> 14) & 0x1f) == 0
+		|| (plane.watermark0 & 0x7ff) == 0)
 		return false;
 
 	uint64 strideBytes = (uint64)plane.stride * 64;

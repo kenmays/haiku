@@ -36,6 +36,26 @@ intel_tgl_raw_clock_value(uint32 pchFuses)
 }
 
 
+// The Tiger Lake pre-OS profile permits total downscaling up to 12.5%.
+// The PRM defines total downscale as the product of horizontal and vertical
+// scale factors; upscaling in either dimension contributes a factor of one.
+inline bool
+intel_tgl_scaling_is_supported(uint32 sourceWidth, uint32 sourceHeight,
+	uint32 destinationWidth, uint32 destinationHeight)
+{
+	if (sourceWidth == 0 || sourceHeight == 0
+		|| destinationWidth == 0 || destinationHeight == 0) {
+		return false;
+	}
+	uint64 horizontal = sourceWidth > destinationWidth
+		? sourceWidth : destinationWidth;
+	uint64 vertical = sourceHeight > destinationHeight
+		? sourceHeight : destinationHeight;
+	return horizontal * vertical * 8
+		<= (uint64)destinationWidth * destinationHeight * 9;
+}
+
+
 // The lowest documented Tiger Lake CDCLK PLL output is 172.8 MHz.
 // CDCLK_CTL stores frequency in U10.1 format (rounded to 0.5 MHz, minus 1).
 // The driver currently reuses firmware's clock setup and must fail closed

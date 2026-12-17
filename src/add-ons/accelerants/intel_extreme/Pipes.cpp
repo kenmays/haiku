@@ -36,6 +36,85 @@
 // PLANE: 7
 
 
+static bool
+wait_for_tgl_status(uint32 registerAddress, uint32 mask, uint32 timeoutUs)
+{
+	for (uint32 i = 0; i < timeoutUs; i++) {
+		if ((read32(registerAddress) & mask) == mask)
+			return true;
+		spin(1);
+	}
+	return false;
+}
+
+
+status_t
+enable_tgl_power_wells_for_assigned_pipes()
+{
+	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL))
+		return B_OK;
+
+	uint32 pipeMask = 0;
+	for (uint32 i = 0; i < gInfo->port_count; i++) {
+		Port* port = gInfo->ports[i];
+		if (port == NULL || !port->IsConnected() || port->GetPipe() == NULL)
+			continue;
+		int index = (int)port->GetPipe()->Index() - (int)INTEL_PIPE_A;
+		if (index >= 0 && index < 4)
+			pipeMask |= 1UL << index;
+	}
+	if (pipeMask == 0)
+		return B_NOT_SUPPORTED;
+
+	// Tiger Lake's power-well dependency chain is PG0 -> PG1 -> PG2
+	// -> PG3 -> PG4 -> PG5. Pipe B requires PG3, Pipe C PG4, and Pipe D
+	// PG5. Do not skip intermediate wells even when their own functions
+	// (such as Pipe A VDSC) are not being used.
+	uint32 lastPowerWell = 1;
+	if ((pipeMask & (1UL << 1)) != 0)
+		lastPowerWell = 3;
+	if ((pipeMask & (1UL << 2)) != 0)
+		lastPowerWell = 4;
+	if ((pipeMask & (1UL << 3)) != 0)
+		lastPowerWell = 5;
+
+	if (!wait_for_tgl_status(INTEL_TGL_FUSE_STATUS,
+			INTEL_TGL_PG0_DISTRIBUTION_DONE, 20)) {
+		return B_NOT_SUPPORTED;
+	}
+
+	const uint32 requestBits[] = {0, INTEL_TGL_PG1_REQUEST,
+		INTEL_TGL_PG2_REQUEST, INTEL_TGL_PG3_REQUEST,
+		INTEL_TGL_PG4_REQUEST, INTEL_TGL_PG5_REQUEST};
+	const uint32 stateBits[] = {0, INTEL_TGL_PG1_STATE,
+		INTEL_TGL_PG2_STATE, INTEL_TGL_PG3_STATE,
+		INTEL_TGL_PG4_STATE, INTEL_TGL_PG5_STATE};
+	const uint32 fuseBits[] = {0, INTEL_TGL_PG1_DISTRIBUTION_DONE,
+		INTEL_TGL_PG2_DISTRIBUTION_DONE, INTEL_TGL_PG3_DISTRIBUTION_DONE,
+		INTEL_TGL_PG4_DISTRIBUTION_DONE, INTEL_TGL_PG5_DISTRIBUTION_DONE};
+
+	for (uint32 well = 1; well <= lastPowerWell; well++) {
+		uint32 control = read32(INTEL_TGL_PWR_WELL_CTL2);
+		if ((control & requestBits[well]) == 0) {
+			write32(INTEL_TGL_PWR_WELL_CTL2, control | requestBits[well]);
+			read32(INTEL_TGL_PWR_WELL_CTL2);
+		}
+
+		// PG1 can take 45 us on a 24 MHz reference clock. The remaining
+		// wells are specified to complete within 20 us.
+		uint32 timeoutUs = well == 1 ? 45 : 20;
+		if (!wait_for_tgl_status(INTEL_TGL_PWR_WELL_CTL2,
+				stateBits[well], timeoutUs)
+			|| !wait_for_tgl_status(INTEL_TGL_FUSE_STATUS,
+				fuseBits[well], 20)) {
+			return B_NOT_SUPPORTED;
+		}
+	}
+
+	return B_OK;
+}
+
+
 void
 disable_gen12_cursor()
 {

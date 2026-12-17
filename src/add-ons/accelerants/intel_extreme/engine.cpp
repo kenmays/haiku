@@ -574,6 +574,8 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 	// DBUF topology and remains fail-closed pending its own PRM integration.
 	if (!deviceType.InFamily(INTEL_FAMILY_LAKE)
 		|| !deviceType.InGroup(INTEL_GROUP_TGL)
+		|| (info.current_mode.space != B_RGB16_LITTLE
+			&& info.current_mode.space != B_RGB32_LITTLE)
 		|| bytesPerPixel == 0) {
 		return false;
 	}
@@ -596,7 +598,6 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 
 	uint32 expectedFormat;
 	switch (bytesPerPixel) {
-		case 1: expectedFormat = DISPLAY_CONTROL_CMAP8_SKY; break;
 		case 2: expectedFormat = DISPLAY_CONTROL_RGB16_SKY; break;
 		case 4: expectedFormat = DISPLAY_CONTROL_RGB32_SKY; break;
 		default: return false;

@@ -1353,6 +1353,8 @@ struct intel_brightness_legacy {
 	// (- 0x009f)
 #define INTEL_CURSOR_SIZE				(0x00a0 | REGS_NORTH_PLANE_CONTROL)
 #define CURSOR_ENABLED					(1UL << 31)
+#define CURSOR_MODE_MASK_TGL			0x3f
+#define CURSOR_PIPE_CSC_ENABLE_TGL		(1UL << 24)
 #define CURSOR_FORMAT_2_COLORS			(0UL << 24)
 #define CURSOR_FORMAT_3_COLORS			(1UL << 24)
 #define CURSOR_FORMAT_4_COLORS			(2UL << 24)

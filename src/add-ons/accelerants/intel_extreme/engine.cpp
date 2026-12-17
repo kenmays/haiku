@@ -421,7 +421,7 @@ current_haswell_blt_surface()
 // its storage to CPU raster operations. Pipe::Enable() clears the tile-mode
 // field; these readbacks ensure that the programmed state took effect.
 static bool
-ivybridge_scanout_is_linear(const intel_shared_info& info,
+gen4plus_scanout_is_linear(const intel_shared_info& info,
 	uint32 bytesPerPixel)
 {
 	if (bytesPerPixel == 0)
@@ -534,14 +534,12 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	if (info.device_type.Generation() < 6)
 		return false;
 
-	// ValleyView (Bay Trail) has a distinct display engine. Do not
-	// enable CPU drawing until its plane/stride/tiling register semantics
-	// have been checked against the ValleyView PRM.
-	if (info.device_type.InGroup(INTEL_GROUP_VLV))
-		return false;
-
-	if (info.device_type.InGroup(INTEL_GROUP_IVB)
-		&& !ivybridge_scanout_is_linear(info,
+	// Gen4+ primary planes use DSPSURF plus DSPLINOFF for linear
+	// scanout. This includes Ivy Bridge and ValleyView; Haswell uses
+	// DSPSURF plus DSPOFFSET and is validated separately below.
+	if ((info.device_type.InGroup(INTEL_GROUP_IVB)
+			|| info.device_type.InGroup(INTEL_GROUP_VLV))
+		&& !gen4plus_scanout_is_linear(info,
 			(info.bits_per_pixel == 15 ? 2 : info.bits_per_pixel / 8))) {
 		return false;
 	}

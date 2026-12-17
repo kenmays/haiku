@@ -1487,6 +1487,8 @@ intel_move_display(uint16 horizontalStart, uint16 verticalStart)
 	Autolock locker(sharedInfo.accelerant_lock);
 
 	display_mode &mode = sharedInfo.current_mode;
+	const uint16 oldHorizontalStart = mode.h_display_start;
+	const uint16 oldVerticalStart = mode.v_display_start;
 
 	if (horizontalStart + mode.timing.h_display > mode.virtual_width
 		|| verticalStart + mode.timing.v_display > mode.virtual_height)
@@ -1505,8 +1507,10 @@ intel_move_display(uint16 horizontalStart, uint16 verticalStart)
 
 	status = set_frame_buffer_base();
 	if (status != B_OK) {
-		// The plane update may be partially latched. Preserve the allocation,
-		// leave the display off, and report the failed pan to the caller.
+		// The plane update may be partially latched. Restore the software
+		// viewport metadata, preserve the allocation, and leave scanout off.
+		mode.h_display_start = oldHorizontalStart;
+		mode.v_display_start = oldVerticalStart;
 		set_display_power_mode(B_DPMS_OFF);
 		release_lock(&sharedInfo.engine_lock);
 		return status;

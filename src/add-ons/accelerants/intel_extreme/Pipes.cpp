@@ -151,6 +151,101 @@ Pipe::IsEnabled()
 }
 
 
+status_t
+Pipe::InitializeI830IdlePipe()
+{
+	if (!gInfo->shared_info->device_type.IsModel(INTEL_MODEL_I830))
+		return B_OK;
+
+	addr_t pllControl = fPipeIndex == INTEL_PIPE_B
+		? INTEL_DISPLAY_B_PLL : INTEL_DISPLAY_A_PLL;
+	addr_t otherPLLControl = fPipeIndex == INTEL_PIPE_B
+		? INTEL_DISPLAY_A_PLL : INTEL_DISPLAY_B_PLL;
+
+	// Keep the Almador DVO 2X mode asserted in both PLLs. Do not alter
+	// the other PLL's divisor or VCO state here.
+	write32(pllControl, read32(pllControl) | DISPLAY_PLL_2X_CLOCK);
+	read32(pllControl);
+	write32(otherPLLControl, read32(otherPLLControl)
+		| DISPLAY_PLL_2X_CLOCK);
+	read32(otherPLLControl);
+
+	if (IsEnabled()) {
+		if ((read32(pllControl) & DISPLAY_PLL_ENABLED) == 0) {
+			ERROR("%s: i830 pipe %d enabled without its DPLL VCO\n",
+				__func__, fPipeIndex);
+			return B_BAD_DATA;
+		}
+		return B_OK;
+	}
+
+	// An idle pipe must not inherit an enabled primary plane.
+	addr_t planeControl = INTEL_DISPLAY_A_CONTROL + fPlaneOffset;
+	write32(planeControl, read32(planeControl) & ~DISPLAY_CONTROL_ENABLED);
+	read32(planeControl);
+
+	// The i830 erratum requires both pipes to remain enabled. Program a
+	// known, plane-less 640x480 timing before enabling this pipe.
+	addr_t pipeControl = INTEL_DISPLAY_A_PIPE_CONTROL + fPipeOffset;
+	uint32 control = read32(pipeControl);
+	control = (control & ~(0x7 << 21)) | INTEL_PIPE_PROGRESSIVE;
+	write32(pipeControl, control);
+	read32(pipeControl);
+
+	const uint32 hDisplay = 640;
+	const uint32 hTotal = 800;
+	const uint32 hSyncStart = 656;
+	const uint32 hSyncEnd = 752;
+	const uint32 vDisplay = 480;
+	const uint32 vTotal = 525;
+	const uint32 vSyncStart = 490;
+	const uint32 vSyncEnd = 492;
+
+	write32(INTEL_DISPLAY_A_HTOTAL + fPipeOffset,
+		((hTotal - 1) << 16) | (hDisplay - 1));
+	write32(INTEL_DISPLAY_A_HBLANK + fPipeOffset,
+		((hTotal - 1) << 16) | (hDisplay - 1));
+	write32(INTEL_DISPLAY_A_HSYNC + fPipeOffset,
+		((hSyncEnd - 1) << 16) | (hSyncStart - 1));
+	write32(INTEL_DISPLAY_A_VTOTAL + fPipeOffset,
+		((vTotal - 1) << 16) | (vDisplay - 1));
+	write32(INTEL_DISPLAY_A_VBLANK + fPipeOffset,
+		((vTotal - 1) << 16) | (vDisplay - 1));
+	write32(INTEL_DISPLAY_A_VSYNC + fPipeOffset,
+		((vSyncEnd - 1) << 16) | (vSyncStart - 1));
+	write32(INTEL_DISPLAY_A_PIPE_SIZE + fPipeOffset,
+		((vDisplay - 1) << 16) | (hDisplay - 1));
+
+	// Linux i915's i830_enable_pipe() fallback uses the 48-MHz DCLKREF
+	// and these Almador divisors for its 640x480 idle mode.
+	const pll_divisors idleDivisors = {52, 13, 4, 2, 109, 18, 7};
+	ConfigureClocks(idleDivisors, 25175, 0, false);
+
+	write32(pipeControl, read32(pipeControl) | INTEL_PIPE_ENABLED);
+	read32(pipeControl);
+
+	// Do not rely on PIPECONF readback alone: the i830 plane/pipe errata
+	// make register readback an unreliable indication of scanout progress.
+	// Confirm that the display scanline actually advances, with a bound.
+	addr_t scanlineRegister = INTEL_DISPLAY_A_PIPE_SCANLINE + fPipeOffset;
+	uint32 previous = read32(scanlineRegister) & 0x0fff;
+	for (uint32 i = 0; i < 2000; i++) {
+		spin(50);
+		uint32 current = read32(scanlineRegister) & 0x0fff;
+		if (current != previous) {
+			TRACE("%s: i830 pipe %d idle scanline is moving\n",
+				__func__, fPipeIndex);
+			return B_OK;
+		}
+		previous = current;
+	}
+
+	ERROR("%s: i830 pipe %d idle scanline did not advance\n",
+		__func__, fPipeIndex);
+	return B_TIMED_OUT;
+}
+
+
 void
 Pipe::Configure(display_mode* mode)
 {

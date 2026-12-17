@@ -39,9 +39,13 @@ program_pipe_color_modes(uint32 colorMode)
 {
 	// All pipes get the same color mode
 	if (gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE)) {
-		uint32 colorMask = DISPLAY_CONTROL_COLOR_MASK_SKY
-			| DISPLAY_CONTROL_GAMMA;
-		if (gInfo->shared_info->device_type.Generation() == 11)
+		const uint32 generation = gInfo->shared_info->device_type.Generation();
+		uint32 colorMask = DISPLAY_CONTROL_COLOR_MASK_SKY;
+		// PLANE_CTL bit 30 is PIPE_GAMMA_ENABLE only before Gen10.
+		// On Gen10+ it is part of ICL's arbitration-slot field.
+		if (generation < 10)
+			colorMask |= DISPLAY_CONTROL_GAMMA;
+		if (generation == 11)
 			colorMask |= 1UL << 23;
 
 		write32(INTEL_DISPLAY_A_CONTROL, (read32(INTEL_DISPLAY_A_CONTROL)

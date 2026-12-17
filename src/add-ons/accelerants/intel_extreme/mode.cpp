@@ -175,8 +175,41 @@ set_frame_buffer_base()
 
 
 static bool
+limit_modes_for_intel(display_mode* mode)
+{
+	// The legacy pipe timing registers encode active dimensions in 12 bits
+	// and totals/sync positions in 13 bits. Reject malformed or unencodable
+	// timings before advertising them. These are register-format limits, not
+	// claims about the bandwidth of any particular connector.
+	const display_timing& timing = mode->timing;
+	if (timing.pixel_clock < gInfo->shared_info->pll_info.min_frequency
+		|| timing.pixel_clock > gInfo->shared_info->pll_info.max_frequency)
+		return false;
+
+	if (timing.h_display == 0 || timing.h_display > 4096
+		|| timing.v_display == 0 || timing.v_display > 4096
+		|| timing.h_total > 8192 || timing.v_total > 8192)
+		return false;
+
+	if (timing.h_sync_start < timing.h_display
+		|| timing.h_sync_end <= timing.h_sync_start
+		|| timing.h_total <= timing.h_sync_end
+		|| timing.v_sync_start < timing.v_display
+		|| timing.v_sync_end <= timing.v_sync_start
+		|| timing.v_total <= timing.v_sync_end)
+		return false;
+
+	return true;
+}
+
+
+static bool
 limit_modes_for_gen3_lvds(display_mode* mode)
 {
+	// Filter out timings that cannot be represented by the legacy pipe.
+	if (!limit_modes_for_intel(mode))
+		return false;
+
 	// Filter out modes with resolution higher than the internal LCD can
 	// display.
 	// FIXME do this only for that display. The whole display mode logic
@@ -261,6 +294,8 @@ create_mode_list(void)
 		check_display_mode_hook limitModes = NULL;
 		if (gInfo->shared_info->device_type.Generation() < 4)
 			limitModes = limit_modes_for_gen3_lvds;
+		else if (gInfo->shared_info->device_type.Generation() <= 6)
+			limitModes = limit_modes_for_intel;
 
 		display_mode mode;
 		mode.timing = gInfo->shared_info->panel_timing;
@@ -276,9 +311,13 @@ create_mode_list(void)
 			supportedSpaces, colorSpaceCount, limitModes, &list, &count);
 	} else {
 		// Otherwise return the 'real' list of modes
+		check_display_mode_hook limitModes = NULL;
+		if (gInfo->shared_info->device_type.Generation() <= 6)
+			limitModes = limit_modes_for_intel;
+
 		gInfo->mode_list_area = create_display_modes("intel extreme modes",
 			gInfo->has_edid ? &gInfo->edid_info : NULL, NULL, 0,
-			supportedSpaces, colorSpaceCount, NULL, &list, &count);
+			supportedSpaces, colorSpaceCount, limitModes, &list, &count);
 	}
 
 	if (gInfo->mode_list_area < B_OK)

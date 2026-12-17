@@ -627,3 +627,19 @@ maximum data rate, SDVO/DVI transmitter limits, DisplayPort sink/source
 link capacity, and Gen5/Gen6 FDI lane capacity still need non-destructive
 per-port checks. The DisplayPort modeset path also requires a separate
 ordering review because its link programming differs by generation.
+
+### FDI link-capacity guards
+
+`Pipe::SetFDILink()` now rejects zero-lane, over-four-lane, zero-link-rate,
+and zero-pixel-clock inputs before M/N calculations. It computes the
+available payload rate using 64-bit arithmetic and the FDI 8b/10b payload
+factor (8 payload bits per 10-bit symbol), then rejects a mode whose
+pixel-clock-times-bits-per-pixel exceeds that capacity. This prevents
+division by zero and prevents invalid or undersized FDI configurations from
+being written to the M/N registers.
+
+This is a final programming guard, not yet a complete advertised-mode
+filter: `FDILink::PreTrain()` still chooses the link parameters during
+modesetting, and the mode-list builder does not yet run an equivalent
+non-destructive per-port calculation. DisplayPort source/sink link rate
+discovery and Gen4's fixed 4-lane/270 MHz assumption also remain unresolved.

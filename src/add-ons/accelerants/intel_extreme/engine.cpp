@@ -676,6 +676,8 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 			INTEL_TGL_PG5_DISTRIBUTION_DONE};
 		uint32 powerWellControl = read32(INTEL_TGL_PWR_WELL_CTL2);
 		uint32 fuseStatus = read32(INTEL_TGL_FUSE_STATUS);
+		if ((fuseStatus & INTEL_TGL_PG0_DISTRIBUTION_DONE) == 0)
+			return false;
 		for (uint32 well = 1; well <= requiredPowerWell; well++) {
 			if ((powerWellControl & powerWellStateBits[well]) == 0
 				|| (fuseStatus & fuseDistributionBits[well]) == 0) {
@@ -710,10 +712,22 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 			return false;
 		}
 
-		if ((read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0
-			|| (read32(INTEL_DBUF_CTL_S2) & INTEL_DBUF_POWERED_ON) == 0
-			|| ((read32(INTEL_DBUF_CTL_S1) >> 19) & 0x1f) != 8
-			|| ((read32(INTEL_DBUF_CTL_S2) >> 19) & 0x1f) != 8) {
+		uint32 dbufS1 = read32(INTEL_DBUF_CTL_S1);
+		uint32 dbufS2 = read32(INTEL_DBUF_CTL_S2);
+		uint32 dbufServiceS1 = read32(INTEL_DBUF_CTL2_S1);
+		uint32 dbufServiceS2 = read32(INTEL_DBUF_CTL2_S2);
+		if ((dbufS1 & (INTEL_DBUF_POWER_REQUEST | INTEL_DBUF_POWERED_ON))
+				!= (INTEL_DBUF_POWER_REQUEST | INTEL_DBUF_POWERED_ON)
+			|| (dbufS2 & (INTEL_DBUF_POWER_REQUEST | INTEL_DBUF_POWERED_ON))
+				!= (INTEL_DBUF_POWER_REQUEST | INTEL_DBUF_POWERED_ON)
+			|| ((dbufS1 >> 19) & 0x1f) != 8
+			|| ((dbufS2 >> 19) & 0x1f) != 8
+			|| ((dbufServiceS1 >> 8) & 0x1f) == 0
+			|| ((dbufServiceS1 >> 4) & 0x0f) == 0
+			|| (dbufServiceS1 & 0x0f) == 0
+			|| ((dbufServiceS2 >> 8) & 0x1f) == 0
+			|| ((dbufServiceS2 >> 4) & 0x0f) == 0
+			|| (dbufServiceS2 & 0x0f) == 0) {
 			return false;
 		}
 	}

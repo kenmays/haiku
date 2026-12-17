@@ -125,7 +125,7 @@ program_pipe_color_modes(uint32 colorMode)
 			// Haiku's little-endian RGB32 framebuffer is BGRX. Alpha is
 			// ignored by B_RGB32, so force the documented BGRX / ignored
 			// alpha settings instead of inheriting arbitrary firmware state.
-			controlMask |= (1UL << 20) | (3UL << 4);
+			controlMask |= (0x7fUL << 16) | (3UL << 4);
 		}
 		for (uint32 i = 0; i < pipeCount && i < gInfo->pipe_count; i++) {
 			if (gInfo->pipes[i] == NULL || !gInfo->pipes[i]->IsEnabled())

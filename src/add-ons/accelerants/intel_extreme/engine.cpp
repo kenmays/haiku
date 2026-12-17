@@ -624,6 +624,65 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 	}
 	bool foundActivePlane = false;
 	const bool isTigerLake = deviceType.InGroup(INTEL_GROUP_TGL);
+	if (isTigerLake) {
+		if ((read32(INTEL_TGL_NDE_RSTWRN_OPT)
+				& INTEL_TGL_PCH_RESET_HANDSHAKE) == 0
+			|| !intel_tgl_cdclk_state_is_ready(
+				read32(INTEL_TGL_CDCLK_PLL_ENABLE),
+				read32(INTEL_TGL_CDCLK_CTL))) {
+			return false;
+		}
+
+		uint32 pchFuses = read32(INTEL_TGL_PCH_DISPLAY_FUSES);
+		uint32 rawClockMask = INTEL_TGL_RAWCLK_INTEGER_MASK
+			| INTEL_TGL_RAWCLK_FRACTION_NUM_MASK
+			| INTEL_TGL_RAWCLK_FRACTION_DEN_MASK
+			| INTEL_TGL_RAWCLK_MHZ_MASK;
+		if ((read32(INTEL_TGL_RAWCLK_FREQ) & rawClockMask)
+			!= intel_tgl_raw_clock_value(pchFuses)) {
+			return false;
+		}
+
+		const uint32 comboPhyRegisters[] = {
+			INTEL_TGL_PORT_COMP_DW0_A,
+			INTEL_TGL_PORT_COMP_DW0_B,
+			INTEL_TGL_PORT_COMP_DW0_C
+		};
+		for (uint32 i = 0; i < 3; i++) {
+			if ((read32(comboPhyRegisters[i])
+					& INTEL_TGL_PORT_COMP_INITIALIZED) == 0) {
+				return false;
+			}
+		}
+
+		uint32 activePipeMask = 0;
+		for (uint32 i = 0; i < 4; i++) {
+			if (gInfo->pipes[i] != NULL && gInfo->pipes[i]->IsEnabled())
+				activePipeMask |= 1UL << i;
+		}
+		uint32 requiredPowerWell
+			= intel_tgl_required_power_well_for_pipe_mask(activePipeMask);
+		if (requiredPowerWell == 0)
+			return false;
+
+		const uint32 powerWellStateBits[] = {0, INTEL_TGL_PG1_STATE,
+			INTEL_TGL_PG2_STATE, INTEL_TGL_PG3_STATE,
+			INTEL_TGL_PG4_STATE, INTEL_TGL_PG5_STATE};
+		const uint32 fuseDistributionBits[] = {0,
+			INTEL_TGL_PG1_DISTRIBUTION_DONE,
+			INTEL_TGL_PG2_DISTRIBUTION_DONE,
+			INTEL_TGL_PG3_DISTRIBUTION_DONE,
+			INTEL_TGL_PG4_DISTRIBUTION_DONE,
+			INTEL_TGL_PG5_DISTRIBUTION_DONE};
+		uint32 powerWellControl = read32(INTEL_TGL_PWR_WELL_CTL2);
+		uint32 fuseStatus = read32(INTEL_TGL_FUSE_STATUS);
+		for (uint32 well = 1; well <= requiredPowerWell; well++) {
+			if ((powerWellControl & powerWellStateBits[well]) == 0
+				|| (fuseStatus & fuseDistributionBits[well]) == 0) {
+				return false;
+			}
+		}
+	}
 	// The Gen12 CPU scanout path does not yet reserve a separate cursor
 	// DBUF allocation. The cursor is attached to Pipe A in this accelerant;
 	// check it only if Pipe A is actually active.

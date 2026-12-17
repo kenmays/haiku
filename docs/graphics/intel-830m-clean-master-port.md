@@ -677,3 +677,19 @@ performed for these guards. Validate DPCD reads on DP and eDP hardware,
 including AUX power sequencing, and test both legacy PCH FDI and Sandy
 Bridge/Ivy Bridge configurations before treating these paths as hardware
 validated.
+
+
+The Gen4 fixed-link path also rejects modes whose 24-bpp payload plus the
+5% spread-spectrum margin exceeds the four-lane 2.70-Gbit/s link payload.
+The Gen6 bandwidth calculation now uses 64-bit arithmetic and upward
+rounding, avoiding 32-bit overflow at large pixel clocks. FDI pre-training
+now validates the BIOS-configured TX and RX lane counts, computes the
+required lane count with 64-bit arithmetic, and rejects zero/invalid
+bandwidth or insufficient active lanes. The DisplayPort modeset caller now
+propagates failures from FDI pre-training, FDI link-capacity setup, and link
+training; it no longer continues pipe programming after one of those steps
+fails. Panel-fitter programming is deferred until link setup succeeds.
+
+These are fail-closed guards around the existing fixed-link/BIOS-configured
+paths. They do not implement automatic DP link negotiation, FDI retraining,
+or connector-specific mode-list filtering.

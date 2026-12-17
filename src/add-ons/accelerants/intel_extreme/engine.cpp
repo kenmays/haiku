@@ -631,6 +631,8 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		plane.offset = read32(INTEL_DISPLAY_A_OFFSET_HAS + offset);
 		plane.size = read32(INTEL_DISPLAY_A_IMAGE_SIZE + offset);
 		plane.position = read32(INTEL_DISPLAY_A_POS + offset);
+		plane.watermark0 = read32(INTEL_DISPLAY_A_PLANE_WATERMARK_0
+			+ offset);
 		if ((plane.control & DISPLAY_CONTROL_ENABLED) == 0)
 			continue;
 		foundActivePlane = true;

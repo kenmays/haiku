@@ -269,7 +269,7 @@ struct intel_info {
 	pci_info	display;
 	DeviceType*	type;
 
-	uint32*		gtt_base;
+	uint8*		gtt_base;
 	phys_addr_t	gtt_physical_base;
 	area_id		gtt_area;
 	size_t		gtt_entries;
@@ -737,9 +737,27 @@ determine_gtt_size(intel_info &info)
 }
 
 
-static void
+static status_t
 set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 {
+	const size_t entryIndex = offset >> GTT_PAGE_SHIFT;
+	if ((offset & (B_PAGE_SIZE - 1)) != 0
+		|| offset >= info.aperture_size || entryIndex >= info.gtt_entries
+		|| (physicalAddress & (B_PAGE_SIZE - 1)) != 0) {
+		return B_BAD_VALUE;
+	}
+
+	if (info.type->Generation() >= 8) {
+		// Gen8 GGTT PTE: 64-bit physical page address in bits 38:12,
+		// with PRESENT in bit 0. Bits 11:1 are ignored.
+		if (physicalAddress > 0x7fffff000ULL)
+			return B_BAD_VALUE;
+		volatile uint64* pte = (volatile uint64*)(info.gtt_base
+			+ entryIndex * sizeof(uint64));
+		*pte = (uint64)physicalAddress | GTT_ENTRY_VALID;
+		return B_OK;
+	}
+
 	if (info.type->InGroup(INTEL_GROUP_VLV)) {
 		// ValleyView uses the Bay Trail PTE format, not the Ivy Bridge
 		// GEN7_PTE_CACHE_L3_LLC encoding. The PRM assigns bit 2:1 to CPU
@@ -748,9 +766,9 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 		physicalAddress |= (physicalAddress >> 28) & 0x0ff0;
 		physicalAddress |= 0x06;
 	} else if (info.type->Generation() >= 8) {
-		// CHV + BXT
-		physicalAddress |= (physicalAddress >> 28) & 0x07f0;
-		// TODO: cache control?
+		// Gen8+ GGTT PTEs are 64-bit: bits 38:12 contain the physical
+		// page address and bit 0 is PRESENT. Bits 11:1 are ignored.
+		// Do not apply legacy 32-bit high-address folding here.
 	} else if (info.type->Generation() >= 6) {
 		// SandyBridge, IronLake, IvyBridge, Haswell
 		physicalAddress |= (physicalAddress >> 28) & 0x0ff0;
@@ -762,9 +780,23 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 		// TODO: cache control?
 	}
 
-	// TODO: this is not 64-bit safe!
-	write32(info.gtt_base + (offset >> GTT_PAGE_SHIFT),
-		(uint32)physicalAddress | GTT_ENTRY_VALID);
+	volatile uint32* pte = (volatile uint32*)(info.gtt_base
+		+ entryIndex * sizeof(uint32));
+	*pte = (uint32)physicalAddress | GTT_ENTRY_VALID;
+	return B_OK;
+}
+
+
+static void
+read_gtt_entry(intel_info& info, size_t entryIndex)
+{
+	if (info.type->Generation() >= 8) {
+		(void)*(volatile uint64*)(info.gtt_base
+			+ entryIndex * sizeof(uint64));
+	} else {
+		(void)*(volatile uint32*)(info.gtt_base
+			+ entryIndex * sizeof(uint32));
+	}
 }
 
 
@@ -874,7 +906,10 @@ intel_map(intel_info &info)
 		info.gtt_physical_base = get_pci_config(info.display, i915_GTT_BASE, 4);
 	} else {
 		// 945+?
-		info.gtt_physical_base = addr + (2UL << 20);
+		// Gen8 moved the GTT PTE update alias from +2 MiB to +8 MiB.
+		// +2 MiB through +8 MiB is reserved in GTTMMADR.
+		info.gtt_physical_base = addr
+			+ (info.type->Generation() >= 8 ? (8UL << 20) : (2UL << 20));
 	}
 
 	size_t gttSize = determine_gtt_size(info);
@@ -884,9 +919,12 @@ intel_map(intel_info &info)
 		return stolenStatus;
 
 	// gttSize is the storage size of the PTE array, not the aperture
-	// size and not the number of entries. Each PTE maps one 4 KiB page.
+	// size or the number of entries. Gen8+ GGTT entries are 64 bits;
+	// earlier generations use 32-bit entries. Each maps one 4 KiB page.
+	const size_t gttEntrySize = info.type->Generation() >= 8
+		? sizeof(uint64) : sizeof(uint32);
 	if (gttSize == 0 || (gttSize % B_PAGE_SIZE) != 0
-		|| (gttSize % sizeof(uint32)) != 0
+		|| (gttSize % gttEntrySize) != 0
 		|| (stolenSize % B_PAGE_SIZE) != 0) {
 		ERROR("invalid GTT geometry: GTT table size %lu, stolen prefix %lu\n",
 			gttSize, stolenSize);
@@ -917,7 +955,16 @@ intel_map(intel_info &info)
 		return B_BAD_DATA;
 	}
 
-	info.gtt_entries = gttSize / sizeof(uint32);
+	const size_t gttAliasOffset = info.type->Generation() >= 8
+		? (8UL << 20) : (2UL << 20);
+	if (info.type->Generation() >= 8
+		&& barSize < gttAliasOffset + gttSize) {
+		ERROR("Gen8+ GTT alias exceeds GTTMMADR BAR (BAR %llu, offset %lu, "
+			"GTT %lu)\\n", (unsigned long long)barSize,
+			gttAliasOffset, gttSize);
+		return B_BAD_DATA;
+	}
+	info.gtt_entries = gttSize / gttEntrySize;
 	info.gtt_stolen_entries = stolenSize / B_PAGE_SIZE;
 	if (info.gtt_stolen_entries > info.gtt_entries) {
 		ERROR("stolen prefix has %lu pages but GTT has only %lu entries\n",
@@ -938,7 +985,7 @@ intel_map(intel_info &info)
 				gttSize);
 			return B_BAD_DATA;
 		}
-		info.gtt_base = (uint32*)(info.registers + i830_GTT_BASE);
+		info.gtt_base = info.registers + i830_GTT_BASE;
 	} else {
 		AreaKeeper gttMapper;
 		info.gtt_area = gttMapper.Map("intel GMCH gtt",
@@ -1045,7 +1092,8 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 			gmchControl);
 	}
 
-	if (!sInfo.type->InGroup(INTEL_GROUP_VLV)) {
+	if (!sInfo.type->InGroup(INTEL_GROUP_VLV)
+		&& sInfo.type->Generation() < 8) {
 		write32(sInfo.registers + INTEL_PAGE_TABLE_CONTROL,
 			sInfo.gtt_physical_base | PAGE_TABLE_ENABLED);
 		read32(sInfo.registers + INTEL_PAGE_TABLE_CONTROL);
@@ -1057,10 +1105,17 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 
 	if (sInfo.scratch_page != 0) {
 		for (size_t i = sInfo.gtt_stolen_entries; i < sInfo.gtt_entries; i++) {
-			set_gtt_entry(sInfo, i << GTT_PAGE_SHIFT, sInfo.scratch_page);
+			status_t status = set_gtt_entry(sInfo,
+				(uint32)(i << GTT_PAGE_SHIFT), sInfo.scratch_page);
+			if (status != B_OK) {
+				ERROR("unable to initialize GGTT entry %lu (%" B_PRId32 ")\\n",
+					i, status);
+				intel_unmap(sInfo);
+				return status;
+			}
 		}
 		if (sInfo.bridge.device_id != 0x3575)
-			read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
+			read_gtt_entry(sInfo, sInfo.gtt_entries - 1);
 	}
 
 	asm("wbinvd;");
@@ -1104,20 +1159,21 @@ intel_bind_page(void* aperture, uint32 offset, phys_addr_t physicalAddress)
 {
 	//TRACE("bind_page(offset %lx, physical %lx)\n", offset, physicalAddress);
 
-	if (sInfo.bridge.device_id == 0x3575) {
-		// i830 PTEs are 32-bit physical page addresses plus VALID. The
-		// chipset's documented TOM limit is 1 GiB; reject addresses that
-		// cannot be represented rather than silently truncating them.
-		if ((offset & (B_PAGE_SIZE - 1)) != 0
-			|| offset >= sInfo.aperture_size
-			|| (offset >> GTT_PAGE_SHIFT) >= sInfo.gtt_entries
-			|| (physicalAddress & (B_PAGE_SIZE - 1)) != 0
-			|| physicalAddress > 0xfffff000ULL)
-			return B_BAD_VALUE;
-	}
+	if ((offset & (B_PAGE_SIZE - 1)) != 0
+		|| offset >= sInfo.aperture_size
+		|| (offset >> GTT_PAGE_SHIFT) >= sInfo.gtt_entries
+		|| (physicalAddress & (B_PAGE_SIZE - 1)) != 0)
+		return B_BAD_VALUE;
 
-	set_gtt_entry(sInfo, offset, physicalAddress);
-	return B_OK;
+	// i830 has a 32-bit PTE and a documented 1 GiB TOM limit. Gen8+
+	// uses a 64-bit PTE with a 39-bit physical address field.
+	if ((sInfo.bridge.device_id == 0x3575
+			&& physicalAddress > 0xfffff000ULL)
+		|| (sInfo.type->Generation() >= 8
+			&& physicalAddress > 0x7fffff000ULL))
+		return B_BAD_VALUE;
+
+	return set_gtt_entry(sInfo, offset, physicalAddress);
 }
 
 
@@ -1126,14 +1182,13 @@ intel_unbind_page(void* aperture, uint32 offset)
 {
 	//TRACE("unbind_page(offset %lx)\n", offset);
 
-	if (sInfo.bridge.device_id == 0x3575
-		&& ((offset & (B_PAGE_SIZE - 1)) != 0
-			|| offset >= sInfo.aperture_size
-			|| (offset >> GTT_PAGE_SHIFT) >= sInfo.gtt_entries))
+	if ((offset & (B_PAGE_SIZE - 1)) != 0
+		|| offset >= sInfo.aperture_size
+		|| (offset >> GTT_PAGE_SHIFT) >= sInfo.gtt_entries)
 		return B_BAD_VALUE;
 
 	if (sInfo.scratch_page != 0)
-		set_gtt_entry(sInfo, offset, sInfo.scratch_page);
+		return set_gtt_entry(sInfo, offset, sInfo.scratch_page);
 
 	return B_OK;
 }
@@ -1145,7 +1200,7 @@ intel_flush_tlbs(void* aperture)
 	// The i830 GTT alias is write-only for software; do not use the
 	// later-generation readback idiom on its PTE window.
 	if (sInfo.bridge.device_id != 0x3575)
-		read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
+		read_gtt_entry(sInfo, sInfo.gtt_entries - 1);
 	asm("wbinvd;");
 }
 

@@ -416,7 +416,7 @@ current_haswell_blt_surface()
 // Intel Extreme 2D rendering is intentionally CPU-only on every generation.
 // Validate the active linear framebuffer mapping before touching it; formats
 // not covered by the CPU raster routines are rejected rather than guessed.
-// Ivy Bridge (Gen7) uses a surface base plus a linear display offset.
+// Gen4+ primary planes use a surface base plus a linear display offset.
 // Verify the active primary plane is actually in linear mode before exposing
 // its storage to CPU raster operations. Pipe::Enable() clears the tile-mode
 // field; these readbacks ensure that the programmed state took effect.
@@ -543,7 +543,8 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 			|| info.device_type.InGroup(INTEL_GROUP_VLV))
 		&& !gen4plus_scanout_is_linear(info,
 			(info.bits_per_pixel == 15 ? 2 : info.bits_per_pixel / 8),
-			!info.device_type.InGroup(INTEL_GROUP_SNB))) {
+			!info.device_type.InGroup(INTEL_GROUP_SNB)
+				&& !info.device_type.InGroup(INTEL_GROUP_VLV))) {
 		return false;
 	}
 

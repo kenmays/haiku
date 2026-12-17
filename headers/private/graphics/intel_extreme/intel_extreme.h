@@ -426,6 +426,17 @@ enum hpd_pin {
 };
 
 
+
+enum haswell_sprite_lifecycle_state {
+	// Preserve existing shared-info numeric values.
+	HASWELL_SPRITE_DISABLED = 0,
+	HASWELL_SPRITE_ACTIVE,
+	HASWELL_SPRITE_DISABLING,
+	HASWELL_SPRITE_PINNED,
+	HASWELL_SPRITE_ALLOCATING,
+	HASWELL_SPRITE_PROGRAMMING
+};
+
 struct intel_shared_info {
 	area_id			mode_list_area;		// area containing display mode list
 	uint32			mode_count;

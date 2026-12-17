@@ -18,6 +18,7 @@ struct intel_gen12_scanout_plane {
 	uint32 offset;
 	uint32 size;
 	uint32 position;
+	uint32 colorControl;
 	uint32 watermark0;
 	uint32 watermarkHigh[7];
 	uint32 bufferConfig;
@@ -53,7 +54,8 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 		|| plane.stride != expectedStride
 		|| plane.offset != expectedOffset
 		|| plane.size != expectedSize
-		|| plane.position != expectedPosition)
+		|| plane.position != expectedPosition
+		|| (plane.colorControl & (3UL << 4)) != 0)
 		return false;
 
 	// Tiger Lake display version 12 uses 11-bit DBUF fields; Alder Lake

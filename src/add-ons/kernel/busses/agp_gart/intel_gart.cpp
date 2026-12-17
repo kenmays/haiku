@@ -993,6 +993,11 @@ intel_map(intel_info &info)
 		}
 		info.gtt_base = info.registers + i830_GTT_BASE;
 	} else {
+		// Leave the GTTADR PTE-update alias uncached. Haiku's
+		// map_physical_memory() defaults physical device mappings to
+		// B_UNCACHED_MEMORY when no cache type is requested; in particular,
+		// do not use write combining here (Gen9 LP and Gen11 can drop PTE
+		// updates when WC bursts combine adjacent entries).
 		AreaKeeper gttMapper;
 		info.gtt_area = gttMapper.Map("intel GMCH gtt",
 			info.gtt_physical_base, gttSize, B_ANY_KERNEL_ADDRESS,

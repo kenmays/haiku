@@ -385,21 +385,31 @@ wait_for_active_pipe_surface_latches(uint32 expectedSurfaceOffset)
 		uint32 liveRegister = INTEL_DISPLAY_A_SURFACE_LIVE
 			+ slot * INTEL_DISPLAY_OFFSET;
 		if ((read32(liveRegister) & 0xfffff000) != expected) {
-			status_t status = wait_for_pipe_vblank(
+			// The interrupt is a latency optimization, not the source of
+			// truth. DPMS transitions, shared-IRQ delivery failures, or an
+			// unavailable per-pipe semaphore must not prevent us from
+			// observing a surface that has in fact latched. Conversely, a
+			// vblank event alone is never sufficient to retire the old
+			// allocation.
+			status_t vblankStatus = wait_for_pipe_vblank(
 				(pipe_index)(INTEL_PIPE_A + slot));
-			if (status != B_OK)
-				return status;
 
 			bool surfaceLatched = false;
-			for (uint32 attempt = 0; attempt < 2000; attempt++) {
+			// Poll the read-only live register for up to 250 ms. This also
+			// covers low-refresh modes and the case where the interrupt
+			// semaphore was not initialized or the interrupt was lost.
+			for (uint32 attempt = 0; attempt < 5000; attempt++) {
 				if ((read32(liveRegister) & 0xfffff000) == expected) {
 					surfaceLatched = true;
 					break;
 				}
 				spin(50);
 			}
-			if (!surfaceLatched)
+			if (!surfaceLatched) {
+				if (vblankStatus != B_OK)
+					return vblankStatus;
 				return B_TIMED_OUT;
+			}
 		}
 	}
 

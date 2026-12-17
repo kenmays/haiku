@@ -78,16 +78,17 @@ main()
 		formatMask, format32, surface, pitch / 64, offset, 4,
 		(uint64)pitch * 1080, pitch));
 
-	// Broadwell Gen8 uses byte stride and the legacy primary-plane format
+	// Broadwell Gen8 stores its byte stride in 64-byte units and retains the
+	// legacy primary-plane format field.
 	planes[1].control = 0;
 	planes[2].control = 0;
 	// field. Keep the same bounded offset/base checks.
 	planes[0].control = enabled | (6u << 26);
 	planes[0].surface = surface;
-	planes[0].stride = pitch;
+	planes[0].stride = pitch / 64;
 	planes[0].offset = offset;
 	CHECK(intel_gen8plus_scanout_is_valid(planes, 3, enabled, 7u << 10, 0,
-		0xfu << 26, 6u << 26, surface, pitch, offset, 4,
+		0xfu << 26, 6u << 26, surface, pitch / 64, offset, 4,
 		(uint64)pitch * 1080, pitch));
 
 	// Ice Lake Gen11 expands the format field to include bit 23. The common

@@ -36,6 +36,7 @@ public:
 										{ return fPipeIndex; }
 
 		bool						IsEnabled();
+		status_t					InitializeI830IdlePipe();
 		void						Enable(bool enable);
 		void						Disable();
 

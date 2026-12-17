@@ -480,7 +480,8 @@ compute_vlv_pll_divisors(uint32 targetClock, pll_divisors* divisors)
 	const uint32 maxDotClock = 270000;
 	const uint32 minVCO = 4000000;
 	const uint32 maxVCO = 6000000;
-	const uint32 maxN = min_c(7, referenceClock / 19200);
+	const uint32 maxN = referenceClock / 19200 < 7
+		? referenceClock / 19200 : 7;
 
 	if (targetClock < minDotClock || targetClock > maxDotClock)
 		return B_BAD_VALUE;

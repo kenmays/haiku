@@ -832,3 +832,25 @@ and sink link capacity, FDI capacity, or per-port PLL feasibility. Those
 remain required before the validator can be considered a complete connector
 capability check. No build, unit test, emulator, or physical hardware test
 has been performed for this change.
+
+
+## Legacy analog and TMDS PLL preflight (2026-12-16)
+
+AnalogPort and DigitalPort now override ValidateDisplayMode() and run the
+same legacy compute_pll_divisors() search used by their modeset paths, using a
+local copy of the requested timing. This rejects modes for which the existing
+legacy pipe PLL search cannot produce divisors before the modeset starts
+retiring surfaces or changing hardware. HDMIPort inherits the DigitalPort
+check. The calculation does not program the PLL; it is a feasibility check
+only.
+
+This does not establish an independent DAC or TMDS transmitter ceiling, and
+it must not be read as proof that every analog, SDVO, DVI, or HDMI transmitter
+can carry every PLL-valid timing. The parsed VBT child_device_config currently
+contains signaling flags and DP link-rate fields but no common, trustworthy
+HDMI maximum-data-rate value exposed to this validator. A hard-coded universal
+clock limit would be unsafe across generations and external encoders. DP/eDP
+and DDI ports use different link/PLL paths and are not covered by these two
+overrides. Connector-specific bandwidth preflight and authoritative per-SKU
+limits remain outstanding. No build, unit test, emulator, or physical hardware
+test has been performed.

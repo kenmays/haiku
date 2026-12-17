@@ -821,6 +821,16 @@ intel_unmap(intel_info &info)
 static status_t
 intel_map(intel_info &info)
 {
+#if !defined(__x86_64__)
+	// Gen8+ GGTT PTE updates require a single 64-bit write to the GTTADR
+	// alias. Do not let a 32-bit build split that transaction into two
+	// independent stores and expose a torn page-table entry to display.
+	if (info.type->Generation() >= 8) {
+		ERROR("Gen8+ GGTT requires native 64-bit PTE writes\\n");
+		return B_NOT_SUPPORTED;
+	}
+#endif
+
 	int fbIndex = 0;
 	int mmioIndex = 1;
 	if (info.type->Generation() >= 3) {

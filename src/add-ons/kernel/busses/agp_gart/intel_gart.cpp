@@ -578,9 +578,14 @@ determine_gtt_stolen(intel_info &info, size_t gttSize, size_t &stolenSize)
 					memorySize *= 2048;
 					break;
 				default:
-					ERROR("unsupported Gen9-11 stolen-memory encoding 0x%04x\\n",
-						memoryConfig & BDW_STOLEN_MEMORY_MASK);
-					return B_BAD_DATA;
+					// The larger 32 MiB..1536 MiB encodings were decoded
+					// by the common switch above.
+					break;
+			}
+			if (memorySize == (1 << 20)) {
+				ERROR("unsupported Gen9-11 stolen-memory encoding 0x%04x\\n",
+					memoryConfig & BDW_STOLEN_MEMORY_MASK);
+				return B_BAD_DATA;
 			}
 		}
 	} else if (info.type->InGroup(INTEL_GROUP_85x)

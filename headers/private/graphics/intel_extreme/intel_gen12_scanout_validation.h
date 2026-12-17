@@ -1,0 +1,63 @@
+/*
+ * Copyright 2026, Haiku, Inc. All Rights Reserved.
+ * Distributed under the terms of the MIT License.
+ */
+#ifndef INTEL_GEN12_SCANOUT_VALIDATION_H
+#define INTEL_GEN12_SCANOUT_VALIDATION_H
+
+#include <SupportDefs.h>
+#include <stddef.h>
+
+// Register snapshot for a Gen12+ universal primary plane. This is deliberately
+// a pure validator: callers must supply values read from the actual display
+// version's plane registers. It does not assume Gen12 GPU == display version 12.
+struct intel_gen12_scanout_plane {
+	uint32 control;
+	uint32 surface;
+	uint32 stride;
+	uint32 offset;
+	uint32 size;
+	uint32 position;
+};
+
+inline bool
+intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
+	uint32 enabledMask, uint32 tileModeMask, uint32 rotationMask,
+	uint32 formatMask, uint32 expectedFormat, uint32 expectedSurface,
+	uint32 expectedStride, uint32 expectedOffset, uint32 expectedSize,
+	uint32 expectedPosition, uint32 bytesPerPixel, uint32 surfaceAlignment,
+	uint32 maximumStrideBytes, uint64 surfaceSize, uint32 pitch)
+{
+	if ((plane.control & enabledMask) == 0 || bytesPerPixel == 0
+		|| surfaceAlignment == 0 || maximumStrideBytes < 64
+		|| pitch == 0 || surfaceSize == 0)
+		return false;
+
+	// Gen12 linear PLANE_STRIDE is expressed in 64-byte cache-line units.
+	// Tiling and rotation are deliberately unsupported by this CPU renderer.
+	if ((plane.control & tileModeMask) != 0
+		|| (plane.control & rotationMask) != 0
+		|| (plane.control & formatMask) != expectedFormat
+		|| (plane.surface & (surfaceAlignment - 1)) != 0
+		|| plane.surface != expectedSurface
+		|| plane.stride != expectedStride
+		|| plane.offset != expectedOffset
+		|| plane.size != expectedSize
+		|| plane.position != expectedPosition)
+		return false;
+
+	uint64 strideBytes = (uint64)plane.stride * 64;
+	if (strideBytes != pitch || strideBytes > maximumStrideBytes
+		|| strideBytes < (uint64)bytesPerPixel)
+		return false;
+
+	uint32 x = plane.offset & 0xffff;
+	uint32 y = plane.offset >> 16;
+	if ((uint64)x * bytesPerPixel >= pitch
+		|| (uint64)y * pitch + (uint64)x * bytesPerPixel >= surfaceSize)
+		return false;
+
+	return true;
+}
+
+#endif // INTEL_GEN12_SCANOUT_VALIDATION_H

@@ -146,7 +146,7 @@ set_frame_buffer_registers(uint32 offset)
 			// Broadwell PRI_STRIDE stores the byte stride in bits 15:6;
 			// Skylake and newer express it as 64-byte cache-line units.
 			const uint32 strideUnit = 64;
-			if (generation >= 9 && generation <= 11) {
+			if (generation >= 8 && generation <= 11) {
 				if (mode.timing.h_display == 0
 					|| mode.timing.v_display == 0) {
 					ERROR("%s: invalid Gen9+ primary plane dimensions\n",

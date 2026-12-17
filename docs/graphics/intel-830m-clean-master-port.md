@@ -584,10 +584,9 @@ This is a deliberately limited first VIC table, not full CTA coverage. Interlace
 
 ### Remaining resolution work
 
-- CTA Short Video Descriptors (SVD/VIC) are parsed into CTA data blocks but are not yet expanded into exact CTA timings by the common mode-list builder.
 - DisplayID extensions are currently only identified and summarized; DisplayID detailed timing blocks are not decoded into mode entries.
 - The shared display-mode sanitizer still contains a TODO for EDID and pixel-clock validation. Per-port limits must be enforced against the selected connector, not a single global maximum.
-- Mode enumeration currently takes the first EDID found across the port array. The Intel accelerant currently passes no per-mode output filter to `create_display_modes()`, so the global list can include modes that are valid for the monitor but invalid for a particular port, pipe, PLL, or link. A connector-aware mode-list design is required before advertising every mode as usable on every output.
+- Mode enumeration now prefers EDID from a port reporting `IsConnected()`, then falls back to any readable port for platforms with unreliable connection detection. It still creates one global mode list from one selected EDID and passes no per-mode output filter to `create_display_modes()`. Consequently it does not yet prove that every advertised mode is valid for the active port, pipe, PLL, or link. A connector-aware mode-list design remains required.
 
 - The common CTA VIC table is currently limited to progressive VIC 1–4, 16–19, and 31–34. The EDID parser retains more SVD values than this table expands; unknown VICs are intentionally not guessed or synthesized.
 - DisplayID is still metadata-only. Its raw timing payload is not yet retained in `edid1_info`, and no DisplayID Type I/II/III or DisplayID 2.x detailed timing descriptors are converted to modes.

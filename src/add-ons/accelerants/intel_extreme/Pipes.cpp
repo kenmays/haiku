@@ -66,6 +66,21 @@ initialize_tgl_display_core_early()
 	if ((read32(INTEL_TGL_RAWCLK_FREQ) & rawClockMask) != rawClockValue)
 		return B_NOT_SUPPORTED;
 
+	// The full Combo PHY initialization sequence is not yet implemented in
+	// this accelerant. Accept firmware-initialized PHYs only; the PRM says
+	// PORT_COMP_DW0.CompInit=1 is the condition for skipping that sequence.
+	const uint32 comboPhyRegisters[] = {
+		INTEL_TGL_PORT_COMP_DW0_A,
+		INTEL_TGL_PORT_COMP_DW0_B,
+		INTEL_TGL_PORT_COMP_DW0_C
+	};
+	for (uint32 i = 0; i < 3; i++) {
+		if ((read32(comboPhyRegisters[i])
+				& INTEL_TGL_PORT_COMP_INITIALIZED) == 0) {
+			return B_NOT_SUPPORTED;
+		}
+	}
+
 	return B_OK;
 }
 

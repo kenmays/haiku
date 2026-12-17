@@ -2213,8 +2213,9 @@ DisplayPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 
 	status_t result = B_OK;
 	if (gInfo->shared_info->device_type.Generation() <= 4) {
-		fPipe->ConfigureTimings(target);
 		result = _SetPortLinkGen4(target->timing);
+		if (result == B_OK)
+			fPipe->ConfigureTimings(target);
 	} else {
 		display_timing hardwareTarget = target->timing;
 		bool needsScaling = false;

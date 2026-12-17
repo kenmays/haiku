@@ -529,16 +529,18 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	if (info.graphics_memory == NULL || info.frame_buffer == 0)
 		return false;
 
-	// Gen2-Gen5 CPU surface layout is not validated against each chipset's
-	// Intel documentation. The Intel GART maps GMADR as a CPU aperture and
-	// installs per-page GTT translations for allocations, but the generic
-	// interface does not expose PTE readback or prove the selected display
-	// plane's surface layout. Do not infer a tiled-surface FENCE register
-	// from the AGP FENCE command: the 830/845 datasheets describe that as an
-	// AGP request-queue ordering operation. Keep these generations closed
-	// until chipset-specific GTT encoding, cache policy, and linear scanout
-	// format/pitch/base semantics are verified.
-	if (info.device_type.Generation() < 6)
+	// Only generations with an implemented and readback-validated linear
+	// primary-plane layout may expose the framebuffer to CPU raster writes.
+	// Gen2-Gen5 still need chipset-specific GTT/cache-policy validation;
+	// Broadwell and newer need their own plane register/tile-mode validators.
+	// Do not let an unknown generation fall through merely because it is
+	// newer than Gen6.
+	bool supportedScanout
+		= info.device_type.InGroup(INTEL_GROUP_SNB)
+		|| info.device_type.InGroup(INTEL_GROUP_IVB)
+		|| info.device_type.InGroup(INTEL_GROUP_VLV)
+		|| info.device_type.InGroup(INTEL_GROUP_HAS);
+	if (!supportedScanout)
 		return false;
 
 	// Gen4+ primary planes use DSPSURF plus DSPLINOFF for linear

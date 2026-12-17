@@ -1768,7 +1768,7 @@ intel_extreme_uninit(intel_info &info)
 	// ownership or outstanding user allocations required pinning, retain the
 	// aperture and mappings until a safe lifecycle cleanup is available.
 	if (info.aperture_pinned) {
-		ERROR("Haswell GGTT aperture remains pinned; retaining mappings and "
+		ERROR("Intel GGTT aperture remains pinned; retaining mappings and "
 			"register/shared areas until reset or power-cycle\n");
 		return;
 	}

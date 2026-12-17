@@ -544,8 +544,12 @@ gen8plus_scanout_is_linear(const intel_shared_info& info,
 		planes[i].surface = read32(INTEL_DISPLAY_A_SURFACE + offset);
 		planes[i].stride = read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset);
 		planes[i].offset = read32(INTEL_DISPLAY_A_OFFSET_HAS + offset);
-		planes[i].size = read32(INTEL_DISPLAY_A_IMAGE_SIZE + offset);
-		planes[i].position = read32(INTEL_DISPLAY_A_POS + offset);
+		planes[i].size = 0;
+		planes[i].position = 0;
+		if (!isGen8) {
+			planes[i].size = read32(INTEL_DISPLAY_A_IMAGE_SIZE + offset);
+			planes[i].position = read32(INTEL_DISPLAY_A_POS + offset);
+		}
 	}
 
 	const uint32 rotationMask = isGen8 ? 0 : 3;

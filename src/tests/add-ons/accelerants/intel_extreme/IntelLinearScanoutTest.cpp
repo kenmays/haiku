@@ -13,7 +13,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -30,8 +30,14 @@ main()
 
 	// ValleyView has two primary display planes, A and B.
 	intel_linear_scanout_plane planes[2];
-	planes[0] = {kEnabled, kSurface, kStride, 0};
-	planes[1] = {kEnabled, kSurface, kStride, 64};
+	planes[0].control = kEnabled;
+	planes[0].surface = kSurface;
+	planes[0].stride = kStride;
+	planes[0].linear_offset = 0;
+	planes[1].control = kEnabled;
+	planes[1].surface = kSurface;
+	planes[1].stride = kStride;
+	planes[1].linear_offset = 64;
 	CHECK("two active VLV primary planes share valid linear surface",
 		intel_linear_scanout_is_valid(planes, 2, kEnabled, kTileMask,
 			kSurface, kStride, 4, kSurfaceSize));
@@ -81,11 +87,11 @@ main()
 			kSurface, kStride, 4, kSurfaceSize));
 
 	if (sFailures != 0) {
-		printf("%" B_PRId32 " Intel linear scanout test(s) failed\\n",
+		printf("%" B_PRId32 " Intel linear scanout test(s) failed\n",
 			sFailures);
 		return 1;
 	}
 
-	printf("Intel linear scanout tests passed\\n");
+	printf("Intel linear scanout tests passed\n");
 	return 0;
 }

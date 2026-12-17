@@ -1117,10 +1117,12 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 	if (status != B_OK)
 		return status;
 
-	// VLV GGC has no legacy GMCH_MEMORY_CONTROL enable bit. Its GTT
-	// alias and GGMS allocation are firmware-programmed in Device 2 config
-	// space; writing the old bit-2 enable value would touch a reserved field.
-	if (!sInfo.type->InGroup(INTEL_GROUP_VLV)) {
+	// The legacy GMCH graphics-memory enable bit is not valid on VLV.
+	// On Gen8+ the same GGC bit is VAMEN (Versatile Acceleration Mode),
+	// not a generic enable; setting it would switch the device out of normal
+	// iGFX mode. Preserve firmware-programmed GGC on those platforms.
+	if (!sInfo.type->InGroup(INTEL_GROUP_VLV)
+		&& sInfo.type->Generation() < 8) {
 		uint16 gmchControl = get_pci_config(sInfo.bridge,
 			INTEL_GRAPHICS_MEMORY_CONTROL, 2) | MEMORY_CONTROL_ENABLED;
 		set_pci_config(sInfo.bridge, INTEL_GRAPHICS_MEMORY_CONTROL, 2,

@@ -15,6 +15,14 @@
 int
 main()
 {
+	const uint32 cdclkPll = (1u << 31) | (1u << 30) | 20u;
+	CHECK(intel_tgl_cdclk_state_is_ready(cdclkPll, 344));
+	CHECK(!intel_tgl_cdclk_state_is_ready(1u << 31, 344));
+	CHECK(!intel_tgl_cdclk_state_is_ready(1u << 30, 344));
+	CHECK(!intel_tgl_cdclk_state_is_ready((1u << 31) | (1u << 30), 344));
+	CHECK(!intel_tgl_cdclk_state_is_ready(cdclkPll, 343));
+	CHECK(!intel_tgl_cdclk_state_is_ready(cdclkPll, 344 | (2u << 22)));
+
 	CHECK(intel_tgl_required_power_well_for_pipe_mask(0) == 0);
 	CHECK(intel_tgl_basic_dbuf_slice_mask(0) == 0);
 	for (uint32 pipeMask = 1; pipeMask <= 0x0f; pipeMask++) {

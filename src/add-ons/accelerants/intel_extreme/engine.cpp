@@ -427,7 +427,9 @@ ivybridge_scanout_is_linear(const intel_shared_info& info,
 	if (bytesPerPixel == 0)
 		return false;
 
-	const uint32 planeOffsets[] = {0, INTEL_DISPLAY_OFFSET};
+	const uint32 planeOffsets[] = {
+		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2
+	};
 	bool foundActivePlane = false;
 	uint64 surfaceSize = (uint64)info.bytes_per_row
 		* info.current_mode.virtual_height;
@@ -473,7 +475,9 @@ ivybridge_scanout_is_linear(const intel_shared_info& info,
 static bool
 haswell_scanout_is_linear(const intel_shared_info& info)
 {
-	const uint32 planeOffsets[] = {0, INTEL_DISPLAY_OFFSET};
+	const uint32 planeOffsets[] = {
+		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2
+	};
 	const uint32 expectedOffset
 		= ((uint32)info.current_mode.v_display_start << 16)
 			| (uint32)info.current_mode.h_display_start;

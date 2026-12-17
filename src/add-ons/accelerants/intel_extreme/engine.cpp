@@ -624,28 +624,36 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		return false;
 	}
 	bool foundActivePlane = false;
-	bool needsSecondDbuf = false;
 	const bool isTigerLake = deviceType.InGroup(INTEL_GROUP_TGL);
 	// The Gen12 CPU scanout path does not yet reserve a separate cursor
 	// DBUF allocation. The cursor is attached to Pipe A in this accelerant;
 	// check it only if Pipe A is actually active.
 	if (isTigerLake
-		&& (read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0) {
+		&& ((read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0
+			|| (read32(INTEL_DBUF_CTL_S2) & INTEL_DBUF_POWERED_ON) == 0)) {
 		return false;
 	}
 	for (uint32 i = 0; i < 4; i++) {
 		if (gInfo->pipes[i] == NULL || !gInfo->pipes[i]->IsEnabled())
 			continue;
 		const uint32 offset = planeOffsets[i];
+		// The documented basic DBUF profile supports one universal plane
+		// and no cursor per pipe. Reject firmware-enabled secondary planes
+		// and cursors rather than validating an undersized allocation.
+		if ((read32(INTEL_CURSOR_CONTROL + offset)
+				& (CURSOR_MODE_MASK_TGL | CURSOR_PIPE_CSC_ENABLE_TGL)) != 0) {
+			return false;
+		}
+		for (uint32 secondary = 1; secondary <= 2; secondary++) {
+			if ((read32(INTEL_DISPLAY_A_CONTROL + offset
+					+ secondary * 0x100) & DISPLAY_CONTROL_ENABLED) != 0) {
+				return false;
+			}
+		}
 		intel_gen12_scanout_plane plane = {};
 		plane.control = read32(INTEL_DISPLAY_A_CONTROL + offset);
 		if ((plane.control & DISPLAY_CONTROL_ENABLED) == 0)
 			continue;
-		if (offset == 0
-			&& (read32(INTEL_CURSOR_CONTROL)
-				& (CURSOR_MODE_MASK_TGL | CURSOR_PIPE_CSC_ENABLE_TGL)) != 0) {
-			return false;
-		}
 
 		// Only read the remaining plane and DBUF registers after confirming
 		// that this pipe is active; inactive pipes may be power-gated.
@@ -666,10 +674,6 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		plane.bufferConfig = read32(INTEL_DISPLAY_A_PLANE_BUFFER_CONFIG
 			+ offset);
 		foundActivePlane = true;
-		if (isTigerLake
-			&& ((plane.bufferConfig >> 16) & 0x7ff) >= 1024) {
-			needsSecondDbuf = true;
-		}
 		if (!intel_gen12_scanout_is_valid(plane, DISPLAY_CONTROL_ENABLED,
 				DISPLAY_CONTROL_TILE_MODE_MASK, 3,
 				(0x1fUL << 23) | (0x7fUL << 16),
@@ -681,10 +685,7 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		}
 	}
 
-	if (isTigerLake && needsSecondDbuf
-		&& (read32(INTEL_DBUF_CTL_S2) & INTEL_DBUF_POWERED_ON) == 0) {
-		return false;
-	}
+
 	return foundActivePlane;
 }
 

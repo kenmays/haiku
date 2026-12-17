@@ -605,8 +605,10 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 	const uint32 expectedSize
 		= ((uint32)(info.current_mode.timing.v_display - 1) << 16)
 			| (uint32)(info.current_mode.timing.h_display - 1);
+	// Gen12 exposes four primary-plane blocks. Pipe D is at the
+	// platform's 0xf000 display register offset; it is not plane C * 3.
 	const uint32 planeOffsets[] = {
-		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2
+		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2, 0xf000
 	};
 	const uint32 maxStride = deviceType.InGroup(INTEL_GROUP_ALD)
 		? 128 * 1024 : 32 * 1024;
@@ -620,7 +622,7 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		return false;
 	}
 	bool foundActivePlane = false;
-	for (uint32 i = 0; i < 3; i++) {
+	for (uint32 i = 0; i < 4; i++) {
 		const uint32 offset = planeOffsets[i];
 		intel_gen12_scanout_plane plane;
 		plane.control = read32(INTEL_DISPLAY_A_CONTROL + offset);
@@ -642,15 +644,6 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		}
 	}
 
-	// The current accelerant has no plane-D register programming path. Alder
-	// Lake's fourth pipe must therefore remain inactive before CPU rendering
-	// can be advertised. Pipe D's control block is at the documented 0xf000
-	// pipe offset used by Pipe::Pipe().
-	if (deviceType.InGroup(INTEL_GROUP_ALD)
-		&& (read32(INTEL_DISPLAY_A_PIPE_CONTROL + 0xf000)
-			& INTEL_PIPE_ENABLED) != 0) {
-		return false;
-	}
 	return foundActivePlane;
 }
 

@@ -1718,6 +1718,17 @@ intel_extreme_uninit(intel_info &info)
 		}
 	}
 
+	// The primary framebuffer is a kernel-owned allocation, not a user
+	// allocation. It can still be actively fetched after the accelerant closes.
+	// The kernel teardown path cannot perform a pipe-qualified disable and
+	// live-surface retirement, so any remaining allocation keeps the GGTT
+	// mapping and backing pages pinned rather than freeing memory under scanout.
+	if (info.graphics_allocations != NULL) {
+		ERROR("Graphics allocations remain at device teardown; pinning GGTT "
+			"until display ownership is quiescent or the device is reset\n");
+		info.aperture_pinned = true;
+	}
+
 	// Display sprite buffers are also hardware-owned until the live plane
 	// is proven quiescent. The kernel cannot safely perform the accelerant's
 	// pipe-qualified vblank/readback retirement here, so preserve the complete

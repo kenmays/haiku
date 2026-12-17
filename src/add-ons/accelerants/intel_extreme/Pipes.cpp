@@ -81,11 +81,15 @@ program_tgl_basic_display_buffers()
 		foundActivePipe = true;
 		const uint32 offset = pipeOffsets[i];
 		if ((read32(INTEL_DISPLAY_A_CONTROL + offset)
-				& DISPLAY_CONTROL_ENABLED) != 0
-			|| (read32(INTEL_CURSOR_CONTROL + offset)
-				& CURSOR_ENABLED) != 0) {
+				& DISPLAY_CONTROL_ENABLED) != 0) {
 			return B_NOT_SUPPORTED;
 		}
+		// Gen12 cursor enable is CUR_CTL[5:0], not the legacy bit 31.
+		// The legacy cursor hooks now request software fallback, so make
+		// sure any firmware cursor is disabled before using the no-cursor
+		// DBUF allocation profile.
+		write32(INTEL_CURSOR_CONTROL + offset, 0);
+		read32(INTEL_CURSOR_CONTROL + offset);
 	}
 	if (!foundActivePipe)
 		return B_NOT_SUPPORTED;

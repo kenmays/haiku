@@ -94,6 +94,17 @@ initialize_tgl_display_core_early()
 	const uint32 pcsDw1Group[] = {INTEL_TGL_PORT_PCS_DW1_GRP_A,
 		INTEL_TGL_PORT_PCS_DW1_GRP_B, INTEL_TGL_PORT_PCS_DW1_GRP_C};
 
+	// A sink must never be left in service without its source.
+	// If firmware initialized B/C but not A, do not attempt to repair the
+	// dependency live; fail closed rather than disturb an active PHY.
+	const bool sourceInitialized
+		= (read32(compDw0[0]) & INTEL_TGL_PORT_COMP_INITIALIZED) != 0;
+	if (!sourceInitialized
+		&& (((read32(compDw0[1]) | read32(compDw0[2]))
+			& INTEL_TGL_PORT_COMP_INITIALIZED) != 0)) {
+		return B_NOT_SUPPORTED;
+	}
+
 	for (uint32 phy = 0; phy < 3; phy++) {
 		// Intel specifies that an initialized PHY may be left untouched.
 		if ((read32(compDw0[phy]) & INTEL_TGL_PORT_COMP_INITIALIZED) != 0)
@@ -146,6 +157,12 @@ initialize_tgl_display_core_early()
 		value = read32(clDw5[phy]);
 		write32(clDw5[phy],
 			value | INTEL_TGL_PORT_CL_POWER_DOWN_ENABLE);
+
+		if ((read32(compDw0[phy]) & INTEL_TGL_PORT_COMP_INITIALIZED) == 0
+			|| (read32(clDw5[phy])
+				& INTEL_TGL_PORT_CL_POWER_DOWN_ENABLE) == 0) {
+			return B_NOT_SUPPORTED;
+		}
 	}
 
 	return B_OK;

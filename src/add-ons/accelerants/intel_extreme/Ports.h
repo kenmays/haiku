@@ -64,6 +64,8 @@ virtual status_t					SetupI2cFallback(struct i2c_bus *bus);
 
 virtual	status_t					GetPLLLimits(pll_limits& limits);
 
+
+virtual status_t					ValidateDisplayMode(const display_mode& mode) const;
 virtual status_t					SetDisplayMode(display_mode* mode,
 										uint32 colorMode) { return B_ERROR; };
 

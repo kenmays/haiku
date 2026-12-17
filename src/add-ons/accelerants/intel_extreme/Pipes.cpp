@@ -274,14 +274,26 @@ Pipe::SetFDILink(const display_timing& timing, uint32 linkBandwidth, uint32 lane
 	}
 	TRACE("%s: FDI/PIPE link colordepth: %" B_PRIu32 "\n", __func__, bitsPerPixel);
 
-	if (lanes > 4) {
-		ERROR("%s: FDI/PIPE illegal number of lanes set.\n", __func__);
-		return B_ERROR;
+	if (lanes == 0 || lanes > 4 || linkBandwidth == 0
+		|| timing.pixel_clock == 0) {
+		ERROR("%s: FDI/PIPE invalid link parameters.\n", __func__);
+		return B_BAD_VALUE;
 	}
 	TRACE("%s: FDI/PIPE link with %" B_PRIx32 " lane(s) in use\n", __func__, lanes);
 
+	// FDI uses 8b/10b encoding: eight payload bits are available per
+	// ten-bit link symbol. Reject an undersized link before calculating M/N
+	// or writing any link registers.
+	uint64 requiredBandwidth = (uint64)timing.pixel_clock * bitsPerPixel;
+	uint64 availableBandwidth = (uint64)lanes * linkBandwidth * 8;
+	if (requiredBandwidth > availableBandwidth) {
+		ERROR("%s: FDI/PIPE mode exceeds available link bandwidth.\n",
+			__func__);
+		return B_BAD_VALUE;
+	}
+
 	//Setup Data M/N
-	uint64 linkspeed = lanes * linkBandwidth * 8;
+	uint64 linkspeed = availableBandwidth;
 	uint64 ret_n = 1;
 	while(ret_n < linkspeed) {
 		ret_n *= 2;

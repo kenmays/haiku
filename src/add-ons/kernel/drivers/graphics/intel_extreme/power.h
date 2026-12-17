@@ -114,6 +114,20 @@
 #define  INTEL6_RC7							4
 
 
+// ValleyView IOSF/PUNIT definitions. PUNIT access additionally requires
+// host-bridge IOSF-MBI PUNIT arbitration; these constants alone do not make
+// a PUNIT transaction safe to issue through the display IOSF doorbell.
+#define VLV_IOSF_PORT_PUNIT			0x04
+#define VLV_IOSF_OPCODE_PRIVATE_READ	0x06
+#define VLV_IOSF_OPCODE_PRIVATE_WRITE	0x07
+
+// PUNIT HAS v0.8 power-well control/status registers.
+#define VLV_PUNIT_REG_PWRGT_CTRL		0x60
+#define VLV_PUNIT_REG_PWRGT_STATUS		0x61
+#define VLV_PUNIT_POWER_WELL_DPIO_CMN_BC	5
+#define VLV_PUNIT_PWRGT_MASK(well)		(3UL << ((well) * 2))
+#define VLV_PUNIT_PWRGT_POWER_ON(well)	(0UL << ((well) * 2))
+
 // ValleyView DPIO CRI clock source (not a complete PHY power-well init).
 #define VLV_DPLL_B					(0x6018 | REGS_NORTH_PIPE_AND_PORT)
 #define VLV_DPLL_REF_CLK_ENABLE		(1UL << 29)

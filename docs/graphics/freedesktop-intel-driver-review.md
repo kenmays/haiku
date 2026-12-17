@@ -269,6 +269,21 @@ The current i915 DPLL implementation cites the Almador erratum: for correct oper
 
 This is a partial resolution, not full erratum closure: the other PLL's VCO enable bit is not synthesized from unknown divisor state. The outstanding idle-pipe initialization described in section 11.9 must establish a valid clock and keep both i830 pipes/PLLs enabled. The i915 sequence is corroborating implementation evidence; verify the exact sequence and all register fields against the applicable i830 PRM before claiming full hardware compliance.
 
+
+### 11.10 i830M dedicated DVOA is not yet supported by the port probe
+
+The Intel 830M/830MG datasheet (298338-003) explicitly documents three digital interfaces: dedicated DVOA and multiplexed DVOB/DVOC, in addition to analog output. The 830M platform design guide (298339-002, section 7.2.6) says DVOA uses an I2C/GMBUS connection to configure an external TV encoder or TMDS/LVDS transmitter, and a separate DDC2 connection to read display EDID. The same guide notes that DVOA can be left unconnected on some board designs.
+
+Haiku currently logs the DVOA register but its generic DVI fallback probes only ports B and C. `DigitalPort::_PortRegister()` has an A case, but `DigitalPort::_DDCRegister()` has no A mapping, and `DigitalPort::IsConnected()` depends on EDID. Thus the existing code does not discover a DVOA-attached panel/transmitter. Merely adding port A to the DVI loop would be incomplete: DVOA needs separate DDC2 EDID access and I2C/GMBUS transmitter discovery/configuration, and its board routing is optional.
+
+Linux i915's legacy DVO path confirms the board-specific nature: it probes known transmitter devices over I2C, and its comments identify GPIOB as the DVOA panel bus on i830 laptops, while the default external DVO transmitter path uses another GPIO. It also temporarily enables the DVO 2X clock while probing some transmitters. Haiku should not treat DVOA as an ordinary always-present DVI port.
+
+**Resolution path:** identify the i830 GPIO/DDC2 mapping from the 830M design guide and board/VBT data; add separate DVOA DDC2 and transmitter-I2C handling; probe supported transmitter IDs before advertising the connector; then program the appropriate DVOA port and PLL mode. Until then, document DVOA as unsupported rather than claiming full i830M digital-output coverage.
+
+### 11.11 Official 830M clock-source cross-check
+
+The Intel 830 chipset datasheet (298338-003, section 3.1.4) specifies a 48-MHz DCLKREF input to the display PLL, used for 2D/video/flat-panel/DAC. This independently corroborates the 48-MHz reference used by Linux's i830 idle-pipe fallback. The datasheet confirms the clock source, but it does not itself specify the complete 640x480 fallback divisor sequence; that sequence remains Linux implementation evidence and should be cross-checked against the i830 graphics PRM/BSpec.
+
 ## 12. Haiku commits from this review
 
 The source review led to these implementation commits on `work/intel-extreme-clean-master-20261216`:

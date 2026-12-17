@@ -652,21 +652,17 @@ Pipe::ConfigureClocks(const pll_divisors& divisors, uint32 pixelClock,
 	}
 
 	if (isI830) {
-		// i830 requires the VGA-mode transition before changing the
-		// P1/P2 divisors. The second write enables the programmed VCO;
-		// repeat it with posting reads while the PLL stabilizes, as in
-		// i915's i9xx_enable_pll() sequence.
-		write32(pllControl, 0);
-		read32(pllControl);
-
+		// i830 requires VGA mode to be enabled while changing P1/P2.
+		// First write the complete DPLL state with VGA mode enabled,
+		// then switch to VGA mode disabled with the VCO running.
+		write32(pllControl, pll & ~DISPLAY_PLL_NO_VGA_CONTROL);
 		write32(pllControl, pll);
 		read32(pllControl);
 		spin(150);
 
+		// The pixel multiplier can only be updated after the DPLL is
+		// enabled and stable. Repeat the write, then three warm-up writes.
 		write32(pllControl, pll);
-		read32(pllControl);
-		spin(150);
-
 		for (uint32 i = 0; i < 3; i++) {
 			write32(pllControl, pll);
 			read32(pllControl);

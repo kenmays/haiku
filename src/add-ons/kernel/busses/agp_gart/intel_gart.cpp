@@ -1051,6 +1051,14 @@ intel_map(intel_info &info)
 		if (generation >= 8 && generation <= 11) {
 			ERROR("write-combining aperture mapping is required for Gen8-Gen11 "
 				"CPU scanout; refusing cached fallback\n");
+			// The GTT mapping has already been detached from its AreaKeeper;
+			// release it explicitly on this fail-closed path. The local MMIO
+			// and scratch AreaKeepers still clean up their own mappings.
+			if (info.gtt_area >= B_OK)
+				delete_area(info.gtt_area);
+			info.gtt_area = -1;
+			info.registers_area = -1;
+			info.scratch_area = -1;
 			return info.aperture_area;
 		}
 
@@ -1065,6 +1073,11 @@ intel_map(intel_info &info)
 	}
 	if (apertureMapper.InitCheck() < B_OK) {
 		ERROR("could not map graphics aperture!\n");
+		if (info.gtt_area >= B_OK)
+			delete_area(info.gtt_area);
+		info.gtt_area = -1;
+		info.registers_area = -1;
+		info.scratch_area = -1;
 		return info.aperture_area;
 	}
 
@@ -1094,8 +1107,9 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 
 	sInfo.aperture_size = size;
 
-	if (intel_map(sInfo) < B_OK)
-		return B_ERROR;
+	status_t status = intel_map(sInfo);
+	if (status != B_OK)
+		return status;
 
 	// VLV GGC has no legacy GMCH_MEMORY_CONTROL enable bit. Its GTT
 	// alias and GGMS allocation are firmware-programmed in Device 2 config

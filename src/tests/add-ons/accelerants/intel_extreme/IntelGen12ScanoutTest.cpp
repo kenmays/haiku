@@ -17,7 +17,7 @@ main()
 {
 	const uint32 enabled = 1u << 31;
 	const uint32 tileMask = 7u << 10;
-	const uint32 formatMask = (0x1fu << 23) | (1u << 20) | (3u << 4);
+	const uint32 formatMask = (0x1fu << 23) | (0x7fu << 16) | (3u << 4);
 	const uint32 format32 = 4u << 24;
 	const uint32 base = 0x00400000;
 	const uint32 pitch = 8192;
@@ -84,6 +84,14 @@ main()
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
 		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
 	plane.control = enabled | format32 | (1u << 4);
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
+		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+	plane.control = enabled | format32 | (1u << 21);
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
+		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+	plane.control = enabled | format32 | (1u << 19);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
 		4096, 32 * 1024, (uint64)pitch * 1080, pitch));

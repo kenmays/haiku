@@ -50,7 +50,10 @@ disable_gen12_cursor()
 		// Gen12 CUR_CTL uses a mode-select field in bits 5:0. Zero disables
 		// the cursor and avoids the legacy bit-31 encoding.
 		write32(INTEL_CURSOR_CONTROL + offset, 0);
-		read32(INTEL_CURSOR_CONTROL + offset);
+		if ((read32(INTEL_CURSOR_CONTROL + offset)
+				& (CURSOR_MODE_MASK_TGL | CURSOR_PIPE_CSC_ENABLE_TGL)) != 0) {
+			return B_NOT_SUPPORTED;
+		}
 	}
 }
 
@@ -126,6 +129,14 @@ program_tgl_basic_display_buffers()
 				& DISPLAY_CONTROL_ENABLED) != 0) {
 			return B_NOT_SUPPORTED;
 		}
+		// The pre-OS profile reserves one universal plane per pipe. Do not
+		// steal DBUF allocation from an active secondary universal plane.
+		for (uint32 secondary = 1; secondary <= 2; secondary++) {
+			if ((read32(INTEL_DISPLAY_A_CONTROL + offset
+					+ secondary * 0x100) & DISPLAY_CONTROL_ENABLED) != 0) {
+				return B_NOT_SUPPORTED;
+			}
+		}
 		// Gen12 cursor enable is CUR_CTL[5:0], not the legacy bit 31.
 		// The legacy cursor hooks now request software fallback, so make
 		// sure any firmware cursor is disabled before using the no-cursor
@@ -198,7 +209,7 @@ program_pipe_color_modes(uint32 colorMode)
 				// PLANE_COLOR_CTL. B_RGB32's unused alpha is ignored.
 				uint32 colorControl = INTEL_DISPLAY_A_PLANE_COLOR_CONTROL
 					+ planeOffsets[i];
-				write32(colorControl, read32(colorControl) & ~0x8f0107ffUL);
+				write32(colorControl, 0);
 				read32(colorControl);
 			}
 		}

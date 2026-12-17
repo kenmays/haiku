@@ -43,7 +43,7 @@ const struct supported_device {
 	int32		type;
 	const char*	name;
 } kSupportedDevices[] = {
-	{0x3577, INTEL_GROUP_83x, "i830GM"},
+	{0x3577, INTEL_MODEL_I830, "i830GM"},
 	{0x2562, INTEL_GROUP_83x, "i845G"},
 
 	{0x2572, INTEL_GROUP_85x, "i865G"},

@@ -383,6 +383,14 @@ intel_set_display_mode(display_mode* mode)
 	if (intel_propose_display_mode(&target, &target, &target) != B_OK)
 		return B_BAD_VALUE;
 
+	// Tiger Lake's documented basic CPU-scanout profile is RGB-only. The
+	// current accelerant does not program a C8 palette or RGB555 conversion.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL)
+		&& target.space != B_RGB16_LITTLE
+		&& target.space != B_RGB32_LITTLE) {
+		return B_NOT_SUPPORTED;
+	}
+
 	uint32 colorMode, bytesPerRow, bitsPerPixel;
 	get_color_space_format(target, colorMode, bytesPerRow, bitsPerPixel);
 

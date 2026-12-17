@@ -267,3 +267,13 @@ The source review led to these implementation commits on `work/intel-extreme-cle
 - `b8e5ba708e5bb90fb85e8ca6769f06d57e4f0b10` — expose only pipe A on desktop Gen2 devices.
 
 These changes have not been built or tested. The GTT HIC coherency sequence, complete i830 DPLL erratum handling, and full i830/i845 self-arming plane-state audit remain open.
+
+### 11.9 i830 idle-pipe initialization and PLL sequencing
+
+The i915 power-well implementation confirms that keeping both i830 pipes enabled is an active invariant, not merely a rule to avoid turning them off: when the i830 display power well is enabled, the driver checks both pipe A and pipe B and initializes either one if it is off.
+
+The i915 `i830_enable_pipe()` fallback programs an idle 640x480 mode (approximately 25.175 MHz) with a fixed 48 MHz reference and these divisors: `m1=18, m2=7, p1=13, p2=4, n=2`. It programs FP0/FP1, sets the DVO 2X mode and VCO enable, performs a VGA-mode transition before the final DPLL state, repeats the DPLL write with posting reads and warm-up delays, then enables the transcoder and waits for the scanline to move.
+
+Haiku now avoids disabling an already-running i830 pipe, but it does not yet reproduce this power-well initialization if one or both pipes are found disabled at startup. Nor does the current generic `ConfigureClocks()` path explicitly initialize the unused i830 pipe's DPLL to the idle state. This remains a high-priority Gen2 cold-start/resume gap.
+
+Do not simply set the VCO and 2X bits in an otherwise unknown second DPLL. The i915 implementation programs a valid idle clock and applies the VGA-mode transition/warm-up sequence. Haiku needs a dedicated, PRM-checked i830 idle-pipe initialization path (including both PLLs) and a safe scanline/lock timeout before this can be considered complete.

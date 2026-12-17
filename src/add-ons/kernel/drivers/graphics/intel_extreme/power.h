@@ -114,6 +114,13 @@
 #define  INTEL6_RC7							4
 
 
+// ValleyView DPIO CRI clock source (not a complete PHY power-well init).
+#define VLV_DPLL_B					(0x6018 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_DPLL_REF_CLK_ENABLE		(1UL << 29)
+#define VLV_DPLL_VGA_MODE_DISABLE	(1UL << 28)
+#define VLV_DPLL_INTEGRATED_CRI_CLK	(1UL << 14)
+
+status_t intel_vlv_enable_dpio_cri_clock(intel_info& info);
 status_t intel_en_gating(intel_info &info);
 status_t intel_en_downclock(intel_info &info);
 

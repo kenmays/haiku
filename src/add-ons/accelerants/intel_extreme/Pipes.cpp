@@ -183,7 +183,7 @@ program_pipe_color_modes(uint32 colorMode)
 				// PLANE_COLOR_CTL. B_RGB32's unused alpha is ignored.
 				uint32 colorControl = INTEL_DISPLAY_A_PLANE_COLOR_CONTROL
 					+ planeOffsets[i];
-				write32(colorControl, read32(colorControl) & ~(3UL << 4));
+				write32(colorControl, read32(colorControl) & ~0x8f0107ffUL);
 				read32(colorControl);
 			}
 		}

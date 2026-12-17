@@ -183,12 +183,18 @@ set_frame_buffer_base()
 	// All active pipes currently share one framebuffer. Program every
 	// universal-plane block available on the platform; PLANE_SURF is written
 	// last by set_frame_buffer_registers() to arm each pipe's update.
-	set_frame_buffer_registers(0);
-	set_frame_buffer_registers(INTEL_DISPLAY_OFFSET);
 	if (gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE)) {
-		set_frame_buffer_registers(INTEL_PLANE_OFFSET * 2);
-		if (gInfo->shared_info->device_type.Generation() >= 12)
-			set_frame_buffer_registers(INTEL_PLANE_OFFSET * 3);
+		const uint32 planeOffsets[] = {0, INTEL_PLANE_OFFSET,
+			INTEL_PLANE_OFFSET * 2, INTEL_PLANE_OFFSET * 3};
+		uint32 pipeCount = gInfo->shared_info->device_type.Generation() >= 12
+			? 4 : 3;
+		for (uint32 i = 0; i < pipeCount && i < gInfo->pipe_count; i++) {
+			if (gInfo->pipes[i] != NULL && gInfo->pipes[i]->IsEnabled())
+				set_frame_buffer_registers(planeOffsets[i]);
+		}
+	} else {
+		set_frame_buffer_registers(0);
+		set_frame_buffer_registers(INTEL_DISPLAY_OFFSET);
 	}
 }
 
@@ -532,13 +538,15 @@ intel_set_display_mode(display_mode* mode)
 	// TODO rework this when we get multiple head support with different
 	// resolutions
 	if (sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)) {
-		write32(INTEL_DISPLAY_A_BYTES_PER_ROW, bytesPerRow >> 6);
-		write32(INTEL_DISPLAY_B_BYTES_PER_ROW, bytesPerRow >> 6);
-		write32(INTEL_DISPLAY_A_BYTES_PER_ROW + INTEL_PLANE_OFFSET * 2,
-			bytesPerRow >> 6);
-		if (sharedInfo.device_type.Generation() >= 12) {
-			write32(INTEL_DISPLAY_A_BYTES_PER_ROW + INTEL_PLANE_OFFSET * 3,
-				bytesPerRow >> 6);
+		const uint32 planeOffsets[] = {0, INTEL_PLANE_OFFSET,
+			INTEL_PLANE_OFFSET * 2, INTEL_PLANE_OFFSET * 3};
+		uint32 pipeCount = sharedInfo.device_type.Generation() >= 12
+			? 4 : 3;
+		for (uint32 i = 0; i < pipeCount && i < gInfo->pipe_count; i++) {
+			if (gInfo->pipes[i] != NULL && gInfo->pipes[i]->IsEnabled()) {
+				write32(INTEL_DISPLAY_A_BYTES_PER_ROW + planeOffsets[i],
+					bytesPerRow >> 6);
+			}
 		}
 	} else {
 		write32(INTEL_DISPLAY_A_BYTES_PER_ROW, bytesPerRow);

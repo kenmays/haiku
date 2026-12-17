@@ -989,20 +989,39 @@ intel_set_brightness(float brightness)
 
 		write32(dutyRegister, duty);
 	} else if (gInfo->shared_info->pch_info >= INTEL_PCH_LPT) {
-		uint32_t period = read32(periodRegister) >> 16;
+		uint32_t pchCtl1 = 0;
+		uint32_t cpuCtl2 = 0;
+		bool cpuMode = false;
+		uint32_t period;
+		if (gInfo->shared_info->pch_info == INTEL_PCH_LPT) {
+			pchCtl1 = read32(BLC_PWM_PCH_CTL1);
+			cpuCtl2 = read32(PCH_BLC_PWM_CTL2);
+			cpuMode = (pchCtl1 & BLM_PCH_PWM_ENABLE) != 0
+				&& (pchCtl1 & BLM_PCH_OVERRIDE_ENABLE) == 0
+				&& (cpuCtl2 & BLM_PWM_ENABLE) != 0;
+		}
+		period = cpuMode ? cpuCtl2 >> 16 : read32(periodRegister) >> 16;
 		if (intel_validate_legacy_pch_pwm_period(period) != B_OK)
 			return B_NOT_SUPPORTED;
 
-		if (gInfo->shared_info->pch_info == INTEL_PCH_LPT) {
-			// On Lynx Point, PCH PWM ignores the PCH duty-cycle field until
-			// override mode is selected. Do not change routing until a valid
-			// period has been confirmed above.
-			uint32_t pchCtl1 = read32(BLC_PWM_PCH_CTL1);
-			if ((pchCtl1 & BLM_PCH_OVERRIDE_ENABLE) == 0) {
-				write32(BLC_PWM_PCH_CTL1, pchCtl1 | BLM_PCH_OVERRIDE_ENABLE);
-				// Posting read orders the override before the duty-cycle write.
-				read32(BLC_PWM_PCH_CTL1);
-			}
+		if (cpuMode) {
+			// Migrate the currently active CPU PWM duty and period to the PCH
+			// override register before changing the routing. This avoids a
+			// brightness discontinuity when the override becomes active.
+			uint32_t cpuDuty = read32(PCH_BLC_PWM_CTL) & 0xffff;
+			write32(dutyRegister, cpuDuty | (period << 16));
+			(void)read32(dutyRegister);
+			write32(BLC_PWM_PCH_CTL1, pchCtl1 | BLM_PCH_OVERRIDE_ENABLE);
+			(void)read32(BLC_PWM_PCH_CTL1);
+			// Once the PCH override owns the output, disable CPU PWM so that
+			// the two controllers cannot contend for the panel.
+			write32(PCH_BLC_PWM_CTL2, cpuCtl2 & ~BLM_PWM_ENABLE);
+			(void)read32(PCH_BLC_PWM_CTL2);
+		} else if (gInfo->shared_info->pch_info == INTEL_PCH_LPT
+			&& (pchCtl1 & BLM_PCH_OVERRIDE_ENABLE) == 0) {
+			// Do not enable PCH override unless its active period was validated.
+			write32(BLC_PWM_PCH_CTL1, pchCtl1 | BLM_PCH_OVERRIDE_ENABLE);
+			(void)read32(BLC_PWM_PCH_CTL1);
 		}
 
 		uint32_t duty = (uint32_t)(period * brightness) & 0xffff;
@@ -1144,7 +1163,19 @@ intel_get_brightness(float* brightness)
 			|| gInfo->shared_info->device_type.IsModel(INTEL_MODEL_945M)) {
 			legacyMode = (tmp & BLM_LEGACY_MODE) != 0;
 		}
-		period = tmp >> 16;
+		bool cpuMode = false;
+		uint32 pchCtl1 = 0;
+		uint32 cpuCtl2 = 0;
+		if (gInfo->shared_info->pch_info == INTEL_PCH_LPT) {
+			pchCtl1 = read32(BLC_PWM_PCH_CTL1);
+			cpuCtl2 = read32(PCH_BLC_PWM_CTL2);
+			cpuMode = (pchCtl1 & BLM_PCH_PWM_ENABLE) != 0
+				&& (pchCtl1 & BLM_PCH_OVERRIDE_ENABLE) == 0
+				&& (cpuCtl2 & BLM_PWM_ENABLE) != 0;
+		}
+		// In CPU-PWM mode the active period and duty belong to the CPU
+		// controller. Never combine that duty with the PCH override period.
+		period = cpuMode ? cpuCtl2 >> 16 : tmp >> 16;
 		uint32 activePeriod = period;
 		if (gInfo->shared_info->device_type.Generation() < 4)
 			activePeriod >>= 1;
@@ -1161,11 +1192,6 @@ intel_get_brightness(float* brightness)
 			return B_NOT_SUPPORTED;
 		}
 		if (gInfo->shared_info->pch_info == INTEL_PCH_LPT) {
-			uint32 pchCtl1 = read32(BLC_PWM_PCH_CTL1);
-			uint32 cpuCtl2 = read32(PCH_BLC_PWM_CTL2);
-			bool cpuMode = (pchCtl1 & BLM_PCH_PWM_ENABLE) != 0
-				&& (pchCtl1 & BLM_PCH_OVERRIDE_ENABLE) == 0
-				&& (cpuCtl2 & BLM_PWM_ENABLE) != 0;
 			duty = cpuMode ? read32(PCH_BLC_PWM_CTL) & 0xffff
 				: read32(dutyRegister) & 0xffff;
 			// The PCH control owns output polarity in both CPU-PWM and

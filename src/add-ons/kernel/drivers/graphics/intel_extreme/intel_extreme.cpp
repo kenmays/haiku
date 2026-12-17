@@ -1061,9 +1061,14 @@ intel_extreme_init(intel_info &info)
 			= ICH_PORT_REGISTER_BASE;
 	}
 
-	// Everything in the display PRM gets +0x180000
-	if (info.device_type.InGroup(INTEL_GROUP_VLV) || info.device_type.InGroup(INTEL_GROUP_CHV)) {
-		// "I nearly got violent with the hw guys when they told me..."
+	// ValleyView/CherryView place the display engine at +0x180000
+	// in BAR0. The north pipe/port and plane-control blocks are display
+	// register windows too; leave NORTH_SHARED unshifted because it also
+	// contains graphics/GTT registers outside the display PRM.
+	if (info.device_type.InGroup(INTEL_GROUP_VLV)
+		|| info.device_type.InGroup(INTEL_GROUP_CHV)) {
+		blocks[REGISTER_BLOCK(REGS_NORTH_PIPE_AND_PORT)] += VLV_DISPLAY_BASE;
+		blocks[REGISTER_BLOCK(REGS_NORTH_PLANE_CONTROL)] += VLV_DISPLAY_BASE;
 		blocks[REGISTER_BLOCK(REGS_SOUTH_SHARED)] += VLV_DISPLAY_BASE;
 		blocks[REGISTER_BLOCK(REGS_SOUTH_TRANSCODER_PORT)] += VLV_DISPLAY_BASE;
 	}

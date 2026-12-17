@@ -141,8 +141,27 @@ set_frame_buffer_registers(uint32 offset)
 		|| sharedInfo.device_type.InFamily(INTEL_FAMILY_SER5)
 		|| sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)
 		|| sharedInfo.device_type.InFamily(INTEL_FAMILY_SOC0)) {
+		const uint32 generation = sharedInfo.device_type.Generation();
+		if (generation >= 8) {
+			// Broadwell uses byte stride; Skylake and newer encode linear
+			// stride in 64-byte cache-line units.
+			const uint32 strideUnit = generation == 8 ? 1 : 64;
+			if (sharedInfo.bytes_per_row == 0
+				|| sharedInfo.bytes_per_row % strideUnit != 0) {
+				ERROR("%s: invalid Gen8+ linear plane stride %" B_PRIu32 "\\n",
+					__func__, sharedInfo.bytes_per_row);
+				return;
+			}
+			write32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset,
+				sharedInfo.bytes_per_row / strideUnit);
+			read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset);
+		}
 		if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)
-			|| sharedInfo.device_type.InGroup(INTEL_GROUP_BDW)) {
+			|| sharedInfo.device_type.InGroup(INTEL_GROUP_BDW)
+			|| generation >= 9) {
+			// Haswell through Ice Lake use the plane's X/Y offset register.
+			// On Gen9+ the legacy base register address is reserved; writing
+			// the byte offset there does not configure PLANE_OFFSET.
 			write32(INTEL_DISPLAY_A_OFFSET_HAS + offset,
 				((uint32)mode.v_display_start << 16)
 					| (uint32)mode.h_display_start);

@@ -89,7 +89,7 @@ program_tgl_basic_display_buffers()
 
 		// Keep all higher-level (low-power) watermarks disabled.
 		for (uint32 level = 1; level <= 7; level++) {
-			addr_t watermark = INTEL_DISPLAY_A_PLANE_WATERMARK_0
+			uint32 watermark = INTEL_DISPLAY_A_PLANE_WATERMARK_0
 				+ offset + level * sizeof(uint32);
 			uint32 value = read32(watermark);
 			if ((value & (1UL << 31)) != 0)
@@ -122,7 +122,7 @@ program_pipe_color_modes(uint32 colorMode)
 		if (generation < 12)
 			controlMask |= DISPLAY_CONTROL_GAMMA;
 		for (uint32 i = 0; i < pipeCount; i++) {
-			addr_t control = INTEL_DISPLAY_A_CONTROL + planeOffsets[i];
+			uint32 control = INTEL_DISPLAY_A_CONTROL + planeOffsets[i];
 			write32(control, (read32(control) & ~controlMask) | colorMode);
 		}
 	} else {

@@ -826,7 +826,7 @@ intel_map(intel_info &info)
 	// alias. Do not let a 32-bit build split that transaction into two
 	// independent stores and expose a torn page-table entry to display.
 	if (info.type->Generation() >= 8) {
-		ERROR("Gen8+ GGTT requires native 64-bit PTE writes\\n");
+		ERROR("Gen8+ GGTT requires native 64-bit PTE writes\n");
 		return B_NOT_SUPPORTED;
 	}
 #endif

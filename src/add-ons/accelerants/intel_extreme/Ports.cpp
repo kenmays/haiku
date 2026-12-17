@@ -1190,7 +1190,7 @@ AnalogPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 	// Validate and establish FDI before changing the panel fitter or pipe.
 	status_t linkStatus = configure_fdi_link(fPipe, target->timing);
 	if (linkStatus != B_OK) {
-		ERROR("%s: FDI setup failed for %s (%" B_PRId32 ")\\n",
+		ERROR("%s: FDI setup failed for %s (%" B_PRId32 ")\n",
 			__func__, PortName(), linkStatus);
 		return linkStatus;
 	}
@@ -1428,7 +1428,7 @@ LVDSPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 	// the panel. Keep the existing panel state if link setup fails.
 	status_t linkStatus = configure_fdi_link(fPipe, hardwareTarget);
 	if (linkStatus != B_OK) {
-		ERROR("%s: FDI setup failed for %s (%" B_PRId32 ")\\n",
+		ERROR("%s: FDI setup failed for %s (%" B_PRId32 ")\n",
 			__func__, PortName(), linkStatus);
 		return linkStatus;
 	}
@@ -1652,7 +1652,7 @@ DigitalPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 	// Validate and establish FDI before changing the panel fitter or pipe.
 	status_t linkStatus = configure_fdi_link(fPipe, target->timing);
 	if (linkStatus != B_OK) {
-		ERROR("%s: FDI setup failed for %s (%" B_PRId32 ")\\n",
+		ERROR("%s: FDI setup failed for %s (%" B_PRId32 ")\n",
 			__func__, PortName(), linkStatus);
 		return linkStatus;
 	}
@@ -2376,7 +2376,7 @@ DisplayPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 				// Pll programming is not needed for (e)DP.
 				fPipe->ConfigureTimings(target, !needsScaling, PortIndex());
 			} else {
-				ERROR("%s: FDI/DP link setup failed for %s (%" B_PRId32 ")\\n",
+				ERROR("%s: FDI/DP link setup failed for %s (%" B_PRId32 ")\n",
 					__func__, PortName(), result);
 			}
 		} else {

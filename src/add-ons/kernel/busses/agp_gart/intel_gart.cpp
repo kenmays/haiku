@@ -977,9 +977,25 @@ intel_map(intel_info &info)
 		B_ANY_KERNEL_BLOCK_ADDRESS | B_WRITE_COMBINING_MEMORY,
 		B_READ_AREA | B_WRITE_AREA, (void**)&info.aperture_base);
 	if (apertureMapper.InitCheck() < B_OK) {
-		// try again without write combining
-		ERROR("enabling write combined mode failed.\n");
+		// The Gen8-Gen11 CPU-only scanout path writes the GGTT aperture
+		// through this mapping and drains write-combining buffers with SFENCE.
+		// Falling back to the default (potentially write-back) cache type
+		// would silently invalidate that coherency contract: the display
+		// engine is not coherent with dirty CPU cache lines. Refuse this
+		// mapping instead of exposing a framebuffer whose writes may remain
+		// invisible to scanout. Keep the legacy fallback for older platforms
+		// until their cache policy is independently validated.
+		const int generation = info.type->Generation();
+		if (generation >= 8 && generation <= 11) {
+			ERROR("write-combining aperture mapping is required for Gen8-Gen11 "
+				"CPU scanout; refusing cached fallback\n");
+			return info.aperture_area;
+		}
 
+		// Legacy platforms retain the historical fallback. Their CPU
+		// framebuffer path is gated separately by generation-specific
+		// validation and cache-policy checks.
+		ERROR("enabling write combined mode failed; using legacy fallback\n");
 		info.aperture_area = apertureMapper.Map("intel graphics aperture",
 			info.aperture_physical_base, info.aperture_size,
 			B_ANY_KERNEL_BLOCK_ADDRESS, B_READ_AREA | B_WRITE_AREA,

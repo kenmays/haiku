@@ -57,7 +57,7 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 		|| plane.offset != expectedOffset
 		|| plane.size != expectedSize
 		|| plane.position != expectedPosition
-		|| (plane.colorControl & 0x8f0107ffUL) != 0)
+		|| plane.colorControl != 0)
 		return false;
 
 	// Tiger Lake display version 12 uses 11-bit DBUF fields; Alder Lake

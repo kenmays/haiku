@@ -149,8 +149,10 @@ init_common(int device, bool isClone)
 	int pipeCnt = 2;
 	if (gInfo->shared_info->device_type.Generation() >= 12)
 		pipeCnt = 4;
-	else if (gInfo->shared_info->device_type.Generation() >= 7)
+	else if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+		&& gInfo->shared_info->device_type.Generation() >= 7) {
 		pipeCnt = 3;
+	}
 
 	for (int i = 0; i < pipeCnt; i++) {
 		switch (i) {

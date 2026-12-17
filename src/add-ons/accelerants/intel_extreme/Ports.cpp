@@ -2038,8 +2038,17 @@ DisplayPort::_SetPortLinkGen4(const display_timing& timing)
 	TRACE("%s: DP M1 link before: 0x%" B_PRIx32 "\n", __func__, read32(INTEL_PIPE_A_LINK_M + fPipeOffset));
 	TRACE("%s: DP N1 link before: 0x%" B_PRIx32 "\n", __func__, read32(INTEL_PIPE_A_LINK_N + fPipeOffset));
 
-	uint32 bitsPerPixel = 24;	//fixme: always so?
-	uint32 lanes = 4;			//fixme: always so?
+	uint32 bitsPerPixel = 24;	// Legacy path is fixed at 8 bpc RGB.
+	uint32 lanes = 4;			// Legacy path is fixed at four lanes.
+
+	// Reserve 5% for spread-spectrum clock tolerance and account for the
+	// 8b/10b link encoding. Do not program M/N for a mode that exceeds the
+	// fixed source/sink link capacity.
+	uint64 requiredBits = (uint64)timing.pixel_clock * bitsPerPixel * 21;
+	requiredBits = (requiredBits + 19) / 20;
+	uint64 availableBits = (uint64)lanes * linkBandwidth * 8;
+	if (requiredBits > availableBits)
+		return B_NOT_SUPPORTED;
 
 	//Setup Data M/N
 	uint64 linkspeed = lanes * linkBandwidth * 8;

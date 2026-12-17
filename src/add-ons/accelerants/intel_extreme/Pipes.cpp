@@ -119,8 +119,14 @@ program_pipe_color_modes(uint32 colorMode)
 		// bits when programming Gen12.
 		uint32 controlMask = generation >= 11
 			? (0x1fUL << 23) : DISPLAY_CONTROL_COLOR_MASK_SKY;
-		if (generation < 12)
+		if (generation < 12) {
 			controlMask |= DISPLAY_CONTROL_GAMMA;
+		} else {
+			// Haiku's little-endian RGB32 framebuffer is BGRX. Alpha is
+			// ignored by B_RGB32, so force the documented BGRX / ignored
+			// alpha settings instead of inheriting arbitrary firmware state.
+			controlMask |= (1UL << 20) | (3UL << 4);
+		}
 		for (uint32 i = 0; i < pipeCount && i < gInfo->pipe_count; i++) {
 			if (gInfo->pipes[i] == NULL || !gInfo->pipes[i]->IsEnabled())
 				continue;

@@ -118,8 +118,8 @@ enable_tgl_power_wells_for_assigned_pipes()
 	// CDCLK is required by most display-engine functions. This driver
 	// reuses the firmware clock setup; it does not yet implement the complete
 	// GT-mailbox voltage and CDCLK PLL reprogramming sequence.
-	if (!intel_tgl_cdclk_state_is_ready(
-			read32(INTEL_TGL_CDCLK_PLL_ENABLE),
+	if (!intel_tgl_cdclk_configuration_is_valid(
+			read32(ICL_DSSM), read32(INTEL_TGL_CDCLK_PLL_ENABLE),
 			read32(INTEL_TGL_CDCLK_CTL))) {
 		return B_NOT_SUPPORTED;
 	}

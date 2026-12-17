@@ -518,6 +518,11 @@ intel_set_display_mode(display_mode* mode)
 	// We set the same color mode across all pipes
 	program_pipe_color_modes(colorMode);
 
+	// The Gen12 cursor register format differs from the legacy cursor path;
+	// until native ARGB cursor allocation is implemented, use software cursor.
+	if (sharedInfo.device_type.Generation() >= 12)
+		disable_gen12_cursor();
+
 	// Tiger Lake's documented basic DBUF mode must be programmed while
 	// primary planes are blanked and before the next PLANE_SURF arm.
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_TGL)) {

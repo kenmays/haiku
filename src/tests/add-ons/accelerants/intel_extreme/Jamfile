@@ -105,3 +105,8 @@ SimpleTest HaswellDdiValidationTest :
 
 SEARCH on [ FGristFiles decode_edid.c ] = [
 	FDirName $(HAIKU_TOP) src add-ons accelerants common ] ;
+
+SimpleTest IntelGen8PlusScanoutTest :
+	IntelGen8PlusScanoutTest.cpp
+	:
+	;

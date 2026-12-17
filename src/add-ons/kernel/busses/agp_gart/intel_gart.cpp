@@ -392,6 +392,12 @@ determine_gtt_stolen(intel_info &info, size_t gttSize, size_t &stolenSize)
 	} else if (info.type->InGroup(INTEL_GROUP_SNB)
 		|| info.type->InGroup(INTEL_GROUP_IVB)
 		|| info.type->InGroup(INTEL_GROUP_HAS)) {
+		// GMS=0 means no stolen graphics memory. Reject reserved values
+		// instead of inheriting the default 1 MiB size.
+		if ((memoryConfig & SNB_STOLEN_MEMORY_MASK) == 0) {
+			stolenSize = 0;
+			return B_OK;
+		}
 		switch (memoryConfig & SNB_STOLEN_MEMORY_MASK) {
 			case SNB_STOLEN_MEMORY_32MB:
 				memorySize *= 32;
@@ -441,9 +447,18 @@ determine_gtt_stolen(intel_info &info, size_t gttSize, size_t &stolenSize)
 			case SNB_STOLEN_MEMORY_512MB:
 				memorySize *= 512;
 				break;
+			default:
+				ERROR("unsupported Gen6/7 stolen-memory encoding 0x%04x\\n",
+					memoryConfig & SNB_STOLEN_MEMORY_MASK);
+				return B_BAD_DATA;
 		}
 	} else if (info.type->InGroup(INTEL_GROUP_BDW)
 		|| info.type->InFamily(INTEL_FAMILY_LAKE)) {
+		// GMS=0 means no stolen graphics memory.
+		if ((memoryConfig & BDW_STOLEN_MEMORY_MASK) == 0) {
+			stolenSize = 0;
+			return B_OK;
+		}
 		switch (memoryConfig & BDW_STOLEN_MEMORY_MASK) {
 			case BDW_STOLEN_MEMORY_32MB:
 				memorySize *= 32;
@@ -499,12 +514,20 @@ determine_gtt_stolen(intel_info &info, size_t gttSize, size_t &stolenSize)
 			case BDW_STOLEN_MEMORY_1536MB:
 				memorySize *= 1536;
 				break;
-		}
-		if(info.type->InGroup(INTEL_GROUP_BDW)) {
-			if((memoryConfig & BDW_STOLEN_MEMORY_MASK) == BDW_STOLEN_MEMORY_2016MB) {
+			case BDW_STOLEN_MEMORY_2016MB:
+				if (!info.type->InGroup(INTEL_GROUP_BDW))
+					return B_BAD_DATA;
 				memorySize *= 2016;
-			}
-		} else if(info.type->InFamily(INTEL_FAMILY_LAKE)) {
+				break;
+			default:
+				if (info.type->InGroup(INTEL_GROUP_BDW)) {
+					ERROR("unsupported Broadwell stolen-memory encoding 0x%04x\\n",
+						memoryConfig & BDW_STOLEN_MEMORY_MASK);
+					return B_BAD_DATA;
+				}
+				break;
+		}
+		if(info.type->InFamily(INTEL_FAMILY_LAKE)) {
 			switch(memoryConfig & BDW_STOLEN_MEMORY_MASK) {
 				case SKL_STOLEN_MEMORY_4MB:
 					memorySize *= 4;
@@ -551,6 +574,13 @@ determine_gtt_stolen(intel_info &info, size_t gttSize, size_t &stolenSize)
 				case SKL_STOLEN_MEMORY_60MB:
 					memorySize *= 60;
 					break;
+				case SKL_STOLEN_MEMORY_2048MB:
+					memorySize *= 2048;
+					break;
+				default:
+					ERROR("unsupported Gen9-11 stolen-memory encoding 0x%04x\\n",
+						memoryConfig & BDW_STOLEN_MEMORY_MASK);
+					return B_BAD_DATA;
 			}
 		}
 	} else if (info.type->InGroup(INTEL_GROUP_85x)

@@ -664,7 +664,8 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 			needsSecondDbuf = true;
 		}
 		if (!intel_gen12_scanout_is_valid(plane, DISPLAY_CONTROL_ENABLED,
-				DISPLAY_CONTROL_TILE_MODE_MASK, 3, 0x1fUL << 23,
+				DISPLAY_CONTROL_TILE_MODE_MASK, 3,
+				(0x1fUL << 23) | (1UL << 20) | (3UL << 4),
 				expectedFormat, info.frame_buffer_offset,
 				info.bytes_per_row / strideUnit, expectedOffset, expectedSize,
 				0, bytesPerPixel, 4096, maxStride, surfaceSize,

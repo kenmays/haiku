@@ -57,7 +57,13 @@ program_tgl_basic_display_buffers()
 
 	// Allocation updates must not race active fetches. This function is
 	// called during modesetting after the primary planes have been blanked.
+	bool activePipes[4] = {};
+	bool foundActivePipe = false;
 	for (uint32 i = 0; i < 4; i++) {
+		if (gInfo->pipes[i] == NULL || !gInfo->pipes[i]->IsEnabled())
+			continue;
+		activePipes[i] = true;
+		foundActivePipe = true;
 		const uint32 offset = pipeOffsets[i];
 		if ((read32(INTEL_DISPLAY_A_CONTROL + offset)
 				& DISPLAY_CONTROL_ENABLED) != 0
@@ -66,8 +72,12 @@ program_tgl_basic_display_buffers()
 			return B_NOT_SUPPORTED;
 		}
 	}
+	if (!foundActivePipe)
+		return B_NOT_SUPPORTED;
 
 	for (uint32 i = 0; i < 4; i++) {
+		if (!activePipes[i])
+			continue;
 		const uint32 offset = pipeOffsets[i];
 		write32(INTEL_DISPLAY_A_PLANE_BUFFER_CONFIG + offset,
 			bufferConfigs[i]);

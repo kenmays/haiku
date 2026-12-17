@@ -928,6 +928,9 @@ intel_vlv_dpio_read_locked(intel_info& info, uint32 address, uint32* _value)
 	if (!info.device_type.InGroup(INTEL_GROUP_VLV) || _value == NULL
 		|| (address & 3) != 0 || info.sideband_lock < B_OK)
 		return B_BAD_VALUE;
+	if (!info.vlv_dpio_cri_clock_enabled
+		|| !info.vlv_dpio_power_well_enabled)
+		return B_NOT_ALLOWED;
 
 	return intel_vlv_iosf_transaction_locked(info, 0, 0x12, 0x00,
 		address, _value);
@@ -940,6 +943,9 @@ intel_vlv_dpio_write_locked(intel_info& info, uint32 address, uint32 value)
 	if (!info.device_type.InGroup(INTEL_GROUP_VLV)
 		|| (address & 3) != 0 || info.sideband_lock < B_OK)
 		return B_BAD_VALUE;
+	if (!info.vlv_dpio_cri_clock_enabled
+		|| !info.vlv_dpio_power_well_enabled)
+		return B_NOT_ALLOWED;
 
 	return intel_vlv_iosf_transaction_locked(info, 0, 0x12, 0x01,
 		address, &value);
@@ -983,6 +989,8 @@ intel_extreme_init(intel_info &info)
 	info.graphics_allocations = NULL;
 	info.graphics_allocation_lock = B_BAD_SEM_ID;
 	info.sideband_lock = B_BAD_SEM_ID;
+	info.vlv_dpio_cri_clock_enabled = false;
+	info.vlv_dpio_power_well_enabled = false;
 
 	info.aperture = gGART->map_aperture(info.pci->bus, info.pci->device,
 		info.pci->function, 0, &info.aperture_base);

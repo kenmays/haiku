@@ -435,6 +435,12 @@ struct intel_shared_info {
 	uint32			bits_per_pixel;
 	uint32			dpms_mode;
 	uint16			min_brightness;
+	uint16			backlight_pwm_frequency;
+	uint8			backlight_control_method;
+	uint8			backlight_controller;
+	bool			backlight_active_low_pwm;
+	bool			backlight_config_valid;
+	bool			backlight_pch_high_performance;
 
 	area_id			registers_area;		// area of memory mapped registers
 	uint32			register_blocks[REGISTER_BLOCK_COUNT];

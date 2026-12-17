@@ -416,6 +416,45 @@ current_haswell_blt_surface()
 // Intel Extreme 2D rendering is intentionally CPU-only on every generation.
 // Validate the active linear framebuffer mapping before touching it; formats
 // not covered by the CPU raster routines are rejected rather than guessed.
+// Ivy Bridge (Gen7) uses a surface base plus a linear display offset.
+// Verify the active primary plane is actually in linear mode before exposing
+// its storage to CPU raster operations. Pipe::Enable() clears the tile-mode
+// field; these readbacks ensure that the programmed state took effect.
+static bool
+ivybridge_scanout_is_linear(const intel_shared_info& info,
+	uint32 bytesPerPixel)
+{
+	const uint32 planeOffsets[] = {0, INTEL_DISPLAY_OFFSET};
+	bool foundActivePlane = false;
+	uint64 surfaceSize = (uint64)info.bytes_per_row
+		* info.current_mode.virtual_height;
+
+	for (uint32 i = 0; i < 2; i++) {
+		uint32 offset = planeOffsets[i];
+		uint32 control = read32(INTEL_DISPLAY_A_CONTROL + offset);
+		if ((control & DISPLAY_CONTROL_ENABLED) == 0)
+			continue;
+
+		foundActivePlane = true;
+		if ((control & DISPLAY_CONTROL_TILE_MODE_MASK) != 0
+			|| read32(INTEL_DISPLAY_A_SURFACE + offset)
+				!= info.frame_buffer_offset
+			|| read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset)
+				!= info.bytes_per_row) {
+			return false;
+		}
+
+		uint32 linearOffset = read32(INTEL_DISPLAY_A_BASE + offset);
+		if ((linearOffset % bytesPerPixel) != 0
+			|| (uint64)linearOffset >= surfaceSize) {
+			return false;
+		}
+	}
+
+	return foundActivePlane;
+}
+
+
 static bool
 cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	uint32* _bytesPerPixel)
@@ -435,6 +474,12 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	// format/pitch/base semantics are verified.
 	if (info.device_type.Generation() < 6)
 		return false;
+
+	if (info.device_type.InGroup(INTEL_GROUP_IVB)
+		&& !ivybridge_scanout_is_linear(info,
+			(info.bits_per_pixel == 15 ? 2 : info.bits_per_pixel / 8))) {
+		return false;
+	}
 
 	uint32 bitsPerPixel = info.bits_per_pixel;
 	if (bitsPerPixel == 15)

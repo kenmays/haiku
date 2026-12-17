@@ -598,8 +598,18 @@ intel_init_accelerant(int device)
 	// On TRACE, dump ports and states
 	dump_ports();
 
+	// No connected display is a recoverable headless state, but allocation
+	// failure is not. Do not continue with a partially constructed port list.
+	if (status == B_NO_MEMORY) {
+		uninit_lock(&info.accelerant_lock);
+		uninit_lock(&info.engine_lock);
+		uninit_ring_buffer(info.primary_ring_buffer);
+		uninit_common();
+		return status;
+	}
+
 	if (status != B_OK)
-		ERROR("Warning: zero active displays were found!\n");
+		ERROR("Warning: zero active displays were found!\\n");
 
 	status = assign_pipes();
 	if (status != B_OK) {

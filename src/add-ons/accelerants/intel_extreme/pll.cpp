@@ -201,6 +201,10 @@ bool
 valid_pll_divisors(pll_divisors* divisors, pll_limits* limits)
 {
 	pll_info &info = gInfo->shared_info->pll_info;
+	if (divisors == NULL || limits == NULL || divisors->n == 0
+		|| divisors->p == 0 || info.reference_frequency == 0)
+		return false;
+
 	uint32 vco = info.reference_frequency * divisors->m / divisors->n;
 	uint32 frequency = vco / divisors->p;
 
@@ -268,12 +272,14 @@ compute_pll_p(pll_divisors* divisors)
 }
 
 
-static void
+static status_t
 compute_dpll_g4x(display_timing* current, pll_divisors* divisors, bool isLVDS)
 {
 	float requestedPixelClock = current->pixel_clock / 1000.0f;
 	float referenceClock
 		= gInfo->shared_info->pll_info.reference_frequency / 1000.0f;
+	if (requestedPixelClock <= 0 || referenceClock <= 0)
+		return B_BAD_VALUE;
 
 	TRACE("%s: required MHz: %g, reference clock: %g\n", __func__,
 		requestedPixelClock, referenceClock);
@@ -326,6 +332,8 @@ compute_dpll_g4x(display_timing* current, pll_divisors* divisors, bool isLVDS)
 
 	float best = requestedPixelClock;
 	pll_divisors bestDivisors;
+	memset(&bestDivisors, 0, sizeof(bestDivisors));
+	bool found = false;
 
 	for (divisors->n = limits.min.n; divisors->n <= limits.max.n;
 			divisors->n++) {
@@ -347,6 +355,7 @@ compute_dpll_g4x(display_timing* current, pll_divisors* divisors, bool isLVDS)
 					if (error < best) {
 						best = error;
 						bestDivisors = *divisors;
+						found = true;
 
 						if (error == 0)
 							break;
@@ -355,19 +364,25 @@ compute_dpll_g4x(display_timing* current, pll_divisors* divisors, bool isLVDS)
 			}
 		}
 	}
+	if (!found)
+		return B_NOT_SUPPORTED;
+
 	*divisors = bestDivisors;
 	TRACE("%s: best MHz: %g (error: %g)\n", __func__,
 		(referenceClock * divisors->m) / (divisors->n * divisors->p),
 		best);
+	return B_OK;
 }
 
 
-static void
+static status_t
 compute_dpll_9xx(display_timing* current, pll_divisors* divisors, bool isLVDS)
 {
 	float requestedPixelClock = current->pixel_clock / 1000.0f;
 	float referenceClock
 		= gInfo->shared_info->pll_info.reference_frequency / 1000.0f;
+	if (requestedPixelClock <= 0 || referenceClock <= 0)
+		return B_BAD_VALUE;
 
 	TRACE("%s: required MHz: %g\n", __func__, requestedPixelClock);
 
@@ -404,6 +419,7 @@ compute_dpll_9xx(display_timing* current, pll_divisors* divisors, bool isLVDS)
 	float best = requestedPixelClock;
 	pll_divisors bestDivisors;
 	memset(&bestDivisors, 0, sizeof(bestDivisors));
+	bool found = false;
 
 	for (divisors->m1 = limits.min.m1; divisors->m1 <= limits.max.m1;
 			divisors->m1++) {
@@ -425,6 +441,7 @@ compute_dpll_9xx(display_timing* current, pll_divisors* divisors, bool isLVDS)
 					if (error < best) {
 						best = error;
 						bestDivisors = *divisors;
+						found = true;
 
 						if (error == 0)
 							break;
@@ -434,15 +451,14 @@ compute_dpll_9xx(display_timing* current, pll_divisors* divisors, bool isLVDS)
 		}
 	}
 
-	*divisors = bestDivisors;
+	if (!found)
+		return B_NOT_SUPPORTED;
 
-	if (best == requestedPixelClock)
-		debugger("No valid PLL configuration found");
-	else {
-		TRACE("%s: best MHz: %g (error: %g)\n", __func__,
-			(referenceClock * divisors->m) / (divisors->n * divisors->p),
-			best);
-	}
+	*divisors = bestDivisors;
+	TRACE("%s: best MHz: %g (error: %g)\n", __func__,
+		(referenceClock * divisors->m) / (divisors->n * divisors->p),
+		best);
+	return B_OK;
 }
 
 
@@ -470,11 +486,19 @@ compute_pll_divisors(display_timing* current, pll_divisors* divisors, bool isLVD
 		return B_NOT_SUPPORTED;
 	}
 
+	status_t status;
 	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x)
 		|| (gInfo->shared_info->pch_info != INTEL_PCH_NONE)) {
-		compute_dpll_g4x(current, divisors, isLVDS);
+		status = compute_dpll_g4x(current, divisors, isLVDS);
 	} else {
-		compute_dpll_9xx(current, divisors, isLVDS);
+		status = compute_dpll_9xx(current, divisors, isLVDS);
+	}
+	if (status != B_OK) {
+		memset(divisors, 0, sizeof(*divisors));
+		ERROR("%s: no valid PLL configuration for pixel clock %" B_PRIu32
+			" kHz (status %" B_PRId32 ")\n", __func__, current->pixel_clock,
+			status);
+		return status;
 	}
 
 	TRACE("%s: found: p = %" B_PRId32 " (p1 = %" B_PRId32 ", "

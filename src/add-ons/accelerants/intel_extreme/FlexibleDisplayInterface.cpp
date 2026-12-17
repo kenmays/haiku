@@ -282,7 +282,8 @@ FDILink::PreTrain(display_timing* target, uint32* linkBandwidth, uint32* lanes, 
 	TRACE("%s: FDI Link Colordepth: %" B_PRIu32 "\n", __func__,
 		*bitsPerPixel);
 
-	// fdi_link_frequency is stored in MHz. The link M/N path uses kHz/10.
+	// fdi_link_frequency is stored in 100 kHz units (2700 = 270 MHz).
+	// Convert it to kHz for the link M/N and payload calculations.
 	uint64 bandwidth = (uint64)gInfo->shared_info->fdi_link_frequency * 100;
 	if (bandwidth == 0 || bandwidth > UINT32_MAX / 8)
 		return B_BAD_DATA;

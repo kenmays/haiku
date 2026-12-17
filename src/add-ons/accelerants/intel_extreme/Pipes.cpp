@@ -407,6 +407,16 @@ Pipe::ConfigureClocks(const pll_divisors& divisors, uint32 pixelClock,
 {
 	CALLED();
 
+	// ValleyView/CherryView use DPIO PLLs, not the legacy pipe DPLL
+	// registers below. Keep this method fail-closed if a future caller
+	// bypasses the port-level PLL capability check.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
+		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_CHV)) {
+		ERROR("%s: refusing legacy DPLL programming on DPIO hardware\n",
+			__func__);
+		return;
+	}
+
 	addr_t pllDivisorA = INTEL_DISPLAY_A_PLL_DIVISOR_0;
 	addr_t pllDivisorB = INTEL_DISPLAY_A_PLL_DIVISOR_1;
 	addr_t pllControl = INTEL_DISPLAY_A_PLL;

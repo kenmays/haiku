@@ -50,10 +50,7 @@ disable_gen12_cursor()
 		// Gen12 CUR_CTL uses a mode-select field in bits 5:0. Zero disables
 		// the cursor and avoids the legacy bit-31 encoding.
 		write32(INTEL_CURSOR_CONTROL + offset, 0);
-		if ((read32(INTEL_CURSOR_CONTROL + offset)
-				& (CURSOR_MODE_MASK_TGL | CURSOR_PIPE_CSC_ENABLE_TGL)) != 0) {
-			return B_NOT_SUPPORTED;
-		}
+		read32(INTEL_CURSOR_CONTROL + offset);
 	}
 }
 
@@ -99,14 +96,6 @@ program_tgl_basic_display_buffers()
 	// Watermark Programming Prior to OS Boot": the basic configuration
 	// supports four pipes, one linear RGB plane per pipe, no cursor, and
 	// disables higher-level watermarks (package power-saving states).
-	// The PRM allocation table routes every non-empty pipe combination
-	// through both DBUF slices. A single-pipe configuration can span S1+S2;
-	// multi-pipe configurations route the far-side pipes through S2.
-	if (!enable_tgl_dbuf_slice(INTEL_DBUF_CTL_S1, INTEL_DBUF_CTL2_S1)
-		|| !enable_tgl_dbuf_slice(INTEL_DBUF_CTL_S2, INTEL_DBUF_CTL2_S2)) {
-		return B_NOT_SUPPORTED;
-	}
-
 	const uint32 pipeOffsets[] = {
 		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2,
 		INTEL_PLANE_OFFSET * 3
@@ -142,10 +131,21 @@ program_tgl_basic_display_buffers()
 		// sure any firmware cursor is disabled before using the no-cursor
 		// DBUF allocation profile.
 		write32(INTEL_CURSOR_CONTROL + offset, 0);
-		read32(INTEL_CURSOR_CONTROL + offset);
+		if ((read32(INTEL_CURSOR_CONTROL + offset)
+				& (CURSOR_MODE_MASK_TGL | CURSOR_PIPE_CSC_ENABLE_TGL)) != 0) {
+			return B_NOT_SUPPORTED;
+		}
 	}
 	if (!foundActivePipe)
 		return B_NOT_SUPPORTED;
+
+	// The PRM allocation table routes every non-empty pipe combination
+	// through both DBUF slices. A single-pipe configuration can span S1+S2;
+	// multi-pipe configurations route the far-side pipes through S2.
+	if (!enable_tgl_dbuf_slice(INTEL_DBUF_CTL_S1, INTEL_DBUF_CTL2_S1)
+		|| !enable_tgl_dbuf_slice(INTEL_DBUF_CTL_S2, INTEL_DBUF_CTL2_S2)) {
+		return B_NOT_SUPPORTED;
+	}
 
 	for (uint32 i = 0; i < 4; i++) {
 		if (!activePipes[i])

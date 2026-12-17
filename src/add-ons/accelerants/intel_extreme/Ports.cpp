@@ -1219,6 +1219,20 @@ AnalogPort::_PortRegister()
 
 
 status_t
+AnalogPort::ValidateDisplayMode(const display_mode& mode) const
+{
+	status_t status = Port::ValidateDisplayMode(mode);
+	if (status != B_OK)
+		return status;
+
+	display_timing timing = mode.timing;
+	pll_divisors divisors;
+	return compute_pll_divisors(&timing, &divisors, false)
+		? B_OK : B_BAD_VALUE;
+}
+
+
+status_t
 AnalogPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 {
 	CALLED();
@@ -1677,6 +1691,20 @@ DigitalPort::_PortRegister()
 			return 0;
 	}
 	return 0;
+}
+
+
+status_t
+DigitalPort::ValidateDisplayMode(const display_mode& mode) const
+{
+	status_t status = Port::ValidateDisplayMode(mode);
+	if (status != B_OK)
+		return status;
+
+	display_timing timing = mode.timing;
+	pll_divisors divisors;
+	return compute_pll_divisors(&timing, &divisors, false)
+		? B_OK : B_BAD_VALUE;
 }
 
 

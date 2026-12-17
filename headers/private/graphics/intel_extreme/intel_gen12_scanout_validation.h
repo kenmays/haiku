@@ -52,8 +52,12 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 		|| plane.position != expectedPosition)
 		return false;
 
+	// Tiger Lake display version 12 uses 11-bit DBUF fields; Alder Lake
+	// display version 13 widens the allocation and watermark fields to 12.
+	const uint32 dbufFieldMask
+		= maximumStrideBytes > 32 * 1024 ? 0xfff : 0x7ff;
 	const uint32 watermarkLines = (plane.watermark0 >> 14) & 0x1f;
-	const uint32 watermarkBlocks = plane.watermark0 & 0x7ff;
+	const uint32 watermarkBlocks = plane.watermark0 & dbufFieldMask;
 	if ((plane.watermark0 & (1UL << 31)) == 0
 		|| watermarkLines == 0 || watermarkBlocks == 0)
 		return false;
@@ -80,10 +84,6 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 
 	// Level-zero watermark demand must fit inside the DBUF range reserved
 	// for this plane. PLANE_BUF_CFG start/end values are inclusive.
-	// Tiger Lake display version 12 uses 11-bit DBUF fields; Alder Lake
-	// display version 13 widens the allocation and watermark fields to 12.
-	const uint32 dbufFieldMask
-		= maximumStrideBytes > 32 * 1024 ? 0xfff : 0x7ff;
 	uint32 bufferStart = plane.bufferConfig & dbufFieldMask;
 	uint32 bufferEnd = (plane.bufferConfig >> 16) & dbufFieldMask;
 	uint32 watermarkBlocks = plane.watermark0 & dbufFieldMask;

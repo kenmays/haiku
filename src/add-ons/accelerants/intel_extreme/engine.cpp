@@ -575,6 +575,12 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		return false;
 	}
 
+	// Alder Lake uses display-version-13 DBUF topology and allocation
+	// requirements. Do not expose CPU rendering until its PRM-specific
+	// slice and watermark programming is implemented.
+	if (!deviceType.InGroup(INTEL_GROUP_TGL))
+		return false;
+
 	if ((uint32)info.current_mode.h_display_start
 			+ info.current_mode.timing.h_display
 			> info.current_mode.virtual_width

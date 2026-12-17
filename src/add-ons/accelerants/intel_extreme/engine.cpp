@@ -301,6 +301,11 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 
 	*_engineToken = NULL;
 
+	// Engine hooks can be queried during accelerant startup and teardown.
+	// Do not dereference shared state until initialization has published it.
+	if (gInfo == NULL || gInfo->shared_info == NULL)
+		return B_NOT_INITIALIZED;
+
 	if (syncToken != NULL) {
 		status_t status = intel_sync_to_token(syncToken);
 		if (status < B_OK)
@@ -508,6 +513,12 @@ static bool
 cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	uint32* _bytesPerPixel)
 {
+	// engine_count() may be called before initialization or while the
+	// accelerant is being torn down. Keep the validation helper safe even
+	// when no shared-info block is currently published.
+	if (gInfo == NULL || gInfo->shared_info == NULL)
+		return false;
+
 	intel_shared_info& info = *gInfo->shared_info;
 	if (info.graphics_memory == NULL || info.frame_buffer == 0)
 		return false;

@@ -55,6 +55,37 @@ disable_gen12_cursor()
 }
 
 
+static bool
+enable_tgl_dbuf_slice(uint32 controlRegister, uint32 serviceRegister)
+{
+	// DBUF_CTL2 service intervals must be nonzero. Preserve firmware's
+	// platform-specific service values; the PRM does not provide defaults.
+	uint32 service = read32(serviceRegister);
+	if (((service >> 8) & 0x1f) == 0
+		|| ((service >> 4) & 0x0f) == 0
+		|| (service & 0x0f) == 0) {
+		return false;
+	}
+
+	uint32 control = read32(controlRegister);
+	if ((control & INTEL_DBUF_POWER_REQUEST) == 0) {
+		write32(controlRegister, control | INTEL_DBUF_POWER_REQUEST);
+		read32(controlRegister);
+	}
+
+	// Tiger Lake PRM requires the DBUF power state within 10 us.
+	for (uint32 i = 0; i < 10; i++) {
+		control = read32(controlRegister);
+		if ((control & (INTEL_DBUF_POWER_REQUEST | INTEL_DBUF_POWERED_ON))
+			== (INTEL_DBUF_POWER_REQUEST | INTEL_DBUF_POWERED_ON)) {
+			return true;
+		}
+		spin(1);
+	}
+	return false;
+}
+
+
 status_t
 program_tgl_basic_display_buffers()
 {
@@ -65,28 +96,12 @@ program_tgl_basic_display_buffers()
 	// Watermark Programming Prior to OS Boot": the basic configuration
 	// supports four pipes, one linear RGB plane per pipe, no cursor, and
 	// disables higher-level watermarks (package power-saving states).
-	uint32 dbufControl = read32(INTEL_DBUF_CTL_S1);
-	// DBUF_CTL2 service fields must be nonzero before using S1. Preserve
-	// firmware's service timing; do not invent platform-specific values.
-	uint32 dbufControl2 = read32(INTEL_DBUF_CTL2_S1);
-	if (((dbufControl2 >> 8) & 0x1f) == 0
-		|| ((dbufControl2 >> 4) & 0x0f) == 0
-		|| (dbufControl2 & 0x0f) == 0) {
+	// The PRM allocation table routes every non-empty pipe combination
+	// through both DBUF slices. A single-pipe configuration can span S1+S2;
+	// multi-pipe configurations route the far-side pipes through S2.
+	if (!enable_tgl_dbuf_slice(INTEL_DBUF_CTL_S1, INTEL_DBUF_CTL2_S1)
+		|| !enable_tgl_dbuf_slice(INTEL_DBUF_CTL_S2, INTEL_DBUF_CTL2_S2)) {
 		return B_NOT_SUPPORTED;
-	}
-	if ((dbufControl & ((1UL << 31) | INTEL_DBUF_POWERED_ON))
-		!= ((1UL << 31) | INTEL_DBUF_POWERED_ON)) {
-		// DBUF_CTL has reserved fields that are not MBZ. Preserve them with
-		// read-modify-write and request S1 power before allocating any plane.
-		write32(INTEL_DBUF_CTL_S1, dbufControl | (1UL << 31));
-		read32(INTEL_DBUF_CTL_S1);
-		for (uint32 i = 0; i < 100; i++) {
-			if ((read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) != 0)
-				break;
-			snooze(100);
-		}
-		if ((read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0)
-			return B_NOT_SUPPORTED;
 	}
 
 	const uint32 pipeOffsets[] = {

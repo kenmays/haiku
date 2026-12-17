@@ -341,7 +341,7 @@ wait_for_vblank(void)
 }
 
 
-static status_t
+status_t
 wait_for_pipe_vblank(pipe_index pipe)
 {
 	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)

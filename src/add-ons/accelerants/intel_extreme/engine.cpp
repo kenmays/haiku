@@ -632,6 +632,8 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		return false;
 	}
 	for (uint32 i = 0; i < 4; i++) {
+		if (gInfo->pipes[i] == NULL || !gInfo->pipes[i]->IsEnabled())
+			continue;
 		const uint32 offset = planeOffsets[i];
 		intel_gen12_scanout_plane plane = {};
 		plane.control = read32(INTEL_DISPLAY_A_CONTROL + offset);

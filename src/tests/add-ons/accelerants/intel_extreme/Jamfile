@@ -36,3 +36,9 @@ SimpleTest IntelGen8PlusScanoutTest :
 	IntelGen8PlusScanoutTest.cpp
 	:
 	;
+
+
+SimpleTest IntelGen12ScanoutTest :
+	IntelGen12ScanoutTest.cpp
+	:
+	;

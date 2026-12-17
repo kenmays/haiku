@@ -364,7 +364,7 @@ wait_for_pipe_vblank(pipe_index pipe)
  * before allowing the previous framebuffer allocation to be recycled.
  */
 static status_t
-wait_for_connected_pipe_vblanks()
+wait_for_connected_pipe_vblanks(uint32 expectedSurfaceOffset)
 {
 	bool waited[3] = {false, false, false};
 
@@ -385,9 +385,28 @@ wait_for_connected_pipe_vblanks()
 		if (waited[slot])
 			continue;
 
-		status_t status = wait_for_pipe_vblank(index);
-		if (status != B_OK)
-			return status;
+		// PLANE_SURFLIVE reports the base address currently consumed by
+		// scanout. A vblank interrupt marks the start of the update window,
+		// but Intel documents that the new active values may not take effect
+		// until several active lines have elapsed. Confirm the live address
+		// itself before the old allocation can be retired.
+		uint32 liveRegister = INTEL_DISPLAY_A_SURFACE_LIVE
+			+ slot * INTEL_DISPLAY_OFFSET;
+		uint32 expected = expectedSurfaceOffset & 0xfffff000;
+		if ((read32(liveRegister) & 0xfffff000) != expected) {
+			status_t status = wait_for_pipe_vblank(index);
+			if (status != B_OK)
+				return status;
+
+			bigtime_t deadline = system_time() + 100000;
+			while (system_time() < deadline) {
+				if ((read32(liveRegister) & 0xfffff000) == expected)
+					break;
+				spin(50);
+			}
+			if ((read32(liveRegister) & 0xfffff000) != expected)
+				return B_TIMED_OUT;
+		}
 		waited[slot] = true;
 	}
 
@@ -785,7 +804,7 @@ intel_set_display_mode(display_mode* mode)
 			set_display_power_mode(sharedInfo.dpms_mode);
 			if (sharedInfo.device_type.Generation() >= 8
 				&& sharedInfo.device_type.Generation() <= 11) {
-				status_t vblankStatus = wait_for_connected_pipe_vblanks();
+				status_t vblankStatus = wait_for_connected_pipe_vblanks(sharedInfo.frame_buffer_offset);
 				if (vblankStatus != B_OK) {
 					ERROR("%s: Rollback surface latch was not confirmed (%"
 						B_PRId32 "); retaining both framebuffer allocations\n",
@@ -867,7 +886,7 @@ intel_set_display_mode(display_mode* mode)
 	bool surfaceLatchConfirmed = true;
 	if (sharedInfo.device_type.Generation() >= 8
 		&& sharedInfo.device_type.Generation() <= 11) {
-		status_t vblankStatus = wait_for_connected_pipe_vblanks();
+		status_t vblankStatus = wait_for_connected_pipe_vblanks(sharedInfo.frame_buffer_offset);
 		if (vblankStatus != B_OK) {
 			// The new mode is programmed, but without a per-pipe vblank
 			// completion we cannot retire the old scanout surface safely.

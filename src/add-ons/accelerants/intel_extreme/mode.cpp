@@ -134,11 +134,25 @@ set_frame_buffer_registers(uint32 offset)
 	display_mode &mode = sharedInfo.current_mode;
 	uint32 bytes_per_pixel = (sharedInfo.bits_per_pixel + 7) / 8;
 
-	if (sharedInfo.device_type.InGroup(INTEL_GROUP_96x)
+	if (sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)) {
+		// Skylake and later use the universal-plane register layout. In
+		// particular, 0x184 is not the legacy byte-addressed plane base:
+		// PLANE_OFFSET is at INTEL_DISPLAY_A_OFFSET_HAS. Program all
+		// non-arming fields before PLANE_SURF, which arms the double-buffered
+		// plane update on Gen9+.
+		write32(INTEL_DISPLAY_A_OFFSET_HAS + offset,
+			((uint32)mode.v_display_start << 16)
+				| (uint32)mode.h_display_start);
+		read32(INTEL_DISPLAY_A_OFFSET_HAS + offset);
+		write32(INTEL_DISPLAY_A_POS + offset, 0);
+		read32(INTEL_DISPLAY_A_POS + offset);
+		write32(INTEL_DISPLAY_A_SURFACE + offset,
+			sharedInfo.frame_buffer_offset);
+		read32(INTEL_DISPLAY_A_SURFACE + offset);
+	} else if (sharedInfo.device_type.InGroup(INTEL_GROUP_96x)
 		|| sharedInfo.device_type.InGroup(INTEL_GROUP_G4x)
 		|| sharedInfo.device_type.InGroup(INTEL_GROUP_ILK)
 		|| sharedInfo.device_type.InFamily(INTEL_FAMILY_SER5)
-		|| sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)
 		|| sharedInfo.device_type.InFamily(INTEL_FAMILY_SOC0)) {
 		if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)
 			|| sharedInfo.device_type.InGroup(INTEL_GROUP_BDW)) {

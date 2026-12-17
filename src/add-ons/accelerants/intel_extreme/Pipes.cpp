@@ -440,7 +440,7 @@ Pipe::ConfigureTimings(display_mode* target, bool hardware, port_index portIndex
 
 void
 Pipe::ConfigureClocks(const pll_divisors& divisors, uint32 pixelClock,
-	uint32 extraFlags)
+	uint32 extraFlags, bool dvoOutput)
 {
 	CALLED();
 
@@ -542,7 +542,11 @@ Pipe::ConfigureClocks(const pll_divisors& divisors, uint32 pixelClock,
 		if (divisors.p2 != 5 && divisors.p2 != 7)
 			pll |= DISPLAY_PLL_DIVIDE_4X;
 
-		pll |= DISPLAY_PLL_2X_CLOCK;
+		// On Gen2, bit 30 is the DVO 2X clock, not a generic
+		// display-clock enable. i830 needs it for the Almador erratum;
+		// other Gen2 chips need it only when driving a DVO output.
+		if (isI830 || dvoOutput)
+			pll |= DISPLAY_PLL_2X_CLOCK;
 
 		// TODO: Is this supposed to be DISPLAY_PLL_IGD_POST1_DIVISOR_MASK??
 		if (divisors.p1 > 2) {

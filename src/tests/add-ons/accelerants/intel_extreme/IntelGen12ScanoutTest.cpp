@@ -30,10 +30,19 @@ main()
 	plane.offset = offset;
 	plane.size = size;
 	plane.position = 0;
+	plane.watermark0 = (1UL << 31) | (1UL << 14) | 32;
 
 	CHECK(intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
 		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+
+	// A disabled or empty level-zero watermark is not safe for an enabled
+	// display plane.
+	plane.watermark0 = 0;
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
+		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+	plane.watermark0 = (1UL << 31) | (1UL << 14) | 32;
 
 	plane.control |= 1u << 10;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,

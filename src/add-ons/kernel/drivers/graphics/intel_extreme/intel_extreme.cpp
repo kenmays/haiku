@@ -1126,6 +1126,15 @@ intel_extreme_init(intel_info &info)
 		blocks[REGISTER_BLOCK(REGS_SOUTH_TRANSCODER_PORT)] += VLV_DISPLAY_BASE;
 	}
 
+	if (info.device_type.InGroup(INTEL_GROUP_VLV)) {
+		status_t criStatus = intel_vlv_enable_dpio_cri_clock(info);
+		if (criStatus != B_OK) {
+			ERROR("unable to enable ValleyView DPIO CRI clock (%" B_PRId32
+				"); keeping DPIO access disabled\n", criStatus);
+		}
+	}
+
+
 	TRACE("REGS_NORTH_SHARED: 0x%" B_PRIx32 "\n",
 		blocks[REGISTER_BLOCK(REGS_NORTH_SHARED)]);
 	TRACE("REGS_NORTH_PIPE_AND_PORT: 0x%" B_PRIx32 "\n",

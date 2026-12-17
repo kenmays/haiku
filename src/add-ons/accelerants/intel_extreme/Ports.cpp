@@ -1375,18 +1375,6 @@ LVDSPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 		panelStatus = PCH_PANEL_STATUS;
 	}
 
-	if (gInfo->shared_info->device_type.Generation() != 4) {
-		// TODO not needed on any generation if we are using the panel fitter
-		// Power off Panel
-		write32(panelControl,
-			read32(panelControl) & ~PANEL_CONTROL_POWER_TARGET_ON);
-		read32(panelControl);
-
-		if (!wait_for_clear(panelStatus, PANEL_STATUS_POWER_ON, 1000)) {
-			ERROR("%s: %s didn't power off within 1000ms!\n", __func__,
-				PortName());
-		}
-	}
 
 	// For LVDS panels, we may need to set the timings according to the panel
 	// native video mode, and let the panel fitter do the scaling. But the
@@ -1444,6 +1432,19 @@ LVDSPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 			__func__, PortName(), linkStatus);
 		return linkStatus;
 	}
+	if (gInfo->shared_info->device_type.Generation() != 4) {
+		// TODO not needed on any generation if we are using the panel fitter
+		// Power off Panel
+		write32(panelControl,
+			read32(panelControl) & ~PANEL_CONTROL_POWER_TARGET_ON);
+		read32(panelControl);
+
+		if (!wait_for_clear(panelStatus, PANEL_STATUS_POWER_ON, 1000)) {
+			ERROR("%s: %s didn't power off within 1000ms!\n", __func__,
+				PortName());
+		}
+	}
+
 	PanelFitter* fitter = fPipe->PFT();
 	if (fitter != NULL)
 		fitter->Enable(hardwareTarget);

@@ -1299,6 +1299,12 @@ struct intel_brightness_legacy {
 // Tiger Lake display power-well control (driver-owned PWR_WELL_CTL2).
 #define INTEL_TGL_PWR_WELL_CTL2			(0x45404 | REGS_NORTH_SHARED)
 #define INTEL_TGL_FUSE_STATUS			(0x42000 | REGS_NORTH_SHARED)
+#define INTEL_TGL_CDCLK_CTL				(0x46000 | REGS_NORTH_SHARED)
+#define INTEL_TGL_CDCLK_PLL_ENABLE		(0x46070 | REGS_NORTH_SHARED)
+#define INTEL_TGL_CDCLK_PLL_ENABLED		(1UL << 31)
+#define INTEL_TGL_CDCLK_PLL_LOCKED		(1UL << 30)
+#define INTEL_TGL_CDCLK_PLL_RATIO_MASK		0xff
+#define INTEL_TGL_CDCLK_FREQ_MASK		0x7ff
 #define INTEL_TGL_PG1_STATE				(1UL << 0)
 #define INTEL_TGL_PG1_REQUEST			(1UL << 1)
 #define INTEL_TGL_PG2_STATE				(1UL << 2)

@@ -552,7 +552,7 @@ gen8plus_scanout_is_linear(const intel_shared_info& info,
 		}
 	}
 
-	const uint32 rotationMask = 3u << 14;
+	const uint32 rotationMask = 3;
 	return intel_gen8plus_scanout_is_valid(planes, 3,
 		DISPLAY_CONTROL_ENABLED, DISPLAY_CONTROL_TILE_MODE_MASK,
 		rotationMask, formatMask, expectedFormat, info.frame_buffer_offset,

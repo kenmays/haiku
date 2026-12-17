@@ -41,6 +41,10 @@ main()
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
 		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+	plane.colorControl = 1u << 31;
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
+		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
 	plane.colorControl = 0;
 
 	// A disabled or empty level-zero watermark is not safe for an enabled

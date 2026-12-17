@@ -295,18 +295,19 @@ The source review led to these implementation commits on `work/intel-extreme-cle
 - `ad56369b07f8fa6787c4ea0e1a6bab466f12fec3` — identify 855GM/855GME mobile PCI IDs.
 - `b8e5ba708e5bb90fb85e8ca6769f06d57e4f0b10` — expose only pipe A on desktop Gen2 devices.
 - `44ffa571463d12984b0a46e2208f799b036d0bca` — apply the i830 dual-PLL DVO 2X workaround and VGA-mode PLL programming sequence.
+- `88eee97d94d9562b75a5fb5096171faebe666f0b` through `d8435c867233ec5d6645d04e1950dc7780ae5602` — initialize both i830 pipes with a safe idle mode and verify scanline progress.
 
-These changes have not been built or tested. The GTT HIC coherency sequence, complete i830 idle-pipe/dual-PLL initialization, and full i830/i845 self-arming plane-state audit remain open. The DPLL 2X and programming-sequence correction is partial, not full erratum closure.
+These changes have not been built or tested. The GTT HIC coherency sequence and full i830/i845 self-arming plane-state audit remain open. Idle-pipe initialization and DPLL 2X/VGA sequencing now have source implementations but still require hardware validation; the other PLL's VCO is only guaranteed when its pipe is confirmed enabled or initialized.
 
 ### 11.9 i830 idle-pipe initialization and PLL sequencing
 
 The i915 power-well implementation confirms that keeping both i830 pipes enabled is an active invariant, not merely a rule to avoid turning them off: when the i830 display power well is enabled, the driver checks both pipe A and pipe B and initializes either one if it is off.
 
-The i915 `i830_enable_pipe()` fallback programs an idle 640x480 mode (approximately 25.175 MHz) with a fixed 48 MHz reference and these divisors: `m1=18, m2=7, p1=13, p2=4, n=2`. It programs FP0/FP1, sets the DVO 2X mode and VCO enable, performs a VGA-mode transition before the final DPLL state, repeats the DPLL write with posting reads and warm-up delays, then enables the transcoder and waits for the scanline to move.
+The current i915 `i830_enable_pipe()` fallback programs an idle 640x480 mode at approximately 25.154 MHz using the 48 MHz DCLKREF and divisors `m1=18, m2=7, p1=13, p2=4, n=2`. It programs FP0/FP1 and pipe timing/source registers, writes the complete DPLL state with VGA mode enabled before switching VGA mode off, repeats the DPLL write after stabilization, performs three posting-read/warm-up writes, enables the pipe, and waits for the scanline to move.
 
-Haiku now avoids disabling an already-running i830 pipe, but it does not yet reproduce this power-well initialization if one or both pipes are found disabled at startup. Nor does the current generic `ConfigureClocks()` path explicitly initialize the unused i830 pipe's DPLL to the idle state. This remains a high-priority Gen2 cold-start/resume gap.
+**Implemented follow-up:** commits `88eee97d94d9562b75a5fb5096171faebe666f0b`, `b8408504d5e70b4118ec30c8be48efa101354512`, `1d85b4b87edd151e909f07444049d23135cd8171`, `4c6dd257861eff20e1fc6d8c9a0e1474776d4544`, and `d8435c867233ec5d6645d04e1950dc7780ae5602` add a primary-startup i830 idle-pipe initializer. It initializes each disabled i830 pipe with plane disabled, 640x480 timing/source registers, the i915-verified divisors, the VGA-mode DPLL transition, and a bounded scanline-progress check. Existing enabled pipes are preserved; both DPLL 2X bits are asserted. The initializer runs before port probing/modesetting.
 
-Do not simply set the VCO and 2X bits in an otherwise unknown second DPLL. The i915 implementation programs a valid idle clock and applies the VGA-mode transition/warm-up sequence. Haiku needs a dedicated, PRM-checked i830 idle-pipe initialization path (including both PLLs) and a safe scanline/lock timeout before this can be considered complete.
+This resolves the source-level missing idle-pipe initialization path, but it is not yet hardware-validated. The scanline timeout, both-pipe cold start, active-pipe preservation, resume, and actual DPLL lock/clock behavior still require i830M testing. The public Intel 830 datasheet confirms the 48 MHz DCLKREF input, but the exact fallback divisor sequence remains corroborated by Linux i915 rather than fully documented in the publicly available chipset datasheet.
 
 
 ### 12.1 Gen2 SMP cache writeback follow-up
@@ -322,3 +323,8 @@ Commits `44ffa571463d12984b0a46e2208f799b036d0bca`, `ca97e3ea25f993eb1707ae7746b
 ### 12.3 Gen2 DVO clock selection
 
 Commits `ca97e3ea25f993eb1707ae7746bd42fba7be53e4`, `4e38c6e0062b16d079b9ce8888d171980925bac6`, and `b8fe20421d4dfa417031fb7351a3c0fb7fd2ab72` add an output-type argument to `Pipe::ConfigureClocks()`. The Gen2 digital-port modesetting path identifies its output as DVO; the PLL builder now sets bit 30 for i830 (erratum) and for other Gen2 chips only when driving DVO. Gen2 analog and LVDS paths no longer inherit the DVO 2X bit unconditionally. This is based on the i8xx DPLL model and Linux's output-aware clock computation. The precise board routing and firmware-configured DVO mux still require hardware testing.
+
+
+### 12.4 i830 idle-pipe implementation status
+
+The startup path now initializes both i830 pipes before port discovery. The implementation uses the Linux i915 fallback's 640x480 timings and DPLL divisors, the Intel 830 datasheet's 48-MHz DCLKREF, and a bounded scanline-progress check. It does not enable a primary plane or GPU rendering. This is source-level implementation only; build, cold-boot, resume, and physical i830M tests remain outstanding.

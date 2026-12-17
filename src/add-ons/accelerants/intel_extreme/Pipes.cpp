@@ -565,9 +565,13 @@ Pipe::ConfigureClocks(const pll_divisors& divisors, uint32 pixelClock,
 		read32(otherPLLControl);
 	}
 
-	// Disable DPLL first
-	write32(pllControl, read32(pllControl) & ~DISPLAY_PLL_ENABLED);
-	spin(150);
+	// Other generations require the usual disable/program/enable
+	// sequence. i830 uses the Almador VGA-mode transition below instead;
+	// do not drop its VCO before programming the divider shadow registers.
+	if (!isI830) {
+		write32(pllControl, read32(pllControl) & ~DISPLAY_PLL_ENABLED);
+		spin(150);
+	}
 
 	float refFreq = gInfo->shared_info->pll_info.reference_frequency / 1000.0f;
 

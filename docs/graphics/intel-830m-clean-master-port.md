@@ -716,3 +716,52 @@ full link negotiation. The driver does not select a lower rate or lane count
 when the BIOS configuration exceeds the receiver's capabilities. Connector-
 specific mode-list aggregation/filtering is also still outstanding. No build,
 unit test, emulator, or physical hardware test has been performed.
+
+
+
+## Multi-connector EDID mode-list audit (2026-12-16)
+
+The current mode-list implementation is deliberately still single-EDID:
+
+- `create_mode_list()` probes connected ports first and stores the first
+  successful EDID in the single `gInfo->edid_info` field. If none is
+  connected/readable, it falls back to any readable port and then the VESA
+  boot EDID.
+- `accelerant_info` has one EDID buffer and one `has_edid` flag. The
+  `sanitize_display_mode()` path also uses that single EDID for monitor
+  range constraints.
+- The common `create_display_modes()` API accepts exactly one
+  `edid1_info*`, creates a new cloneable area, and returns one list. It
+  cannot currently consume an array of EDIDs or retain which connector
+  advertised each mode.
+- `Port::IsConnected()` implementations can call `HasEDID()`, which may
+  perform the initial EDID read and cache the result in that port. This
+  makes a connected-port scan useful, but it does not provide a safe
+  connector-aware validation policy by itself.
+
+A naïve union of per-port mode lists would improve candidate-mode coverage,
+but it would also put modes advertised by one output into the global list
+for every output. The global mode proposal/sanitize API does not carry a
+selected connector, and a single `gInfo->edid_info` cannot correctly apply
+several monitors' range limits. Therefore a union alone would not be a
+complete or safe connector-aware solution.
+
+The next implementation step should separate two concepts: (1) a global
+candidate list built from the union of valid timings advertised by connected
+outputs, with exact-timing deduplication; and (2) per-port, non-destructive
+capability validation at the point where a port is selected for modesetting.
+That validator must cover the port's EDID range limits plus transmitter and
+receiver limits (HDMI/VBT maximum data rate, SDVO/DVI clock limits, DP
+source/sink link capacity, and the relevant FDI path). The selected port
+must be explicit; probing a mode by calling `SetDisplayMode()` is unsafe
+because that routine programs hardware.
+
+The existing `create_display_modes()` allocation contract also needs to be
+respected: each call creates an independent cloneable area. An aggregation
+implementation must release temporary areas on every success and failure
+path, allocate the final list with overflow-checked sizing, preserve the
+mode-list area shared with cloned accelerants, and avoid treating one
+monitor's range limits as universal. No aggregation code is added in this
+audit because the current public mode-list hooks do not yet identify the
+target connector. This is an architectural boundary, not a claim that
+multi-connector enumeration is complete.

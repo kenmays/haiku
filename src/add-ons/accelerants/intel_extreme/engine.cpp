@@ -432,6 +432,15 @@ ivybridge_scanout_is_linear(const intel_shared_info& info,
 	uint64 surfaceSize = (uint64)info.bytes_per_row
 		* info.current_mode.virtual_height;
 
+	if ((uint32)info.current_mode.h_display_start
+			+ info.current_mode.timing.h_display
+			> info.current_mode.virtual_width
+		|| (uint32)info.current_mode.v_display_start
+			+ info.current_mode.timing.v_display
+			> info.current_mode.virtual_height) {
+		return false;
+	}
+
 	for (uint32 i = 0; i < 2; i++) {
 		uint32 offset = planeOffsets[i];
 		uint32 control = read32(INTEL_DISPLAY_A_CONTROL + offset);

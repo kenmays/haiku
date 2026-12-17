@@ -119,13 +119,13 @@ const struct supported_device {
 	{0x0a04, 0x0a2e, INTEL_MODEL_HASM, "Haswell ULT GT3 Mobile"},
 	{0x0d04, 0x0d26, INTEL_MODEL_HASM, "Haswell CRW GT3 Mobile"},
 
-#if 0
-	// XXX: 0x0f00 only confirmed on 0x0f30, 0x0f31
+// ValleyView GTTMMADR/GGTT layout confirmed for these Bay Trail IDs.
 	{0x0f00, 0x0f30, INTEL_MODEL_VLVM, "ValleyView Mobile"},
-	{0x0f00, 0x0f31, INTEL_MODEL_VLVM, "ValleyView Mobile"},
-	{0x0f00, 0x0f32, INTEL_MODEL_VLVM, "ValleyView Mobile"},
-	{0x0f00, 0x0f33, INTEL_MODEL_VLVM, "ValleyView Mobile"},
+	{0x0f00, 0x0f31, INTEL_MODEL_VLV, "ValleyView Desktop"},
 
+#if 0
+	{0x0f00, 0x0f32, INTEL_MODEL_VLVM, "ValleyView Mobile"},
+	{0x0f00, 0x0f33, INTEL_MODEL_VLV, "ValleyView Desktop"},
 	{0x2280, 0x22b1, INTEL_MODEL_CHVM, "Braswell GT1"},
 #endif
 

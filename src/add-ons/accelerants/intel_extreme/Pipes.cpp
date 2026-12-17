@@ -253,6 +253,33 @@ program_tgl_mbus_abox_credits()
 
 
 static bool
+disable_tgl_bw_buddy()
+{
+	// The accelerant has no reliable memory-controller topology query.
+	// Intel's PRM directs software to disable BW_BUDDY for configurations
+	// not present in its memory table; treat unknown topology conservatively.
+	const uint32 controls[] = {
+		INTEL_TGL_BW_BUDDY1_CTL, INTEL_TGL_BW_BUDDY2_CTL
+	};
+	const uint32 pageMasks[] = {
+		INTEL_TGL_BW_BUDDY1_PAGE_MASK,
+		INTEL_TGL_BW_BUDDY2_PAGE_MASK
+	};
+	for (uint32 i = 0; i < 2; i++) {
+		uint32 control = read32(controls[i]);
+		write32(controls[i], control | INTEL_TGL_BW_BUDDY_DISABLE);
+		if ((read32(controls[i]) & INTEL_TGL_BW_BUDDY_DISABLE) == 0)
+			return false;
+
+		write32(pageMasks[i], 0);
+		if ((read32(pageMasks[i]) & 0x0fffffff) != 0)
+			return false;
+	}
+	return true;
+}
+
+
+static bool
 enable_tgl_dbuf_slice(uint32 controlRegister, uint32 serviceRegister)
 {
 	// DBUF_CTL2 service intervals must be nonzero. Preserve firmware's
@@ -353,8 +380,10 @@ program_tgl_basic_display_buffers()
 	}
 
 	// MBUS ABox credits are global and not double-buffered.
-	if (!program_tgl_mbus_abox_credits())
+	if (!program_tgl_mbus_abox_credits()
+		|| !disable_tgl_bw_buddy()) {
 		return B_NOT_SUPPORTED;
+	}
 
 	for (uint32 i = 0; i < 4; i++) {
 		if (!activePipes[i])

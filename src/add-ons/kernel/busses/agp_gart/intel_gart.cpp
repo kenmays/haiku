@@ -448,7 +448,7 @@ determine_gtt_stolen(intel_info &info, size_t gttSize, size_t &stolenSize)
 				memorySize *= 512;
 				break;
 			default:
-				ERROR("unsupported Gen6/7 stolen-memory encoding 0x%04x\\n",
+				ERROR("unsupported Gen6/7 stolen-memory encoding 0x%04x\n",
 					memoryConfig & SNB_STOLEN_MEMORY_MASK);
 				return B_BAD_DATA;
 		}
@@ -521,7 +521,7 @@ determine_gtt_stolen(intel_info &info, size_t gttSize, size_t &stolenSize)
 				break;
 			default:
 				if (info.type->InGroup(INTEL_GROUP_BDW)) {
-					ERROR("unsupported Broadwell stolen-memory encoding 0x%04x\\n",
+					ERROR("unsupported Broadwell stolen-memory encoding 0x%04x\n",
 						memoryConfig & BDW_STOLEN_MEMORY_MASK);
 					return B_BAD_DATA;
 				}
@@ -583,7 +583,7 @@ determine_gtt_stolen(intel_info &info, size_t gttSize, size_t &stolenSize)
 					break;
 			}
 			if (memorySize == (1 << 20)) {
-				ERROR("unsupported Gen9-11 stolen-memory encoding 0x%04x\\n",
+				ERROR("unsupported Gen9-11 stolen-memory encoding 0x%04x\n",
 					memoryConfig & BDW_STOLEN_MEMORY_MASK);
 				return B_BAD_DATA;
 			}

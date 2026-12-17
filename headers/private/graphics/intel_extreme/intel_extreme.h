@@ -60,6 +60,10 @@
 #define INTEL_GROUP_CNL		(INTEL_FAMILY_LAKE | 0x0500)  // CannonLake (Gen10)
 #define INTEL_GROUP_ICL		(INTEL_FAMILY_LAKE | 0x0600)  // IceLake (Gen11)
 // models
+// The low nibble normally carries mobile/server flags. i830 has a
+// separate display-pipe quirk from 845G, so preserve its identity while
+// retaining INTEL_GROUP_83x for family-wide checks.
+#define INTEL_MODEL_I830	(INTEL_GROUP_83x | 0x0001)
 #define INTEL_TYPE_SERVER	0x0004
 #define INTEL_TYPE_MOBILE	0x0008
 #define INTEL_MODEL_915		(INTEL_GROUP_91x)

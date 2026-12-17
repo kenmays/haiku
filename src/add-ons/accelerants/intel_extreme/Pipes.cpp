@@ -163,13 +163,21 @@ program_pipe_color_modes(uint32 colorMode)
 			// Haiku's little-endian RGB32 framebuffer is BGRX. Alpha is
 			// ignored by B_RGB32, so force the documented BGRX / ignored
 			// alpha settings instead of inheriting arbitrary firmware state.
-			controlMask |= (0x7fUL << 16) | (3UL << 4);
+			controlMask |= (0x7fUL << 16);
 		}
 		for (uint32 i = 0; i < pipeCount && i < gInfo->pipe_count; i++) {
 			if (gInfo->pipes[i] == NULL || !gInfo->pipes[i]->IsEnabled())
 				continue;
 			uint32 control = INTEL_DISPLAY_A_CONTROL + planeOffsets[i];
 			write32(control, (read32(control) & ~controlMask) | colorMode);
+			if (generation >= 12) {
+				// On Tiger Lake, alpha mode moved from PLANE_CTL to
+				// PLANE_COLOR_CTL. B_RGB32's unused alpha is ignored.
+				uint32 colorControl = INTEL_DISPLAY_A_PLANE_COLOR_CONTROL
+					+ planeOffsets[i];
+				write32(colorControl, read32(colorControl) & ~(3UL << 4));
+				read32(colorControl);
+			}
 		}
 	} else {
 		write32(INTEL_DISPLAY_A_CONTROL, (read32(INTEL_DISPLAY_A_CONTROL)

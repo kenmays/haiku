@@ -24,6 +24,24 @@ struct intel_gen12_scanout_plane {
 	uint32 bufferConfig;
 };
 
+// The lowest documented Tiger Lake CDCLK PLL output is 172.8 MHz.
+// CDCLK_CTL stores frequency in U10.1 format (rounded to 0.5 MHz, minus 1).
+// The driver currently reuses firmware's clock setup and must fail closed
+// when the PLL is not enabled/locked or the configured clock is below that.
+inline bool
+intel_tgl_cdclk_state_is_ready(uint32 pllEnable, uint32 cdclkControl)
+{
+	if ((pllEnable & ((1u << 31) | (1u << 30)))
+		!= ((1u << 31) | (1u << 30))
+		|| (pllEnable & 0xff) == 0
+		|| (cdclkControl & 0x7ff) < 344) {
+		return false;
+	}
+	uint32 divider = (cdclkControl >> 22) & 3;
+	return divider <= 1;
+}
+
+
 // Tiger Lake pipe power wells form a strict dependency chain. Pipe A
 // requires PG1, B requires PG3, C requires PG4, and D requires PG5.
 inline uint32

@@ -2322,16 +2322,21 @@ DisplayPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 				lanes =
 					((read32(INTEL_DISPLAY_PORT_A) & INTEL_DISP_PORT_WIDTH_MASK) >> INTEL_DISP_PORT_WIDTH_SHIFT) + 1;
 
-				fPipe->SetFDILink(hardwareTarget, linkBandwidth, lanes, bitsPerPixel);
+				result = fPipe->SetFDILink(hardwareTarget, linkBandwidth,
+					lanes, bitsPerPixel);
 			}
 
-			// Program general pipe config
-			fPipe->Configure(target);
+			if (result == B_OK) {
+				// Program general pipe config only after the external link or
+				// eDP link parameters have passed validation.
+				fPipe->Configure(target);
 
-			// Pll programming is not needed for (e)DP..
-
-			// Program target display mode
-			fPipe->ConfigureTimings(target, !needsScaling, PortIndex());
+				// Pll programming is not needed for (e)DP.
+				fPipe->ConfigureTimings(target, !needsScaling, PortIndex());
+			} else {
+				ERROR("%s: FDI/DP link setup failed for %s (%" B_PRId32 ")\\n",
+					__func__, PortName(), result);
+			}
 		} else {
 			TRACE("%s: Setting display mode via fallback: using scaling!\n", __func__);
 			// Keep monitor at native mode and scale image to that

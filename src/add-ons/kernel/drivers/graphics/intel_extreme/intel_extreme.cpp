@@ -532,8 +532,10 @@ init_interrupt_handler(intel_info &info)
 			if (status == B_OK) {
 				gen8_enable_interrupts(info, INTEL_PIPE_A, true);
 				gen8_enable_interrupts(info, INTEL_PIPE_B, true);
-				if (info.device_type.Generation() >= 11)
-					gen8_enable_interrupts(info, INTEL_PIPE_C, true);
+				// Broadwell through Ice Lake expose Pipe C and the Gen8
+				// interrupt handler already services its vblank identity.
+				// Enable it so per-pipe surface retirement can be confirmed.
+				gen8_enable_interrupts(info, INTEL_PIPE_C, true);
 				gen8_enable_global_interrupts(info, true);
 
 				if (info.device_type.Generation() >= 11) {

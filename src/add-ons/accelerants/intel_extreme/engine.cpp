@@ -605,10 +605,10 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 	const uint32 expectedSize
 		= ((uint32)(info.current_mode.timing.v_display - 1) << 16)
 			| (uint32)(info.current_mode.timing.h_display - 1);
-	// Gen12 exposes four primary-plane blocks. Pipe D is at the
-	// platform's 0xf000 display register offset; it is not plane C * 3.
+	// Gen12 exposes four primary-plane blocks at A/B/C/D offsets.
 	const uint32 planeOffsets[] = {
-		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2, 0xf000
+		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2,
+		INTEL_PLANE_OFFSET * 3
 	};
 	const uint32 maxStride = deviceType.InGroup(INTEL_GROUP_ALD)
 		? 128 * 1024 : 32 * 1024;

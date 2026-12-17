@@ -19,6 +19,7 @@ struct intel_gen12_scanout_plane {
 	uint32 size;
 	uint32 position;
 	uint32 watermark0;
+	uint32 watermarkHigh[7];
 	uint32 bufferConfig;
 };
 
@@ -48,11 +49,23 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 		|| plane.stride != expectedStride
 		|| plane.offset != expectedOffset
 		|| plane.size != expectedSize
-		|| plane.position != expectedPosition
-		|| (plane.watermark0 & (1UL << 31)) == 0
-		|| ((plane.watermark0 >> 14) & 0x1f) == 0
-		|| (plane.watermark0 & 0x7ff) == 0)
+		|| plane.position != expectedPosition)
 		return false;
+
+	const uint32 watermarkLines = (plane.watermark0 >> 14) & 0x1f;
+	const uint32 watermarkBlocks = plane.watermark0 & 0x7ff;
+	if ((plane.watermark0 & (1UL << 31)) == 0
+		|| watermarkLines == 0 || watermarkBlocks == 0)
+		return false;
+	// Intel's Tiger Lake basic pre-OS mode uses 160 blocks and two lines
+	// for level zero, and disables all higher-level watermarks.
+	if (maximumStrideBytes == 32 * 1024
+		&& (watermarkBlocks < 160 || watermarkLines < 2))
+		return false;
+	for (uint32 i = 0; i < 7; i++) {
+		if ((plane.watermarkHigh[i] & (1UL << 31)) != 0)
+			return false;
+	}
 
 	uint64 strideBytes = (uint64)plane.stride * 64;
 	if (strideBytes != pitch || strideBytes > maximumStrideBytes

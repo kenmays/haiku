@@ -15,6 +15,13 @@
 int
 main()
 {
+	CHECK(intel_tgl_scaling_is_supported(1920, 1080, 1920, 1080));
+	CHECK(intel_tgl_scaling_is_supported(1280, 720, 1920, 1080));
+	CHECK(intel_tgl_scaling_is_supported(900, 800, 800, 800));
+	CHECK(!intel_tgl_scaling_is_supported(901, 800, 800, 800));
+	CHECK(!intel_tgl_scaling_is_supported(17, 17, 16, 16));
+	CHECK(!intel_tgl_scaling_is_supported(0, 800, 800, 800));
+
 	CHECK(intel_tgl_raw_clock_value(1u << 8) == (23u << 16));
 	CHECK(intel_tgl_raw_clock_value(0) == ((18u << 16)
 		| (1u << 11) | (4u << 26)));

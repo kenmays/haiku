@@ -568,18 +568,14 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 	uint32 bytesPerPixel)
 {
 	const DeviceType& deviceType = info.device_type;
+	// This validated software-engine path currently targets Tiger Lake
+	// display version 12 only. Alder Lake display version 13 has a distinct
+	// DBUF topology and remains fail-closed pending its own PRM integration.
 	if (!deviceType.InFamily(INTEL_FAMILY_LAKE)
-		|| (!deviceType.InGroup(INTEL_GROUP_TGL)
-			&& !deviceType.InGroup(INTEL_GROUP_ALD))
+		|| !deviceType.InGroup(INTEL_GROUP_TGL)
 		|| bytesPerPixel == 0) {
 		return false;
 	}
-
-	// Alder Lake uses display-version-13 DBUF topology and allocation
-	// requirements. Do not expose CPU rendering until its PRM-specific
-	// slice and watermark programming is implemented.
-	if (!deviceType.InGroup(INTEL_GROUP_TGL))
-		return false;
 
 	if ((uint32)info.current_mode.h_display_start
 			+ info.current_mode.timing.h_display

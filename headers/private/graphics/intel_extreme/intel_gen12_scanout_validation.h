@@ -24,6 +24,18 @@ struct intel_gen12_scanout_plane {
 	uint32 bufferConfig;
 };
 
+// RAWCLK_FREQ is programmed from the south-display fuse strap. The
+// Tiger Lake encoding is integral MHz minus one, plus an optional rational
+// fraction; 19.2 MHz is 19 + 1/5 and 24 MHz is integral.
+inline uint32
+intel_tgl_raw_clock_value(uint32 pchFuses)
+{
+	if ((pchFuses & (1u << 8)) != 0)
+		return 23u << 16;
+	return (18u << 16) | (1u << 11) | (4u << 26);
+}
+
+
 // The lowest documented Tiger Lake CDCLK PLL output is 172.8 MHz.
 // CDCLK_CTL stores frequency in U10.1 format (rounded to 0.5 MHz, minus 1).
 // The driver currently reuses firmware's clock setup and must fail closed

@@ -166,8 +166,6 @@ initialize_tgl_display_core_early()
 	}
 
 	return B_OK;
-
-	return B_OK;
 }
 
 

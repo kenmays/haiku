@@ -36,6 +36,25 @@
 // PLANE: 7
 
 
+void
+disable_gen12_cursor()
+{
+	if (gInfo->shared_info->device_type.Generation() < 12)
+		return;
+
+	for (uint32 i = 0; i < gInfo->pipe_count; i++) {
+		if (gInfo->pipes[i] == NULL || !gInfo->pipes[i]->IsEnabled())
+			continue;
+		const uint32 offset = i == 3 ? INTEL_PLANE_OFFSET * 3
+			: i * INTEL_PLANE_OFFSET;
+		// Gen12 CUR_CTL uses a mode-select field in bits 5:0. Zero disables
+		// the cursor and avoids the legacy bit-31 encoding.
+		write32(INTEL_CURSOR_CONTROL + offset, 0);
+		read32(INTEL_CURSOR_CONTROL + offset);
+	}
+}
+
+
 status_t
 program_tgl_basic_display_buffers()
 {

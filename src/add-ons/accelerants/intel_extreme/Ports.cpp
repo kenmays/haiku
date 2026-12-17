@@ -2390,6 +2390,22 @@ DisplayPort::ValidateDisplayMode(const display_mode& mode) const
 
 	const bool embedded = PortIndex() == INTEL_PORT_A
 		&& (gInfo->shared_info->device_type.IsMobile() || _IsEDPPort());
+	display_timing hardwareTiming = mode.timing;
+	if (embedded && gInfo->shared_info->got_vbt) {
+		const display_timing& panelTiming = gInfo->shared_info->panel_timing;
+		if (panelTiming.h_display == 0 || panelTiming.v_display == 0
+			|| panelTiming.pixel_clock == 0)
+			return B_BAD_DATA;
+		if (panelTiming.h_display != mode.timing.h_display
+			|| panelTiming.v_display != mode.timing.v_display)
+			hardwareTiming = panelTiming;
+	}
+	display_mode hardwareMode = mode;
+	hardwareMode.timing = hardwareTiming;
+	status = Port::ValidateDisplayMode(hardwareMode);
+	if (status != B_OK)
+		return status;
+
 	uint32 linkBandwidth = 270000;
 	uint32 lanes;
 	uint32 bitsPerPixel;
@@ -2440,7 +2456,7 @@ DisplayPort::ValidateDisplayMode(const display_mode& mode) const
 
 	if (lanes == 0 || lanes > 4)
 		return B_BAD_DATA;
-	const uint64 requiredBits = ((uint64)mode.timing.pixel_clock
+	const uint64 requiredBits = ((uint64)hardwareTiming.pixel_clock
 		* bitsPerPixel * 21 + 19) / 20;
 	const uint64 availableBits = (uint64)lanes * linkBandwidth * 8;
 	return requiredBits <= availableBits ? B_OK : B_NOT_SUPPORTED;

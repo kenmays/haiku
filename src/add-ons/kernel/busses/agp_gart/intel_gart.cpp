@@ -1012,9 +1012,15 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 			gmchControl);
 	}
 
-	write32(sInfo.registers + INTEL_PAGE_TABLE_CONTROL,
-		sInfo.gtt_physical_base | PAGE_TABLE_ENABLED);
-	read32(sInfo.registers + INTEL_PAGE_TABLE_CONTROL);
+	if (!sInfo.type->InGroup(INTEL_GROUP_VLV)) {
+		write32(sInfo.registers + INTEL_PAGE_TABLE_CONTROL,
+			sInfo.gtt_physical_base | PAGE_TABLE_ENABLED);
+		read32(sInfo.registers + INTEL_PAGE_TABLE_CONTROL);
+	} else {
+		// ValleyView does not expose the legacy PGTBL_CTL register. BIOS
+		// programs the GTT base through BGSM and the GGC.GGMS allocation;
+		// update entries only through the GTTADR alias at GTTMMADR + 2 MB.
+	}
 
 	if (sInfo.scratch_page != 0) {
 		for (size_t i = sInfo.gtt_stolen_entries; i < sInfo.gtt_entries; i++) {

@@ -48,7 +48,7 @@ main()
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
 		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
-	plane.bufferConfig = 63u << 16;
+	plane.bufferConfig = 0x009f0000;
 
 	plane.control |= 1u << 10;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,

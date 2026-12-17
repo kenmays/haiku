@@ -24,6 +24,32 @@ struct intel_gen12_scanout_plane {
 	uint32 bufferConfig;
 };
 
+// Tiger Lake pipe power wells form a strict dependency chain. Pipe A
+// requires PG1, B requires PG3, C requires PG4, and D requires PG5.
+inline uint32
+intel_tgl_required_power_well_for_pipe_mask(uint32 pipeMask)
+{
+	if ((pipeMask & ~0x0f) != 0)
+		return 0;
+	if ((pipeMask & (1u << 3)) != 0)
+		return 5;
+	if ((pipeMask & (1u << 2)) != 0)
+		return 4;
+	if ((pipeMask & (1u << 1)) != 0)
+		return 3;
+	return (pipeMask & 1u) != 0 ? 1 : 0;
+}
+
+
+// Intel's Tiger Lake basic pre-OS allocation table requires both DBUF
+// slices for every non-empty pipe combination.
+inline uint32
+intel_tgl_basic_dbuf_slice_mask(uint32 pipeMask)
+{
+	return (pipeMask & 0x0f) == 0 || (pipeMask & ~0x0f) != 0 ? 0 : 3;
+}
+
+
 inline bool
 intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 	uint32 enabledMask, uint32 tileModeMask, uint32 rotationMask,

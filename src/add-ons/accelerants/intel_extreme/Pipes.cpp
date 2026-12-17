@@ -52,7 +52,7 @@ program_pipe_color_modes(uint32 colorMode)
 			& ~colorMask) | colorMode);
 		write32(INTEL_DISPLAY_B_CONTROL, (read32(INTEL_DISPLAY_B_CONTROL)
 			& ~colorMask) | colorMode);
-		if (gInfo->shared_info->device_type.Generation() >= 8
+		if (gInfo->shared_info->device_type.Generation() >= 9
 			&& gInfo->shared_info->device_type.Generation() <= 11) {
 			uint32 planeC = INTEL_DISPLAY_A_CONTROL + INTEL_PLANE_OFFSET * 2;
 			write32(planeC, (read32(planeC) & ~colorMask) | colorMode);
@@ -64,8 +64,7 @@ program_pipe_color_modes(uint32 colorMode)
 		write32(INTEL_DISPLAY_B_CONTROL, (read32(INTEL_DISPLAY_B_CONTROL)
 			& ~(DISPLAY_CONTROL_COLOR_MASK | DISPLAY_CONTROL_GAMMA))
 			| colorMode);
-		if (gInfo->shared_info->device_type.Generation() >= 8
-			&& gInfo->shared_info->device_type.Generation() <= 11) {
+		if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_BDW)) {
 			uint32 planeC = INTEL_DISPLAY_A_CONTROL + INTEL_PLANE_OFFSET * 2;
 			write32(planeC, (read32(planeC)
 				& ~(DISPLAY_CONTROL_COLOR_MASK | DISPLAY_CONTROL_GAMMA))

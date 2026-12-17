@@ -140,11 +140,17 @@
 // Haiku has a Bay Trail-capable PCH I2C controller, but its mutex only
 // serializes users of that one controller (acquire_bus/release_bus); it does
 // not coordinate PUNIT sideband transactions with PMIC clients on other paths.
-// The generic x86 CPU module currently exposes MTRR operations, not a CPU
-// latency/idle constraint API. No shared PMIC/PUNIT coordinator or equivalent
-// ValleyView CPU latency/idle coordination is present in these interfaces. A
-// lock private to intel_extreme is insufficient. Keep PUNIT power-well changes
-// disabled until the required system-wide contracts exist.
+// The x86 architecture currently selects halt_idle() (HLT) as its normal
+// idle function; the inspected path does not expose an ACPI C-state latency
+// constraint or a driver-callable idle veto. The architecture does provide
+// APIC ICI/broadcast primitives, but they require interrupts disabled and the
+// generic ICI handler dispatches the kernel inter-CPU work queue; this is not
+// by itself the synchronous, acknowledged per-CPU "ping" used by i915.
+// The PCH I2C mutex and these low-level primitives are not a shared
+// PMIC/PUNIT coordinator. A driver-private lock or ad-hoc IPI is insufficient.
+// Keep PUNIT power-well changes disabled until a kernel-level coordinator
+// defines PMIC exclusion, CPU idle/latency semantics, IPI completion, and
+// lock ordering for every client of the shared PMIC bus.
 #define VLV_IOSF_PORT_PUNIT			0x04
 #define VLV_IOSF_OPCODE_PRIVATE_READ	0x06
 #define VLV_IOSF_OPCODE_PRIVATE_WRITE	0x07

@@ -462,6 +462,93 @@ compute_dpll_9xx(display_timing* current, pll_divisors* divisors, bool isLVDS)
 }
 
 
+// ValleyView uses a DPIO PLL with a different divider topology from the
+// legacy display DPLL. Keep this calculator independent of MMIO so its
+// arithmetic can be validated without touching display hardware.
+status_t
+compute_vlv_pll_divisors(uint32 targetClock, pll_divisors* divisors)
+{
+	if (divisors == NULL)
+		return B_BAD_VALUE;
+
+	memset(divisors, 0, sizeof(*divisors));
+
+	const uint32 referenceClock = 100000;
+	const uint32 minDotClock = 25000;
+	const uint32 maxDotClock = 270000;
+	const uint32 minVCO = 4000000;
+	const uint32 maxVCO = 6000000;
+
+	if (targetClock < minDotClock || targetClock > maxDotClock)
+		return B_BAD_VALUE;
+
+	pll_divisors best;
+	memset(&best, 0, sizeof(best));
+	uint32 bestErrorPpm = 1000000;
+	bool found = false;
+
+	// Linux i915 limits the reference update rate to at least 19.2 MHz.
+	const uint32 maxN = referenceClock / 19200;
+	for (uint32 n = 1; n <= maxN && n <= 7; n++) {
+		for (int32 p1 = 3; p1 >= 2; p1--) {
+			for (int32 p2 = 20; p2 >= 2;
+					p2 -= p2 > 10 ? 2 : 1) {
+				const uint32 p = p1 * p2 * 5;
+				for (uint32 m1 = 2; m1 <= 3; m1++) {
+					// Round M2 to the nearest integer, matching
+					// DIV_ROUND_CLOSEST(target * P * N,
+					// reference_clock * M1) in i915.
+					const uint64 numerator = (uint64)targetClock
+						* p * n;
+					const uint32 denominator = referenceClock * m1;
+					const uint32 m2 = (uint32)((numerator
+						+ denominator / 2) / denominator);
+					if (m2 < 11 || m2 > 156)
+						continue;
+
+					const uint32 m = m1 * m2;
+					const uint32 vco = (referenceClock * m + n / 2) / n;
+					if (vco < minVCO || vco > maxVCO)
+						continue;
+
+					const uint32 dot = (vco + p / 2) / p;
+					const uint32 delta = dot > targetClock
+						? dot - targetClock : targetClock - dot;
+					const uint32 errorPpm = (uint32)(((uint64)delta
+						* 1000000 + targetClock / 2) / targetClock);
+
+					// i915 prefers a larger post-divider when the
+					// candidate is within 100 ppm. Otherwise require
+					// a meaningful (>10 ppm) improvement.
+					if (found && errorPpm >= 100
+						&& errorPpm + 10 >= bestErrorPpm)
+						continue;
+					if (found && errorPpm < 100 && p <= best.p
+						&& errorPpm + 10 >= bestErrorPpm)
+						continue;
+
+					best.p = p;
+					best.p1 = p1;
+					best.p2 = p2;
+					best.n = n;
+					best.m = m;
+					best.m1 = m1;
+					best.m2 = m2;
+					bestErrorPpm = errorPpm;
+					found = true;
+				}
+			}
+		}
+	}
+
+	if (!found)
+		return B_NOT_SUPPORTED;
+
+	*divisors = best;
+	return B_OK;
+}
+
+
 status_t
 compute_pll_divisors(display_timing* current, pll_divisors* divisors, bool isLVDS)
 {

@@ -417,9 +417,9 @@ current_haswell_blt_surface()
 // Validate the active linear framebuffer mapping before touching it; formats
 // not covered by the CPU raster routines are rejected rather than guessed.
 // Gen4+ primary planes use a surface base plus a linear display offset.
-// Verify the active primary plane is actually in linear mode before exposing
-// its storage to CPU raster operations. Pipe::Enable() clears the tile-mode
-// field; these readbacks ensure that the programmed state took effect.
+// Verify every active primary plane is actually in linear mode before
+// exposing the framebuffer to CPU raster operations. Pipe::Enable() clears
+// the tile-mode field; these readbacks ensure that programming took effect.
 static bool
 gen4plus_scanout_is_linear(const intel_shared_info& info,
 	uint32 bytesPerPixel, bool hasPipeC)
@@ -536,7 +536,7 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 		return false;
 
 	// Gen4+ primary planes use DSPSURF plus DSPLINOFF for linear
-	// scanout. This includes Ivy Bridge and ValleyView; Haswell uses
+	// scanout. This includes Sandy Bridge, Ivy Bridge, and ValleyView; Haswell uses
 	// DSPSURF plus DSPOFFSET and is validated separately below.
 	if ((info.device_type.InGroup(INTEL_GROUP_SNB)
 			|| info.device_type.InGroup(INTEL_GROUP_IVB)

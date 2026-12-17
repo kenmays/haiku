@@ -253,11 +253,16 @@ The current i915 Gen2 engine code has an i830-specific batch-start workaround:
 
 This is part of Linux's GPU command-submission workaround, not something to port into Haiku's CPU-only 2D renderer. It is further evidence that enabling Gen2 GPU acceleration without reproducing the complete kernel workaround would be unsafe.
 
-### 11.8 i830 DPLL erratum requiring separate follow-up
+### 11.8 i830 DPLL erratum and partial implementation
 
-The current i915 DPLL implementation cites the Almador erratum: for correct operation of the muxed DVO pins, DPLL VCO enable and DVO 2X clock enable must be set in both DPLL A and DPLL B. Linux elects to keep those bits enabled in both PLLs on i830.
+The current i915 DPLL implementation cites the Almador erratum: for correct operation of the muxed DVO pins, DPLL VCO enable (bit 31) and DVO 2X clock enable (bit 30) must be set in both DPLL A and DPLL B. Linux keeps these bits enabled in both PLLs on i830. The i915 PLL-enable sequence also sets the other PLL's 2X bit before programming the active PLL, performs the VGA-mode transition, then repeats the enabled DPLL writes with posting reads and warm-up delays.
 
-The Haiku PLL implementation still needs a focused audit of the exact i830 DPLL control-word construction and both-PLL initialization/retention behavior against the Intel PRM and this kernel workaround. This review records the requirement but does not yet change PLL programming.
+**Implemented in commit `44ffa571463d12984b0a46e2208f799b036d0bca`:**
+- On i830, set the 2X clock bit in the other pipe's DPLL before configuring the active PLL, preserving its other state.
+- Use the i830-specific zero/VGA-mode transition and repeated enabled-DPLL writes with posting reads and 150-us warm-up delays.
+- Leave non-i830 PLL programming unchanged.
+
+This is a partial resolution, not full erratum closure: the other PLL's VCO enable bit is not synthesized from unknown divisor state. The outstanding idle-pipe initialization described in section 11.9 must establish a valid clock and keep both i830 pipes/PLLs enabled. The i915 sequence is corroborating implementation evidence; verify the exact sequence and all register fields against the applicable i830 PRM before claiming full hardware compliance.
 
 ## 12. Haiku commits from this review
 
@@ -269,8 +274,9 @@ The source review led to these implementation commits on `work/intel-extreme-cle
 - `d0ee1e27f468168da0db8f50e7b848f4cf9fc23c` — encode mobile identity for i830M/855GM.
 - `ad56369b07f8fa6787c4ea0e1a6bab466f12fec3` — identify 855GM/855GME mobile PCI IDs.
 - `b8e5ba708e5bb90fb85e8ca6769f06d57e4f0b10` — expose only pipe A on desktop Gen2 devices.
+- `44ffa571463d12984b0a46e2208f799b036d0bca` — apply the i830 dual-PLL DVO 2X workaround and VGA-mode PLL programming sequence.
 
-These changes have not been built or tested. The GTT HIC coherency sequence, complete i830 DPLL erratum handling, and full i830/i845 self-arming plane-state audit remain open.
+These changes have not been built or tested. The GTT HIC coherency sequence, complete i830 idle-pipe/dual-PLL initialization, and full i830/i845 self-arming plane-state audit remain open. The DPLL 2X and programming-sequence correction is partial, not full erratum closure.
 
 ### 11.9 i830 idle-pipe initialization and PLL sequencing
 
@@ -286,3 +292,8 @@ Do not simply set the VCO and 2X bits in an otherwise unknown second DPLL. The i
 ### 12.1 Gen2 SMP cache writeback follow-up
 
 Commit `4d7f30f09949c9f7b81e1d3e0152e9144d9e27c5` updates the Gen2 GTT flush to use `call_all_cpus_sync()` and execute `wbinvd` on every online CPU. Commit `688ec7f21ffa7c6b6b9b6f2a9be78d8db1fe430f` adds explicit unused-parameter handling in the callback. This is a source-level implementation only; it has not yet been compiled or exercised on SMP hardware. The HIC flush and exact GTT readback semantics remain open.
+
+
+### 12.2 i830 DPLL follow-up
+
+Commit `44ffa571463d12984b0a46e2208f799b036d0bca` applies the partial dual-PLL DVO 2X workaround and the i830-specific PLL programming sequence. The implementation preserves the other PLL's existing VCO/divisor state and only sets its 2X bit; it deliberately does not claim to initialize a disabled PLL. The missing idle-pipe initialization remains a separate prerequisite for guaranteeing both DPLL VCOs are valid and enabled. No build or hardware test has been run.

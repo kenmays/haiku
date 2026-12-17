@@ -23,14 +23,17 @@ main()
 	const uint32 surface = 0x200000;
 	const uint32 pitch = 4096;
 	const uint32 offset = (3u << 16) | 5u;
+	const uint32 size = (479u << 16) | 639u;
 	intel_gen8plus_scanout_plane planes[3] = {};
 	planes[0].control = enabled | format32;
 	planes[0].surface = surface;
 	planes[0].stride = pitch / 64;
 	planes[0].offset = offset;
+	planes[0].size = size;
+	planes[0].position = 0;
 
 	CHECK(intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
-		formatMask, format32, surface, pitch / 64, offset, 4,
+		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 
 	// An inactive secondary pipe is permitted.
@@ -87,8 +90,10 @@ main()
 	planes[0].surface = surface;
 	planes[0].stride = pitch / 64;
 	planes[0].offset = offset;
+	planes[0].size = 0;
+	planes[0].position = 0;
 	CHECK(intel_gen8plus_scanout_is_valid(planes, 3, enabled, 7u << 10, 0,
-		0xfu << 26, 6u << 26, surface, pitch / 64, offset, 4,
+		0xfu << 26, 6u << 26, surface, pitch / 64, offset, 0, 0, 4,
 		(uint64)pitch * 1080, pitch));
 
 	// Ice Lake Gen11 expands the format field to include bit 23. The common
@@ -97,8 +102,10 @@ main()
 	// RGB8888 encoding remains 4 << 24 with the extension bit clear.
 	planes[0].control = enabled | format32;
 	planes[0].stride = pitch / 64;
+	planes[0].size = size;
+	planes[0].position = 0;
 	CHECK(intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
-		0x1fu << 23, format32, surface, pitch / 64, offset, 4,
+		0x1fu << 23, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 
 	// A display with no active primary plane is not a writable scanout.

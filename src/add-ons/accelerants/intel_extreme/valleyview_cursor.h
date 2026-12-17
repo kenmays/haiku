@@ -63,20 +63,20 @@ static inline bool
 valleyview_cursor_encode_position(int32_t x, int32_t y, uint16_t hotX,
 	uint16_t hotY, uint32_t& encoded)
 {
-	x -= hotX;
-	y -= hotY;
-	if (x < -(int32_t)VLV_CURSOR_X_MASK
-		|| x > (int32_t)VLV_CURSOR_X_MASK
-		|| y < -(int32_t)VLV_CURSOR_Y_MASK
-		|| y > (int32_t)VLV_CURSOR_Y_MASK)
+	int64_t positionX = (int64_t)x - hotX;
+	int64_t positionY = (int64_t)y - hotY;
+	if (positionX < -(int64_t)VLV_CURSOR_X_MASK
+		|| positionX > (int64_t)VLV_CURSOR_X_MASK
+		|| positionY < -(int64_t)VLV_CURSOR_Y_MASK
+		|| positionY > (int64_t)VLV_CURSOR_Y_MASK)
 		return false;
 
-	uint32_t posX = (uint32_t)(x < 0 ? -x : x);
-	uint32_t posY = (uint32_t)(y < 0 ? -y : y);
+	uint32_t posX = (uint32_t)(positionX < 0 ? -positionX : positionX);
+	uint32_t posY = (uint32_t)(positionY < 0 ? -positionY : positionY);
 	encoded = (posY << 16) | posX;
-	if (x < 0)
+	if (positionX < 0)
 		encoded |= VLV_CURSOR_X_SIGN;
-	if (y < 0)
+	if (positionY < 0)
 		encoded |= VLV_CURSOR_Y_SIGN;
 	return true;
 }

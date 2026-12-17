@@ -53,7 +53,8 @@ public:
 		void						ConfigureClocks(
 										const pll_divisors& divisors,
 										uint32 pixelClock,
-										uint32 extraFlags);
+										uint32 extraFlags,
+										bool dvoOutput = false);
 		void						ConfigureClocksSKL(
 										const skl_wrpll_params& wrpll_params,
 										uint32 pixelClock,

@@ -493,8 +493,18 @@ intel_set_display_mode(display_mode* mode)
 	}
 
 	addr_t base;
+	uint32 framebufferAlignment = 0;
+	if (sharedInfo.device_type.Generation() == 8)
+		framebufferAlignment = 4 * 1024;
+	else if (sharedInfo.device_type.Generation() >= 9
+		&& sharedInfo.device_type.Generation() <= 11) {
+		// Skylake through Ice Lake require 256 KiB alignment for linear
+		// primary-plane surfaces. Pass this to GART allocation rather than
+		// hoping the allocator's page alignment happens to satisfy it.
+		framebufferAlignment = 256 * 1024;
+	}
 	status_t allocationStatus = intel_allocate_memory(
-		(size_t)frameBufferSize, 0, base);
+		(size_t)frameBufferSize, 0, base, framebufferAlignment);
 	if (allocationStatus != B_OK) {
 		ERROR("%s: Failed to allocate framebuffer (%" B_PRId32 ")\n",
 			__func__, allocationStatus);

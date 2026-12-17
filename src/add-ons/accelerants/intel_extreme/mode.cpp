@@ -148,7 +148,7 @@ set_frame_buffer_registers(uint32 offset)
 			const uint32 strideUnit = generation == 8 ? 1 : 64;
 			if (sharedInfo.bytes_per_row == 0
 				|| sharedInfo.bytes_per_row % strideUnit != 0) {
-				ERROR("%s: invalid Gen8+ linear plane stride %" B_PRIu32 "\\n",
+				ERROR("%s: invalid Gen8+ linear plane stride %" B_PRIu32 "\n",
 					__func__, sharedInfo.bytes_per_row);
 				return;
 			}

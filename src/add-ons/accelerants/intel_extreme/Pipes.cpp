@@ -224,7 +224,7 @@ wait_for_tgl_pipe_vblank(uint32 pipeOffset)
 }
 
 
-static void
+static bool
 program_tgl_mbus_abox_credits()
 {
 	const uint32 registers[] = {
@@ -241,8 +241,14 @@ program_tgl_mbus_abox_credits()
 		uint32 control = read32(registers[i]);
 		control = (control & preserveMask) | creditValue;
 		write32(registers[i], control);
-		read32(registers[i]);
+		uint32 readback = read32(registers[i]);
+		if ((readback & ((1UL << 31) | (3UL << 20)
+				| (0x0fUL << 16) | (0x1fUL << 8) | 0x1fUL))
+			!= ((1UL << 31) | creditValue)) {
+			return false;
+		}
 	}
+	return true;
 }
 
 
@@ -259,6 +265,10 @@ enable_tgl_dbuf_slice(uint32 controlRegister, uint32 serviceRegister)
 	}
 
 	uint32 control = read32(controlRegister);
+	// Display version 12 has tracker-state service defaulted to 8 by
+	// hardware. Do not overwrite this field; reject unexpected state.
+	if (((control >> 19) & 0x1f) != 8)
+		return false;
 	if ((control & INTEL_DBUF_POWER_REQUEST) == 0) {
 		write32(controlRegister, control | INTEL_DBUF_POWER_REQUEST);
 		read32(controlRegister);
@@ -343,7 +353,8 @@ program_tgl_basic_display_buffers()
 	}
 
 	// MBUS ABox credits are global and not double-buffered.
-	program_tgl_mbus_abox_credits();
+	if (!program_tgl_mbus_abox_credits())
+		return B_NOT_SUPPORTED;
 
 	for (uint32 i = 0; i < 4; i++) {
 		if (!activePipes[i])
@@ -360,7 +371,8 @@ program_tgl_basic_display_buffers()
 		dbox = (dbox & (0x1ffUL << 16)) | dboxValue;
 		write32(dboxRegister, dbox);
 		if (!wait_for_tgl_pipe_vblank(offset)
-			|| (read32(dboxRegister) & dboxMask) != dboxValue) {
+			|| (read32(dboxRegister) & ((1UL << 31) | dboxMask))
+				!= ((1UL << 31) | dboxValue)) {
 			return B_NOT_SUPPORTED;
 		}
 

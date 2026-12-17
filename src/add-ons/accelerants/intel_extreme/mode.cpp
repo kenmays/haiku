@@ -144,6 +144,14 @@ set_frame_buffer_registers(uint32 offset)
 			((uint32)mode.v_display_start << 16)
 				| (uint32)mode.h_display_start);
 		read32(INTEL_DISPLAY_A_OFFSET_HAS + offset);
+		if (sharedInfo.device_type.Generation() >= 12) {
+			// Gen12 PLANE_SIZE is part of the double-buffered primary-plane
+			// state and must be programmed before PLANE_SURF arms the update.
+			uint32 planeSize = ((uint32)(mode.timing.v_display - 1) << 16)
+				| (uint32)(mode.timing.h_display - 1);
+			write32(INTEL_DISPLAY_A_IMAGE_SIZE + offset, planeSize);
+			read32(INTEL_DISPLAY_A_IMAGE_SIZE + offset);
+		}
 		write32(INTEL_DISPLAY_A_POS + offset, 0);
 		read32(INTEL_DISPLAY_A_POS + offset);
 		write32(INTEL_DISPLAY_A_SURFACE + offset,

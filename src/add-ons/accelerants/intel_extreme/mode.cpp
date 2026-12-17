@@ -143,9 +143,9 @@ set_frame_buffer_registers(uint32 offset)
 		|| sharedInfo.device_type.InFamily(INTEL_FAMILY_SOC0)) {
 		const uint32 generation = sharedInfo.device_type.Generation();
 		if (generation >= 8) {
-			// Broadwell uses byte stride; Skylake and newer encode linear
-			// stride in 64-byte cache-line units.
-			const uint32 strideUnit = generation == 8 ? 1 : 64;
+			// Broadwell PRI_STRIDE stores the byte stride in bits 15:6;
+			// Skylake and newer express it as 64-byte cache-line units.
+			const uint32 strideUnit = 64;
 			if (sharedInfo.bytes_per_row == 0
 				|| sharedInfo.bytes_per_row % strideUnit != 0) {
 				ERROR("%s: invalid Gen8+ linear plane stride %" B_PRIu32 "\n",

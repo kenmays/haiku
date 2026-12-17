@@ -204,6 +204,9 @@ set_frame_buffer_base()
 	// multiple framebuffers, they should get different addresses here.
 	set_frame_buffer_registers(0);
 	set_frame_buffer_registers(INTEL_DISPLAY_OFFSET);
+	uint32 generation = gInfo->shared_info->device_type.Generation();
+	if (generation >= 8 && generation <= 11)
+		set_frame_buffer_registers(INTEL_DISPLAY_OFFSET * 2);
 }
 
 

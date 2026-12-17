@@ -69,6 +69,7 @@ main()
 		formatMask, format32, base, 4096, offset, size, 0, 4,
 		4096, 128 * 1024, (uint64)alderLakePitch * 1080,
 		alderLakePitch));
+	plane.stride = 2048;
 
 	// Plane position is independent of the source-surface offset. The CPU
 	// path only accepts the full-screen origin configured by this driver.

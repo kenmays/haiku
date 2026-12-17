@@ -197,14 +197,33 @@ create_mode_list(void)
 {
 	CALLED();
 
+	// Prefer the EDID of an actually connected output. Ports can retain
+	// cached EDID data after disconnection, and the first enumerated port is
+	// not necessarily the output currently driving a display.
 	for (uint32 i = 0; i < gInfo->port_count; i++) {
-		if (gInfo->ports[i] == NULL)
+		if (gInfo->ports[i] == NULL || !gInfo->ports[i]->IsConnected())
 			continue;
 
 		status_t status = gInfo->ports[i]->GetEDID(&gInfo->edid_info);
 		if (status == B_OK) {
 			gInfo->has_edid = true;
 			break;
+		}
+	}
+
+	// If no connected port supplied an EDID, retain the historical fallback
+	// to any readable port. This covers hardware where connection detection
+	// is unavailable or unreliable.
+	if (!gInfo->has_edid) {
+		for (uint32 i = 0; i < gInfo->port_count; i++) {
+			if (gInfo->ports[i] == NULL)
+				continue;
+
+			status_t status = gInfo->ports[i]->GetEDID(&gInfo->edid_info);
+			if (status == B_OK) {
+				gInfo->has_edid = true;
+				break;
+			}
 		}
 	}
 	// use EDID found at boot time if there since we don't have any ourselves

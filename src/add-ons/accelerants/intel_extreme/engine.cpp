@@ -19,6 +19,7 @@
 #include "intel_linear_scanout_validation.h"
 #include "intel_gen8plus_scanout_validation.h"
 #include "intel_gen12_scanout_validation.h"
+#include "PanelFitter.h"
 
 
 #undef TRACE
@@ -735,6 +736,13 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		if (gInfo->pipes[i] == NULL || !gInfo->pipes[i]->IsEnabled())
 			continue;
 		const uint32 offset = planeOffsets[i];
+		PanelFitter* fitter = gInfo->pipes[i]->PFT();
+		if (fitter != NULL
+			&& !fitter->IsScalingWithinLimits(
+				info.current_mode.timing.h_display,
+				info.current_mode.timing.v_display)) {
+			return false;
+		}
 		const uint32 dboxMask = (1UL << 31) | (3UL << 14)
 			| (0x1fUL << 8) | 0x0fUL;
 		const uint32 dboxValue = (1UL << 31) | (2UL << 14)

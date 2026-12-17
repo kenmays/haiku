@@ -115,6 +115,14 @@
 
 
 // ValleyView IOSF/PUNIT definitions. Do not issue PUNIT transactions yet.
+// The public Intel ValleyView Graphics PRM Vol. 11 documents the graphics
+// interface/GTLC, but not the PUNIT private sideband protocol or the PMIC
+// arbitration contract. Linux i915 explicitly attributes the IOSF opcodes and
+// PUNIT access protocol to VLV2_SidebandMsg_HAS.docx and
+// VLV_VLV2_PUNIT_HAS_0.8.docx. These definitions therefore follow the
+// freedesktop/Linux implementation; they are not independently specified by
+// the public graphics PRM and still require validation against platform docs
+// and hardware before enabling power-well changes.
 //
 // Linux wraps PUNIT IOSF accesses in iosf_mbi_punit_acquire()/release().
 // This software coordinator waits for in-kernel PMIC I2C transfers to finish
@@ -164,6 +172,8 @@
 #define VLV_PUNIT_POWER_WELL_DPIO_RX1		11
 
 // ValleyView DPIO CRI clock source (not a complete PHY power-well init).
+// DPIO common reset may only be deasserted after its PUNIT well is on, during
+// init/resume, and with both display PLLs disabled; see i915's DPIO well path.
 #define VLV_DPLL_B					(0x6018 | REGS_NORTH_PIPE_AND_PORT)
 #define VLV_DPLL_REF_CLK_ENABLE		(1UL << 29)
 #define VLV_DPLL_VGA_MODE_DISABLE	(1UL << 28)

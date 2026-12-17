@@ -1,0 +1,70 @@
+/*
+ * Copyright 2026, Haiku, Inc. All Rights Reserved.
+ * Distributed under the terms of the MIT License.
+ */
+
+#include "intel_gen12_scanout_validation.h"
+
+#include <stdio.h>
+
+#define CHECK(expr) do { if (!(expr)) { \
+	fprintf(stderr, "FAIL: %s:%d: %s\\n", __FILE__, __LINE__, #expr); \
+	return 1; \
+} } while (0)
+
+int
+main()
+{
+	const uint32 enabled = 1u << 31;
+	const uint32 tileMask = 7u << 10;
+	const uint32 formatMask = 0x1fu << 23;
+	const uint32 format32 = 4u << 24;
+	const uint32 base = 0x00400000;
+	const uint32 pitch = 8192;
+	const uint32 offset = (2u << 16) | 4u;
+	const uint32 size = (1079u << 16) | 1919u;
+	intel_gen12_scanout_plane plane = {};
+	plane.control = enabled | format32;
+	plane.surface = base;
+	plane.stride = pitch / 64;
+	plane.offset = offset;
+	plane.size = size;
+	plane.position = 0;
+
+	CHECK(intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
+		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+
+	plane.control |= 1u << 10;
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
+		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+	plane.control = enabled | format32 | 1u;
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
+		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+	plane.control = enabled | format32;
+	plane.stride = 2049;
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, 2049, offset, size, 0, 4,
+		4096, 32 * 1024, (uint64)pitch * 1080, 2049 * 64));
+
+	// Display version 13 has a distinct larger stride allowance. The caller
+	// must pass the display-version-specific limit; it is not inferred from
+	// the GPU generation.
+	plane.stride = 2048;
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, 2048, offset, size, 0, 4,
+		4096, 32 * 1024, (uint64)128 * 1024 * 1080, 128 * 1024));
+	CHECK(intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, 2048, offset, size, 0, 4,
+		4096, 128 * 1024, (uint64)128 * 1024 * 1080, 128 * 1024));
+
+	plane.surface = base + 4096;
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, 2048, offset, size, 0, 4,
+		4096, 128 * 1024, (uint64)128 * 1024 * 1080, 128 * 1024));
+
+	printf("Gen12+ scanout validation tests passed\\n");
+	return 0;
+}

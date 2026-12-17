@@ -398,13 +398,15 @@ wait_for_connected_pipe_vblanks(uint32 expectedSurfaceOffset)
 			if (status != B_OK)
 				return status;
 
-			bigtime_t deadline = system_time() + 100000;
-			while (system_time() < deadline) {
-				if ((read32(liveRegister) & 0xfffff000) == expected)
+			bool surfaceLatched = false;
+			for (uint32 attempt = 0; attempt < 2000; attempt++) {
+				if ((read32(liveRegister) & 0xfffff000) == expected) {
+					surfaceLatched = true;
 					break;
+				}
 				spin(50);
 			}
-			if ((read32(liveRegister) & 0xfffff000) != expected)
+			if (!surfaceLatched)
 				return B_TIMED_OUT;
 		}
 		waited[slot] = true;

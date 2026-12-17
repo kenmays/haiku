@@ -723,8 +723,11 @@ Pipe::Enable(bool enable)
 	if (enable) {
 		write32(pipeReg, read32(pipeReg) | INTEL_PIPE_ENABLED);
 		wait_for_vblank();
-		write32(planeReg, (read32(planeReg) | DISPLAY_CONTROL_ENABLED)
-			& ~DISPLAY_CONTROL_TILE_MODE_MASK);
+		uint32 planeControl = read32(planeReg) | DISPLAY_CONTROL_ENABLED;
+		planeControl &= ~DISPLAY_CONTROL_TILE_MODE_MASK;
+		if (gInfo->shared_info->device_type.Generation() >= 12)
+			planeControl &= ~3u; // PLANE_CTL rotation: unrotated linear scanout.
+		write32(planeReg, planeControl);
 
 		//Enable default display main watermarks
 		if (gInfo->shared_info->pch_info == INTEL_PCH_CPT) {

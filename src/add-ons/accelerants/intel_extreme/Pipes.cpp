@@ -37,6 +37,39 @@
 // PLANE: 7
 
 
+status_t
+initialize_tgl_display_core_early()
+{
+	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL))
+		return B_OK;
+
+	// Intel Tiger Lake PRM Vol. 12 requires the south-display reset
+	// handshake and RAWCLK_FREQ programming before GMBUS, hotplug, or
+	// panel-power sequencing. This is called before probe_ports().
+	uint32 resetOptions = read32(INTEL_TGL_NDE_RSTWRN_OPT);
+	write32(INTEL_TGL_NDE_RSTWRN_OPT,
+		resetOptions | INTEL_TGL_PCH_RESET_HANDSHAKE);
+	if ((read32(INTEL_TGL_NDE_RSTWRN_OPT)
+			& INTEL_TGL_PCH_RESET_HANDSHAKE) == 0) {
+		return B_NOT_SUPPORTED;
+	}
+
+	uint32 pchFuses = read32(INTEL_TGL_PCH_DISPLAY_FUSES);
+	uint32 rawClockValue = intel_tgl_raw_clock_value(pchFuses);
+	const uint32 rawClockMask = INTEL_TGL_RAWCLK_INTEGER_MASK
+		| INTEL_TGL_RAWCLK_FRACTION_NUM_MASK
+		| INTEL_TGL_RAWCLK_FRACTION_DEN_MASK
+		| INTEL_TGL_RAWCLK_MHZ_MASK;
+	uint32 rawClock = read32(INTEL_TGL_RAWCLK_FREQ);
+	rawClock = (rawClock & ~rawClockMask) | rawClockValue;
+	write32(INTEL_TGL_RAWCLK_FREQ, rawClock);
+	if ((read32(INTEL_TGL_RAWCLK_FREQ) & rawClockMask) != rawClockValue)
+		return B_NOT_SUPPORTED;
+
+	return B_OK;
+}
+
+
 static bool
 wait_for_tgl_status(uint32 registerAddress, uint32 mask, uint32 timeoutUs)
 {

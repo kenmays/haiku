@@ -364,7 +364,7 @@ wait_for_pipe_vblank(pipe_index pipe)
  * before allowing the previous framebuffer allocation to be recycled.
  */
 static status_t
-wait_for_connected_pipe_vblanks(uint32 expectedSurfaceOffset)
+wait_for_active_pipe_surface_latches(uint32 expectedSurfaceOffset)
 {
 	const uint32 expected = expectedSurfaceOffset & 0xfffff000;
 
@@ -797,7 +797,7 @@ intel_set_display_mode(display_mode* mode)
 			set_display_power_mode(sharedInfo.dpms_mode);
 			if (sharedInfo.device_type.Generation() >= 8
 				&& sharedInfo.device_type.Generation() <= 11) {
-				status_t vblankStatus = wait_for_connected_pipe_vblanks(sharedInfo.frame_buffer_offset);
+				status_t vblankStatus = wait_for_active_pipe_surface_latches(sharedInfo.frame_buffer_offset);
 				if (vblankStatus != B_OK) {
 					ERROR("%s: Rollback surface latch was not confirmed (%"
 						B_PRId32 "); retaining both framebuffer allocations\n",
@@ -879,7 +879,7 @@ intel_set_display_mode(display_mode* mode)
 	bool surfaceLatchConfirmed = true;
 	if (sharedInfo.device_type.Generation() >= 8
 		&& sharedInfo.device_type.Generation() <= 11) {
-		status_t vblankStatus = wait_for_connected_pipe_vblanks(sharedInfo.frame_buffer_offset);
+		status_t vblankStatus = wait_for_active_pipe_surface_latches(sharedInfo.frame_buffer_offset);
 		if (vblankStatus != B_OK) {
 			// The new mode is programmed, but without a per-pipe vblank
 			// completion we cannot retire the old scanout surface safely.

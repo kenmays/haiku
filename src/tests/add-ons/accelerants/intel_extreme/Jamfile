@@ -42,3 +42,13 @@ SimpleTest IntelGen12ScanoutTest :
 	IntelGen12ScanoutTest.cpp
 	:
 	;
+
+SimpleTest BacklightPwmTest :
+	BacklightPwmTest.cpp
+	:
+	;
+
+SimpleTest HaswellCursorTest :
+	HaswellCursorTest.cpp
+	:
+	;

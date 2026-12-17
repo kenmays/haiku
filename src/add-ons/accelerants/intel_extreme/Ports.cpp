@@ -1445,6 +1445,14 @@ LVDSPort::ValidateDisplayMode(const display_mode& mode) const
 			hardwareTarget = panelTiming;
 	}
 
+	// The native VBT timing is also a hardware mode and must pass the
+	// same geometry and cached monitor-range checks as the requested mode.
+	display_mode hardwareMode = mode;
+	hardwareMode.timing = hardwareTarget;
+	status = Port::ValidateDisplayMode(hardwareMode);
+	if (status != B_OK)
+		return status;
+
 	pll_divisors divisors;
 	return compute_pll_divisors(&hardwareTarget, &divisors, true)
 		? B_OK : B_BAD_VALUE;

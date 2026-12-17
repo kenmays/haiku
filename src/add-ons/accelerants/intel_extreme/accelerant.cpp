@@ -563,7 +563,7 @@ intel_init_accelerant(int device)
 
 	status = init_lock(&info.accelerant_lock, "intel extreme accelerant");
 	if (status != B_OK) {
-		ERROR("%s: failed to initialize accelerant lock (%" B_PRId32 ")\\n",
+		ERROR("%s: failed to initialize accelerant lock (%" B_PRId32 ")\n",
 			__func__, status);
 		uninit_common();
 		return status;
@@ -571,7 +571,7 @@ intel_init_accelerant(int device)
 
 	status = init_lock(&info.engine_lock, "intel extreme engine");
 	if (status != B_OK) {
-		ERROR("%s: failed to initialize engine lock (%" B_PRId32 ")\\n",
+		ERROR("%s: failed to initialize engine lock (%" B_PRId32 ")\n",
 			__func__, status);
 		uninit_lock(&info.accelerant_lock);
 		uninit_common();

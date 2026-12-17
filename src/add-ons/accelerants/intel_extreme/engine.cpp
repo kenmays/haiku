@@ -642,6 +642,15 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 				return false;
 		}
 
+		if ((read32(INTEL_TGL_BW_BUDDY1_CTL)
+				& INTEL_TGL_BW_BUDDY_DISABLE) == 0
+			|| (read32(INTEL_TGL_BW_BUDDY2_CTL)
+				& INTEL_TGL_BW_BUDDY_DISABLE) == 0
+			|| (read32(INTEL_TGL_BW_BUDDY1_PAGE_MASK) & 0x0fffffff) != 0
+			|| (read32(INTEL_TGL_BW_BUDDY2_PAGE_MASK) & 0x0fffffff) != 0) {
+			return false;
+		}
+
 		if ((read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0
 			|| (read32(INTEL_DBUF_CTL_S2) & INTEL_DBUF_POWERED_ON) == 0
 			|| ((read32(INTEL_DBUF_CTL_S1) >> 19) & 0x1f) != 8

@@ -638,7 +638,8 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		if ((plane.control & DISPLAY_CONTROL_ENABLED) == 0)
 			continue;
 		if (offset == 0
-			&& (read32(INTEL_CURSOR_CONTROL) & CURSOR_ENABLED) != 0) {
+			&& (read32(INTEL_CURSOR_CONTROL)
+				& (CURSOR_MODE_MASK_TGL | CURSOR_PIPE_CSC_ENABLE_TGL)) != 0) {
 			return false;
 		}
 

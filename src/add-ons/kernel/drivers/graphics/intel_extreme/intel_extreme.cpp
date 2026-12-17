@@ -857,15 +857,23 @@ contain_stale_haswell_bcs(intel_info& info)
  * unverified clock to the accelerant.
  */
 static status_t
-intel_vlv_cck_read_locked(intel_info& info, uint32 address, uint32* _value)
+intel_vlv_iosf_transaction_locked(intel_info& info, uint32 deviceFunction,
+	uint32 port, uint32 opcode, uint32 address, uint32* _value)
 {
 	const uint32 requestRegister = 0x2100 | REGS_SOUTH_SHARED;
 	const uint32 dataRegister = 0x2104 | REGS_SOUTH_SHARED;
 	const uint32 addressRegister = 0x2108 | REGS_SOUTH_SHARED;
-	const uint32 request = (0x06 << 16) | (0x14 << 8) | (0xf << 4) | 1;
+	const bool isRead = opcode == 0x00 || opcode == 0x06;
 
-	if (_value == NULL)
+	if (_value == NULL || deviceFunction > 0xff || port > 0xff
+		|| (opcode != 0x00 && opcode != 0x01
+			&& opcode != 0x06 && opcode != 0x07))
 		return B_BAD_VALUE;
+
+	// IOSF standard-MMIO transactions are used for DPIO (opcodes 0/1);
+	// private-register transactions are used for CCK (opcodes 6/7).
+	const uint32 request = (deviceFunction << 24) | (opcode << 16)
+		| (port << 8) | (0xf << 4) | 1;
 
 	// Keep the mailbox transaction non-blocking once the sideband semaphore
 	// is held. Voluntarily sleeping while polling only delays completion
@@ -876,9 +884,9 @@ intel_vlv_cck_read_locked(intel_info& info, uint32 address, uint32* _value)
 		if (system_time() >= idleDeadline)
 			return B_TIMED_OUT;
 	}
-	
+
 	write32(info, addressRegister, address);
-	write32(info, dataRegister, 0);
+	write32(info, dataRegister, isRead ? 0 : *_value);
 	write32(info, requestRegister, request);
 
 	const bigtime_t completionDeadline = system_time() + 10000;
@@ -887,10 +895,19 @@ intel_vlv_cck_read_locked(intel_info& info, uint32 address, uint32* _value)
 			return B_TIMED_OUT;
 	}
 
-	*_value = read32(info, dataRegister);
+	if (isRead)
+		*_value = read32(info, dataRegister);
 	return B_OK;
 }
 
+
+static status_t
+intel_vlv_cck_read_locked(intel_info& info, uint32 address, uint32* _value)
+{
+	// IOSF_PORT_CCK = 0x14, PCI function 0, private-register read opcode.
+	return intel_vlv_iosf_transaction_locked(info, 0, 0x14, 0x06,
+		address, _value);
+}
 
 static status_t
 intel_read_vlv_hraw_clock(intel_info& info, uint32* _clockHz)

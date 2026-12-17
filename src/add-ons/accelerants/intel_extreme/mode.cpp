@@ -128,7 +128,7 @@ sanitize_display_mode(display_mode& mode)
 // #pragma mark -
 
 
-static void
+static status_t
 set_frame_buffer_registers(uint32 offset)
 {
 	intel_shared_info &sharedInfo = *gInfo->shared_info;
@@ -155,7 +155,7 @@ set_frame_buffer_registers(uint32 offset)
 				|| mode.timing.v_display == 0) {
 				ERROR("%s: invalid Gen8+ primary plane dimensions\n",
 					__func__);
-				return;
+				return B_BAD_VALUE;
 			}
 			// Program the plane source size and origin on Broadwell and
 			// later. The subsequent PLANE_SURF write arms the update.
@@ -167,7 +167,7 @@ set_frame_buffer_registers(uint32 offset)
 				|| sharedInfo.bytes_per_row % strideUnit != 0) {
 				ERROR("%s: invalid Gen8+ linear plane stride %" B_PRIu32 "\n",
 					__func__, sharedInfo.bytes_per_row);
-				return;
+				return B_BAD_VALUE;
 			}
 			write32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset,
 				sharedInfo.bytes_per_row / strideUnit);
@@ -198,24 +198,37 @@ set_frame_buffer_registers(uint32 offset)
 			+ mode.h_display_start * bytes_per_pixel);
 		read32(INTEL_DISPLAY_A_BASE + offset);
 	}
+
+	return B_OK;
 }
 
 
-void
+status_t
 set_frame_buffer_base()
 {
 	// TODO we always set both displays to the same address. When we support
 	// multiple framebuffers, they should get different addresses here.
-	set_frame_buffer_registers(0);
-	set_frame_buffer_registers(INTEL_DISPLAY_OFFSET);
+	status_t status = set_frame_buffer_registers(0);
+	if (status != B_OK)
+		return status;
+
+	status = set_frame_buffer_registers(INTEL_DISPLAY_OFFSET);
+	if (status != B_OK)
+		return status;
+
 	uint32 generation = gInfo->shared_info->device_type.Generation();
 	bool hasGen8PlusPlaneLayout
 		= (generation == 8
 			&& gInfo->shared_info->device_type.InGroup(INTEL_GROUP_BDW))
 		|| (generation >= 9 && generation <= 11
 			&& gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE));
-	if (hasGen8PlusPlaneLayout)
-		set_frame_buffer_registers(INTEL_DISPLAY_OFFSET * 2);
+	if (hasGen8PlusPlaneLayout) {
+		status = set_frame_buffer_registers(INTEL_DISPLAY_OFFSET * 2);
+		if (status != B_OK)
+			return status;
+	}
+
+	return B_OK;
 }
 
 
@@ -716,7 +729,12 @@ intel_set_display_mode(display_mode* mode)
 			}
 
 			program_pipe_color_modes(oldColorMode);
-			set_frame_buffer_base();
+			status_t framebufferStatus = set_frame_buffer_base();
+			if (framebufferStatus != B_OK) {
+				ERROR("%s: Failed to restore framebuffer registers (%"
+					B_PRId32 ")\n", __func__, framebufferStatus);
+				rollbackSucceeded = false;
+			}
 
 			if (rollbackSucceeded && sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
 				status_t cursorStatus = intel_haswell_cursor_restore();
@@ -785,7 +803,18 @@ intel_set_display_mode(display_mode* mode)
 	sharedInfo.bytes_per_row = bytesPerRow;
 	sharedInfo.bits_per_pixel = bitsPerPixel;
 
-	set_frame_buffer_base();
+	status_t framebufferStatus = set_frame_buffer_base();
+	if (framebufferStatus != B_OK) {
+		// A register-validation failure must never be reported as a successful
+		// modeset, and neither allocation can be retired while scanout ownership
+		// is uncertain. Keep both registered and leave the display powered off.
+		ERROR("%s: Failed to program framebuffer registers (%" B_PRId32
+			"); retaining old and new allocations\n", __func__, framebufferStatus);
+		set_display_power_mode(B_DPMS_OFF);
+		if (engineLockHeld)
+			release_lock(&sharedInfo.engine_lock);
+		return framebufferStatus;
+	}
 		// triggers writing back double-buffered registers
 		// which is INTEL_DISPLAY_X_BYTES_PER_ROW only apparantly
 
@@ -1474,7 +1503,14 @@ intel_move_display(uint16 horizontalStart, uint16 verticalStart)
 	mode.h_display_start = horizontalStart;
 	mode.v_display_start = verticalStart;
 
-	set_frame_buffer_base();
+	status = set_frame_buffer_base();
+	if (status != B_OK) {
+		// The plane update may be partially latched. Preserve the allocation,
+		// leave the display off, and report the failed pan to the caller.
+		set_display_power_mode(B_DPMS_OFF);
+		release_lock(&sharedInfo.engine_lock);
+		return status;
+	}
 
 	release_lock(&sharedInfo.engine_lock);
 	return B_OK;

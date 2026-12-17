@@ -528,6 +528,9 @@ gen8plus_scanout_is_linear(const intel_shared_info& info,
 	const uint32 expectedOffset
 		= ((uint32)info.current_mode.v_display_start << 16)
 			| (uint32)info.current_mode.h_display_start;
+	if (!isGen8 && (info.current_mode.timing.h_display == 0
+			|| info.current_mode.timing.v_display == 0))
+		return false;
 	const uint32 expectedSize = isGen8 ? 0
 		: (((uint32)(info.current_mode.timing.v_display - 1) << 16)
 			| (uint32)(info.current_mode.timing.h_display - 1));

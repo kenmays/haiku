@@ -283,6 +283,9 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 		// needed to share data between kernel and accelerant
 		case INTEL_GET_PRIVATE_DATA:
 		{
+			if (bufferLength < sizeof(intel_get_private_data))
+				return B_BAD_VALUE;
+
 			intel_get_private_data data;
 			if (user_memcpy(&data, buffer, sizeof(intel_get_private_data)) < B_OK)
 				return B_BAD_ADDRESS;
@@ -305,6 +308,9 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 		// graphics mem manager
 		case INTEL_ALLOCATE_GRAPHICS_MEMORY:
 		{
+			if (bufferLength < sizeof(intel_allocate_graphics_memory))
+				return B_BAD_VALUE;
+
 			intel_allocate_graphics_memory allocMemory;
 			if (user_memcpy(&allocMemory, buffer,
 					sizeof(intel_allocate_graphics_memory)) < B_OK)
@@ -315,26 +321,62 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 
 			status_t status = intel_allocate_memory(*info, allocMemory.size,
 				allocMemory.alignment, allocMemory.flags,
-				&allocMemory.buffer_base);
+				&allocMemory.buffer_base, NULL, true);
 			if (status == B_OK) {
-				// copy result
+				// Copying the allocated base back to userspace can fail after
+				// the GART allocation has succeeded. Since the address has not
+				// been exposed, no display or raster operation can reference it; roll it
+				// back immediately instead of leaking an unreachable range.
 				if (user_memcpy(buffer, &allocMemory,
-						sizeof(intel_allocate_graphics_memory)) < B_OK)
+						sizeof(intel_allocate_graphics_memory)) < B_OK) {
+					status_t freeStatus = intel_free_memory(*info,
+						allocMemory.buffer_base);
+					if (freeStatus != B_OK) {
+						ERROR("Unable to roll back unreported graphics allocation "
+							"at %p; retaining it\n",
+							(void*)allocMemory.buffer_base);
+					}
 					return B_BAD_ADDRESS;
+				}
 			}
 			return status;
 		}
 
 		case INTEL_FREE_GRAPHICS_MEMORY:
 		{
+			if (bufferLength < sizeof(intel_free_graphics_memory))
+				return B_BAD_VALUE;
+
 			intel_free_graphics_memory freeMemory;
 			if (user_memcpy(&freeMemory, buffer,
 					sizeof(intel_free_graphics_memory)) < B_OK)
 				return B_BAD_ADDRESS;
 
-			if (freeMemory.magic == INTEL_PRIVATE_DATA_MAGIC)
-				return intel_free_memory(*info, freeMemory.buffer_base);
-			break;
+			if (freeMemory.magic != INTEL_PRIVATE_DATA_MAGIC)
+				return B_BAD_VALUE;
+
+			// CPU raster work is synchronous, but display planes can retain
+			// allocations independently. The kernel registry rejects free while
+			// any authenticated display reference remains outstanding.
+			return intel_free_memory(*info, freeMemory.buffer_base, true);
+		}
+
+		case INTEL_PIN_DISPLAY_ALLOCATION:
+		case INTEL_UNPIN_DISPLAY_ALLOCATION:
+		{
+			if (bufferLength < sizeof(intel_display_allocation_reference))
+				return B_BAD_VALUE;
+
+			intel_display_allocation_reference reference;
+			if (user_memcpy(&reference, buffer, sizeof(reference)) < B_OK)
+				return B_BAD_ADDRESS;
+			if (reference.magic != INTEL_PRIVATE_DATA_MAGIC
+				|| reference.buffer_base == 0) {
+				return B_BAD_VALUE;
+			}
+
+			return intel_update_display_reference(*info,
+				reference.buffer_base, op == INTEL_PIN_DISPLAY_ALLOCATION);
 		}
 
 		case INTEL_GET_BRIGHTNESS_LEGACY:

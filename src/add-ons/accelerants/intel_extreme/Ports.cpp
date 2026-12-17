@@ -2265,11 +2265,6 @@ DisplayPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 			result = _SetPortLinkGen6(hardwareTarget);
 
 		if (result == B_OK) {
-			// Setup PanelFitter and Train FDI if it exists
-			PanelFitter* fitter = fPipe->PFT();
-			if (fitter != NULL)
-				fitter->Enable(hardwareTarget);
-
 			uint32 lanes = 0;
 			uint32 linkBandwidth = 0;
 			uint32 bitsPerPixel = 0;
@@ -2327,6 +2322,10 @@ DisplayPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 			}
 
 			if (result == B_OK) {
+				PanelFitter* fitter = fPipe->PFT();
+				if (fitter != NULL)
+					fitter->Enable(hardwareTarget);
+
 				// Program general pipe config only after the external link or
 				// eDP link parameters have passed validation.
 				fPipe->Configure(target);

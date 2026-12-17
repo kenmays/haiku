@@ -11,6 +11,7 @@
 #include "accelerant.h"
 #include "accelerant_protos.h"
 #include "intel_extreme.h"
+#include "intel_gen12_scanout_validation.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -70,13 +71,10 @@ enable_tgl_power_wells_for_assigned_pipes()
 	// -> PG3 -> PG4 -> PG5. Pipe B requires PG3, Pipe C PG4, and Pipe D
 	// PG5. Do not skip intermediate wells even when their own functions
 	// (such as Pipe A VDSC) are not being used.
-	uint32 lastPowerWell = 1;
-	if ((pipeMask & (1UL << 1)) != 0)
-		lastPowerWell = 3;
-	if ((pipeMask & (1UL << 2)) != 0)
-		lastPowerWell = 4;
-	if ((pipeMask & (1UL << 3)) != 0)
-		lastPowerWell = 5;
+	uint32 lastPowerWell
+		= intel_tgl_required_power_well_for_pipe_mask(pipeMask);
+	if (lastPowerWell == 0)
+		return B_NOT_SUPPORTED;
 
 	if (!wait_for_tgl_status(INTEL_TGL_FUSE_STATUS,
 			INTEL_TGL_PG0_DISTRIBUTION_DONE, 20)) {
@@ -186,11 +184,13 @@ program_tgl_basic_display_buffers()
 	// Allocation updates must not race active fetches. This function is
 	// called during modesetting after the primary planes have been blanked.
 	bool activePipes[4] = {};
+	uint32 activePipeMask = 0;
 	bool foundActivePipe = false;
 	for (uint32 i = 0; i < 4; i++) {
 		if (gInfo->pipes[i] == NULL || !gInfo->pipes[i]->IsEnabled())
 			continue;
 		activePipes[i] = true;
+		activePipeMask |= 1UL << i;
 		foundActivePipe = true;
 		const uint32 offset = pipeOffsets[i];
 		if ((read32(INTEL_DISPLAY_A_CONTROL + offset)
@@ -219,10 +219,16 @@ program_tgl_basic_display_buffers()
 		return B_NOT_SUPPORTED;
 
 	// The PRM allocation table routes every non-empty pipe combination
-	// through both DBUF slices. A single-pipe configuration can span S1+S2;
-	// multi-pipe configurations route the far-side pipes through S2.
-	if (!enable_tgl_dbuf_slice(INTEL_DBUF_CTL_S1, INTEL_DBUF_CTL2_S1)
-		|| !enable_tgl_dbuf_slice(INTEL_DBUF_CTL_S2, INTEL_DBUF_CTL2_S2)) {
+	// through both DBUF slices. Keep the routing decision in the pure
+	// validator so all 15 active-pipe combinations can be unit tested.
+	uint32 dbufSliceMask
+		= intel_tgl_basic_dbuf_slice_mask(activePipeMask);
+	if ((dbufSliceMask & 1) != 0
+		&& !enable_tgl_dbuf_slice(INTEL_DBUF_CTL_S1, INTEL_DBUF_CTL2_S1)) {
+		return B_NOT_SUPPORTED;
+	}
+	if ((dbufSliceMask & 2) != 0
+		&& !enable_tgl_dbuf_slice(INTEL_DBUF_CTL_S2, INTEL_DBUF_CTL2_S2)) {
 		return B_NOT_SUPPORTED;
 	}
 

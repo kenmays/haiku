@@ -2364,6 +2364,90 @@ DisplayPort::_SetPortLinkGen6(const display_timing& timing)
 
 
 status_t
+DisplayPort::ValidateDisplayMode(const display_mode& mode) const
+{
+	status_t status = Port::ValidateDisplayMode(mode);
+	if (status != B_OK)
+		return status;
+
+	const uint32 generation = gInfo->shared_info->device_type.Generation();
+	if (generation <= 4) {
+		// The legacy path is fixed at HBR (2.70 Gbit/s), four lanes,
+		// RGB 8 bpc. Sink DPCD is checked later by the AUX link setup.
+		const uint64 requiredBits = ((uint64)mode.timing.pixel_clock
+			* 24 * 21 + 19) / 20;
+		const uint64 availableBits = (uint64)4 * 270000 * 8;
+		return requiredBits <= availableBits ? B_OK : B_NOT_SUPPORTED;
+	}
+
+	// Gen6/7 use the BIOS-programmed source link. Validate the mode against
+	// that existing configuration without issuing AUX transactions or
+	// changing link state. Sink capability is still checked in modeset.
+	if (generation > 7)
+		return B_OK;
+	if (fPipe == NULL)
+		return B_NO_INIT;
+
+	const bool embedded = PortIndex() == INTEL_PORT_A
+		&& (gInfo->shared_info->device_type.IsMobile() || _IsEDPPort());
+	uint32 linkBandwidth = 270000;
+	uint32 lanes;
+	uint32 bitsPerPixel;
+	if (embedded) {
+		uint32 portState = read32(_PortRegister());
+		switch ((portState & INTEL_DISP_EDP_PLL_FREQ_MASK)
+				>> INTEL_DISP_EDP_PLL_FREQ_SHIFT) {
+			case INTEL_DISP_EDP_PLL_FREQ_270:
+				linkBandwidth = 270000;
+				break;
+			case INTEL_DISP_EDP_PLL_FREQ_162:
+				linkBandwidth = 162000;
+				break;
+			default:
+				return B_BAD_DATA;
+		}
+		uint32 color = (read32(INTEL_DISPLAY_A_PIPE_CONTROL)
+			& INTEL_PIPE_BPC_MASK) >> INTEL_PIPE_COLOR_SHIFT;
+		switch (color) {
+			case INTEL_PIPE_8BPC: bitsPerPixel = 24; break;
+			case INTEL_PIPE_10BPC: bitsPerPixel = 30; break;
+			case INTEL_PIPE_6BPC: bitsPerPixel = 18; break;
+			case INTEL_PIPE_12BPC: bitsPerPixel = 36; break;
+			default: return B_BAD_DATA;
+		}
+		lanes = ((portState & INTEL_DISP_PORT_WIDTH_MASK)
+			>> INTEL_DISP_PORT_WIDTH_SHIFT) + 1;
+	} else {
+		uint32 pipeOffset = 0;
+		switch (fPipe->Index()) {
+			case INTEL_PIPE_B: pipeOffset = 0x1000; break;
+			case INTEL_PIPE_C: pipeOffset = 0x2000; break;
+			default: break;
+		}
+		uint32 portState = read32(_PortRegister());
+		lanes = ((portState & INTEL_DISP_PORT_WIDTH_MASK)
+			>> INTEL_DISP_PORT_WIDTH_SHIFT) + 1;
+		uint32 color = (read32(INTEL_TRANSCODER_A_DP_CTL + pipeOffset)
+			& INTEL_TRANS_DP_BPC_MASK) >> INTEL_TRANS_DP_COLOR_SHIFT;
+		switch (color) {
+			case PIPE_DDI_8BPC: bitsPerPixel = 24; break;
+			case PIPE_DDI_10BPC: bitsPerPixel = 30; break;
+			case PIPE_DDI_6BPC: bitsPerPixel = 18; break;
+			case PIPE_DDI_12BPC: bitsPerPixel = 36; break;
+			default: return B_BAD_DATA;
+		}
+	}
+
+	if (lanes == 0 || lanes > 4)
+		return B_BAD_DATA;
+	const uint64 requiredBits = ((uint64)mode.timing.pixel_clock
+		* bitsPerPixel * 21 + 19) / 20;
+	const uint64 availableBits = (uint64)lanes * linkBandwidth * 8;
+	return requiredBits <= availableBits ? B_OK : B_NOT_SUPPORTED;
+}
+
+
+status_t
 DisplayPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 {
 	CALLED();

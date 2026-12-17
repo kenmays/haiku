@@ -59,6 +59,18 @@ intel_tgl_required_power_well_for_pipe_mask(uint32 pipeMask)
 }
 
 
+// Intel's pre-OS basic profile reserves a non-overlapping 160-block
+// range for each primary plane. PLANE_BUF_CFG stores inclusive end/start.
+inline uint32
+intel_tgl_basic_plane_buffer_config(uint32 pipeIndex)
+{
+	const uint32 configs[] = {
+		0x009f0000, 0x013f00a0, 0x01df0140, 0x027f01e0
+	};
+	return pipeIndex < 4 ? configs[pipeIndex] : 0;
+}
+
+
 // Intel's Tiger Lake basic pre-OS allocation table requires both DBUF
 // slices for every non-empty pipe combination.
 inline uint32

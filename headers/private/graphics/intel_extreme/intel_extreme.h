@@ -11,6 +11,7 @@
 
 
 #include "lock.h"
+#include "haswell_overlay_pipe_state.h"
 
 #include <Accelerant.h>
 #include <Drivers.h>
@@ -472,8 +473,21 @@ struct intel_shared_info {
 	phys_addr_t		physical_overlay_registers;
 	uint32			overlay_offset;
 
+	// Pipe-qualified Haswell overlay ownership is shared across kernel and
+	// accelerant clones; tokens are opaque and guarded by accelerant_lock.
+	haswell_overlay_pipe_record haswell_overlay_pipes[3];
+
+	uint32			haswell_sprite_state;
+	uint32			haswell_sprite_pipe;
+	addr_t			haswell_sprite_buffer_base;
+	uint32			haswell_sprite_buffer_offset;
+	uint32			haswell_sprite_buffer_size;
+	uint32			haswell_sprite_stride;
+	bool			haswell_sprite_power_well_requested;
+
 	bool			hardware_cursor_enabled;
 	sem_id			vblank_sem;
+	sem_id			haswell_pipe_vblank_sem[3];
 
 	uint8*			cursor_memory;
 	phys_addr_t		physical_cursor_memory;
@@ -482,8 +496,16 @@ struct intel_shared_info {
 	bool			cursor_visible;
 	uint16			cursor_hot_x;
 	uint16			cursor_hot_y;
+	bool			haswell_cursor_retirement_pending;
+	uint16			cursor_x;
+	uint16			cursor_y;
+	uint16			cursor_width;
+	uint16			cursor_height;
+	addr_t			cursor_allocation_base;
+	uint32			cursor_allocation_size;
 
 	DeviceType		device_type;
+	bool			haswell_hd4600;
 	char			device_identifier[32];
 	struct pll_info	pll_info;
 

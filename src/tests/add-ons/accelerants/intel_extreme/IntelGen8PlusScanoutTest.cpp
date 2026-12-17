@@ -46,11 +46,11 @@ main()
 		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 	planes[0].control &= ~tiled;
-	planes[0].control |= 1;
+	planes[0].control |= 1u << 14;
 	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
 		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
-	planes[0].control &= ~3u;
+	planes[0].control &= ~(3u << 14);
 	planes[0].control = enabled | (5u << 24);
 	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
 		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
@@ -93,11 +93,10 @@ main()
 		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 
-	// Broadwell Gen8 stores its byte stride in 64-byte units and retains the
+	// Broadwell Gen8 stores its stride in 64-byte units and retains the
 	// legacy primary-plane format field.
 	planes[1].control = 0;
 	planes[2].control = 0;
-	// field. Keep the same bounded offset/base checks.
 	planes[0].control = enabled | (6u << 26);
 	planes[0].surface = surface;
 	planes[0].stride = pitch / 64;

@@ -41,7 +41,7 @@ program_pipe_color_modes(uint32 colorMode)
 	if (gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE)) {
 		uint32 colorMask = DISPLAY_CONTROL_COLOR_MASK_SKY
 			| DISPLAY_CONTROL_GAMMA;
-		if (gInfo->shared_info->device_type.Generation() >= 11)
+		if (gInfo->shared_info->device_type.Generation() == 11)
 			colorMask |= 1UL << 23;
 
 		write32(INTEL_DISPLAY_A_CONTROL, (read32(INTEL_DISPLAY_A_CONTROL)

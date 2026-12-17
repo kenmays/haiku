@@ -553,11 +553,10 @@ intel_set_display_mode(display_mode* mode)
 
 	// Clear the new allocation before publishing it to the display engine.
 	memset((uint8*)base, 0, (size_t)frameBufferSize);
-	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
-		// The framebuffer mapping may be write-combining. Ensure its initial
-		// contents reach memory before any pipe/plane can fetch this surface.
-		asm volatile("sfence" ::: "memory");
-	}
+	// The framebuffer mapping may be write-combining on any Intel
+	// generation. Ensure the initial CPU clear reaches memory before a
+	// primary plane is allowed to fetch the replacement surface.
+	asm volatile("sfence" ::: "memory");
 
 	addr_t oldFrameBuffer = sharedInfo.frame_buffer;
 	uint32 oldFrameBufferOffset = sharedInfo.frame_buffer_offset;

@@ -186,10 +186,6 @@ program_tgl_basic_display_buffers()
 		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2,
 		INTEL_PLANE_OFFSET * 3
 	};
-	const uint32 bufferConfigs[] = {
-		0x009f0000, 0x013f00a0, 0x01df0140, 0x027f01e0
-	};
-
 	// Allocation updates must not race active fetches. This function is
 	// called during modesetting after the primary planes have been blanked.
 	bool activePipes[4] = {};
@@ -246,7 +242,7 @@ program_tgl_basic_display_buffers()
 			continue;
 		const uint32 offset = pipeOffsets[i];
 		write32(INTEL_DISPLAY_A_PLANE_BUFFER_CONFIG + offset,
-			bufferConfigs[i]);
+			intel_tgl_basic_plane_buffer_config(i));
 		read32(INTEL_DISPLAY_A_PLANE_BUFFER_CONFIG + offset);
 
 		// Level zero: 160 DBUF blocks and two lines.

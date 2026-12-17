@@ -1150,6 +1150,16 @@ AnalogPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 		return B_ERROR;
 	}
 
+	// Resolve the PLL before touching the panel fitter or training FDI.
+	// An impossible pixel clock must not leave the display link partially
+	// reconfigured.
+	pll_divisors divisors;
+	if (!compute_pll_divisors(&target->timing, &divisors, false)) {
+		ERROR("%s: no valid PLL configuration for requested pixel clock\n",
+			__func__);
+		return B_BAD_VALUE;
+	}
+
 	// Setup PanelFitter and Train FDI if it exists
 	PanelFitter* fitter = fPipe->PFT();
 	if (fitter != NULL)
@@ -1162,12 +1172,6 @@ AnalogPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 		link->PreTrain(&target->timing, &linkBandwidth, &lanes, &bitsPerPixel);
 		fPipe->SetFDILink(target->timing, linkBandwidth, lanes, bitsPerPixel);
 		link->Train(&target->timing, lanes);
-	}
-	pll_divisors divisors;
-	if (!compute_pll_divisors(&target->timing, &divisors, false)) {
-		ERROR("%s: no valid PLL configuration for requested pixel clock\n",
-			__func__);
-		return B_BAD_VALUE;
 	}
 
 	uint32 extraPLLFlags = 0;
@@ -1399,6 +1403,15 @@ LVDSPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 		hardwareTarget = target->timing;
 	}
 
+	// Validate the actual panel timing before changing the panel fitter or FDI.
+	// For scaled modes this is the VBT native timing.
+	pll_divisors divisors;
+	if (!compute_pll_divisors(&hardwareTarget, &divisors, true)) {
+		ERROR("%s: no valid LVDS PLL configuration for requested pixel clock\n",
+			__func__);
+		return B_BAD_VALUE;
+	}
+
 	// Setup PanelFitter and Train FDI if it exists
 	PanelFitter* fitter = fPipe->PFT();
 	if (fitter != NULL)
@@ -1413,12 +1426,6 @@ LVDSPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 		link->Train(&hardwareTarget, lanes);
 	}
 
-	pll_divisors divisors;
-	if (!compute_pll_divisors(&hardwareTarget, &divisors, true)) {
-		ERROR("%s: no valid LVDS PLL configuration for requested pixel clock\n",
-			__func__);
-		return B_BAD_VALUE;
-	}
 
 	uint32 lvds = read32(_PortRegister())
 		| LVDS_PORT_EN | LVDS_A0A2_CLKA_POWER_UP;
@@ -1606,6 +1613,16 @@ DigitalPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 		return B_ERROR;
 	}
 
+	// Resolve the PLL before touching the panel fitter or training FDI.
+	// An impossible pixel clock must not leave the display link partially
+	// reconfigured.
+	pll_divisors divisors;
+	if (!compute_pll_divisors(&target->timing, &divisors, false)) {
+		ERROR("%s: no valid PLL configuration for requested pixel clock\n",
+			__func__);
+		return B_BAD_VALUE;
+	}
+
 	// Setup PanelFitter and Train FDI if it exists
 	PanelFitter* fitter = fPipe->PFT();
 	if (fitter != NULL)
@@ -1620,12 +1637,6 @@ DigitalPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 		link->Train(&target->timing, lanes);
 	}
 
-	pll_divisors divisors;
-	if (!compute_pll_divisors(&target->timing, &divisors, false)) {
-		ERROR("%s: no valid PLL configuration for requested pixel clock\n",
-			__func__);
-		return B_BAD_VALUE;
-	}
 
 	uint32 extraPLLFlags = 0;
 	if (gInfo->shared_info->device_type.Generation() >= 3)

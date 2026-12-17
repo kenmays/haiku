@@ -204,6 +204,7 @@ virtual	status_t					SetPipe(Pipe* pipe);
 virtual	status_t					SetupI2c(i2c_bus *bus);
 
 virtual	bool						IsConnected();
+virtual status_t					ValidateDisplayMode(const display_mode& mode) const;
 
 virtual status_t					SetDisplayMode(display_mode* mode,
 										uint32 colorMode);

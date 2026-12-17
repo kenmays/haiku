@@ -17,6 +17,7 @@
 #include "haswell_blt_validation.h"
 #include "haswell_cpu_raster.h"
 #include "intel_linear_scanout_validation.h"
+#include "intel_gen8plus_scanout_validation.h"
 
 
 #undef TRACE
@@ -470,6 +471,81 @@ gen4plus_scanout_is_linear(const intel_shared_info& info,
 		surfaceSize);
 }
 
+// Broadwell (Gen8) retains the primary-plane register layout but uses
+// PRI_OFFSET and byte stride. Skylake through Ice Lake (Gen9-Gen11) use the
+// universal-plane register encoding: linear stride is in 64-byte cache lines.
+// All of these platforms expose the same primary-plane register offsets.
+static bool
+gen8plus_scanout_is_linear(const intel_shared_info& info,
+	uint32 bytesPerPixel)
+{
+	const uint32 generation = info.device_type.Generation();
+	if (generation < 8 || generation > 11 || bytesPerPixel == 0)
+		return false;
+
+	if ((uint32)info.current_mode.h_display_start
+			+ info.current_mode.timing.h_display
+			> info.current_mode.virtual_width
+		|| (uint32)info.current_mode.v_display_start
+			+ info.current_mode.timing.v_display
+			> info.current_mode.virtual_height) {
+		return false;
+	}
+
+	const bool isGen8 = generation == 8;
+	const uint32 strideUnit = isGen8 ? 1 : 64;
+	if (info.bytes_per_row == 0 || info.bytes_per_row % strideUnit != 0)
+		return false;
+
+	uint32 formatMask;
+	uint32 expectedFormat;
+	if (isGen8) {
+		formatMask = DISPLAY_CONTROL_COLOR_MASK;
+		switch (bytesPerPixel) {
+			case 1: expectedFormat = DISPLAY_CONTROL_CMAP8; break;
+			case 2: expectedFormat = DISPLAY_CONTROL_RGB16; break;
+			case 4: expectedFormat = DISPLAY_CONTROL_RGB32; break;
+			default: return false;
+		}
+	} else {
+		// ICL expands the field down through bit 23. Existing RGB/C8
+		// encodings remain identical when that extension bit is zero.
+		formatMask = generation >= 11 ? (0x1fUL << 23)
+			: DISPLAY_CONTROL_COLOR_MASK_SKY;
+		switch (bytesPerPixel) {
+			case 1: expectedFormat = DISPLAY_CONTROL_CMAP8_SKY; break;
+			case 2: expectedFormat = DISPLAY_CONTROL_RGB16_SKY; break;
+			case 4: expectedFormat = DISPLAY_CONTROL_RGB32_SKY; break;
+			default: return false;
+		}
+	}
+
+	const uint32 expectedStride = info.bytes_per_row / strideUnit;
+	const uint32 expectedOffset
+		= ((uint32)info.current_mode.v_display_start << 16)
+			| (uint32)info.current_mode.h_display_start;
+	const uint32 planeOffsets[] = {
+		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2
+	};
+	intel_gen8plus_scanout_plane planes[3];
+	for (uint32 i = 0; i < 3; i++) {
+		const uint32 offset = planeOffsets[i];
+		planes[i].control = read32(INTEL_DISPLAY_A_CONTROL + offset);
+		planes[i].surface = read32(INTEL_DISPLAY_A_SURFACE + offset);
+		planes[i].stride = read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset);
+		planes[i].offset = read32(INTEL_DISPLAY_A_OFFSET_HAS + offset);
+	}
+
+	const uint32 rotationMask = isGen8 ? 0 : 3;
+	return intel_gen8plus_scanout_is_valid(planes, 3,
+		DISPLAY_CONTROL_ENABLED, DISPLAY_CONTROL_TILE_MODE_MASK,
+		rotationMask, formatMask, expectedFormat, info.frame_buffer_offset,
+		expectedStride, expectedOffset, bytesPerPixel,
+		(uint64)info.bytes_per_row * info.current_mode.virtual_height,
+		info.bytes_per_row);
+}
+
+
 // Haswell Gen7.5 uses the plane surface plus DSPxOFFSET coordinates rather
 // than the Ivy Bridge byte-addressed DSPxLINOFF. Verify the programmed
 // surface, stride, offset, and linear tiling mode before allowing CPU access.
@@ -535,11 +611,14 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	// Broadwell and newer need their own plane register/tile-mode validators.
 	// Do not let an unknown generation fall through merely because it is
 	// newer than Gen6.
+	const uint32 generation = info.device_type.Generation();
+	bool gen8ThroughGen11 = generation >= 8 && generation <= 11;
 	bool supportedScanout
 		= info.device_type.InGroup(INTEL_GROUP_SNB)
 		|| info.device_type.InGroup(INTEL_GROUP_IVB)
 		|| info.device_type.InGroup(INTEL_GROUP_VLV)
-		|| info.device_type.InGroup(INTEL_GROUP_HAS);
+		|| info.device_type.InGroup(INTEL_GROUP_HAS)
+		|| gen8ThroughGen11;
 	if (!supportedScanout)
 		return false;
 
@@ -565,6 +644,10 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	uint32 bytesPerPixel = bitsPerPixel / 8;
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)
 		&& !haswell_scanout_is_linear(info)) {
+		return false;
+	}
+	if (gen8ThroughGen11
+		&& !gen8plus_scanout_is_linear(info, bytesPerPixel)) {
 		return false;
 	}
 

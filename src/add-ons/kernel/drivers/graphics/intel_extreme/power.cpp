@@ -53,7 +53,7 @@ intel_vlv_enable_dpio_cri_clock(intel_info& info)
 			| VLV_DPLL_INTEGRATED_CRI_CLK))
 		!= (VLV_DPLL_VGA_MODE_DISABLE | VLV_DPLL_REF_CLK_ENABLE
 			| VLV_DPLL_INTEGRATED_CRI_CLK)) {
-		ERROR("ValleyView DPIO CRI clock source did not latch\\n");
+		ERROR("ValleyView DPIO CRI clock source did not latch\n");
 		return B_ERROR;
 	}
 

@@ -42,6 +42,7 @@ struct skl_wrpll_params {
 };
 
 bool valid_pll_divisors(pll_divisors* divisors, pll_limits* limits);
+status_t compute_vlv_pll_divisors(uint32 targetClock, pll_divisors* divisors);
 status_t compute_pll_divisors(display_timing* current, pll_divisors* divisors,
 	bool isLVDS);
 

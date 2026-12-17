@@ -528,6 +528,9 @@ gen8plus_scanout_is_linear(const intel_shared_info& info,
 	const uint32 expectedOffset
 		= ((uint32)info.current_mode.v_display_start << 16)
 			| (uint32)info.current_mode.h_display_start;
+	const uint32 expectedSize = isGen8 ? 0
+		: (((uint32)(info.current_mode.timing.v_display - 1) << 16)
+			| (uint32)(info.current_mode.timing.h_display - 1));
 	const uint32 planeOffsets[] = {
 		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2
 	};
@@ -538,13 +541,15 @@ gen8plus_scanout_is_linear(const intel_shared_info& info,
 		planes[i].surface = read32(INTEL_DISPLAY_A_SURFACE + offset);
 		planes[i].stride = read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset);
 		planes[i].offset = read32(INTEL_DISPLAY_A_OFFSET_HAS + offset);
+		planes[i].size = read32(INTEL_DISPLAY_A_IMAGE_SIZE + offset);
+		planes[i].position = read32(INTEL_DISPLAY_A_POS + offset);
 	}
 
 	const uint32 rotationMask = isGen8 ? 0 : 3;
 	return intel_gen8plus_scanout_is_valid(planes, 3,
 		DISPLAY_CONTROL_ENABLED, DISPLAY_CONTROL_TILE_MODE_MASK,
 		rotationMask, formatMask, expectedFormat, info.frame_buffer_offset,
-		expectedStride, expectedOffset, bytesPerPixel,
+		expectedStride, expectedOffset, expectedSize, 0, bytesPerPixel,
 		(uint64)info.bytes_per_row * info.current_mode.virtual_height,
 		info.bytes_per_row);
 }

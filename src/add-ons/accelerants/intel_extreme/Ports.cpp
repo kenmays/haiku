@@ -314,6 +314,62 @@ Port::GetPLLLimits(pll_limits& limits)
 	return B_ERROR;
 }
 
+ 
+status_t
+Port::ValidateDisplayMode(const display_mode& mode) const
+{
+	const display_timing& timing = mode.timing;
+	if (timing.pixel_clock == 0 || timing.h_display == 0
+		|| timing.v_display == 0 || timing.h_total == 0
+		|| timing.v_total == 0 || timing.h_sync_start < timing.h_display
+		|| timing.h_sync_end <= timing.h_sync_start
+		|| timing.h_total <= timing.h_sync_end
+		|| timing.v_sync_start < timing.v_display
+		|| timing.v_sync_end <= timing.v_sync_start
+		|| timing.v_total <= timing.v_sync_end)
+		return B_BAD_VALUE;
+
+	if (gInfo->shared_info->device_type.Generation() <= 6
+		&& (timing.h_display > 4096 || timing.v_display > 4096
+			|| timing.h_total > 8192 || timing.v_total > 8192))
+		return B_BAD_VALUE;
+
+	// Use only cached EDID data: preflight must not start DDC/AUX traffic.
+	if (fEDIDState != B_OK)
+		return B_OK;
+
+	for (uint32 i = 0; i < EDID1_NUM_DETAILED_MONITOR_DESC; i++) {
+		const edid1_detailed_monitor& descriptor = fEDIDInfo.detailed_monitor[i];
+		if (descriptor.monitor_desc_type != EDID1_MONITOR_RANGES)
+			continue;
+
+		const edid1_monitor_range& range = descriptor.data.monitor_range;
+		if (range.max_clock != 0
+			&& timing.pixel_clock > (uint32)range.max_clock * 10000)
+			return B_BAD_VALUE;
+
+		uint64 horizontalNumerator = timing.pixel_clock;
+		uint64 horizontalDenominator = timing.h_total;
+		if ((range.min_h != 0
+				&& horizontalNumerator < (uint64)range.min_h * horizontalDenominator)
+			|| (range.max_h != 0
+				&& horizontalNumerator > (uint64)range.max_h * horizontalDenominator))
+			return B_BAD_VALUE;
+
+		uint64 verticalNumerator = (uint64)timing.pixel_clock * 1000;
+		if ((timing.flags & B_TIMING_INTERLACED) != 0)
+			verticalNumerator *= 2;
+		uint64 verticalDenominator = (uint64)timing.h_total * timing.v_total;
+		if ((range.min_v != 0
+				&& verticalNumerator < (uint64)range.min_v * verticalDenominator)
+			|| (range.max_v != 0
+				&& verticalNumerator > (uint64)range.max_v * verticalDenominator))
+			return B_BAD_VALUE;
+	}
+
+	return B_OK;
+}
+
 
 pipe_index
 Port::PipePreference()

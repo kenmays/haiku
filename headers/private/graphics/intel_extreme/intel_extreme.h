@@ -1540,6 +1540,8 @@ struct intel_brightness_legacy {
 #define VLV_CURSOR_B_CONTROL			(0x00c0 | REGS_NORTH_PLANE_CONTROL)
 #define VLV_CURSOR_B_BASE				(0x00c4 | REGS_NORTH_PLANE_CONTROL)
 #define VLV_CURSOR_B_POSITION			(0x00c8 | REGS_NORTH_PLANE_CONTROL)
+#define VLV_CURSOR_A_LIVE_SURFACE		(VLV_DISPLAY_BASE + 0x700ac)
+#define VLV_CURSOR_B_LIVE_SURFACE		(VLV_DISPLAY_BASE + 0x700ec)
 
 // ValleyView sprite planes are independent overlay planes, not extra pipes.
 // The PRM names their four register sets Sprite A-D. Linux i915 maps them

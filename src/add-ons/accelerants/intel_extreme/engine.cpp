@@ -624,7 +624,13 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	// Do not let an unknown generation fall through merely because it is
 	// newer than Gen6.
 	const uint32 generation = info.device_type.Generation();
-	bool gen8ThroughGen11 = generation >= 8 && generation <= 11;
+	// Generation numbers alone are not enough: Cherryview is Gen8-class
+	// but does not use the Broadwell display-plane register layout.
+	bool gen8ThroughGen11
+		= (generation == 8
+			&& info.device_type.InGroup(INTEL_GROUP_BDW))
+		|| (generation >= 9 && generation <= 11
+			&& info.device_type.InFamily(INTEL_FAMILY_LAKE));
 	bool supportedScanout
 		= info.device_type.InGroup(INTEL_GROUP_SNB)
 		|| info.device_type.InGroup(INTEL_GROUP_IVB)

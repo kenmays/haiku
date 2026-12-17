@@ -17,6 +17,12 @@ status_t
 intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 	uint8* andMask, uint8* xorMask)
 {
+	// Gen12 uses the universal cursor mode-select field rather than the
+	// legacy CURSOR_ENABLED bit and two-color format. Until the ARGB cursor
+	// buffer/DBUF path is implemented, let app_server use its software cursor.
+	if (gInfo->shared_info->device_type.Generation() >= 12)
+		return B_NOT_SUPPORTED;
+
 	if (width > 64 || height > 64)
 		return B_BAD_VALUE;
 
@@ -87,6 +93,9 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 void
 intel_move_cursor(uint16 _x, uint16 _y)
 {
+	if (gInfo->shared_info->device_type.Generation() >= 12)
+		return;
+
 	int32 x = (int32)_x - gInfo->shared_info->cursor_hot_x;
 	int32 y = (int32)_y - gInfo->shared_info->cursor_hot_x;
 
@@ -102,6 +111,9 @@ intel_move_cursor(uint16 _x, uint16 _y)
 void
 intel_show_cursor(bool isVisible)
 {
+	if (gInfo->shared_info->device_type.Generation() >= 12)
+		return;
+
 	if (gInfo->shared_info->cursor_visible == isVisible)
 		return;
 

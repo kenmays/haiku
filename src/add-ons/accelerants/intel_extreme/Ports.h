@@ -123,6 +123,7 @@ virtual	uint32						Type() const
 										{ return INTEL_PORT_TYPE_ANALOG; }
 
 virtual	bool						IsConnected();
+virtual status_t					ValidateDisplayMode(const display_mode& mode) const;
 
 virtual status_t					SetDisplayMode(display_mode* mode,
 										uint32 colorMode);
@@ -165,6 +166,7 @@ virtual	uint32						Type() const
 										{ return INTEL_PORT_TYPE_DVI; }
 
 virtual	bool						IsConnected();
+virtual status_t					ValidateDisplayMode(const display_mode& mode) const;
 
 virtual status_t					SetDisplayMode(display_mode* mode,
 										uint32 colorMode);

@@ -391,6 +391,15 @@ intel_set_display_mode(display_mode* mode)
 	// TODO: This may not be neccesary
 	set_display_power_mode(B_DPMS_OFF);
 
+	// Tiger Lake requires the power wells for all assigned pipes to be
+	// enabled in PG1 -> PG2 -> PG3 -> PG4 -> PG5 order before pipe MMIO
+	// programming. Fail closed rather than relying on firmware state.
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_TGL)) {
+		status_t status = enable_tgl_power_wells_for_assigned_pipes();
+		if (status != B_OK)
+			return status;
+	}
+
 	// free old and allocate new frame buffer in graphics memory
 
 	intel_free_memory(sharedInfo.frame_buffer);

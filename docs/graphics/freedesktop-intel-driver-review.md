@@ -235,9 +235,13 @@ The Linux GMCH GTT path does more than write PTEs:
 - The 8xx chipset flush performs a system-wide write-back/invalidate (`wbinvd_on_all_cpus()`), sets bit 31 in `I830_HIC` (offset 0x70), and polls until the hardware clears that bit.
 - The Linux source comments that `clflush` alone is insufficient, that the magic HIC bit is documented for 855GM, and that it also works on 845G.
 
-Haiku's current `intel_gart.cpp::intel_flush_tlbs()` performs a local-CPU `wbinvd` and skips the GTT-entry readback for the i830 host bridge. It does not perform the HIC bit-31 flush/poll sequence. This is a concrete Gen2 memory-coherency difference that requires further Haiku-kernel API research before changing it: a local `wbinvd` is not equivalent to Linux's all-CPU operation. Do not silently replace it with a local-only HIC sequence and claim equivalence.
+Haiku's original `intel_gart.cpp::intel_flush_tlbs()` performed a local-CPU `wbinvd` and skipped the GTT-entry readback for the i830 host bridge. That was not equivalent to Linux's `wbinvd_on_all_cpus()`.
 
-**Priority:** high for i830M/845G GTT correctness. Research a safe Haiku SMP-wide cache writeback mechanism, verify HIC access/timeout semantics against the appropriate Intel documentation, then implement and test the full sequence. The existing CPU-only rendering policy avoids Gen2 GPU batch submission, but it does not remove the need for correct GTT PTE visibility.
+**Implemented follow-up:** the Gen2 path now calls Haiku's exported `call_all_cpus_sync()` with a callback that executes `wbinvd` on each online CPU. The synchronous call ensures all callbacks have completed before the GTT flush returns. Later generations retain the prior local-CPU behavior. This closes the specific local-versus-system-wide CPU cache writeback gap identified in the earlier review.
+
+The Gen2 path still does **not** perform the GMCH `I830_HIC` bit-31 flush/poll sequence, and the i830 host-bridge GTT-entry readback remains skipped. Linux's legacy AGP code says the HIC bit is documented for 855GM and reports that it also works on 845G, while explicitly describing support on other Gen2 chipsets as an assumption. The exact Haiku register access, sequencing, timeout/error policy, and i830M applicability therefore still require Intel documentation review before adding it.
+
+**Priority:** high for i830M/845G GTT correctness. The all-CPU writeback is now implemented; verify HIC semantics against the applicable Intel documentation, then implement the remaining chipset flush/readback behavior and test it. CPU-only rendering avoids Gen2 GPU batch submission, but it does not remove the need for correct GTT PTE visibility.
 
 ### 11.7 Gen2 batch-buffer TLB workaround (reference only)
 
@@ -277,3 +281,8 @@ The i915 `i830_enable_pipe()` fallback programs an idle 640x480 mode (approximat
 Haiku now avoids disabling an already-running i830 pipe, but it does not yet reproduce this power-well initialization if one or both pipes are found disabled at startup. Nor does the current generic `ConfigureClocks()` path explicitly initialize the unused i830 pipe's DPLL to the idle state. This remains a high-priority Gen2 cold-start/resume gap.
 
 Do not simply set the VCO and 2X bits in an otherwise unknown second DPLL. The i915 implementation programs a valid idle clock and applies the VGA-mode transition/warm-up sequence. Haiku needs a dedicated, PRM-checked i830 idle-pipe initialization path (including both PLLs) and a safe scanline/lock timeout before this can be considered complete.
+
+
+### 12.1 Gen2 SMP cache writeback follow-up
+
+Commit `4d7f30f09949c9f7b81e1d3e0152e9144d9e27c5` updates the Gen2 GTT flush to use `call_all_cpus_sync()` and execute `wbinvd` on every online CPU. Commit `688ec7f21ffa7c6b6b9b6f2a9be78d8db1fe430f` adds explicit unused-parameter handling in the callback. This is a source-level implementation only; it has not yet been compiled or exercised on SMP hardware. The HIC flush and exact GTT readback semantics remain open.

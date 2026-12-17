@@ -1985,11 +1985,46 @@ DisplayPort::_PortRegister()
 
 
 status_t
+DisplayPort::_ValidateSinkLink(uint8 linkRate, uint8 lanes)
+{
+	// DPCD 0x00000..0x00002: revision, maximum link rate, maximum lane
+	// count. Link-rate values are the DP 1.x bandwidth codes (0x06 =
+	// 1.62 Gbit/s, 0x0a = 2.70 Gbit/s). Read all three bytes in one
+	// native AUX transaction; a missing/short response is not a valid
+	// capability report and must not be treated as unlimited capability.
+	uint8 capabilities[3] = {0, 0, 0};
+	status_t status = _ReadDpcd(0x00000, capabilities, sizeof(capabilities));
+	if (status != B_OK) {
+		ERROR("%s: %s unable to read sink DPCD capabilities (%" B_PRId32 ")\n",
+			__func__, PortName(), status);
+		return status;
+	}
+
+	uint8 sinkLanes = capabilities[2] & 0x1f;
+	if (capabilities[1] < linkRate || sinkLanes < lanes
+		|| sinkLanes == 0 || sinkLanes > 4) {
+		ERROR("%s: %s sink link capability insufficient (rate 0x%02x, lanes %u; "
+			"need rate 0x%02x, lanes %u)\n", __func__, PortName(),
+			capabilities[1], sinkLanes, linkRate, lanes);
+		return B_NOT_SUPPORTED;
+	}
+
+	return B_OK;
+}
+
+
+status_t
 DisplayPort::_SetPortLinkGen4(const display_timing& timing)
 {
-	// Khz / 10. ( each output octet encoded as 10 bits. 
-	//fixme: always so?
-	uint32 linkBandwidth = 270000; //khz
+	// The legacy Gen4 path programs a fixed 2.70 Gbit/s, four-lane link.
+	// Until dynamic link-rate/lane programming is implemented, reject sinks
+	// that do not advertise this exact minimum capability instead of
+	// calculating M/N values for a link the receiver cannot accept.
+	status_t capabilityStatus = _ValidateSinkLink(0x0a, 4);
+	if (capabilityStatus != B_OK)
+		return capabilityStatus;
+
+	uint32 linkBandwidth = 270000; // kHz
 	uint32 fPipeOffset = 0;
 	if (fPipe->Index() == INTEL_PIPE_B)
 		fPipeOffset = 0x1000;
@@ -2050,9 +2085,18 @@ DisplayPort::_SetPortLinkGen4(const display_timing& timing)
 status_t
 DisplayPort::_SetPortLinkGen6(const display_timing& timing)
 {
-	// Khz / 10. ( each output octet encoded as 10 bits.
-	//note: (fixme) eDP is fixed option 162 or 270Mc, other DPs go via DPLL programming to one of the same vals.
-	uint32 linkBandwidth = 270000; //khz
+	// Sandy Bridge / Ivy Bridge DP currently uses a fixed 2.70 Gbit/s link.
+	// Validate the sink against the active source lane count before writing
+	// M/N registers. Dynamic 1.62/2.70 selection is not implemented yet.
+	uint32 lanes = ((read32(_PortRegister()) & INTEL_DISP_PORT_WIDTH_MASK)
+		>> INTEL_DISP_PORT_WIDTH_SHIFT) + 1;
+	if (lanes == 0 || lanes > 4)
+		return B_BAD_DATA;
+	status_t capabilityStatus = _ValidateSinkLink(0x0a, lanes);
+	if (capabilityStatus != B_OK)
+		return capabilityStatus;
+
+	uint32 linkBandwidth = 270000; // kHz
 	TRACE("%s: DP link reference clock is %gMhz\n", __func__, linkBandwidth / 1000.0f);
 
 	uint32 fPipeOffset = 0;
@@ -2093,7 +2137,6 @@ DisplayPort::_SetPortLinkGen6(const display_timing& timing)
 	}
 	TRACE("%s: DP link colordepth: %" B_PRIu32 "\n", __func__, bitsPerPixel);
 
-	uint32 lanes = ((read32(_PortRegister()) & INTEL_DISP_PORT_WIDTH_MASK) >> INTEL_DISP_PORT_WIDTH_SHIFT) + 1;
 	if (lanes > 4) {
 		ERROR("%s: DP illegal number of lanes set.\n", __func__);
 		return B_ERROR;

@@ -41,13 +41,21 @@ program_pipe_color_modes(uint32 colorMode)
 	if (gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE)) {
 		const uint32 planeOffsets[] = {0, INTEL_PLANE_OFFSET,
 			INTEL_PLANE_OFFSET * 2, 0xf000};
-		uint32 pipeCount = gInfo->shared_info->device_type.Generation() >= 12
-			? 4 : 3;
+		const uint32 generation
+			= gInfo->shared_info->device_type.Generation();
+		uint32 pipeCount = generation >= 12 ? 4 : 3;
+		// Gen11+ extends the source format field down to bit 23. On
+		// Tiger Lake / Alder Lake, PLANE_CTL[30:28] is the pipe-slice
+		// arbitration slot count, not the legacy gamma enable bit. Gamma
+		// control moved to PLANE_COLOR_CTL, so preserve those arbitration
+		// bits when programming Gen12.
+		uint32 controlMask = generation >= 11
+			? (0x1fUL << 23) : DISPLAY_CONTROL_COLOR_MASK_SKY;
+		if (generation < 12)
+			controlMask |= DISPLAY_CONTROL_GAMMA;
 		for (uint32 i = 0; i < pipeCount; i++) {
 			addr_t control = INTEL_DISPLAY_A_CONTROL + planeOffsets[i];
-			write32(control, (read32(control)
-				& ~(DISPLAY_CONTROL_COLOR_MASK_SKY | DISPLAY_CONTROL_GAMMA))
-				| colorMode);
+			write32(control, (read32(control) & ~controlMask) | colorMode);
 		}
 	} else {
 		write32(INTEL_DISPLAY_A_CONTROL, (read32(INTEL_DISPLAY_A_CONTROL)

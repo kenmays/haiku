@@ -66,20 +66,89 @@ initialize_tgl_display_core_early()
 	if ((read32(INTEL_TGL_RAWCLK_FREQ) & rawClockMask) != rawClockValue)
 		return B_NOT_SUPPORTED;
 
-	// The full Combo PHY initialization sequence is not yet implemented in
-	// this accelerant. Accept firmware-initialized PHYs only; the PRM says
-	// PORT_COMP_DW0.CompInit=1 is the condition for skipping that sequence.
-	const uint32 comboPhyRegisters[] = {
-		INTEL_TGL_PORT_COMP_DW0_A,
-		INTEL_TGL_PORT_COMP_DW0_B,
-		INTEL_TGL_PORT_COMP_DW0_C
-	};
-	for (uint32 i = 0; i < 3; i++) {
-		if ((read32(comboPhyRegisters[i])
-				& INTEL_TGL_PORT_COMP_INITIALIZED) == 0) {
+	// Initialize Combo PHY A before B/C: Intel's PRM identifies A as
+	// the compensation source for B, C, and display DLLs. The register
+	// offsets below are the Tiger Lake Vol. 2c Part 1/2 definitions.
+	const uint32 compDw0[] = {INTEL_TGL_PORT_COMP_DW0_A,
+		INTEL_TGL_PORT_COMP_DW0_B, INTEL_TGL_PORT_COMP_DW0_C};
+	const uint32 phyMisc[] = {INTEL_TGL_PHY_MISC_A,
+		INTEL_TGL_PHY_MISC_B, INTEL_TGL_PHY_MISC_C};
+	const uint32 clDw5[] = {INTEL_TGL_PORT_CL_DW5_A,
+		INTEL_TGL_PORT_CL_DW5_B, INTEL_TGL_PORT_CL_DW5_C};
+	const uint32 compDw1[] = {INTEL_TGL_PORT_COMP_DW1_A,
+		INTEL_TGL_PORT_COMP_DW1_B, INTEL_TGL_PORT_COMP_DW1_C};
+	const uint32 compDw3[] = {INTEL_TGL_PORT_COMP_DW3_A,
+		INTEL_TGL_PORT_COMP_DW3_B, INTEL_TGL_PORT_COMP_DW3_C};
+	const uint32 compDw8[] = {INTEL_TGL_PORT_COMP_DW8_A,
+		INTEL_TGL_PORT_COMP_DW8_B, INTEL_TGL_PORT_COMP_DW8_C};
+	const uint32 compDw9[] = {INTEL_TGL_PORT_COMP_DW9_A,
+		INTEL_TGL_PORT_COMP_DW9_B, INTEL_TGL_PORT_COMP_DW9_C};
+	const uint32 compDw10[] = {INTEL_TGL_PORT_COMP_DW10_A,
+		INTEL_TGL_PORT_COMP_DW10_B, INTEL_TGL_PORT_COMP_DW10_C};
+	const uint32 txDw8Lane0[] = {INTEL_TGL_PORT_TX_DW8_LN0_A,
+		INTEL_TGL_PORT_TX_DW8_LN0_B, INTEL_TGL_PORT_TX_DW8_LN0_C};
+	const uint32 txDw8Group[] = {INTEL_TGL_PORT_TX_DW8_GRP_A,
+		INTEL_TGL_PORT_TX_DW8_GRP_B, INTEL_TGL_PORT_TX_DW8_GRP_C};
+	const uint32 pcsDw1Lane0[] = {INTEL_TGL_PORT_PCS_DW1_LN0_A,
+		INTEL_TGL_PORT_PCS_DW1_LN0_B, INTEL_TGL_PORT_PCS_DW1_LN0_C};
+	const uint32 pcsDw1Group[] = {INTEL_TGL_PORT_PCS_DW1_GRP_A,
+		INTEL_TGL_PORT_PCS_DW1_GRP_B, INTEL_TGL_PORT_PCS_DW1_GRP_C};
+
+	for (uint32 phy = 0; phy < 3; phy++) {
+		// Intel specifies that an initialized PHY may be left untouched.
+		if ((read32(compDw0[phy]) & INTEL_TGL_PORT_COMP_INITIALIZED) != 0)
+			continue;
+
+		intel_tgl_procmon_values references;
+		if (!intel_tgl_get_procmon_values(read32(compDw3[phy]), references))
 			return B_NOT_SUPPORTED;
+
+		// DCC susclk: odcc_clk_sel=1, divider select=00. Read lane 0,
+		// then write the group address as required for common lane values.
+		uint32 value = read32(txDw8Lane0[phy]);
+		value &= ~INTEL_TGL_PORT_TX_ODCC_DIV_MASK;
+		value |= INTEL_TGL_PORT_TX_ODCC_CLK_SEL;
+		write32(txDw8Group[phy], value);
+
+		// Intel PRM Vol. 12 specifies DCC continuous mode.
+		value = read32(pcsDw1Lane0[phy]);
+		value &= ~INTEL_TGL_PORT_PCS_DCC_MODE_MASK;
+		value |= INTEL_TGL_PORT_PCS_DCC_CONTINUOUS;
+		write32(pcsDw1Group[phy], value);
+
+		// Release the PHY compensation power-down request, preserving
+		// unrelated and reserved fields.
+		value = read32(phyMisc[phy]);
+		write32(phyMisc[phy],
+			value & ~INTEL_TGL_PHY_MISC_COMP_PWR_DOWN);
+
+		// Preserve all non-reference fields in DW1; DW9/DW10 are fully
+		// defined by the PRM table for the detected process/voltage bin.
+		value = read32(compDw1[phy]);
+		value = (value & ~INTEL_TGL_PORT_COMP_REF_MASK)
+			| references.dw1;
+		write32(compDw1[phy], value);
+		write32(compDw9[phy], references.dw9);
+		write32(compDw10[phy], references.dw10);
+
+		// PHY A is the compensation source. B and C consume its reference.
+		if (phy == 0) {
+			value = read32(compDw8[phy]);
+			write32(compDw8[phy],
+				value | INTEL_TGL_PORT_COMP_IREFGEN);
 		}
+
+		// Mark initialized only after all prerequisites have been set.
+		value = read32(compDw0[phy]);
+		write32(compDw0[phy],
+			value | INTEL_TGL_PORT_COMP_INITIALIZED);
+
+		value = read32(clDw5[phy]);
+		write32(clDw5[phy],
+			value | INTEL_TGL_PORT_CL_POWER_DOWN_ENABLE);
 	}
+
+	return B_OK;
 
 	return B_OK;
 }

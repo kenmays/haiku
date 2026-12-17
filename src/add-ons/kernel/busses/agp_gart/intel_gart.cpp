@@ -1151,12 +1151,32 @@ intel_unbind_page(void* aperture, uint32 offset)
 }
 
 
+static void
+intel_writeback_invalidate_cpu(void* cookie, int cpu)
+{
+	// Gen2 GMCH graphics does not reliably snoop CPU write buffers.  The
+	// flush must therefore run on every CPU, not just the CPU which happens
+	// to perform the GTT update.
+	asm volatile("wbinvd" : : : "memory");
+}
+
+
 void
 intel_flush_tlbs(void* aperture)
 {
 	if (sInfo.bridge.device_id != 0x3575)
 		read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
-	asm("wbinvd;");
+
+	if (sInfo.type->Generation() == 2) {
+		// Linux i915's 8xx chipset flush uses wbinvd_on_all_cpus().
+		// KernelExport exposes the synchronous equivalent so every online
+		// CPU completes its cache writeback before this call returns.
+		call_all_cpus_sync(intel_writeback_invalidate_cpu, NULL);
+	} else {
+		// Preserve the existing behavior for later generations; their
+		// cache-coherency requirements are different from Gen2 GMCH.
+		asm volatile("wbinvd" : : : "memory");
+	}
 }
 
 

@@ -25,6 +25,11 @@ main()
 
 	CHECK(intel_tgl_required_power_well_for_pipe_mask(0) == 0);
 	CHECK(intel_tgl_basic_dbuf_slice_mask(0) == 0);
+	CHECK(intel_tgl_basic_plane_buffer_config(0) == 0x009f0000);
+	CHECK(intel_tgl_basic_plane_buffer_config(1) == 0x013f00a0);
+	CHECK(intel_tgl_basic_plane_buffer_config(2) == 0x01df0140);
+	CHECK(intel_tgl_basic_plane_buffer_config(3) == 0x027f01e0);
+	CHECK(intel_tgl_basic_plane_buffer_config(4) == 0);
 	for (uint32 pipeMask = 1; pipeMask <= 0x0f; pipeMask++) {
 		uint32 expectedPowerWell = (pipeMask & 8) != 0 ? 5
 			: (pipeMask & 4) != 0 ? 4

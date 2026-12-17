@@ -67,9 +67,13 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 
 	// Level-zero watermark demand must fit inside the DBUF range reserved
 	// for this plane. PLANE_BUF_CFG start/end values are inclusive.
-	uint32 bufferStart = plane.bufferConfig & 0x7ff;
-	uint32 bufferEnd = (plane.bufferConfig >> 16) & 0x7ff;
-	uint32 watermarkBlocks = plane.watermark0 & 0x7ff;
+	// Tiger Lake display version 12 uses 11-bit DBUF fields; Alder Lake
+	// display version 13 widens the allocation and watermark fields to 12.
+	const uint32 dbufFieldMask
+		= maximumStrideBytes > 32 * 1024 ? 0xfff : 0x7ff;
+	uint32 bufferStart = plane.bufferConfig & dbufFieldMask;
+	uint32 bufferEnd = (plane.bufferConfig >> 16) & dbufFieldMask;
+	uint32 watermarkBlocks = plane.watermark0 & dbufFieldMask;
 	if (bufferStart > bufferEnd
 		|| watermarkBlocks > bufferEnd - bufferStart + 1)
 		return false;

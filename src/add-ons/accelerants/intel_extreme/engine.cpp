@@ -493,7 +493,7 @@ haswell_scanout_is_linear(const intel_shared_info& info)
 		return false;
 	}
 
-	for (uint32 i = 0; i < 2; i++) {
+	for (uint32 i = 0; i < 3; i++) {
 		uint32 offset = planeOffsets[i];
 		uint32 control = read32(INTEL_DISPLAY_A_CONTROL + offset);
 		if ((control & DISPLAY_CONTROL_ENABLED) == 0)

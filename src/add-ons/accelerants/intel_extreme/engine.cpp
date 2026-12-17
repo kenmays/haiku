@@ -608,7 +608,7 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	// Only generations with an implemented and readback-validated linear
 	// primary-plane layout may expose the framebuffer to CPU raster writes.
 	// Gen2-Gen5 still need chipset-specific GTT/cache-policy validation;
-	// Broadwell and newer need their own plane register/tile-mode validators.
+	// Gen8-Gen11 are admitted only through their separate primary-plane validator.
 	// Do not let an unknown generation fall through merely because it is
 	// newer than Gen6.
 	const uint32 generation = info.device_type.Generation();

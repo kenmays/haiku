@@ -176,6 +176,21 @@ main(void)
 	}
 
 	test_vlv_pll_calculator();
+
+	// The standalone calculator must not accidentally enable the legacy
+	// modesetting dispatcher for ValleyView.
+	gInfo->shared_info->device_type = INTEL_MODEL_VLVM;
+	display_mode blockedMode;
+	simulate_mode(&blockedMode, 0);
+	pll_divisors blockedOutput = {1, 1, 1, 1, 1, 1, 1};
+	status_t blockedStatus = compute_pll_divisors(&blockedMode.timing,
+		&blockedOutput, false);
+	if (blockedStatus != B_NOT_SUPPORTED || blockedOutput.p != 0
+		|| blockedOutput.n != 0 || blockedOutput.m != 0) {
+		fprintf(stderr, "FAIL: VLV legacy PLL dispatcher was not fail-closed\\n");
+		sVlvFailures++;
+	}
+
 	free(gInfo->shared_info);
 	free(gInfo);
 	if (sVlvFailures != 0) {

@@ -484,7 +484,7 @@ intel_set_display_mode(display_mode* mode)
 
 		status_t validationStatus = port->ValidateDisplayMode(target);
 		if (validationStatus != B_OK) {
-			ERROR("%s: Port %s rejected mode during preflight (%" B_PRId32 ")\\n",
+			ERROR("%s: Port %s rejected mode during preflight (%" B_PRId32 ")\n",
 				__func__, port->PortName(), validationStatus);
 			return validationStatus;
 		}

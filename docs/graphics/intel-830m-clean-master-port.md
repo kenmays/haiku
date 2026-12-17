@@ -765,3 +765,45 @@ monitor's range limits as universal. No aggregation code is added in this
 audit because the current public mode-list hooks do not yet identify the
 target connector. This is an architectural boundary, not a claim that
 multi-connector enumeration is complete.
+
+
+
+## Shared-mode programming policy: per-port validation boundary (2026-12-16)
+
+A follow-up inspection of `intel_set_display_mode()` confirms that the
+accelerant currently calls `IsConnected()` and then
+`SetDisplayMode()` on every connected port, using the same requested
+timing. A failure on any one port aborts the modeset and triggers rollback.
+Consequently, the first-connected-port EDID mode list is not merely
+incomplete enumeration: it can advertise a timing that a second connected
+output cannot accept, causing the combined modeset to fail.
+
+This also clarifies the immediate safe validation point. Each port must
+validate the requested timing before its first hardware write, and the
+accelerant should preflight all connected ports before allocating/replacing
+the framebuffer or beginning any port programming. The current
+`SetDisplayMode()` methods are not suitable as preflight callbacks because
+they change PLL, FDI, panel-fitter, port, and pipe state. A new
+side-effect-free `Port::ValidateDisplayMode()` contract is required, with
+per-port implementations for:
+- EDID range limits and any advertised maximum pixel clock;
+- analog DAC and legacy DVO/SDVO/DVI/HDMI transmitter limits, including VBT
+  HDMI maximum data rate where present;
+- DisplayPort/eDP source and DPCD sink rate/lane capacity;
+- the platform's FDI lane/rate capacity where that port traverses FDI;
+- generation-specific PLL and timing-register representability.
+
+The validator must not treat a missing EDID as a zero-valued range limit:
+absence of EDID means the monitor constraint is unknown, while hardware
+limits still apply. It must also distinguish a connector that is connected
+but has no EDID from a disconnected connector, and must not perform AUX/DDC
+transactions from a generic mode proposal callback.
+
+No speculative preflight API is introduced in this change. The existing
+port classes do not yet expose enough common capability data to implement
+all these checks correctly, and a partial validator that reports success
+without checking a connector's transmitter path would give a false safety
+guarantee. The next code change should introduce the side-effect-free
+contract and implement it incrementally, starting with the shared
+generation-independent timing/EDID checks before adding transmitter-specific
+limits.

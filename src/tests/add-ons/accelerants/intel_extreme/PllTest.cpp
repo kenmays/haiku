@@ -77,8 +77,8 @@ check_vlv_clock(uint32 target, uint32 n, uint32 p1, uint32 p2,
 		return;
 	}
 
-	uint32 dot = (100000 * output.m + output.n * output.p / 2)
-		/ (output.n * output.p);
+	uint32 vco = (100000 * output.m + output.n / 2) / output.n;
+	uint32 dot = (vco + output.p / 2) / output.p;
 	if (output.n != n || output.p1 != p1 || output.p2 != p2
 		|| output.m1 != m1 || output.m2 != m2 || dot != expectedDot) {
 		fprintf(stderr, "FAIL: VLV %u kHz divider mismatch: "

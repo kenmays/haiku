@@ -86,7 +86,6 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 	// for this plane. PLANE_BUF_CFG start/end values are inclusive.
 	uint32 bufferStart = plane.bufferConfig & dbufFieldMask;
 	uint32 bufferEnd = (plane.bufferConfig >> 16) & dbufFieldMask;
-	uint32 watermarkBlocks = plane.watermark0 & dbufFieldMask;
 	if (bufferStart > bufferEnd
 		|| watermarkBlocks > bufferEnd - bufferStart + 1)
 		return false;

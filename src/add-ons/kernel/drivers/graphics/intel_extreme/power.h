@@ -114,9 +114,20 @@
 #define  INTEL6_RC7							4
 
 
-// ValleyView IOSF/PUNIT definitions. PUNIT access additionally requires
-// host-bridge IOSF-MBI PUNIT arbitration; these constants alone do not make
-// a PUNIT transaction safe to issue through the display IOSF doorbell.
+// ValleyView IOSF/PUNIT definitions. Do not issue PUNIT transactions yet.
+//
+// Linux wraps PUNIT IOSF accesses in iosf_mbi_punit_acquire()/release().
+// Despite the name, this is kernel-side coordination: it waits for in-kernel
+// PMIC I2C transfers to finish and prevents new ones from starting. It is
+// distinct from the hardware PMIC-bus semaphore used when the kernel itself
+// needs exclusive PMIC I2C access. On Bay Trail, that latter path also blocks
+// CPU C6/C7 entry while the PMIC bus is held.
+//
+// Haiku has a Bay Trail-capable PCH I2C controller, but it currently has no
+// shared PMIC/PUNIT access coordinator or matching C6/C7 latency constraint.
+// A lock private to intel_extreme would not coordinate with I2C clients.
+// Keep PUNIT power-well changes disabled until that system-wide contract is
+// implemented; the display IOSF mailbox being idle is not sufficient.
 #define VLV_IOSF_PORT_PUNIT			0x04
 #define VLV_IOSF_OPCODE_PRIVATE_READ	0x06
 #define VLV_IOSF_OPCODE_PRIVATE_WRITE	0x07

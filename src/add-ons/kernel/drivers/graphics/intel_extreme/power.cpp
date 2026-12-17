@@ -36,6 +36,7 @@ intel_vlv_enable_dpio_cri_clock(intel_info& info)
 	if (!info.device_type.InGroup(INTEL_GROUP_VLV))
 		return B_NOT_SUPPORTED;
 
+	info.vlv_dpio_cri_clock_enabled = false;
 	const uint32 value = read32(info, VLV_DPLL_B);
 	const uint32 enabled = value | VLV_DPLL_VGA_MODE_DISABLE
 		| VLV_DPLL_REF_CLK_ENABLE | VLV_DPLL_INTEGRATED_CRI_CLK;
@@ -57,6 +58,7 @@ intel_vlv_enable_dpio_cri_clock(intel_info& info)
 		return B_ERROR;
 	}
 
+	info.vlv_dpio_cri_clock_enabled = true;
 	return B_OK;
 }
 

@@ -188,7 +188,7 @@ set_frame_buffer_base()
 	if (gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE)) {
 		set_frame_buffer_registers(INTEL_PLANE_OFFSET * 2);
 		if (gInfo->shared_info->device_type.Generation() >= 12)
-			set_frame_buffer_registers(0xf000);
+			set_frame_buffer_registers(INTEL_PLANE_OFFSET * 3);
 	}
 }
 
@@ -527,7 +527,7 @@ intel_set_display_mode(display_mode* mode)
 		write32(INTEL_DISPLAY_A_BYTES_PER_ROW + INTEL_PLANE_OFFSET * 2,
 			bytesPerRow >> 6);
 		if (sharedInfo.device_type.Generation() >= 12) {
-			write32(INTEL_DISPLAY_A_BYTES_PER_ROW + 0xf000,
+			write32(INTEL_DISPLAY_A_BYTES_PER_ROW + INTEL_PLANE_OFFSET * 3,
 				bytesPerRow >> 6);
 		}
 	} else {

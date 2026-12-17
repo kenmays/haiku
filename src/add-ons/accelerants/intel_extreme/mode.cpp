@@ -341,7 +341,7 @@ wait_for_vblank(void)
 }
 
 
-status_t
+static status_t
 wait_for_pipe_vblank(pipe_index pipe)
 {
 	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
@@ -788,7 +788,7 @@ intel_set_display_mode(display_mode* mode)
 				status_t vblankStatus = wait_for_connected_pipe_vblanks();
 				if (vblankStatus != B_OK) {
 					ERROR("%s: Rollback surface latch was not confirmed (%"
-						B_PRId32 "); retaining both framebuffer allocations\\n",
+						B_PRId32 "); retaining both framebuffer allocations\n",
 						__func__, vblankStatus);
 					rollbackSucceeded = false;
 				}
@@ -874,7 +874,7 @@ intel_set_display_mode(display_mode* mode)
 			// Keep it allocated; the active framebuffer remains usable.
 			surfaceLatchConfirmed = false;
 			ERROR("%s: New surface latch was not confirmed (%" B_PRId32
-				"); retaining previous framebuffer allocation\\n",
+				"); retaining previous framebuffer allocation\n",
 				__func__, vblankStatus);
 		}
 	}

@@ -73,6 +73,68 @@ intel_tgl_cdclk_state_is_ready(uint32 pllEnable, uint32 cdclkControl)
 	return divider <= 1;
 }
 
+// Validate the active CDCLK PLL against the Tiger Lake PRM's complete
+// ratio/divider/frequency table. DSSM[31:29] identifies the reference clock:
+// 0 = 24 MHz, 1 = 19.2 MHz, 2 = 38.4 MHz. CDCLK_CTL[10:0] is
+// U10.1 MHz minus one; CDCLK_CTL[23:22] encodes divide-by-1 or divide-by-2.
+inline bool
+intel_tgl_cdclk_configuration_is_valid(uint32 dssm, uint32 pllEnable,
+	uint32 cdclkControl)
+{
+	if (!intel_tgl_cdclk_state_is_ready(pllEnable, cdclkControl))
+		return false;
+
+	struct cdclk_configuration {
+		uint8 ratio;
+		uint8 divider;
+		uint16 frequency;
+	};
+
+	static const cdclk_configuration configurations19_2[] = {
+		{18, 0, 344}, {20, 0, 383}, {32, 0, 613},
+		{68, 1, 651}, {58, 0, 1112}, {68, 0, 1304}
+	};
+	static const cdclk_configuration configurations24[] = {
+		{15, 0, 359}, {16, 0, 383}, {26, 0, 623},
+		{54, 1, 647}, {46, 0, 1103}, {54, 0, 1295}
+	};
+	static const cdclk_configuration configurations38_4[] = {
+		{9, 0, 344}, {10, 0, 383}, {16, 0, 613},
+		{34, 1, 651}, {29, 0, 1112}, {34, 0, 1304}
+	};
+
+	const cdclk_configuration* configurations = NULL;
+	uint32 count = 0;
+	switch ((dssm >> 29) & 7) {
+		case 0:
+			configurations = configurations24;
+			count = sizeof(configurations24) / sizeof(configurations24[0]);
+			break;
+		case 1:
+			configurations = configurations19_2;
+			count = sizeof(configurations19_2) / sizeof(configurations19_2[0]);
+			break;
+		case 2:
+			configurations = configurations38_4;
+			count = sizeof(configurations38_4) / sizeof(configurations38_4[0]);
+			break;
+		default:
+			return false;
+	}
+
+	uint32 ratio = pllEnable & 0xff;
+	uint32 divider = (cdclkControl >> 22) & 3;
+	uint32 frequency = cdclkControl & 0x7ff;
+	for (uint32 i = 0; i < count; i++) {
+		if (configurations[i].ratio == ratio
+			&& configurations[i].divider == divider
+			&& configurations[i].frequency == frequency) {
+			return true;
+		}
+	}
+	return false;
+}
+
 
 // Tiger Lake pipe power wells form a strict dependency chain. Pipe A
 // requires PG1, B requires PG3, C requires PG4, and D requires PG5.

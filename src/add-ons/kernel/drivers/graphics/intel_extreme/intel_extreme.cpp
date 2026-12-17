@@ -911,6 +911,40 @@ intel_vlv_cck_read_locked(intel_info& info, uint32 address, uint32* _value)
 		address, _value);
 }
 
+
+/*
+ * ValleyView DPIO uses standard-MMIO IOSF transactions on IOSF_PORT_DPIO.
+ * The DPIO register address itself selects the pipe/common-lane channel or
+ * port PCS/TX channel; the IOSF port selects the shared ValleyView PHY.
+ *
+ * The caller must hold sideband_lock and must have enabled the PHY CRI clock.
+ * PLL/panel sequencing and cross-pipe/port routing are deliberately left to
+ * the caller; these accessors do not make an otherwise unsafe register
+ * sequence safe.
+ */
+status_t
+intel_vlv_dpio_read_locked(intel_info& info, uint32 address, uint32* _value)
+{
+	if (!info.device_type.InGroup(INTEL_GROUP_VLV) || _value == NULL
+		|| (address & 3) != 0 || info.sideband_lock < B_OK)
+		return B_BAD_VALUE;
+
+	return intel_vlv_iosf_transaction_locked(info, 0, 0x12, 0x00,
+		address, _value);
+}
+
+
+status_t
+intel_vlv_dpio_write_locked(intel_info& info, uint32 address, uint32 value)
+{
+	if (!info.device_type.InGroup(INTEL_GROUP_VLV)
+		|| (address & 3) != 0 || info.sideband_lock < B_OK)
+		return B_BAD_VALUE;
+
+	return intel_vlv_iosf_transaction_locked(info, 0, 0x12, 0x01,
+		address, &value);
+}
+
 static status_t
 intel_read_vlv_hraw_clock(intel_info& info, uint32* _clockHz)
 {

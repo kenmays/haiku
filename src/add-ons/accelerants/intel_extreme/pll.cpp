@@ -491,7 +491,7 @@ compute_vlv_pll_divisors(uint32 targetClock, pll_divisors* divisors)
 	uint32 bestErrorPpm = 1000000;
 	bool found = false;
 
-	// Prefer smaller N, then larger P1/P2, and finally larger M1.
+	// Preserve i915's search order: smaller N, descending P1/P2, ascending M1.
 	for (uint32 n = 1; n <= maxN; n++) {
 		for (int32 p1 = 3; p1 >= 2; p1--) {
 			for (int32 p2 = 20; p2 >= 2;

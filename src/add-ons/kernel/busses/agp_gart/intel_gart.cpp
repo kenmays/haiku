@@ -741,8 +741,8 @@ static status_t
 set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 {
 	const size_t entryIndex = offset >> GTT_PAGE_SHIFT;
-	if ((offset & (B_PAGE_SIZE - 1)) != 0
-		|| offset >= info.aperture_size || entryIndex >= info.gtt_entries
+		if ((offset & (B_PAGE_SIZE - 1)) != 0
+		|| entryIndex >= info.gtt_entries
 		|| (physicalAddress & (B_PAGE_SIZE - 1)) != 0) {
 		return B_BAD_VALUE;
 	}
@@ -765,10 +765,6 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 		// snooping and bit 1 for writable mappings. Bit 0 is added below.
 		physicalAddress |= (physicalAddress >> 28) & 0x0ff0;
 		physicalAddress |= 0x06;
-	} else if (info.type->Generation() >= 8) {
-		// Gen8+ GGTT PTEs are 64-bit: bits 38:12 contain the physical
-		// page address and bit 0 is PRESENT. Bits 11:1 are ignored.
-		// Do not apply legacy 32-bit high-address folding here.
 	} else if (info.type->Generation() >= 6) {
 		// SandyBridge, IronLake, IvyBridge, Haswell
 		physicalAddress |= (physicalAddress >> 28) & 0x0ff0;
@@ -960,12 +956,18 @@ intel_map(intel_info &info)
 	if (info.type->Generation() >= 8
 		&& barSize < gttAliasOffset + gttSize) {
 		ERROR("Gen8+ GTT alias exceeds GTTMMADR BAR (BAR %llu, offset %lu, "
-			"GTT %lu)\\n", (unsigned long long)barSize,
+			"GTT %lu)\n", (unsigned long long)barSize,
 			gttAliasOffset, gttSize);
 		return B_BAD_DATA;
 	}
 	info.gtt_entries = gttSize / gttEntrySize;
 	info.gtt_stolen_entries = stolenSize / B_PAGE_SIZE;
+	if (info.gtt_entries > SIZE_MAX / B_PAGE_SIZE
+		|| info.aperture_size > info.gtt_entries * B_PAGE_SIZE) {
+		ERROR("GTT capacity does not cover aperture (GTT entries %lu, "
+			"aperture %lu)\n", info.gtt_entries, info.aperture_size);
+		return B_BAD_DATA;
+	}
 	if (info.gtt_stolen_entries > info.gtt_entries) {
 		ERROR("stolen prefix has %lu pages but GTT has only %lu entries\n",
 			info.gtt_stolen_entries, info.gtt_entries);
@@ -1098,9 +1100,8 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 			sInfo.gtt_physical_base | PAGE_TABLE_ENABLED);
 		read32(sInfo.registers + INTEL_PAGE_TABLE_CONTROL);
 	} else {
-		// ValleyView does not expose the legacy PGTBL_CTL register. BIOS
-		// programs the GTT base through BGSM and the GGC.GGMS allocation;
-		// update entries only through the GTTADR alias at GTTMMADR + 2 MB.
+		// ValleyView uses its firmware-programmed BGSM/GGMS layout. Gen8+
+		// uses the fixed GTTADR update alias at GTTMMADR + 8 MiB.
 	}
 
 	if (sInfo.scratch_page != 0) {
@@ -1108,7 +1109,7 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 			status_t status = set_gtt_entry(sInfo,
 				(uint32)(i << GTT_PAGE_SHIFT), sInfo.scratch_page);
 			if (status != B_OK) {
-				ERROR("unable to initialize GGTT entry %lu (%" B_PRId32 ")\\n",
+				ERROR("unable to initialize GGTT entry %lu (%" B_PRId32 ")\n",
 					i, status);
 				intel_unmap(sInfo);
 				return status;

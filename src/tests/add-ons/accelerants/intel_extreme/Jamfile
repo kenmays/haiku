@@ -20,3 +20,19 @@ SimpleTest intel_reg :
 	:
 	;
 
+
+
+SimpleTest HaswellCpuRasterTest :
+	HaswellCpuRasterTest.cpp
+	:
+	;
+
+SimpleTest IntelLinearScanoutTest :
+	IntelLinearScanoutTest.cpp
+	:
+	;
+
+SimpleTest IntelGen8PlusScanoutTest :
+	IntelGen8PlusScanoutTest.cpp
+	:
+	;

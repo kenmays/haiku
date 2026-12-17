@@ -534,7 +534,11 @@ compute_vlv_pll_divisors(uint32 targetClock, pll_divisors* divisors)
 					best.m = m;
 					best.m1 = m1;
 					best.m2 = m2;
-					bestErrorPpm = errorPpm;
+					// Match i915's preference: once a sub-100 ppm
+					// candidate with a larger P is selected, treat its
+					// error as zero for subsequent tie-breaking.
+					bestErrorPpm = found && errorPpm < 100
+						&& p > best.p ? 0 : errorPpm;
 					found = true;
 				}
 			}

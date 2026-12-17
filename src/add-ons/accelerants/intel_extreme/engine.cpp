@@ -612,6 +612,13 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		? 128 * 1024 : 32 * 1024;
 	const uint64 surfaceSize = (uint64)info.bytes_per_row
 		* info.current_mode.virtual_height;
+	// Do not expose a CPU-writable scanout if the computed virtual surface
+	// extends beyond the mapped graphics aperture.
+	if (info.frame_buffer_offset > info.graphics_memory_size
+		|| surfaceSize > (uint64)info.graphics_memory_size
+			- info.frame_buffer_offset) {
+		return false;
+	}
 	bool foundActivePlane = false;
 	for (uint32 i = 0; i < 3; i++) {
 		const uint32 offset = planeOffsets[i];

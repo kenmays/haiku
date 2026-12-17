@@ -2001,8 +2001,9 @@ DisplayPort::_ValidateSinkLink(uint8 linkRate, uint8 lanes)
 	}
 
 	uint8 sinkLanes = capabilities[2] & 0x1f;
-	if (capabilities[1] < linkRate || sinkLanes < lanes
-		|| sinkLanes == 0 || sinkLanes > 4) {
+	bool validLaneCount = sinkLanes == 1 || sinkLanes == 2 || sinkLanes == 4;
+	if (capabilities[0] < 0x10 || capabilities[1] < linkRate
+		|| sinkLanes < lanes || !validLaneCount) {
 		ERROR("%s: %s sink link capability insufficient (rate 0x%02x, lanes %u; "
 			"need rate 0x%02x, lanes %u)\n", __func__, PortName(),
 			capabilities[1], sinkLanes, linkRate, lanes);

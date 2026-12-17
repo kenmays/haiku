@@ -219,7 +219,7 @@ Pipe::InitializeI830IdlePipe()
 	// Linux i915's i830_enable_pipe() fallback uses the 48-MHz DCLKREF
 	// and these Almador divisors for its 640x480 idle mode.
 	const pll_divisors idleDivisors = {52, 13, 4, 2, 109, 18, 7};
-	ConfigureClocks(idleDivisors, 25175, 0, false);
+	ConfigureClocks(idleDivisors, 25154, 0, false);
 
 	write32(pipeControl, read32(pipeControl) | INTEL_PIPE_ENABLED);
 	read32(pipeControl);

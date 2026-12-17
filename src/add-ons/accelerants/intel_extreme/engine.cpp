@@ -622,6 +622,12 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		return false;
 	}
 	bool foundActivePlane = false;
+	bool needsSecondDbuf = false;
+	const bool isTigerLake = deviceType.InGroup(INTEL_GROUP_TGL);
+	if (isTigerLake
+		&& (read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0) {
+		return false;
+	}
 	for (uint32 i = 0; i < 4; i++) {
 		const uint32 offset = planeOffsets[i];
 		intel_gen12_scanout_plane plane;
@@ -638,6 +644,10 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		if ((plane.control & DISPLAY_CONTROL_ENABLED) == 0)
 			continue;
 		foundActivePlane = true;
+		if (isTigerLake
+			&& ((plane.bufferConfig >> 16) & 0x7ff) >= 1024) {
+			needsSecondDbuf = true;
+		}
 		if (!intel_gen12_scanout_is_valid(plane, DISPLAY_CONTROL_ENABLED,
 				DISPLAY_CONTROL_TILE_MODE_MASK, 3, 0x1fUL << 23,
 				expectedFormat, info.frame_buffer_offset,
@@ -648,6 +658,10 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		}
 	}
 
+	if (isTigerLake && needsSecondDbuf
+		&& (read32(INTEL_DBUF_CTL_S2) & INTEL_DBUF_POWERED_ON) == 0) {
+		return false;
+	}
 	return foundActivePlane;
 }
 

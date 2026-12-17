@@ -34,6 +34,64 @@
 // PLANE: 7
 
 
+status_t
+program_tgl_basic_display_buffers()
+{
+	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL))
+		return B_NOT_SUPPORTED;
+
+	// Intel Tiger Lake PRM Vol. 12, "Display Buffer Allocation and
+	// Watermark Programming Prior to OS Boot": the basic configuration
+	// supports four pipes, one linear RGB plane per pipe, no cursor, and
+	// disables higher-level watermarks (package power-saving states).
+	if ((read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0)
+		return B_NOT_SUPPORTED;
+
+	const uint32 pipeOffsets[] = {
+		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2,
+		INTEL_PLANE_OFFSET * 3
+	};
+	const uint32 bufferConfigs[] = {
+		0x009f0000, 0x013f00a0, 0x01df0140, 0x027f01e0
+	};
+
+	// Allocation updates must not race active fetches. This function is
+	// called during modesetting after the primary planes have been blanked.
+	for (uint32 i = 0; i < 4; i++) {
+		const uint32 offset = pipeOffsets[i];
+		if ((read32(INTEL_DISPLAY_A_CONTROL + offset)
+				& DISPLAY_CONTROL_ENABLED) != 0
+			|| (read32(INTEL_CURSOR_CONTROL + offset)
+				& CURSOR_ENABLED) != 0) {
+			return B_NOT_SUPPORTED;
+		}
+	}
+
+	for (uint32 i = 0; i < 4; i++) {
+		const uint32 offset = pipeOffsets[i];
+		write32(INTEL_DISPLAY_A_PLANE_BUFFER_CONFIG + offset,
+			bufferConfigs[i]);
+		read32(INTEL_DISPLAY_A_PLANE_BUFFER_CONFIG + offset);
+
+		// Level zero: 160 DBUF blocks and two lines.
+		write32(INTEL_DISPLAY_A_PLANE_WATERMARK_0 + offset, 0x800080a0);
+		read32(INTEL_DISPLAY_A_PLANE_WATERMARK_0 + offset);
+
+		// Keep all higher-level (low-power) watermarks disabled.
+		for (uint32 level = 1; level <= 7; level++) {
+			addr_t watermark = INTEL_DISPLAY_A_PLANE_WATERMARK_0
+				+ offset + level * sizeof(uint32);
+			uint32 value = read32(watermark);
+			if ((value & (1UL << 31)) != 0)
+				write32(watermark, value & ~(1UL << 31));
+			read32(watermark);
+		}
+	}
+
+	return B_OK;
+}
+
+
 void
 program_pipe_color_modes(uint32 colorMode)
 {

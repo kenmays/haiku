@@ -62,6 +62,66 @@ simulate_mode(display_mode* mode, int j)
 }
 
 
+static int sVlvFailures = 0;
+
+static void
+check_vlv_clock(uint32 target, uint32 n, uint32 p1, uint32 p2,
+	uint32 m1, uint32 m2, uint32 expectedDot)
+{
+	pll_divisors output;
+	status_t status = compute_vlv_pll_divisors(target, &output);
+	if (status != B_OK) {
+		fprintf(stderr, "FAIL: VLV %lu kHz returned %ld\n",
+			target, status);
+		sVlvFailures++;
+		return;
+	}
+
+	uint32 dot = (100000 * output.m + output.n * output.p / 2)
+		/ (output.n * output.p);
+	if (output.n != n || output.p1 != p1 || output.p2 != p2
+		|| output.m1 != m1 || output.m2 != m2 || dot != expectedDot) {
+		fprintf(stderr, "FAIL: VLV %lu kHz divider mismatch: "
+			"N=%lu P1=%lu P2=%lu M1=%lu M2=%lu dot=%lu\n",
+			target, output.n, output.p1, output.p2, output.m1,
+			output.m2, dot);
+		sVlvFailures++;
+	}
+}
+
+
+static void
+test_vlv_pll_calculator()
+{
+	// Golden results from upstream i915's ValleyView search and clock math.
+	check_vlv_clock(27000, 1, 2, 20, 2, 27, 27000);
+	check_vlv_clock(65000, 2, 3, 6, 3, 39, 65000);
+	check_vlv_clock(74250, 5, 2, 8, 3, 99, 74250);
+	check_vlv_clock(148500, 5, 2, 4, 3, 99, 148500);
+	check_vlv_clock(162000, 5, 3, 2, 3, 81, 162000);
+	check_vlv_clock(25175, 3, 3, 12, 2, 68, 25185);
+
+	pll_divisors output;
+	if (compute_vlv_pll_divisors(0, &output) != B_BAD_VALUE
+		|| output.n != 0 || output.p != 0) {
+		fprintf(stderr, "FAIL: VLV zero clock was not rejected safely\n");
+		sVlvFailures++;
+	}
+	if (compute_vlv_pll_divisors(24999, &output) != B_BAD_VALUE) {
+		fprintf(stderr, "FAIL: VLV clock below minimum was accepted\n");
+		sVlvFailures++;
+	}
+	if (compute_vlv_pll_divisors(270001, &output) != B_BAD_VALUE) {
+		fprintf(stderr, "FAIL: VLV clock above maximum was accepted\n");
+		sVlvFailures++;
+	}
+	if (compute_vlv_pll_divisors(27000, NULL) != B_BAD_VALUE) {
+		fprintf(stderr, "FAIL: VLV null output was not rejected\n");
+		sVlvFailures++;
+	}
+}
+
+
 int
 main(void)
 {
@@ -115,7 +175,12 @@ main(void)
 		}
 	}
 
+	test_vlv_pll_calculator();
 	free(gInfo->shared_info);
 	free(gInfo);
+	if (sVlvFailures != 0) {
+		fprintf(stderr, "%d ValleyView PLL test(s) failed\n", sVlvFailures);
+		return 3;
+	}
 	return 0;
 }

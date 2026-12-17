@@ -90,7 +90,7 @@ program_tgl_basic_display_buffers()
 		// Keep all higher-level (low-power) watermarks disabled.
 		for (uint32 level = 1; level <= 7; level++) {
 			uint32 watermark = INTEL_DISPLAY_A_PLANE_WATERMARK_0
-				+ offset + level * sizeof(uint32);
+				+ offset + level * 4;
 			uint32 value = read32(watermark);
 			if ((value & (1UL << 31)) != 0)
 				write32(watermark, value & ~(1UL << 31));

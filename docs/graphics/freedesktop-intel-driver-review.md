@@ -260,7 +260,8 @@ The current i915 DPLL implementation cites the Almador erratum: for correct oper
 **Implemented in commit `44ffa571463d12984b0a46e2208f799b036d0bca`:**
 - On i830, set the 2X clock bit in the other pipe's DPLL before configuring the active PLL, preserving its other state.
 - Use the i830-specific zero/VGA-mode transition and repeated enabled-DPLL writes with posting reads and 150-us warm-up delays.
-- Leave non-i830 PLL programming unchanged.
+- Pass output type into the PLL path: Gen2 digital/DVO outputs set bit 30; Gen2 analog and LVDS outputs do not. i830 retains bit 30 for every output because of the erratum.
+- Leave non-Gen2 PLL programming unchanged.
 
 This is a partial resolution, not full erratum closure: the other PLL's VCO enable bit is not synthesized from unknown divisor state. The outstanding idle-pipe initialization described in section 11.9 must establish a valid clock and keep both i830 pipes/PLLs enabled. The i915 sequence is corroborating implementation evidence; verify the exact sequence and all register fields against the applicable i830 PRM before claiming full hardware compliance.
 
@@ -296,4 +297,9 @@ Commit `4d7f30f09949c9f7b81e1d3e0152e9144d9e27c5` updates the Gen2 GTT flush to 
 
 ### 12.2 i830 DPLL follow-up
 
-Commit `44ffa571463d12984b0a46e2208f799b036d0bca` applies the partial dual-PLL DVO 2X workaround and the i830-specific PLL programming sequence. The implementation preserves the other PLL's existing VCO/divisor state and only sets its 2X bit; it deliberately does not claim to initialize a disabled PLL. The missing idle-pipe initialization remains a separate prerequisite for guaranteeing both DPLL VCOs are valid and enabled. No build or hardware test has been run.
+Commits `44ffa571463d12984b0a46e2208f799b036d0bca`, `ca97e3ea25f993eb1707ae7746bd42fba7be53e4`, `4e38c6e0062b16d079b9ce8888d171980925bac6`, and `b8fe20421d4dfa417031fb7351a3c0fb7fd2ab72` apply the partial dual-PLL DVO 2X workaround, i830-specific PLL programming sequence, and Gen2 output-aware 2X selection. The implementation preserves the other PLL's existing VCO/divisor state and only sets its 2X bit; it deliberately does not claim to initialize a disabled PLL. The missing idle-pipe initialization remains a separate prerequisite for guaranteeing both DPLL VCOs are valid and enabled. No build or hardware test has been run.
+
+
+### 12.3 Gen2 DVO clock selection
+
+Commits `ca97e3ea25f993eb1707ae7746bd42fba7be53e4`, `4e38c6e0062b16d079b9ce8888d171980925bac6`, and `b8fe20421d4dfa417031fb7351a3c0fb7fd2ab72` add an output-type argument to `Pipe::ConfigureClocks()`. The Gen2 digital-port modesetting path identifies its output as DVO; the PLL builder now sets bit 30 for i830 (erratum) and for other Gen2 chips only when driving DVO. Gen2 analog and LVDS paths no longer inherit the DVO 2X bit unconditionally. This is based on the i8xx DPLL model and Linux's output-aware clock computation. The precise board routing and firmware-configured DVO mux still require hardware testing.

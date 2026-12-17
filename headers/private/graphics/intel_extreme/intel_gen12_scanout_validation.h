@@ -136,6 +136,40 @@ intel_tgl_cdclk_configuration_is_valid(uint32 dssm, uint32 pllEnable,
 }
 
 
+// Process/voltage-dependent Combo PHY compensation references from the
+// Tiger Lake Display Engine PRM Vol. 12, page 391. PORT_COMP_DW3[28:24]
+// selects the process and voltage bins. 0.85V dot-1 is explicitly N/A.
+struct intel_tgl_procmon_values {
+	uint32 dw1;
+	uint32 dw9;
+	uint32 dw10;
+};
+
+inline bool
+intel_tgl_get_procmon_values(uint32 compDw3,
+	intel_tgl_procmon_values& values)
+{
+	const uint32 process = (compDw3 >> 26) & 7;
+	const uint32 voltage = (compDw3 >> 24) & 3;
+
+	if (process > 1 || voltage > 2 || (voltage == 0 && process == 1))
+		return false;
+
+	if (voltage == 0) {
+		values = {0x00000000, 0x62ab67bb, 0x51914f96};
+	} else if (voltage == 1 && process == 0) {
+		values = {0x00000000, 0x86e172c7, 0x77ca5eab};
+	} else if (voltage == 1) {
+		values = {0x00000000, 0x93f87fe1, 0x8ae871c5};
+	} else if (process == 0) {
+		values = {0x00000000, 0x98fa82dd, 0x89e46dc1};
+	} else {
+		values = {0x00440000, 0x9a00ab25, 0x8ae38ff1};
+	}
+	return true;
+}
+
+
 // Tiger Lake pipe power wells form a strict dependency chain. Pipe A
 // requires PG1, B requires PG3, C requires PG4, and D requires PG5.
 inline uint32

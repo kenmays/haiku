@@ -27,12 +27,16 @@ class QueueCommands {
 		void PutFlush();
 		void PutWaitFor(uint32 event);
 		void PutOverlayFlip(uint32 code, bool updateCoefficients);
-
 		void MakeSpace(uint32 size);
 		void Write(uint32 data);
+		bool IsValid() const { return fLockAcquired && !fFailed; }
 
 	private:
 		ring_buffer	&fRingBuffer;
+		uint32			fOriginalPosition;
+		uint32			fOriginalSpaceLeft;
+		bool			fFailed;
+		bool			fLockAcquired;
 };
 
 
@@ -101,6 +105,7 @@ struct xy_color_blit_command : xy_command {
 	{
 	}
 };
+
 
 struct xy_setup_mono_pattern_command : xy_command {
 	uint32	background_color;

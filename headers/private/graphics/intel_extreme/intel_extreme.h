@@ -708,6 +708,28 @@ struct intel_brightness_legacy {
 #define SNB_GTT_SIZE_1MB				(1 << 8)
 #define SNB_GTT_SIZE_2MB				(2 << 8)
 
+// ValleyView (Bay Trail) GGC fields. Unlike Ivy Bridge, VLV uses the
+// Bay Trail GTT PTE coherency format and its own GMS/GGMS encodings.
+#define VLV_GGMS_MASK					(3 << 8)
+#define VLV_GGMS_1MB					(1 << 8)
+#define VLV_GGMS_2MB					(2 << 8)
+#define VLV_GMS_MASK					(0x1f << 3)
+#define VLV_GMS_64MB					(2 << 3)
+#define VLV_GMS_96MB					(3 << 3)
+#define VLV_GMS_128MB					(4 << 3)
+#define VLV_GMS_160MB					(5 << 3)
+#define VLV_GMS_192MB					(6 << 3)
+#define VLV_GMS_224MB					(7 << 3)
+#define VLV_GMS_256MB					(8 << 3)
+#define VLV_GMS_288MB					(9 << 3)
+#define VLV_GMS_320MB					(10 << 3)
+#define VLV_GMS_352MB					(11 << 3)
+#define VLV_GMS_384MB					(12 << 3)
+#define VLV_GMS_416MB					(13 << 3)
+#define VLV_GMS_448MB					(14 << 3)
+#define VLV_GMS_480MB					(15 << 3)
+#define VLV_GMS_512MB					(16 << 3)
+
 // BDW+ (GGC_0_0_0_PCI)
 
 #define BDW_GRAPHICS_MEMORY_CONTROL		0x50

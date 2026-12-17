@@ -627,15 +627,40 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 	// The Gen12 CPU scanout path does not yet reserve a separate cursor
 	// DBUF allocation. The cursor is attached to Pipe A in this accelerant;
 	// check it only if Pipe A is actually active.
-	if (isTigerLake
-		&& ((read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0
-			|| (read32(INTEL_DBUF_CTL_S2) & INTEL_DBUF_POWERED_ON) == 0)) {
-		return false;
+	if (isTigerLake) {
+		const uint32 aboxRegisters[] = {
+			INTEL_TGL_MBUS_ABOX_CTL,
+			INTEL_TGL_MBUS_ABOX1_CTL,
+			INTEL_TGL_MBUS_ABOX2_CTL
+		};
+		const uint32 aboxMask = (1UL << 31) | (3UL << 20)
+			| (0x0fUL << 16) | (0x1fUL << 8) | 0x1fUL;
+		const uint32 aboxValue = (1UL << 31) | (1UL << 20)
+			| (1UL << 16) | (16UL << 8) | 16UL;
+		for (uint32 i = 0; i < 3; i++) {
+			if ((read32(aboxRegisters[i]) & aboxMask) != aboxValue)
+				return false;
+		}
+
+		if ((read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0
+			|| (read32(INTEL_DBUF_CTL_S2) & INTEL_DBUF_POWERED_ON) == 0
+			|| ((read32(INTEL_DBUF_CTL_S1) >> 19) & 0x1f) != 8
+			|| ((read32(INTEL_DBUF_CTL_S2) >> 19) & 0x1f) != 8) {
+			return false;
+		}
 	}
 	for (uint32 i = 0; i < 4; i++) {
 		if (gInfo->pipes[i] == NULL || !gInfo->pipes[i]->IsEnabled())
 			continue;
 		const uint32 offset = planeOffsets[i];
+		const uint32 dboxMask = (1UL << 31) | (3UL << 14)
+			| (0x1fUL << 8) | 0x0fUL;
+		const uint32 dboxValue = (1UL << 31) | (2UL << 14)
+			| (12UL << 8) | 2UL;
+		if ((read32(INTEL_TGL_PIPE_MBUS_DBOX_CTL_A + offset) & dboxMask)
+			!= dboxValue) {
+			return false;
+		}
 		// The documented basic DBUF profile supports one universal plane
 		// and no cursor per pipe. Reject firmware-enabled secondary planes
 		// and cursors rather than validating an undersized allocation.

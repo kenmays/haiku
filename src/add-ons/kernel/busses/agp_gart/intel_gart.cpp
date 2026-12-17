@@ -805,12 +805,12 @@ intel_map(intel_info &info)
 			// Do not silently reinterpret the alias as backing storage on
 			// 830M, 845G, or 855G.
 			if (info.bridge.device_id != 0x2570) {
-				ERROR("i8xx PGTBL_CTL has no backing-table address (bridge 0x%04x)\\n",
+				ERROR("i8xx PGTBL_CTL has no backing-table address (bridge 0x%04x)\n",
 					info.bridge.device_id);
 				return B_BAD_DATA;
 			}
 
-			ERROR("Using legacy i865 GTT address fallback.\\n");
+			ERROR("Using legacy i865 GTT address fallback.\n");
 			info.gtt_physical_base = info.display.u.h0.base_registers[mmioIndex]
 				+ i830_GTT_BASE;
 		}

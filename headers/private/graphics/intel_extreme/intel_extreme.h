@@ -1292,6 +1292,7 @@ struct intel_brightness_legacy {
 // Tiger Lake display-buffer slice power status registers.
 #define INTEL_DBUF_CTL_S1				(0x45008 | REGS_NORTH_SHARED)
 #define INTEL_DBUF_CTL_S2				(0x44fe8 | REGS_NORTH_SHARED)
+#define INTEL_DBUF_CTL2_S1				(0x44ffc | REGS_NORTH_SHARED)
 #define INTEL_DBUF_POWERED_ON			(1UL << 30)
 #define INTEL_DISPLAY_A_CONTROL			(0x0180 | REGS_NORTH_PLANE_CONTROL)
 #define INTEL_DISPLAY_A_BASE			(0x0184 | REGS_NORTH_PLANE_CONTROL)

@@ -15,6 +15,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <OS.h>
+
 #include <new>
 
 
@@ -44,8 +46,20 @@ program_tgl_basic_display_buffers()
 	// Watermark Programming Prior to OS Boot": the basic configuration
 	// supports four pipes, one linear RGB plane per pipe, no cursor, and
 	// disables higher-level watermarks (package power-saving states).
-	if ((read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0)
-		return B_NOT_SUPPORTED;
+	uint32 dbufControl = read32(INTEL_DBUF_CTL_S1);
+	if ((dbufControl & INTEL_DBUF_POWERED_ON) == 0) {
+		// DBUF_CTL has reserved fields that are not MBZ. Preserve them with
+		// read-modify-write and request S1 power before allocating any plane.
+		write32(INTEL_DBUF_CTL_S1, dbufControl | (1UL << 31));
+		read32(INTEL_DBUF_CTL_S1);
+		for (uint32 i = 0; i < 100; i++) {
+			if ((read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) != 0)
+				break;
+			snooze(100);
+		}
+		if ((read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0)
+			return B_NOT_SUPPORTED;
+	}
 
 	const uint32 pipeOffsets[] = {
 		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2,

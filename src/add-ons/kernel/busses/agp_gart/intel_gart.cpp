@@ -1017,11 +1017,17 @@ intel_map(intel_info &info)
 
 	// Do this after decoding BAR2: map_aperture() asks for the aperture size
 	// as zero and the actual BAR size is discovered here.
-	if (info.gtt_entries > SIZE_MAX / B_PAGE_SIZE
-		|| info.aperture_size > info.gtt_entries * B_PAGE_SIZE) {
-		ERROR("GTT capacity does not cover aperture (GTT entries %lu, "
-			"aperture %lu)\n", info.gtt_entries, info.aperture_size);
+	if (info.gtt_entries > ((size_t)-1) / B_PAGE_SIZE)
 		return B_BAD_DATA;
+
+	const size_t gttCapacity = info.gtt_entries * B_PAGE_SIZE;
+	if (info.aperture_size > gttCapacity) {
+		// The physical aperture BAR can describe a larger window than the
+		// configured GGTT. Expose only the address range backed by PTEs so
+		// the allocator cannot hand out virtual offsets with no translation.
+		ERROR("limiting aperture from %lu to GGTT capacity %lu bytes\n",
+			info.aperture_size, gttCapacity);
+		info.aperture_size = gttCapacity;
 	}
 
 	ERROR("detected %ld MB of stolen memory, aperture size %ld MB, "

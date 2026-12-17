@@ -68,6 +68,14 @@ program_tgl_basic_display_buffers()
 	uint32 dbufControl = read32(INTEL_DBUF_CTL_S1);
 	if ((dbufControl & ((1UL << 31) | INTEL_DBUF_POWERED_ON))
 		!= ((1UL << 31) | INTEL_DBUF_POWERED_ON)) {
+		// DBUF_CTL2 service fields must be nonzero before powering S1.
+		// Preserve firmware's service timing; do not invent platform values.
+		uint32 dbufControl2 = read32(INTEL_DBUF_CTL2_S1);
+		if (((dbufControl2 >> 8) & 0x1f) == 0
+			|| ((dbufControl2 >> 4) & 0x0f) == 0
+			|| (dbufControl2 & 0x0f) == 0) {
+			return B_NOT_SUPPORTED;
+		}
 		// DBUF_CTL has reserved fields that are not MBZ. Preserve them with
 		// read-modify-write and request S1 power before allocating any plane.
 		write32(INTEL_DBUF_CTL_S1, dbufControl | (1UL << 31));

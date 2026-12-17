@@ -67,6 +67,15 @@ enable_tgl_power_wells_for_assigned_pipes()
 	if (pipeMask == 0)
 		return B_NOT_SUPPORTED;
 
+	// CDCLK is required by most display-engine functions. This driver
+	// reuses the firmware clock setup; it does not yet implement the complete
+	// GT-mailbox voltage and CDCLK PLL reprogramming sequence.
+	if (!intel_tgl_cdclk_state_is_ready(
+			read32(INTEL_TGL_CDCLK_PLL_ENABLE),
+			read32(INTEL_TGL_CDCLK_CTL))) {
+		return B_NOT_SUPPORTED;
+	}
+
 	// Tiger Lake's power-well dependency chain is PG0 -> PG1 -> PG2
 	// -> PG3 -> PG4 -> PG5. Pipe B requires PG3, Pipe C PG4, and Pipe D
 	// PG5. Do not skip intermediate wells even when their own functions

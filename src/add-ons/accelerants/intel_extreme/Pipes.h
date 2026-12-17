@@ -24,6 +24,7 @@
 
 void program_pipe_color_modes(uint32 colorMode);
 void disable_gen12_cursor();
+status_t enable_tgl_power_wells_for_assigned_pipes();
 status_t program_tgl_basic_display_buffers();
 
 //class FDILink;

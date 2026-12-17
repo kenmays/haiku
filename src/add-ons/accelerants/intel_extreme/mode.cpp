@@ -550,34 +550,54 @@ intel_set_display_mode(display_mode* mode)
 		}
 	}
 
-	// TODO: This may not be neccesary (see DPMS OFF at top)
-	set_display_power_mode(sharedInfo.dpms_mode);
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_TGL)) {
+		// Program the complete double-buffered plane state while the planes
+		// are still blanked. DPMS-on below enables the planes and arms the
+		// update by writing PLANE_SURF last.
+		sharedInfo.current_mode = target;
+		sharedInfo.bytes_per_row = bytesPerRow;
+		sharedInfo.bits_per_pixel = bitsPerPixel;
 
-	// Changing bytes per row seems to be ignored if the plane/pipe is turned
-	// off. Program every active pipe; all active pipes currently share the
-	// same framebuffer and pitch.
-	if (sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)) {
 		const uint32 planeOffsets[] = {0, INTEL_PLANE_OFFSET,
 			INTEL_PLANE_OFFSET * 2, INTEL_PLANE_OFFSET * 3};
-		uint32 pipeCount = sharedInfo.device_type.Generation() >= 12
-			? 4 : 3;
-		for (uint32 i = 0; i < pipeCount && i < gInfo->pipe_count; i++) {
+		for (uint32 i = 0; i < 4 && i < gInfo->pipe_count; i++) {
 			if (gInfo->pipes[i] != NULL && gInfo->pipes[i]->IsEnabled()) {
 				write32(INTEL_DISPLAY_A_BYTES_PER_ROW + planeOffsets[i],
 					bytesPerRow >> 6);
 			}
 		}
+
+		set_display_power_mode(sharedInfo.dpms_mode);
 	} else {
-		write32(INTEL_DISPLAY_A_BYTES_PER_ROW, bytesPerRow);
-		write32(INTEL_DISPLAY_B_BYTES_PER_ROW, bytesPerRow);
+		// TODO: This may not be neccesary (see DPMS OFF at top)
+		set_display_power_mode(sharedInfo.dpms_mode);
+
+		// Changing bytes per row seems to be ignored if the plane/pipe is
+		// turned off. Program every active pipe; all active pipes currently
+		// share the same framebuffer and pitch.
+		if (sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)) {
+			const uint32 planeOffsets[] = {0, INTEL_PLANE_OFFSET,
+				INTEL_PLANE_OFFSET * 2, INTEL_PLANE_OFFSET * 3};
+			uint32 pipeCount = sharedInfo.device_type.Generation() >= 12
+				? 4 : 3;
+			for (uint32 i = 0; i < pipeCount && i < gInfo->pipe_count; i++) {
+				if (gInfo->pipes[i] != NULL && gInfo->pipes[i]->IsEnabled()) {
+					write32(INTEL_DISPLAY_A_BYTES_PER_ROW + planeOffsets[i],
+						bytesPerRow >> 6);
+				}
+			}
+		} else {
+			write32(INTEL_DISPLAY_A_BYTES_PER_ROW, bytesPerRow);
+			write32(INTEL_DISPLAY_B_BYTES_PER_ROW, bytesPerRow);
+		}
+
+		// update shared info
+		sharedInfo.current_mode = target;
+		sharedInfo.bytes_per_row = bytesPerRow;
+		sharedInfo.bits_per_pixel = bitsPerPixel;
+
+		set_frame_buffer_base();
 	}
-
-	// update shared info
-	sharedInfo.current_mode = target;
-	sharedInfo.bytes_per_row = bytesPerRow;
-	sharedInfo.bits_per_pixel = bitsPerPixel;
-
-	set_frame_buffer_base();
 		// triggers writing back double-buffered registers
 		// which is INTEL_DISPLAY_X_BYTES_PER_ROW only apparantly
 

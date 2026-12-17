@@ -65,6 +65,21 @@ main()
 		formatMask, format32, base, 2048, offset, size, 0, 4,
 		4096, 128 * 1024, (uint64)128 * 1024 * 1080, 128 * 1024));
 
+	// Plane position is independent of the source-surface offset. The CPU
+	// path only accepts the full-screen origin configured by this driver.
+	plane.surface = base;
+	plane.position = 1;
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, 2048, offset, size, 0, 4,
+		4096, 128 * 1024, (uint64)128 * 1024 * 1080, 128 * 1024));
+
+	// A source offset that escapes the allocated linear surface is rejected.
+	plane.position = 0;
+	plane.offset = (1080u << 16);
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, 2048, plane.offset, size, 0, 4,
+		4096, 128 * 1024, (uint64)128 * 1024 * 1080, 128 * 1024));
+
 	printf("Gen12+ scanout validation tests passed\n");
 	return 0;
 }

@@ -34,7 +34,7 @@ main()
 	CHECK(!intel_tgl_cdclk_state_is_ready(cdclkPll, 343));
 	CHECK(!intel_tgl_cdclk_state_is_ready(cdclkPll, 344 | (2u << 22)));
 
-	// Tiger Lake PRM Vol. 12 CDCLK PLL ratio/divider table.
+	// Tiger Lake PRM Vol. 12 display voltage level thresholds.\n\tCHECK(intel_tgl_cdclk_voltage_level(307200, 594000) == 0);\n\tCHECK(intel_tgl_cdclk_voltage_level(312000, 594000) == 0);\n\tCHECK(intel_tgl_cdclk_voltage_level(312500, 594000) == 1);\n\tCHECK(intel_tgl_cdclk_voltage_level(326400, 594000) == 1);\n\tCHECK(intel_tgl_cdclk_voltage_level(326500, 594000) == 3);\n\tCHECK(intel_tgl_cdclk_voltage_level(556800, 594001) == 2);\n\tCHECK(intel_tgl_cdclk_voltage_level(556801, 594001) == 3);\n\tCHECK(intel_tgl_cdclk_voltage_level(307200, 594001) == 2);\n\tCHECK(intel_tgl_cdclk_voltage_level(648000, 594000) == 3);\n\n\t// Tiger Lake PRM Vol. 12 CDCLK PLL ratio/divider table.
 	const uint32 pllEnabled = (1u << 31) | (1u << 30);
 	const uint32 ref24 = 0u << 29;
 	const uint32 ref19_2 = 1u << 29;

@@ -32,6 +32,7 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 		|| surfaceAlignment < 4096
 		|| (surfaceAlignment & (surfaceAlignment - 1)) != 0
 		|| maximumStrideBytes < 64
+		|| plane.stride > 0x7ff
 		|| pitch == 0 || surfaceSize == 0)
 		return false;
 

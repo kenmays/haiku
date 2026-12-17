@@ -727,8 +727,12 @@ Pipe::Enable(bool enable)
 		wait_for_vblank();
 		uint32 planeControl = read32(planeReg) | DISPLAY_CONTROL_ENABLED;
 		planeControl &= ~DISPLAY_CONTROL_TILE_MODE_MASK;
-		if (gInfo->shared_info->device_type.Generation() >= 12)
+		if (gInfo->shared_info->device_type.Generation() >= 12) {
 			planeControl &= ~3u; // PLANE_CTL rotation: unrotated linear scanout.
+			// The CPU path does not program CCS or media tile-status
+			// surfaces, so both display decompression modes must be off.
+			planeControl &= ~((1UL << 15) | (1UL << 4));
+		}
 		write32(planeReg, planeControl);
 
 		//Enable default display main watermarks

@@ -385,7 +385,7 @@ determine_gtt_stolen(intel_info &info, size_t gttSize, size_t &stolenSize)
 			case VLV_GMS_480MB: memorySize = 480 << 20; break;
 			case VLV_GMS_512MB: memorySize = 512 << 20; break;
 			default:
-				ERROR("unsupported ValleyView GMS encoding 0x%02x\\n",
+				ERROR("unsupported ValleyView GMS encoding 0x%02x\n",
 					memoryConfig & VLV_GMS_MASK);
 				return B_NOT_SUPPORTED;
 		}
@@ -682,7 +682,7 @@ determine_gtt_size(intel_info &info)
 				gttSize = 2 << 20;
 				break;
 			default:
-				ERROR("unsupported ValleyView GGMS encoding 0x%04x\\n",
+				ERROR("unsupported ValleyView GGMS encoding 0x%04x\n",
 					memoryConfig & VLV_GGMS_MASK);
 				return 0;
 		}
@@ -904,7 +904,7 @@ intel_map(intel_info &info)
 		if (dataStolenBase == 0 || gttStolenBase == 0
 			|| (uint64)gttStolenBase + gttSize != dataStolenBase) {
 			ERROR("invalid ValleyView stolen-memory layout: BDSM 0x%08"
-				B_PRIx32 ", BGSM 0x%08" B_PRIx32 ", GGMS %lu\\n",
+				B_PRIx32 ", BGSM 0x%08" B_PRIx32 ", GGMS %lu\n",
 				dataStolenBase, gttStolenBase, gttSize);
 			return B_BAD_DATA;
 		}
@@ -912,7 +912,7 @@ intel_map(intel_info &info)
 
 	if (info.type->InGroup(INTEL_GROUP_VLV)
 		&& (barSize < (2UL << 20) + gttSize)) {
-		ERROR("ValleyView GTT alias exceeds GTTMMADR BAR (BAR %llu, GTT %lu)\\n",
+		ERROR("ValleyView GTT alias exceeds GTTMMADR BAR (BAR %llu, GTT %lu)\n",
 			(unsigned long long)barSize, gttSize);
 		return B_BAD_DATA;
 	}

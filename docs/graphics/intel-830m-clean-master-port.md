@@ -582,10 +582,26 @@ The common mode builder now expands the following CTA-861 progressive VIC timing
 
 This is a deliberately limited first VIC table, not full CTA coverage. Interlaced VICs, VICs outside this subset, fractional-rate variants, YCbCr/deep-colour link bandwidth, HDMI VSDB VICs, and DisplayID timings remain unsupported by this enumeration path. Do not interpret the presence of a VIC in EDID as proof that every Gen2–Gen6 output can transmit it.
 
+### Legacy pipe timing validation
+
+The Gen2–Gen6 mode-list path now applies a non-destructive timing-format filter
+before advertising modes. It rejects zero or out-of-range active dimensions,
+totals beyond the legacy 13-bit timing encoding, invalid sync ordering, and
+pixel clocks outside the initialized global PLL frequency range. The Gen3
+VBT-only LVDS fallback additionally retains its panel-native resolution cap.
+
+This filter is intentionally limited to what the shared legacy pipe timing
+register format and initialized PLL range can establish. It does not claim
+that a mode fits a CRT DAC, SDVO/DVI or HDMI transmitter, LVDS link, DP sink,
+or Gen5/6 FDI path. It also does not run the PLL search as a universal mode
+predicate: LVDS PLL selection depends on single/dual-link state, and the
+current PLL helper reads hardware state for that decision. Connector-specific
+bandwidth and PLL selection remain separate work.
+
 ### Remaining resolution work
 
 - DisplayID extensions are currently only identified and summarized; DisplayID detailed timing blocks are not decoded into mode entries.
-- The shared display-mode sanitizer still contains a TODO for EDID and pixel-clock validation. Per-port limits must be enforced against the selected connector, not a single global maximum.
+- The shared display-mode sanitizer is still not a substitute for connector-specific validation. The new legacy timing filter checks register-format bounds and the global PLL frequency range only; per-port limits must be enforced against the selected connector, not a single global maximum.
 - Mode enumeration now prefers EDID from a port reporting `IsConnected()`, then falls back to any readable port for platforms with unreliable connection detection. It still creates one global mode list from one selected EDID and passes no per-mode output filter to `create_display_modes()`. Consequently it does not yet prove that every advertised mode is valid for the active port, pipe, PLL, or link. A connector-aware mode-list design remains required.
 
 - The common CTA VIC table is currently limited to progressive VIC 1–4, 16–19, and 31–34. The EDID parser retains more SVD values than this table expands; unknown VICs are intentionally not guessed or synthesized.

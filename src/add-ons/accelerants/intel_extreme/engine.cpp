@@ -424,6 +424,9 @@ static bool
 ivybridge_scanout_is_linear(const intel_shared_info& info,
 	uint32 bytesPerPixel)
 {
+	if (bytesPerPixel == 0)
+		return false;
+
 	const uint32 planeOffsets[] = {0, INTEL_DISPLAY_OFFSET};
 	bool foundActivePlane = false;
 	uint64 surfaceSize = (uint64)info.bytes_per_row

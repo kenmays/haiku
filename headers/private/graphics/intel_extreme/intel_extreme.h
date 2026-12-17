@@ -60,12 +60,14 @@
 #define INTEL_GROUP_CNL		(INTEL_FAMILY_LAKE | 0x0500)  // CannonLake (Gen10)
 #define INTEL_GROUP_ICL		(INTEL_FAMILY_LAKE | 0x0600)  // IceLake (Gen11)
 // models
-// The low nibble normally carries mobile/server flags. i830 has a
-// separate display-pipe quirk from 845G, so preserve its identity while
-// retaining INTEL_GROUP_83x for family-wide checks.
-#define INTEL_MODEL_I830	(INTEL_GROUP_83x | 0x0001)
 #define INTEL_TYPE_SERVER	0x0004
 #define INTEL_TYPE_MOBILE	0x0008
+
+// Preserve platform identity in the low type nibble while retaining the
+// group bits for generation-wide checks. i830/855GM are mobile; 845G/865G
+// are desktop platforms with different display-pipe counts.
+#define INTEL_MODEL_I830	(INTEL_GROUP_83x | INTEL_TYPE_MOBILE)
+#define INTEL_MODEL_I855GM	(INTEL_GROUP_85x | INTEL_TYPE_MOBILE)
 #define INTEL_MODEL_915		(INTEL_GROUP_91x)
 #define INTEL_MODEL_915M	(INTEL_GROUP_91x | INTEL_TYPE_MOBILE)
 #define INTEL_MODEL_945		(INTEL_GROUP_94x)

@@ -517,7 +517,7 @@ compute_vlv_pll_divisors(uint32 targetClock, pll_divisors* divisors)
 					const uint32 delta = dot > targetClock
 						? dot - targetClock : targetClock - dot;
 					uint32 errorPpm = (uint32)(((uint64)delta
-						* 1000000 + targetClock / 2) / targetClock);
+						* 1000000) / targetClock);
 
 					// i915 prefers a larger P when the error is already
 					// below 100 ppm, and pins that preference for later

@@ -710,7 +710,12 @@ Pipe::Enable(bool enable)
 		wait_for_vblank();
 		//Sandy+: when link training is to be done re-enable this line but otherwise don't touch!
 		//GMA(Q45): must disable PIPE or DPLL programming fails.
-		if (gInfo->shared_info->device_type.Generation() <= 5) {
+		// i915 keeps both i830 pipes enabled: disabling the pipe/PLL
+		// is not a normal DPMS or port-assignment operation on this
+		// platform. 845G shares the 83x family but does not have this
+		// i830-specific restriction.
+		if (gInfo->shared_info->device_type.Generation() <= 5
+			&& !gInfo->shared_info->device_type.IsModel(INTEL_MODEL_I830)) {
 			write32(pipeReg, read32(pipeReg) & ~INTEL_PIPE_ENABLED);
 		}
 	}

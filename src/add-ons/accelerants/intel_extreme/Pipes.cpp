@@ -47,7 +47,8 @@ program_tgl_basic_display_buffers()
 	// supports four pipes, one linear RGB plane per pipe, no cursor, and
 	// disables higher-level watermarks (package power-saving states).
 	uint32 dbufControl = read32(INTEL_DBUF_CTL_S1);
-	if ((dbufControl & INTEL_DBUF_POWERED_ON) == 0) {
+	if ((dbufControl & ((1UL << 31) | INTEL_DBUF_POWERED_ON))
+		!= ((1UL << 31) | INTEL_DBUF_POWERED_ON)) {
 		// DBUF_CTL has reserved fields that are not MBZ. Preserve them with
 		// read-modify-write and request S1 power before allocating any plane.
 		write32(INTEL_DBUF_CTL_S1, dbufControl | (1UL << 31));

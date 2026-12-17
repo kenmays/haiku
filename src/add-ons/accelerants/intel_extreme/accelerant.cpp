@@ -104,22 +104,28 @@ init_common(int device, bool isClone)
 	data.magic = INTEL_PRIVATE_DATA_MAGIC;
 
 	if (ioctl(device, INTEL_GET_PRIVATE_DATA, &data,
-			sizeof(intel_get_private_data)) != 0)
+			sizeof(intel_get_private_data)) != 0) {
+		gInfo = NULL;
 		return B_ERROR;
+	}
 
 	AreaDeleter sharedDeleter(clone_area("intel extreme shared info",
 		(void**)&gInfo->shared_info, B_ANY_ADDRESS, B_READ_AREA | B_WRITE_AREA,
 		data.shared_info_area));
 	status_t status = gInfo->shared_info_area = sharedDeleter.Get();
-	if (status < B_OK)
+	if (status < B_OK) {
+		gInfo = NULL;
 		return status;
+	}
 
 	AreaDeleter regsDeleter(clone_area("intel extreme regs",
 		(void**)&gInfo->registers, B_ANY_ADDRESS, B_READ_AREA | B_WRITE_AREA,
 		gInfo->shared_info->registers_area));
 	status = gInfo->regs_area = regsDeleter.Get();
-	if (status < B_OK)
+	if (status < B_OK) {
+		gInfo = NULL;
 		return status;
+	}
 
 	infoDeleter.Detach();
 	sharedDeleter.Detach();
@@ -200,6 +206,7 @@ uninit_common(void)
 		close(gInfo->device);
 
 	free(gInfo);
+	gInfo = NULL;
 }
 
 
@@ -554,8 +561,22 @@ intel_init_accelerant(int device)
 
 	intel_shared_info &info = *gInfo->shared_info;
 
-	init_lock(&info.accelerant_lock, "intel extreme accelerant");
-	init_lock(&info.engine_lock, "intel extreme engine");
+	status = init_lock(&info.accelerant_lock, "intel extreme accelerant");
+	if (status != B_OK) {
+		ERROR("%s: failed to initialize accelerant lock (%" B_PRId32 ")\\n",
+			__func__, status);
+		uninit_common();
+		return status;
+	}
+
+	status = init_lock(&info.engine_lock, "intel extreme engine");
+	if (status != B_OK) {
+		ERROR("%s: failed to initialize engine lock (%" B_PRId32 ")\\n",
+			__func__, status);
+		uninit_lock(&info.accelerant_lock);
+		uninit_common();
+		return status;
+	}
 
 	setup_ring_buffer(info.primary_ring_buffer, "intel primary ring buffer");
 

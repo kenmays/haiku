@@ -473,6 +473,26 @@ intel_set_display_mode(display_mode* mode)
 			return pipeOverlayStatus;
 	}
 
+	// Validate every connected output before cursor retirement, framebuffer
+	// replacement, DPMS changes, or any port/pipe programming. The validator
+	// consults only capability data already cached by connection detection.
+	uint32 validatedPortCount = 0;
+	for (uint32 i = 0; i < gInfo->port_count; i++) {
+		Port* port = gInfo->ports[i];
+		if (port == NULL || !port->IsConnected())
+			continue;
+
+		status_t validationStatus = port->ValidateDisplayMode(target);
+		if (validationStatus != B_OK) {
+			ERROR("%s: Port %s rejected mode during preflight (%" B_PRId32 ")\\n",
+				__func__, port->PortName(), validationStatus);
+			return validationStatus;
+		}
+		validatedPortCount++;
+	}
+	if (validatedPortCount == 0)
+		return B_NO_INIT;
+
 	// Retire the Haswell cursor and sprite before DPMS or framebuffer
 	// changes. Both surfaces are retained if a vblank latch cannot be
 	// confirmed, so the display engine never scans freed storage.

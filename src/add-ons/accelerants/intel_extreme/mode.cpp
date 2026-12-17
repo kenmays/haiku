@@ -532,11 +532,8 @@ intel_set_display_mode(display_mode* mode)
 	set_display_power_mode(sharedInfo.dpms_mode);
 
 	// Changing bytes per row seems to be ignored if the plane/pipe is turned
-	// off
-
-	// Always set both pipes, just in case
-	// TODO rework this when we get multiple head support with different
-	// resolutions
+	// off. Program every active pipe; all active pipes currently share the
+	// same framebuffer and pitch.
 	if (sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)) {
 		const uint32 planeOffsets[] = {0, INTEL_PLANE_OFFSET,
 			INTEL_PLANE_OFFSET * 2, INTEL_PLANE_OFFSET * 3};

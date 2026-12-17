@@ -493,7 +493,7 @@ gen8plus_scanout_is_linear(const intel_shared_info& info,
 	}
 
 	const bool isGen8 = generation == 8;
-	const uint32 strideUnit = isGen8 ? 1 : 64;
+	const uint32 strideUnit = 64;
 	if (info.bytes_per_row == 0 || info.bytes_per_row % strideUnit != 0)
 		return false;
 

@@ -473,11 +473,14 @@ compute_vlv_pll_divisors(uint32 targetClock, pll_divisors* divisors)
 
 	memset(divisors, 0, sizeof(*divisors));
 
+	// Values and search ordering follow i915's vlv_find_best_dpll().
+	// Clock units are kHz; M2 is an integer divider on ValleyView.
 	const uint32 referenceClock = 100000;
 	const uint32 minDotClock = 25000;
 	const uint32 maxDotClock = 270000;
 	const uint32 minVCO = 4000000;
 	const uint32 maxVCO = 6000000;
+	const uint32 maxN = min_c(7, referenceClock / 19200);
 
 	if (targetClock < minDotClock || targetClock > maxDotClock)
 		return B_BAD_VALUE;
@@ -487,19 +490,14 @@ compute_vlv_pll_divisors(uint32 targetClock, pll_divisors* divisors)
 	uint32 bestErrorPpm = 1000000;
 	bool found = false;
 
-	// Linux i915 limits the reference update rate to at least 19.2 MHz.
-	const uint32 maxN = referenceClock / 19200;
-	for (uint32 n = 1; n <= maxN && n <= 7; n++) {
+	// Prefer smaller N, then larger P1/P2, and finally larger M1.
+	for (uint32 n = 1; n <= maxN; n++) {
 		for (int32 p1 = 3; p1 >= 2; p1--) {
 			for (int32 p2 = 20; p2 >= 2;
 					p2 -= p2 > 10 ? 2 : 1) {
 				const uint32 p = p1 * p2 * 5;
 				for (uint32 m1 = 2; m1 <= 3; m1++) {
-					// Round M2 to the nearest integer, matching
-					// DIV_ROUND_CLOSEST(target * P * N,
-					// reference_clock * M1) in i915.
-					const uint64 numerator = (uint64)targetClock
-						* p * n;
+					const uint64 numerator = (uint64)targetClock * p * n;
 					const uint32 denominator = referenceClock * m1;
 					const uint32 m2 = (uint32)((numerator
 						+ denominator / 2) / denominator);
@@ -512,20 +510,22 @@ compute_vlv_pll_divisors(uint32 targetClock, pll_divisors* divisors)
 						continue;
 
 					const uint32 dot = (vco + p / 2) / p;
+					if (dot < minDotClock || dot > maxDotClock)
+						continue;
+
 					const uint32 delta = dot > targetClock
 						? dot - targetClock : targetClock - dot;
-					const uint32 errorPpm = (uint32)(((uint64)delta
+					uint32 errorPpm = (uint32)(((uint64)delta
 						* 1000000 + targetClock / 2) / targetClock);
 
-					// i915 prefers a larger post-divider when the
-					// candidate is within 100 ppm. Otherwise require
-					// a meaningful (>10 ppm) improvement.
-					if (found && errorPpm >= 100
-						&& errorPpm + 10 >= bestErrorPpm)
+					// i915 prefers a larger P when the error is already
+					// below 100 ppm, and pins that preference for later
+					// candidates by setting the remembered error to zero.
+					if (errorPpm < 100 && p > best.p) {
+						errorPpm = 0;
+					} else if (errorPpm + 10 >= bestErrorPpm) {
 						continue;
-					if (found && errorPpm < 100 && p <= best.p
-						&& errorPpm + 10 >= bestErrorPpm)
-						continue;
+					}
 
 					best.p = p;
 					best.p1 = p1;
@@ -534,11 +534,7 @@ compute_vlv_pll_divisors(uint32 targetClock, pll_divisors* divisors)
 					best.m = m;
 					best.m1 = m1;
 					best.m2 = m2;
-					// Match i915's preference: once a sub-100 ppm
-					// candidate with a larger P is selected, treat its
-					// error as zero for subsequent tie-breaking.
-					bestErrorPpm = found && errorPpm < 100
-						&& p > best.p ? 0 : errorPpm;
+					bestErrorPpm = errorPpm;
 					found = true;
 				}
 			}
@@ -551,7 +547,6 @@ compute_vlv_pll_divisors(uint32 targetClock, pll_divisors* divisors)
 	*divisors = best;
 	return B_OK;
 }
-
 
 status_t
 compute_pll_divisors(display_timing* current, pll_divisors* divisors, bool isLVDS)

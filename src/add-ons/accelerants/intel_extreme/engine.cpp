@@ -304,7 +304,7 @@ intel_acquire_engine(uint32 capabilities, uint32 maxWait, sync_token* syncToken,
 	// Engine hooks can be queried during accelerant startup and teardown.
 	// Do not dereference shared state until initialization has published it.
 	if (gInfo == NULL || gInfo->shared_info == NULL)
-		return B_NOT_INITIALIZED;
+		return B_ERROR;
 
 	if (syncToken != NULL) {
 		status_t status = intel_sync_to_token(syncToken);

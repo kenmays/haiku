@@ -456,6 +456,20 @@ Pipe::ConfigureClocks(const pll_divisors& divisors, uint32 pixelClock,
 		pllMD = INTEL_DISPLAY_B_PLL_MD;
 	}
 
+	const bool isI830 = gInfo->shared_info->device_type.IsModel(
+		INTEL_MODEL_I830);
+	if (isI830) {
+		// Almador erratum: DVO mux pins require the 2X clock bit in
+		// both DPLL control registers, not just the PLL for this pipe.
+		// Preserve the other PLL's divisor/VCO state; its complete idle
+		// initialization is handled separately.
+		addr_t otherPLLControl = fPipeIndex == INTEL_PIPE_A
+			? INTEL_DISPLAY_B_PLL : INTEL_DISPLAY_A_PLL;
+		write32(otherPLLControl, read32(otherPLLControl)
+			| DISPLAY_PLL_2X_CLOCK);
+		read32(otherPLLControl);
+	}
+
 	// Disable DPLL first
 	write32(pllControl, read32(pllControl) & ~DISPLAY_PLL_ENABLED);
 	spin(150);
@@ -538,19 +552,43 @@ Pipe::ConfigureClocks(const pll_divisors& divisors, uint32 pixelClock,
 			pll |= DISPLAY_PLL_POST1_DIVIDE_2;
 	}
 
-	// Configure PLL while -keeping- it disabled
-	//note: on older chipsets DISPLAY_PLL_NO_VGA_CONTROL probably enables the PLL and locks regs;
-	//      on newer chipsets DISPLAY_PLL_ENABLED does this.
-	write32(pllControl, pll & ~DISPLAY_PLL_ENABLED & ~DISPLAY_PLL_NO_VGA_CONTROL);
-	read32(pllControl);
-	spin(150);
+	if (isI830) {
+		// i830 requires the VGA-mode transition before changing the
+		// P1/P2 divisors. The second write enables the programmed VCO;
+		// repeat it with posting reads while the PLL stabilizes, as in
+		// i915's i9xx_enable_pll() sequence.
+		write32(pllControl, 0);
+		read32(pllControl);
 
-	// enable pre-configured PLL (locks PLL settings directly blocking changes in this write even)
-	write32(pllControl, pll);
-	read32(pllControl);
+		write32(pllControl, pll);
+		read32(pllControl);
+		spin(150);
 
-	// Allow the PLL to warm up.
-	spin(150);
+		write32(pllControl, pll);
+		read32(pllControl);
+		spin(150);
+
+		for (uint32 i = 0; i < 3; i++) {
+			write32(pllControl, pll);
+			read32(pllControl);
+			spin(150);
+		}
+	} else {
+		// Configure PLL while -keeping- it disabled
+		// note: on older chipsets DISPLAY_PLL_NO_VGA_CONTROL probably
+		// enables the PLL and locks regs; newer chips use ENABLED.
+		write32(pllControl, pll & ~DISPLAY_PLL_ENABLED
+			& ~DISPLAY_PLL_NO_VGA_CONTROL);
+		read32(pllControl);
+		spin(150);
+
+		// Enable pre-configured PLL.
+		write32(pllControl, pll);
+		read32(pllControl);
+
+		// Allow the PLL to warm up.
+		spin(150);
+	}
 
 	if (gInfo->shared_info->device_type.Generation() >= 6) {
 		// SandyBridge has 3 transcoders, but only 2 PLLs. So there is a new

@@ -71,6 +71,18 @@ main()
 		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
 		(uint64)pitch * 1080, pitch));
 
+	planes[0].offset = offset;
+	planes[0].size++;
+	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
+		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
+		(uint64)pitch * 1080, pitch));
+	planes[0].size = size;
+	planes[0].position = 1;
+	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
+		formatMask, format32, surface, pitch / 64, offset, size, 0, 4,
+		(uint64)pitch * 1080, pitch));
+	planes[0].position = 0;
+
 	// Every active primary plane must use the same validated surface.
 	planes[0].offset = offset;
 	planes[1].control = enabled | format32;

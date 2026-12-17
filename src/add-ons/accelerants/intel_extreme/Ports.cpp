@@ -46,6 +46,7 @@
 static status_t
 configure_fdi_link(Pipe* pipe, const display_timing& timing)
 {
+	display_timing linkTiming = timing;
 	FDILink* link = pipe->FDI();
 	if (link == NULL)
 		return B_OK;
@@ -53,16 +54,16 @@ configure_fdi_link(Pipe* pipe, const display_timing& timing)
 	uint32 lanes = 0;
 	uint32 linkBandwidth = 0;
 	uint32 bitsPerPixel = 0;
-	status_t status = link->PreTrain((display_timing*)&timing, &linkBandwidth,
+	status_t status = link->PreTrain(&linkTiming, &linkBandwidth,
 		&lanes, &bitsPerPixel);
 	if (status != B_OK)
 		return status;
 
-	status = pipe->SetFDILink(timing, linkBandwidth, lanes, bitsPerPixel);
+	status = pipe->SetFDILink(linkTiming, linkBandwidth, lanes, bitsPerPixel);
 	if (status != B_OK)
 		return status;
 
-	return link->Train((display_timing*)&timing, lanes);
+	return link->Train(&linkTiming, lanes);
 }
 
 
@@ -1165,6 +1166,9 @@ status_t
 AnalogPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 {
 	CALLED();
+	if (target == NULL)
+		return B_BAD_VALUE;
+
 	TRACE("%s: %s %dx%d\n", __func__, PortName(), target->timing.h_display,
 		target->timing.v_display);
 
@@ -1623,6 +1627,9 @@ status_t
 DigitalPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 {
 	CALLED();
+	if (target == NULL)
+		return B_BAD_VALUE;
+
 	TRACE("%s: %s %dx%d\n", __func__, PortName(), target->timing.h_display,
 		target->timing.v_display);
 

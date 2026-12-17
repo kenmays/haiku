@@ -621,7 +621,9 @@ void
 intel_screen_to_screen_blit(engine_token* token, blit_params* params,
 	uint32 count)
 {
-	if (params == NULL || count == 0)
+	// Drawing hooks may only use the framebuffer while holding our engine
+	// token. Reject stale, foreign, or null tokens before touching scanout.
+	if (token != &sEngineToken || params == NULL || count == 0)
 		return;
 
 	for (uint32 i = 0; i < count; i++)
@@ -633,7 +635,7 @@ void
 intel_fill_rectangle(engine_token* token, uint32 color,
 	fill_rect_params* params, uint32 count)
 {
-	if (params == NULL || count == 0)
+	if (token != &sEngineToken || params == NULL || count == 0)
 		return;
 
 	for (uint32 i = 0; i < count; i++)
@@ -645,7 +647,7 @@ void
 intel_invert_rectangle(engine_token* token, fill_rect_params* params,
 	uint32 count)
 {
-	if (params == NULL || count == 0)
+	if (token != &sEngineToken || params == NULL || count == 0)
 		return;
 
 	for (uint32 i = 0; i < count; i++)
@@ -657,6 +659,9 @@ void
 intel_fill_span(engine_token* token, uint32 color, uint16* _params,
 	uint32 count)
 {
+	if (token != &sEngineToken)
+		return;
+
 	struct span_params {
 		uint16	top;
 		uint16	left;

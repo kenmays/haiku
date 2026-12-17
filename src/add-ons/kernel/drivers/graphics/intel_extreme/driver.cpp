@@ -298,6 +298,15 @@ get_next_intel_extreme(int32* _cookie, pci_info &info, uint32 &type)
 		for (uint32 i = 0; i < sizeof(kSupportedDevices)
 				/ sizeof(kSupportedDevices[0]); i++) {
 			if (info.device_id == kSupportedDevices[i].device_id) {
+				// Linux matches Ivy Bridge 0x016a only for the Quanta
+				// subsystem 152d:8990. Do not turn the catalogue's flat
+				// device-ID entry into a generic hardware enablement.
+				if (info.device_id == 0x016a
+					&& (info.u.h0.subsystem_vendor_id != 0x152d
+						|| info.u.h0.subsystem_id != 0x8990)) {
+					continue;
+				}
+
 				type = i;
 				*_cookie = index + 1;
 				ERROR("%s: Intel gfx deviceID: 0x%04x\n", __func__, info.device_id);

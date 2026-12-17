@@ -31,6 +31,7 @@ sem_id intel_accelerant_retrace_semaphore(void);
 // modes & constraints
 uint32 intel_accelerant_mode_count(void);
 status_t intel_get_mode_list(display_mode* dm);
+status_t wait_for_pipe_vblank(pipe_index pipe);
 status_t intel_propose_display_mode(display_mode* target,
 	const display_mode* low, const display_mode* high);
 status_t intel_get_preferred_mode(display_mode* preferredMode);

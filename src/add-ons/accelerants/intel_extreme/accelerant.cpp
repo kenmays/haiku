@@ -147,6 +147,12 @@ init_common(int device, bool isClone)
 
 	// Allocate all of our pipes
 	int pipeCnt = 2;
+	// i845G/i865G expose only pipe A. i830M and 855GM expose A+B.
+	// The low type nibble distinguishes the mobile platforms while
+	// InGroup() continues to match the common 8xx family.
+	if (gInfo->shared_info->device_type.Generation() == 2
+		&& !gInfo->shared_info->device_type.IsMobile())
+		pipeCnt = 1;
 	if (gInfo->shared_info->device_type.Generation() >= 12)
 		pipeCnt = 4;
 	else if (gInfo->shared_info->device_type.Generation() >= 7)

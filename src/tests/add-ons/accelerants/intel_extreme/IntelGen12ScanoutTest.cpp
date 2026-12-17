@@ -52,13 +52,19 @@ main()
 	// Display version 13 has a distinct larger stride allowance. The caller
 	// must pass the display-version-specific limit; it is not inferred from
 	// the GPU generation.
+	// The stride register is only 11 bits wide. Alder Lake's 128 KiB
+	// documented maximum is therefore bounded by the largest encodable
+	// value (2047 cache lines), not a 2048-line value.
 	plane.stride = 2048;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, 2048, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)128 * 1024 * 1080, 128 * 1024));
-	CHECK(intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
-		formatMask, format32, base, 2048, offset, size, 0, 4,
 		4096, 128 * 1024, (uint64)128 * 1024 * 1080, 128 * 1024));
+	plane.stride = 2047;
+	const uint32 alderLakePitch = 2047 * 64;
+	CHECK(intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, 2047, offset, size, 0, 4,
+		4096, 128 * 1024, (uint64)alderLakePitch * 1080,
+		alderLakePitch));
 
 	plane.surface = base + 4096;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,

@@ -854,3 +854,26 @@ and DDI ports use different link/PLL paths and are not covered by these two
 overrides. Connector-specific bandwidth preflight and authoritative per-SKU
 limits remain outstanding. No build, unit test, emulator, or physical hardware
 test has been performed.
+
+## LVDS and legacy DisplayPort mode preflight (2026-12-16)
+
+- LVDS preflight now mirrors the hardware timing choice made by
+  `LVDSPort::SetDisplayMode()`: Gen3–Gen6 systems with VBT data validate the
+  VBT native panel timing for scaled modes, and the requested timing for a
+  native-resolution mode. It checks timing geometry, cached monitor ranges,
+  and the LVDS PLL calculation before framebuffer replacement or modeset
+  programming. Invalid or incomplete VBT panel timing is rejected.
+- Legacy DisplayPort preflight now checks the mode's payload against the
+  source link configuration already programmed by firmware. The Gen4 path
+  uses its existing fixed four-lane, 2.70-Gbit/s, 24-bpp configuration. The
+  Gen6/Gen7 path reads the active source lane count, link-rate selection for
+  eDP, and programmed color depth, then applies the same 8b/10b payload
+  calculation and 5% reserve used by the modeset path.
+- These validators are side-effect-free: they do not issue AUX/DDC traffic or
+  alter registers. DP sink DPCD capabilities are still checked later during
+  link setup, so an AUX failure or an insufficient sink capability can still
+  fail after the generic preflight. Dynamic DP link training/rate negotiation
+  remains unimplemented. DDI (Gen8+) has a separate validation path and is
+  not covered by this legacy DP validator.
+- No build, unit test, emulator, or physical-hardware test has been run for
+  these changes.

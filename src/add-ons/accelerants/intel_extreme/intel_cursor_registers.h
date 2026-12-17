@@ -18,6 +18,7 @@ enum intel_cursor_layout {
 	INTEL_CURSOR_LAYOUT_I845_865,
 	INTEL_CURSOR_LAYOUT_I9XX,
 	INTEL_CURSOR_LAYOUT_G4X,
+	INTEL_CURSOR_LAYOUT_VLV,
 	INTEL_CURSOR_LAYOUT_IVB,
 	INTEL_CURSOR_LAYOUT_CHV,
 	INTEL_CURSOR_LAYOUT_TGL
@@ -73,6 +74,19 @@ intel_cursor_register_set_for_layout(enum intel_cursor_layout layout,
 			else
 				return false;
 			hasLiveSurface = layout == INTEL_CURSOR_LAYOUT_G4X;
+			break;
+
+		case INTEL_CURSOR_LAYOUT_VLV:
+			// ValleyView's cursor registers are in the display MMIO block,
+			// but unlike Ivy Bridge the B cursor is at 0x700c0 (not 0x71080).
+			// The caller adds VLV_DISPLAY_BASE when mapping this register set.
+			if (pipe == INTEL_CURSOR_PIPE_ID_A)
+				offset = 0x70080;
+			else if (pipe == INTEL_CURSOR_PIPE_ID_B)
+				offset = 0x700c0;
+			else
+				return false;
+			hasLiveSurface = true;
 			break;
 
 		case INTEL_CURSOR_LAYOUT_IVB:

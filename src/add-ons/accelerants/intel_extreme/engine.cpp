@@ -605,22 +605,46 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 	const uint32 expectedSize
 		= ((uint32)(info.current_mode.timing.v_display - 1) << 16)
 			| (uint32)(info.current_mode.timing.h_display - 1);
-	intel_gen12_scanout_plane plane;
-	plane.control = read32(INTEL_DISPLAY_A_CONTROL);
-	plane.surface = read32(INTEL_DISPLAY_A_SURFACE);
-	plane.stride = read32(INTEL_DISPLAY_A_BYTES_PER_ROW);
-	plane.offset = read32(INTEL_DISPLAY_A_OFFSET_HAS);
-	plane.size = read32(INTEL_DISPLAY_A_IMAGE_SIZE);
-	plane.position = read32(INTEL_DISPLAY_A_POS);
-
+	const uint32 planeOffsets[] = {
+		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2
+	};
 	const uint32 maxStride = deviceType.InGroup(INTEL_GROUP_ALD)
 		? 128 * 1024 : 32 * 1024;
-	return intel_gen12_scanout_is_valid(plane, DISPLAY_CONTROL_ENABLED,
-		DISPLAY_CONTROL_TILE_MODE_MASK, 3, 0x1fUL << 23, expectedFormat,
-		info.frame_buffer_offset, info.bytes_per_row / strideUnit,
-		expectedOffset, expectedSize, 0, bytesPerPixel, 4096, maxStride,
-		(uint64)info.bytes_per_row * info.current_mode.virtual_height,
-		info.bytes_per_row);
+	const uint64 surfaceSize = (uint64)info.bytes_per_row
+		* info.current_mode.virtual_height;
+	bool foundActivePlane = false;
+	for (uint32 i = 0; i < 3; i++) {
+		const uint32 offset = planeOffsets[i];
+		intel_gen12_scanout_plane plane;
+		plane.control = read32(INTEL_DISPLAY_A_CONTROL + offset);
+		plane.surface = read32(INTEL_DISPLAY_A_SURFACE + offset);
+		plane.stride = read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset);
+		plane.offset = read32(INTEL_DISPLAY_A_OFFSET_HAS + offset);
+		plane.size = read32(INTEL_DISPLAY_A_IMAGE_SIZE + offset);
+		plane.position = read32(INTEL_DISPLAY_A_POS + offset);
+		if ((plane.control & DISPLAY_CONTROL_ENABLED) == 0)
+			continue;
+		foundActivePlane = true;
+		if (!intel_gen12_scanout_is_valid(plane, DISPLAY_CONTROL_ENABLED,
+				DISPLAY_CONTROL_TILE_MODE_MASK, 3, 0x1fUL << 23,
+				expectedFormat, info.frame_buffer_offset,
+				info.bytes_per_row / strideUnit, expectedOffset, expectedSize,
+				0, bytesPerPixel, 4096, maxStride, surfaceSize,
+				info.bytes_per_row)) {
+			return false;
+		}
+	}
+
+	// The current accelerant has no plane-D register programming path. Alder
+	// Lake's fourth pipe must therefore remain inactive before CPU rendering
+	// can be advertised. Pipe D's control block is at the documented 0xf000
+	// pipe offset used by Pipe::Pipe().
+	if (deviceType.InGroup(INTEL_GROUP_ALD)
+		&& (read32(INTEL_DISPLAY_A_PIPE_CONTROL + 0xf000)
+			& INTEL_PIPE_ENABLED) != 0) {
+		return false;
+	}
+	return foundActivePlane;
 }
 
 

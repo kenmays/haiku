@@ -635,8 +635,13 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 	}
 	for (uint32 i = 0; i < 4; i++) {
 		const uint32 offset = planeOffsets[i];
-		intel_gen12_scanout_plane plane;
+		intel_gen12_scanout_plane plane = {};
 		plane.control = read32(INTEL_DISPLAY_A_CONTROL + offset);
+		if ((plane.control & DISPLAY_CONTROL_ENABLED) == 0)
+			continue;
+
+		// Only read the remaining plane and DBUF registers after confirming
+		// that this pipe is active; inactive pipes may be power-gated.
 		plane.surface = read32(INTEL_DISPLAY_A_SURFACE + offset);
 		plane.stride = read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset);
 		plane.offset = read32(INTEL_DISPLAY_A_OFFSET_HAS + offset);
@@ -651,8 +656,6 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		}
 		plane.bufferConfig = read32(INTEL_DISPLAY_A_PLANE_BUFFER_CONFIG
 			+ offset);
-		if ((plane.control & DISPLAY_CONTROL_ENABLED) == 0)
-			continue;
 		foundActivePlane = true;
 		if (isTigerLake
 			&& ((plane.bufferConfig >> 16) & 0x7ff) >= 1024) {

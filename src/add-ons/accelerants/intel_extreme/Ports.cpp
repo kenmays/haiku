@@ -2017,6 +2017,9 @@ DisplayPort::_ValidateSinkLink(uint8 linkRate, uint8 lanes)
 status_t
 DisplayPort::_SetPortLinkGen4(const display_timing& timing)
 {
+	if (timing.pixel_clock == 0)
+		return B_BAD_VALUE;
+
 	// The legacy Gen4 path programs a fixed 2.70 Gbit/s, four-lane link.
 	// Until dynamic link-rate/lane programming is implemented, reject sinks
 	// that do not advertise this exact minimum capability instead of
@@ -2086,6 +2089,9 @@ DisplayPort::_SetPortLinkGen4(const display_timing& timing)
 status_t
 DisplayPort::_SetPortLinkGen6(const display_timing& timing)
 {
+	if (timing.pixel_clock == 0)
+		return B_BAD_VALUE;
+
 	// Sandy Bridge / Ivy Bridge DP currently uses a fixed 2.70 Gbit/s link.
 	// Validate the sink against the active source lane count before writing
 	// M/N registers. Dynamic 1.62/2.70 selection is not implemented yet.
@@ -2144,12 +2150,15 @@ DisplayPort::_SetPortLinkGen6(const display_timing& timing)
 	}
 	TRACE("%s: DP mode with %" B_PRIx32 " lane(s) in use\n", __func__, lanes);
 
-	//Reserving 5% bandwidth for possible spread spectrum clock use
-	uint32 bps = timing.pixel_clock * bitsPerPixel * 21 / 20;
-	//use DIV_ROUND_UP:
-	uint32 required_lanes = (bps + (linkBandwidth * 8) - 1) / (linkBandwidth * 8);
-	TRACE("%s: DP mode needs %" B_PRIx32 " lane(s) in use\n", __func__, required_lanes);
-	if (required_lanes > lanes) {
+	// Reserve 5% for spread-spectrum clock tolerance. Keep the calculation
+	// in 64 bits and round up so high pixel clocks cannot wrap the 32-bit
+	// intermediate and be accepted with too few lanes.
+	uint64 requiredBits = (uint64)timing.pixel_clock * bitsPerPixel * 21;
+	requiredBits = (requiredBits + 19) / 20;
+	uint64 laneCapacity = (uint64)linkBandwidth * 8;
+	uint64 requiredLanes = (requiredBits + laneCapacity - 1) / laneCapacity;
+	TRACE("%s: DP mode needs %" B_PRIu64 " lane(s) in use\n", __func__, requiredLanes);
+	if (requiredLanes > lanes) {
 		//Note that we *must* abort as otherwise the PIPE/DP-link hangs forever (without retraining!).
 		ERROR("%s: DP not enough lanes active for requested mode.\n", __func__);
 		return B_ERROR;
@@ -2267,9 +2276,13 @@ DisplayPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 			if (PortIndex() != INTEL_PORT_A) {
 				FDILink* link = fPipe->FDI();
 				if (link != NULL) {
-					link->PreTrain(&hardwareTarget, &linkBandwidth, &lanes, &bitsPerPixel);
-					fPipe->SetFDILink(hardwareTarget, linkBandwidth, lanes, bitsPerPixel);
-					link->Train(&hardwareTarget, lanes);
+					result = link->PreTrain(&hardwareTarget, &linkBandwidth,
+						&lanes, &bitsPerPixel);
+					if (result == B_OK)
+						result = fPipe->SetFDILink(hardwareTarget,
+							linkBandwidth, lanes, bitsPerPixel);
+					if (result == B_OK)
+						result = link->Train(&hardwareTarget, lanes);
 				}
 			} else {
 				// 'local' eDP port is in use

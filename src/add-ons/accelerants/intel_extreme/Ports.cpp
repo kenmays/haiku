@@ -1791,7 +1791,8 @@ DigitalPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 	fPipe->Configure(target);
 
 	// Program pipe PLL's
-	fPipe->ConfigureClocks(divisors, target->timing.pixel_clock, extraPLLFlags);
+	fPipe->ConfigureClocks(divisors, target->timing.pixel_clock,
+		extraPLLFlags, gInfo->shared_info->device_type.Generation() == 2);
 
 	// Program target display mode
 	fPipe->ConfigureTimings(target);

@@ -152,23 +152,21 @@ set_frame_buffer_registers(uint32 offset)
 			// Skylake and newer express it as 64-byte cache-line units.
 			const uint32 strideUnit = 64;
 			if (mode.timing.h_display == 0
-				|| mode.timing.v_display == 0) {
-				ERROR("%s: invalid Gen8+ primary plane dimensions\n",
-					__func__);
+				|| mode.timing.v_display == 0
+				|| sharedInfo.bytes_per_row == 0
+				|| sharedInfo.bytes_per_row % strideUnit != 0) {
+				ERROR("%s: invalid Gen8+ primary plane dimensions or stride "
+					"(%" B_PRIu16 "x%" B_PRIu16 ", %" B_PRIu32 " bytes)\n",
+					__func__, mode.timing.h_display, mode.timing.v_display,
+					sharedInfo.bytes_per_row);
 				return B_BAD_VALUE;
 			}
-			// Program the plane source size and origin on Broadwell and
-			// later. The subsequent PLANE_SURF write arms the update.
+			// Validate the complete register payload before touching any plane
+			// state. The subsequent PLANE_SURF write arms the update.
 			write32(INTEL_DISPLAY_A_POS + offset, 0);
 			write32(INTEL_DISPLAY_A_IMAGE_SIZE + offset,
 				((uint32)(mode.timing.v_display - 1) << 16)
 					| (uint32)(mode.timing.h_display - 1));
-			if (sharedInfo.bytes_per_row == 0
-				|| sharedInfo.bytes_per_row % strideUnit != 0) {
-				ERROR("%s: invalid Gen8+ linear plane stride %" B_PRIu32 "\n",
-					__func__, sharedInfo.bytes_per_row);
-				return B_BAD_VALUE;
-			}
 			write32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset,
 				sharedInfo.bytes_per_row / strideUnit);
 			read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset);

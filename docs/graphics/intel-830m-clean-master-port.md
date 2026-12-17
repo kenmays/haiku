@@ -807,3 +807,28 @@ guarantee. The next code change should introduce the side-effect-free
 contract and implement it incrementally, starting with the shared
 generation-independent timing/EDID checks before adding transmitter-specific
 limits.
+
+
+## Side-effect-free per-port timing preflight (2026-12-16)
+
+Each connected port now receives a validation call before cursor retirement,
+framebuffer replacement, DPMS changes, or output programming. The base
+Port::ValidateDisplayMode() implementation rejects malformed timing geometry
+and, through Gen6, timings that exceed the legacy pipe timing register field
+widths. It also checks every monitor-range descriptor in that port's already-
+cached EDID: maximum pixel clock, horizontal scan frequency, and vertical
+field frequency. Frequency comparisons use cross-multiplied integer arithmetic
+to avoid truncation. Interlaced modes are accounted for as field-rate timings.
+
+The validator deliberately does not initiate DDC or AUX transactions. If a
+port has no successfully cached EDID, its monitor range is unknown and is not
+treated as zero; common timing-geometry checks still apply. IsConnected() can
+populate the EDID cache during the existing connected-port scan, so preflight
+uses data already acquired by connection detection without adding bus I/O.
+
+This is only the first preflight layer. It does not yet validate analog DAC,
+SDVO/DVI/HDMI transmitter limits, VBT HDMI maximum data rate, DP/eDP source
+and sink link capacity, FDI capacity, or per-port PLL feasibility. Those
+remain required before the validator can be considered a complete connector
+capability check. No build, unit test, emulator, or physical hardware test
+has been performed for this change.

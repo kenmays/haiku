@@ -18,6 +18,7 @@
 #include "haswell_cpu_raster.h"
 #include "intel_linear_scanout_validation.h"
 #include "intel_gen8plus_scanout_validation.h"
+#include "intel_gen12_scanout_validation.h"
 
 
 #undef TRACE
@@ -557,6 +558,71 @@ gen8plus_scanout_is_linear(const intel_shared_info& info,
 		info.bytes_per_row);
 }
 
+ 
+// Tiger Lake and Alder Lake use the Gen12 universal-plane register model.
+// Validate the live register snapshot before exposing the linear surface to
+// CPU writes. Display version is platform-specific: Alder Lake uses display
+// version 13 and has a larger stride limit than Tiger Lake display version 12.
+static bool
+gen12plus_scanout_is_linear(const intel_shared_info& info,
+	uint32 bytesPerPixel)
+{
+	const DeviceType& deviceType = info.device_type;
+	if (!deviceType.InFamily(INTEL_FAMILY_LAKE)
+		|| (!deviceType.InGroup(INTEL_GROUP_TGL)
+			&& !deviceType.InGroup(INTEL_GROUP_ALD))
+		|| bytesPerPixel == 0) {
+		return false;
+	}
+
+	if ((uint32)info.current_mode.h_display_start
+			+ info.current_mode.timing.h_display
+			> info.current_mode.virtual_width
+		|| (uint32)info.current_mode.v_display_start
+			+ info.current_mode.timing.v_display
+			> info.current_mode.virtual_height
+		|| info.current_mode.timing.h_display == 0
+		|| info.current_mode.timing.v_display == 0) {
+		return false;
+	}
+
+	const uint32 strideUnit = 64;
+	if (info.bytes_per_row == 0
+		|| (info.bytes_per_row % strideUnit) != 0)
+		return false;
+
+	uint32 expectedFormat;
+	switch (bytesPerPixel) {
+		case 1: expectedFormat = DISPLAY_CONTROL_CMAP8_SKY; break;
+		case 2: expectedFormat = DISPLAY_CONTROL_RGB16_SKY; break;
+		case 4: expectedFormat = DISPLAY_CONTROL_RGB32_SKY; break;
+		default: return false;
+	}
+
+	const uint32 expectedOffset
+		= ((uint32)info.current_mode.v_display_start << 16)
+			| (uint32)info.current_mode.h_display_start;
+	const uint32 expectedSize
+		= ((uint32)(info.current_mode.timing.v_display - 1) << 16)
+			| (uint32)(info.current_mode.timing.h_display - 1);
+	intel_gen12_scanout_plane plane;
+	plane.control = read32(INTEL_DISPLAY_A_CONTROL);
+	plane.surface = read32(INTEL_DISPLAY_A_SURFACE);
+	plane.stride = read32(INTEL_DISPLAY_A_BYTES_PER_ROW);
+	plane.offset = read32(INTEL_DISPLAY_A_OFFSET_HAS);
+	plane.size = read32(INTEL_DISPLAY_A_IMAGE_SIZE);
+	plane.position = read32(INTEL_DISPLAY_A_POS);
+
+	const uint32 maxStride = deviceType.InGroup(INTEL_GROUP_ALD)
+		? 128 * 1024 : 32 * 1024;
+	return intel_gen12_scanout_is_valid(plane, DISPLAY_CONTROL_ENABLED,
+		DISPLAY_CONTROL_TILE_MODE_MASK, 3, 0x1fUL << 23, expectedFormat,
+		info.frame_buffer_offset, info.bytes_per_row / strideUnit,
+		expectedOffset, expectedSize, 0, bytesPerPixel, 4096, maxStride,
+		(uint64)info.bytes_per_row * info.current_mode.virtual_height,
+		info.bytes_per_row);
+}
+
 
 // Haswell Gen7.5 uses the plane surface plus DSPxOFFSET coordinates rather
 // than the Ivy Bridge byte-addressed DSPxLINOFF. Verify the programmed
@@ -631,12 +697,16 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 			&& info.device_type.InGroup(INTEL_GROUP_BDW))
 		|| (generation >= 9 && generation <= 11
 			&& info.device_type.InFamily(INTEL_FAMILY_LAKE));
+	bool gen12Plus = generation >= 12
+		&& info.device_type.InFamily(INTEL_FAMILY_LAKE)
+		&& (info.device_type.InGroup(INTEL_GROUP_TGL)
+			|| info.device_type.InGroup(INTEL_GROUP_ALD));
 	bool supportedScanout
 		= info.device_type.InGroup(INTEL_GROUP_SNB)
 		|| info.device_type.InGroup(INTEL_GROUP_IVB)
 		|| info.device_type.InGroup(INTEL_GROUP_VLV)
 		|| info.device_type.InGroup(INTEL_GROUP_HAS)
-		|| gen8ThroughGen11;
+		|| gen8ThroughGen11 || gen12Plus;
 	if (!supportedScanout)
 		return false;
 
@@ -666,6 +736,10 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	}
 	if (gen8ThroughGen11
 		&& !gen8plus_scanout_is_linear(info, bytesPerPixel)) {
+		return false;
+	}
+	if (gen12Plus
+		&& !gen12plus_scanout_is_linear(info, bytesPerPixel)) {
 		return false;
 	}
 

@@ -792,25 +792,25 @@ intel_map(intel_info &info)
 	if (info.type->InFamily(INTEL_FAMILY_8xx)) {
 		uint32 pageTableControl = read32(info.registers
 			+ INTEL_PAGE_TABLE_CONTROL);
-		if (info.bridge.device_id == 0x3575) {
-			// The original i830 AGP implementation masks PGETBL_CTL
-			// to its 4 KiB-aligned physical base field.
-			info.gtt_physical_base = pageTableControl & 0xfffff000;
-		} else {
-			info.gtt_physical_base = pageTableControl
-				& ~PAGE_TABLE_ENABLED;
-		}
+		// PGTBL_CTL contains a page-aligned physical base in bits 31:12;
+		// bit 0 is the enable control. Mask the address field uniformly for
+		// all i8xx devices so reserved/control bits can never become part of
+		// the physical address passed to AreaKeeper::Map().
+		info.gtt_physical_base = pageTableControl & 0xfffff000;
+
 		if (info.gtt_physical_base == 0) {
-			// The PGTBL_CTL value is the physical GTT backing address.
-			// An MMIO PTE alias is not a valid substitute for that address.
-			if (info.bridge.device_id == 0x3575) {
-				ERROR("i830 PGTBL_CTL has no backing-table address\n");
+			// PGTBL_CTL is the backing GTT address, not the MMIO PTE-update
+			// alias. Retain the historical Haiku fallback only for the i865
+			// configuration on which it was observed to be required.
+			// Do not silently reinterpret the alias as backing storage on
+			// 830M, 845G, or 855G.
+			if (info.bridge.device_id != 0x2570) {
+				ERROR("i8xx PGTBL_CTL has no backing-table address (bridge 0x%04x)\\n",
+					info.bridge.device_id);
 				return B_BAD_DATA;
 			}
 
-			// TODO: not sure how this is supposed to work under Linux/FreeBSD,
-			// but on my i865, this code is needed for Haiku.
-			ERROR("Use GTT address fallback.\n");
+			ERROR("Using legacy i865 GTT address fallback.\\n");
 			info.gtt_physical_base = info.display.u.h0.base_registers[mmioIndex]
 				+ i830_GTT_BASE;
 		}

@@ -366,23 +366,15 @@ wait_for_pipe_vblank(pipe_index pipe)
 static status_t
 wait_for_connected_pipe_vblanks(uint32 expectedSurfaceOffset)
 {
-	bool waited[3] = {false, false, false};
+	const uint32 expected = expectedSurfaceOffset & 0xfffff000;
 
-	for (uint32 i = 0; i < gInfo->port_count; i++) {
-		Port* port = gInfo->ports[i];
-		if (port == NULL || !port->IsConnected())
-			continue;
-
-		Pipe* pipe = port->GetPipe();
-		if (pipe == NULL)
-			return B_NO_INIT;
-
-		pipe_index index = pipe->Index();
-		if (index < INTEL_PIPE_A || index > INTEL_PIPE_C)
-			return B_NOT_SUPPORTED;
-
-		uint32 slot = index - INTEL_PIPE_A;
-		if (waited[slot])
+	// Check the actual primary-plane enable state rather than relying on
+	// connector detection. Firmware can leave a pipe scanning even when no
+	// connected Port object was discovered.
+	for (uint32 slot = 0; slot < 3; slot++) {
+		uint32 controlRegister = INTEL_DISPLAY_A_CONTROL
+			+ slot * INTEL_DISPLAY_OFFSET;
+		if ((read32(controlRegister) & DISPLAY_CONTROL_ENABLED) == 0)
 			continue;
 
 		// PLANE_SURFLIVE reports the base address currently consumed by
@@ -392,9 +384,9 @@ wait_for_connected_pipe_vblanks(uint32 expectedSurfaceOffset)
 		// itself before the old allocation can be retired.
 		uint32 liveRegister = INTEL_DISPLAY_A_SURFACE_LIVE
 			+ slot * INTEL_DISPLAY_OFFSET;
-		uint32 expected = expectedSurfaceOffset & 0xfffff000;
 		if ((read32(liveRegister) & 0xfffff000) != expected) {
-			status_t status = wait_for_pipe_vblank(index);
+			status_t status = wait_for_pipe_vblank(
+				(pipe_index)(INTEL_PIPE_A + slot));
 			if (status != B_OK)
 				return status;
 
@@ -409,7 +401,6 @@ wait_for_connected_pipe_vblanks(uint32 expectedSurfaceOffset)
 			if (!surfaceLatched)
 				return B_TIMED_OUT;
 		}
-		waited[slot] = true;
 	}
 
 	return B_OK;

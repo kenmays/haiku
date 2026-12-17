@@ -180,10 +180,16 @@ set_frame_buffer_registers(uint32 offset)
 void
 set_frame_buffer_base()
 {
-	// TODO we always set both displays to the same address. When we support
-	// multiple framebuffers, they should get different addresses here.
+	// All active pipes currently share one framebuffer. Program every
+	// universal-plane block available on the platform; PLANE_SURF is written
+	// last by set_frame_buffer_registers() to arm each pipe's update.
 	set_frame_buffer_registers(0);
 	set_frame_buffer_registers(INTEL_DISPLAY_OFFSET);
+	if (gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE)) {
+		set_frame_buffer_registers(INTEL_PLANE_OFFSET * 2);
+		if (gInfo->shared_info->device_type.Generation() >= 12)
+			set_frame_buffer_registers(0xf000);
+	}
 }
 
 
@@ -518,6 +524,12 @@ intel_set_display_mode(display_mode* mode)
 	if (sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)) {
 		write32(INTEL_DISPLAY_A_BYTES_PER_ROW, bytesPerRow >> 6);
 		write32(INTEL_DISPLAY_B_BYTES_PER_ROW, bytesPerRow >> 6);
+		write32(INTEL_DISPLAY_A_BYTES_PER_ROW + INTEL_PLANE_OFFSET * 2,
+			bytesPerRow >> 6);
+		if (sharedInfo.device_type.Generation() >= 12) {
+			write32(INTEL_DISPLAY_A_BYTES_PER_ROW + 0xf000,
+				bytesPerRow >> 6);
+		}
 	} else {
 		write32(INTEL_DISPLAY_A_BYTES_PER_ROW, bytesPerRow);
 		write32(INTEL_DISPLAY_B_BYTES_PER_ROW, bytesPerRow);

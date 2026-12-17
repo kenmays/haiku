@@ -49,6 +49,9 @@ struct intel_info {
 	bool			aperture_pinned;
 	sem_id			graphics_allocation_lock;
 	sem_id			sideband_lock;
+	// DPIO stays unavailable until both prerequisites are confirmed.
+	bool			vlv_dpio_cri_clock_enabled;
+	bool			vlv_dpio_power_well_enabled;
 	intel_graphics_allocation* graphics_allocations;
 
 	addr_t			registers;

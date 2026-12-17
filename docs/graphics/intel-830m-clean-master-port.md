@@ -611,3 +611,19 @@ bandwidth and PLL selection remain separate work.
 - No build, emulator, synthetic EDID test, or physical monitor test has been run for these latest changes.
 
 The Intel 945 documentation, for example, distinguishes output-specific capabilities: its analog output and integrated LVDS have different limits, and the supported LVDS resolution varies by chipset SKU. The 945 family datasheet lists SXGA+/UXGA/QXGA support by model and notes the OEM mode tool for other refresh/resolution combinations. Those limits must not be generalized to every Gen3 device.
+
+### PLL rejection before legacy output-link changes
+
+The AnalogPort, DigitalPort, and LVDS modeset paths now calculate the
+requested pipe PLL divisors before enabling the panel fitter or starting FDI
+link setup/training. A mode with no valid legacy pipe PLL therefore fails
+before those output-link side effects begin. LVDS validates the actual
+hardware timing (the VBT panel timing when scaling is active), rather than
+only the requested framebuffer timing.
+
+This is not full connector-aware mode validation. The mode list is still
+global and is not filtered independently for each connected output. HDMI
+maximum data rate, SDVO/DVI transmitter limits, DisplayPort sink/source
+link capacity, and Gen5/Gen6 FDI lane capacity still need non-destructive
+per-port checks. The DisplayPort modeset path also requires a separate
+ordering review because its link programming differs by generation.

@@ -650,6 +650,8 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		plane.offset = read32(INTEL_DISPLAY_A_OFFSET_HAS + offset);
 		plane.size = read32(INTEL_DISPLAY_A_IMAGE_SIZE + offset);
 		plane.position = read32(INTEL_DISPLAY_A_POS + offset);
+		plane.colorControl = read32(INTEL_DISPLAY_A_PLANE_COLOR_CONTROL
+			+ offset);
 		plane.watermark0 = read32(INTEL_DISPLAY_A_PLANE_WATERMARK_0
 			+ offset);
 		for (uint32 level = 0; level < 7; level++) {
@@ -666,7 +668,7 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		}
 		if (!intel_gen12_scanout_is_valid(plane, DISPLAY_CONTROL_ENABLED,
 				DISPLAY_CONTROL_TILE_MODE_MASK, 3,
-				(0x1fUL << 23) | (0x7fUL << 16) | (3UL << 4),
+				(0x1fUL << 23) | (0x7fUL << 16),
 				expectedFormat, info.frame_buffer_offset,
 				info.bytes_per_row / strideUnit, expectedOffset, expectedSize,
 				0, bytesPerPixel, 4096, maxStride, surfaceSize,

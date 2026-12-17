@@ -471,9 +471,9 @@ gen4plus_scanout_is_linear(const intel_shared_info& info,
 		surfaceSize);
 }
 
-// Broadwell (Gen8) retains the primary-plane register layout but uses
-// PRI_OFFSET and byte stride. Skylake through Ice Lake (Gen9-Gen11) use the
-// universal-plane register encoding: linear stride is in 64-byte cache lines.
+// Broadwell (Gen8) and Skylake through Ice Lake (Gen9-Gen11) use primary
+// plane stride in 64-byte units and share the surface/offset/size/position
+// register layout. The pixel format encoding changes after Gen8.
 // All of these platforms expose the same primary-plane register offsets.
 static bool
 gen8plus_scanout_is_linear(const intel_shared_info& info,
@@ -531,9 +531,9 @@ gen8plus_scanout_is_linear(const intel_shared_info& info,
 	if (!isGen8 && (info.current_mode.timing.h_display == 0
 			|| info.current_mode.timing.v_display == 0))
 		return false;
-	const uint32 expectedSize = isGen8 ? 0
-		: (((uint32)(info.current_mode.timing.v_display - 1) << 16)
-			| (uint32)(info.current_mode.timing.h_display - 1));
+		const uint32 expectedSize
+		= ((uint32)(info.current_mode.timing.v_display - 1) << 16)
+			| (uint32)(info.current_mode.timing.h_display - 1);
 	const uint32 planeOffsets[] = {
 		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2
 	};
@@ -544,12 +544,8 @@ gen8plus_scanout_is_linear(const intel_shared_info& info,
 		planes[i].surface = read32(INTEL_DISPLAY_A_SURFACE + offset);
 		planes[i].stride = read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset);
 		planes[i].offset = read32(INTEL_DISPLAY_A_OFFSET_HAS + offset);
-		planes[i].size = 0;
-		planes[i].position = 0;
-		if (!isGen8) {
-			planes[i].size = read32(INTEL_DISPLAY_A_IMAGE_SIZE + offset);
-			planes[i].position = read32(INTEL_DISPLAY_A_POS + offset);
-		}
+		planes[i].size = read32(INTEL_DISPLAY_A_IMAGE_SIZE + offset);
+		planes[i].position = read32(INTEL_DISPLAY_A_POS + offset);
 	}
 
 	const uint32 rotationMask = 3;

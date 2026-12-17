@@ -512,6 +512,16 @@ intel_set_display_mode(display_mode* mode)
 	// We set the same color mode across all pipes
 	program_pipe_color_modes(colorMode);
 
+	// Tiger Lake's documented basic DBUF mode must be programmed while
+	// primary planes are blanked and before the next PLANE_SURF arm.
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_TGL)) {
+		status_t status = program_tgl_basic_display_buffers();
+		if (status != B_OK) {
+			TRACE("%s: keeping firmware DBUF configuration (status: %" B_PRId32 ")\n",
+				__func__, status);
+		}
+	}
+
 	// TODO: This may not be neccesary (see DPMS OFF at top)
 	set_display_power_mode(sharedInfo.dpms_mode);
 

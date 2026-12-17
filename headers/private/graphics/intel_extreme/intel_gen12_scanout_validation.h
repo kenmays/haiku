@@ -41,8 +41,11 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 
 	// Gen12 linear PLANE_STRIDE is expressed in 64-byte cache-line units.
 	// Tiling and rotation are deliberately unsupported by this CPU renderer.
+	// Render and media decompression require auxiliary CCS / tile-status
+	// surfaces which this CPU renderer does not own or validate.
 	if ((plane.control & tileModeMask) != 0
 		|| (plane.control & rotationMask) != 0
+		|| (plane.control & ((1UL << 15) | (1UL << 4))) != 0
 		|| (plane.control & formatMask) != expectedFormat
 		|| (plane.surface & (surfaceAlignment - 1)) != 0
 		|| plane.surface != expectedSurface

@@ -458,6 +458,49 @@ ivybridge_scanout_is_linear(const intel_shared_info& info,
 }
 
 
+// Haswell Gen7.5 uses the plane surface plus DSPxOFFSET coordinates rather
+// than the Ivy Bridge byte-addressed DSPxLINOFF. Verify the programmed
+// surface, stride, offset, and linear tiling mode before allowing CPU access.
+static bool
+haswell_scanout_is_linear(const intel_shared_info& info)
+{
+	const uint32 planeOffsets[] = {0, INTEL_DISPLAY_OFFSET};
+	const uint32 expectedOffset
+		= ((uint32)info.current_mode.v_display_start << 16)
+			| (uint32)info.current_mode.h_display_start;
+	bool foundActivePlane = false;
+
+	if ((uint32)info.current_mode.h_display_start
+			+ info.current_mode.timing.h_display
+			> info.current_mode.virtual_width
+		|| (uint32)info.current_mode.v_display_start
+			+ info.current_mode.timing.v_display
+			> info.current_mode.virtual_height) {
+		return false;
+	}
+
+	for (uint32 i = 0; i < 2; i++) {
+		uint32 offset = planeOffsets[i];
+		uint32 control = read32(INTEL_DISPLAY_A_CONTROL + offset);
+		if ((control & DISPLAY_CONTROL_ENABLED) == 0)
+			continue;
+
+		foundActivePlane = true;
+		if ((control & DISPLAY_CONTROL_TILE_MODE_MASK) != 0
+			|| read32(INTEL_DISPLAY_A_SURFACE + offset)
+				!= info.frame_buffer_offset
+			|| read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset)
+				!= info.bytes_per_row
+			|| read32(INTEL_DISPLAY_A_OFFSET_HAS + offset)
+				!= expectedOffset) {
+			return false;
+		}
+	}
+
+	return foundActivePlane;
+}
+
+
 static bool
 cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	uint32* _bytesPerPixel)
@@ -478,6 +521,12 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	if (info.device_type.Generation() < 6)
 		return false;
 
+	// ValleyView (Bay Trail) has a distinct display engine. Do not
+	// enable CPU drawing until its plane/stride/tiling register semantics
+	// have been checked against the ValleyView PRM.
+	if (info.device_type.InGroup(INTEL_GROUP_VLV))
+		return false;
+
 	if (info.device_type.InGroup(INTEL_GROUP_IVB)
 		&& !ivybridge_scanout_is_linear(info,
 			(info.bits_per_pixel == 15 ? 2 : info.bits_per_pixel / 8))) {
@@ -491,6 +540,11 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 		return false;
 
 	uint32 bytesPerPixel = bitsPerPixel / 8;
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)
+		&& !haswell_scanout_is_linear(info)) {
+		return false;
+	}
+
 	if (((addr_t)info.frame_buffer & (bytesPerPixel - 1)) != 0)
 		return false;
 

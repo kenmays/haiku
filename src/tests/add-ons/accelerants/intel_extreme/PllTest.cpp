@@ -71,7 +71,7 @@ check_vlv_clock(uint32 target, uint32 n, uint32 p1, uint32 p2,
 	pll_divisors output;
 	status_t status = compute_vlv_pll_divisors(target, &output);
 	if (status != B_OK) {
-		fprintf(stderr, "FAIL: VLV %lu kHz returned %ld\n",
+		fprintf(stderr, "FAIL: VLV %u kHz returned %d\n",
 			target, status);
 		sVlvFailures++;
 		return;
@@ -82,7 +82,7 @@ check_vlv_clock(uint32 target, uint32 n, uint32 p1, uint32 p2,
 	if (output.n != n || output.p1 != p1 || output.p2 != p2
 		|| output.m1 != m1 || output.m2 != m2 || dot != expectedDot) {
 		fprintf(stderr, "FAIL: VLV %u kHz divider mismatch: "
-			"N=%lu P1=%lu P2=%lu M1=%lu M2=%lu dot=%lu\n",
+			"N=%u P1=%u P2=%u M1=%u M2=%u dot=%u\n",
 			target, output.n, output.p1, output.p2, output.m1,
 			output.m2, dot);
 		sVlvFailures++;

@@ -624,9 +624,15 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 	bool foundActivePlane = false;
 	bool needsSecondDbuf = false;
 	const bool isTigerLake = deviceType.InGroup(INTEL_GROUP_TGL);
-	if (isTigerLake
-		&& (read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0) {
-		return false;
+	if (isTigerLake) {
+		// Intel's basic TGL pre-OS DBUF/watermark setup explicitly excludes
+		// the cursor plane. This accelerant does not allocate cursor DBUF
+		// space, so do not expose CPU rendering while the hardware cursor is
+		// active.
+		if ((read32(INTEL_CURSOR_CONTROL) & CURSOR_ENABLED) != 0
+			|| (read32(INTEL_DBUF_CTL_S1) & INTEL_DBUF_POWERED_ON) == 0) {
+			return false;
+		}
 	}
 	for (uint32 i = 0; i < 4; i++) {
 		const uint32 offset = planeOffsets[i];

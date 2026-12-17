@@ -22,6 +22,7 @@
 #include "accelerant.h"
 #include "accelerant_protos.h"
 #include "intel_extreme.h"
+#include "intel_gen12_scanout_validation.h"
 
 #include "FlexibleDisplayInterface.h"
 #include "PanelFitter.h"
@@ -2681,6 +2682,16 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 			// and hope for the best
 			hardwareTarget = target->timing;
 		}
+	}
+
+	// The Tiger Lake pre-OS DBUF profile supports total downscaling
+	// only up to 12.5%. Reject larger panel-fitter reductions before
+	// programming timings or allocating DBUF.
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL)
+		&& !intel_tgl_scaling_is_supported(target->timing.h_display,
+			target->timing.v_display, hardwareTarget.h_display,
+			hardwareTarget.v_display)) {
+		return B_NOT_SUPPORTED;
 	}
 
 	// Setup PanelFitter

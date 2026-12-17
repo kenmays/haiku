@@ -142,7 +142,12 @@ set_frame_buffer_registers(uint32 offset)
 		|| sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)
 		|| sharedInfo.device_type.InFamily(INTEL_FAMILY_SOC0)) {
 		const uint32 generation = sharedInfo.device_type.Generation();
-		if (generation >= 8 && generation <= 11) {
+		const bool gen8PlusPlaneLayout
+			= (generation == 8
+				&& sharedInfo.device_type.InGroup(INTEL_GROUP_BDW))
+			|| (generation >= 9 && generation <= 11
+				&& sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE));
+		if (gen8PlusPlaneLayout) {
 			// Broadwell PRI_STRIDE stores the byte stride in bits 15:6;
 			// Skylake and newer express it as 64-byte cache-line units.
 			const uint32 strideUnit = 64;
@@ -170,7 +175,8 @@ set_frame_buffer_registers(uint32 offset)
 		}
 		if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)
 			|| sharedInfo.device_type.InGroup(INTEL_GROUP_BDW)
-			|| (generation >= 9 && generation <= 11)) {
+			|| (generation >= 9 && generation <= 11
+			&& sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE))) {
 			// Haswell through Ice Lake use the plane's X/Y offset register.
 			// On Gen9+ the legacy base register address is reserved; writing
 			// the byte offset there does not configure PLANE_OFFSET.
@@ -203,7 +209,12 @@ set_frame_buffer_base()
 	set_frame_buffer_registers(0);
 	set_frame_buffer_registers(INTEL_DISPLAY_OFFSET);
 	uint32 generation = gInfo->shared_info->device_type.Generation();
-	if (generation >= 8 && generation <= 11)
+	bool hasGen8PlusPlaneLayout
+		= (generation == 8
+			&& gInfo->shared_info->device_type.InGroup(INTEL_GROUP_BDW))
+		|| (generation >= 9 && generation <= 11
+			&& gInfo->shared_info->device_type.InFamily(INTEL_FAMILY_LAKE));
+	if (hasGen8PlusPlaneLayout)
 		set_frame_buffer_registers(INTEL_DISPLAY_OFFSET * 2);
 }
 

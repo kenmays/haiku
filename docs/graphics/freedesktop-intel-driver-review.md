@@ -267,7 +267,7 @@ The current i915 DPLL implementation cites the Almador erratum: for correct oper
 - Pass output type into the PLL path: Gen2 digital/DVO outputs set bit 30; Gen2 analog and LVDS outputs do not. i830 retains bit 30 for every output because of the erratum.
 - Leave non-Gen2 PLL programming unchanged.
 
-This is a partial resolution, not full erratum closure: the other PLL's VCO enable bit is not synthesized from unknown divisor state. The outstanding idle-pipe initialization described in section 11.9 must establish a valid clock and keep both i830 pipes/PLLs enabled. The i915 sequence is corroborating implementation evidence; verify the exact sequence and all register fields against the applicable i830 PRM before claiming full hardware compliance.
+The source implementation now has a separate idle-pipe initializer (section 11.9) that programs a valid DPLL and enables each disabled pipe. Together, the startup initializer and this active-pipe path establish both VCOs and both DVO 2X bits when the i830 device starts with either or both pipes disabled. This closes the previously missing source-level dual-PLL initialization path. Hardware validation and a complete register-by-register check against the applicable i830 PRM/BSpec are still required before claiming full erratum closure.
 
 
 ### 11.10 i830M dedicated DVOA is not yet supported by the port probe

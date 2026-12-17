@@ -612,8 +612,7 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2,
 		INTEL_PLANE_OFFSET * 3
 	};
-	const uint32 maxStride = deviceType.InGroup(INTEL_GROUP_ALD)
-		? 128 * 1024 : 32 * 1024;
+	const uint32 maxStride = 32 * 1024;
 	const uint64 surfaceSize = (uint64)info.bytes_per_row
 		* info.current_mode.virtual_height;
 	// Do not expose a CPU-writable scanout if the computed virtual surface
@@ -673,6 +672,8 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		}
 		plane.bufferConfig = read32(INTEL_DISPLAY_A_PLANE_BUFFER_CONFIG
 			+ offset);
+		if (plane.bufferConfig != intel_tgl_basic_plane_buffer_config(i))
+			return false;
 		foundActivePlane = true;
 		if (!intel_gen12_scanout_is_valid(plane, DISPLAY_CONTROL_ENABLED,
 				DISPLAY_CONTROL_TILE_MODE_MASK, 3,

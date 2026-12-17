@@ -117,17 +117,22 @@
 // ValleyView IOSF/PUNIT definitions. Do not issue PUNIT transactions yet.
 //
 // Linux wraps PUNIT IOSF accesses in iosf_mbi_punit_acquire()/release().
-// Despite the name, this is kernel-side coordination: it waits for in-kernel
-// PMIC I2C transfers to finish and prevents new ones from starting. It is
-// distinct from the hardware PMIC-bus semaphore used when the kernel itself
-// needs exclusive PMIC I2C access. On Bay Trail, that latter path also blocks
-// CPU C6/C7 entry while the PMIC bus is held.
+// This software coordinator waits for in-kernel PMIC I2C transfers to finish
+// and prevents new ones from starting; it does not take the PUNIT's hardware
+// PMIC-bus semaphore. Separately, i915's ValleyView PUNIT path applies a
+// zero-latency CPU QoS constraint and sends an IPI to each CPU while PUNIT
+// sideband operations are in progress. The workaround addresses observed
+// package-power-transition hangs on some ValleyView systems.
+//
+// The hardware PMIC-bus semaphore is a different, reverse-direction protocol:
+// the kernel takes it to stop autonomous PUNIT PMIC traffic while kernel I2C
+// code owns the shared PMIC bus. That path also requires preventing C6/C7
+// entry and notifying PUNIT-dependent clients.
 //
 // Haiku has a Bay Trail-capable PCH I2C controller, but it currently has no
-// shared PMIC/PUNIT access coordinator or matching C6/C7 latency constraint.
-// A lock private to intel_extreme would not coordinate with I2C clients.
-// Keep PUNIT power-well changes disabled until that system-wide contract is
-// implemented; the display IOSF mailbox being idle is not sufficient.
+// shared PMIC/PUNIT coordinator or equivalent ValleyView CPU latency/idle
+// coordination. A lock private to intel_extreme is insufficient. Keep PUNIT
+// power-well changes disabled until the required system-wide contracts exist.
 #define VLV_IOSF_PORT_PUNIT			0x04
 #define VLV_IOSF_OPCODE_PRIVATE_READ	0x06
 #define VLV_IOSF_OPCODE_PRIVATE_WRITE	0x07

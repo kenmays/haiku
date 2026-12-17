@@ -587,6 +587,21 @@ intel_init_accelerant(int device)
 
 	intel_shared_info &info = *gInfo->shared_info;
 
+	// i830 requires both display pipes to be active, even when only one
+	// connector is in use. Initialize disabled pipes to a safe, plane-less
+	// 640x480 mode before port probing and modesetting.
+	if (info.device_type.IsModel(INTEL_MODEL_I830)) {
+		for (uint32 i = 0; i < gInfo->pipe_count; i++) {
+			status = gInfo->pipes[i]->InitializeI830IdlePipe();
+			if (status != B_OK) {
+				ERROR("%s: failed to initialize i830 idle pipe %u (%"
+					B_PRId32 ")\n", __func__, i, status);
+				uninit_common();
+				return status;
+			}
+		}
+	}
+
 	init_lock(&info.accelerant_lock, "intel extreme accelerant");
 	init_lock(&info.engine_lock, "intel extreme engine");
 

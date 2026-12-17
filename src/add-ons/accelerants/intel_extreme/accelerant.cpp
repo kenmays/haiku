@@ -609,7 +609,7 @@ intel_init_accelerant(int device)
 	}
 
 	if (status != B_OK)
-		ERROR("Warning: zero active displays were found!\\n");
+		ERROR("Warning: zero active displays were found!\n");
 
 	status = assign_pipes();
 	if (status != B_OK) {

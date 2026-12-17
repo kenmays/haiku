@@ -781,7 +781,8 @@ Pipe::Enable(bool enable)
 		planeControl &= ~DISPLAY_CONTROL_TILE_MODE_MASK;
 		if (gInfo->shared_info->device_type.Generation() >= 12) {
 			// Unrotated, non-flipped, synchronous linear scanout only.
-			planeControl &= ~((3u) | (1UL << 8) | (1UL << 9));
+			planeControl &= ~((3u) | (1UL << 2) | (1UL << 3)
+				| (3UL << 6) | (1UL << 8) | (1UL << 9) | (1UL << 14));
 			// The CPU path does not program CCS or media tile-status
 			// surfaces, so both display decompression modes must be off.
 			planeControl &= ~((1UL << 15) | (1UL << 4));

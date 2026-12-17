@@ -2323,8 +2323,9 @@ DisplayPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 						linkBandwidth = 162000; //khz
 						break;
 					default:
-						TRACE("%s: eDP illegal reference clock ID set, assuming 270Mhz.\n", __func__);
-						linkBandwidth = 270000; //khz
+						ERROR("%s: eDP has an invalid link reference clock ID\n",
+							__func__);
+						result = B_BAD_DATA;
 				}
 
 				bitsPerPixel =
@@ -2349,8 +2350,18 @@ DisplayPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 				lanes =
 					((read32(INTEL_DISPLAY_PORT_A) & INTEL_DISP_PORT_WIDTH_MASK) >> INTEL_DISP_PORT_WIDTH_SHIFT) + 1;
 
-				result = fPipe->SetFDILink(hardwareTarget, linkBandwidth,
-					lanes, bitsPerPixel);
+				// Validate the active eDP link against the panel's DPCD
+				// capabilities. Do not infer support from the BIOS setting.
+				uint8 requiredLinkRate = linkBandwidth == 270000 ? 0x0a
+					: linkBandwidth == 162000 ? 0x06 : 0;
+				if (result == B_OK && (requiredLinkRate == 0
+					|| lanes == 0 || lanes > 4))
+					result = B_BAD_DATA;
+				if (result == B_OK)
+					result = _ValidateSinkLink(requiredLinkRate, lanes);
+				if (result == B_OK)
+					result = fPipe->SetFDILink(hardwareTarget, linkBandwidth,
+						lanes, bitsPerPixel);
 			}
 
 			if (result == B_OK) {

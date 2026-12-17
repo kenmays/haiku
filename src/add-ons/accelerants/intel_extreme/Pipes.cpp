@@ -121,7 +121,9 @@ program_pipe_color_modes(uint32 colorMode)
 			? (0x1fUL << 23) : DISPLAY_CONTROL_COLOR_MASK_SKY;
 		if (generation < 12)
 			controlMask |= DISPLAY_CONTROL_GAMMA;
-		for (uint32 i = 0; i < pipeCount; i++) {
+		for (uint32 i = 0; i < pipeCount && i < gInfo->pipe_count; i++) {
+			if (gInfo->pipes[i] == NULL || !gInfo->pipes[i]->IsEnabled())
+				continue;
 			uint32 control = INTEL_DISPLAY_A_CONTROL + planeOffsets[i];
 			write32(control, (read32(control) & ~controlMask) | colorMode);
 		}

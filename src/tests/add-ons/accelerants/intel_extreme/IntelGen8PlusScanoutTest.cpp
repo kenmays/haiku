@@ -79,6 +79,8 @@ main()
 		(uint64)pitch * 1080, pitch));
 
 	// Broadwell Gen8 uses byte stride and the legacy primary-plane format
+	planes[1].control = 0;
+	planes[2].control = 0;
 	// field. Keep the same bounded offset/base checks.
 	planes[0].control = enabled | (6u << 26);
 	planes[0].surface = surface;
@@ -89,6 +91,8 @@ main()
 		(uint64)pitch * 1080, pitch));
 
 	// Ice Lake Gen11 expands the format field to include bit 23. The common
+	planes[1].control = 0;
+	planes[2].control = 0;
 	// RGB8888 encoding remains 4 << 24 with the extension bit clear.
 	planes[0].control = enabled | format32;
 	planes[0].stride = pitch / 64;

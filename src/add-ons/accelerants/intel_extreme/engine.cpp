@@ -16,6 +16,7 @@
 #include "commands.h"
 #include "haswell_blt_validation.h"
 #include "haswell_cpu_raster.h"
+#include "intel_linear_scanout_validation.h"
 
 
 #undef TRACE
@@ -431,7 +432,6 @@ gen4plus_scanout_is_linear(const intel_shared_info& info,
 		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2
 	};
 	uint32 planeCount = hasPipeC ? 3 : 2;
-	bool foundActivePlane = false;
 	uint64 surfaceSize = (uint64)info.bytes_per_row
 		* info.current_mode.virtual_height;
 
@@ -444,31 +444,20 @@ gen4plus_scanout_is_linear(const intel_shared_info& info,
 		return false;
 	}
 
+	intel_linear_scanout_plane planes[3];
 	for (uint32 i = 0; i < planeCount; i++) {
 		uint32 offset = planeOffsets[i];
-		uint32 control = read32(INTEL_DISPLAY_A_CONTROL + offset);
-		if ((control & DISPLAY_CONTROL_ENABLED) == 0)
-			continue;
-
-		foundActivePlane = true;
-		if ((control & DISPLAY_CONTROL_TILE_MODE_MASK) != 0
-			|| read32(INTEL_DISPLAY_A_SURFACE + offset)
-				!= info.frame_buffer_offset
-			|| read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset)
-				!= info.bytes_per_row) {
-			return false;
-		}
-
-		uint32 linearOffset = read32(INTEL_DISPLAY_A_BASE + offset);
-		if ((linearOffset % bytesPerPixel) != 0
-			|| (uint64)linearOffset >= surfaceSize) {
-			return false;
-		}
+		planes[i].control = read32(INTEL_DISPLAY_A_CONTROL + offset);
+		planes[i].surface = read32(INTEL_DISPLAY_A_SURFACE + offset);
+		planes[i].stride = read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset);
+		planes[i].linear_offset = read32(INTEL_DISPLAY_A_BASE + offset);
 	}
 
-	return foundActivePlane;
+	return intel_linear_scanout_is_valid(planes, planeCount,
+		DISPLAY_CONTROL_ENABLED, DISPLAY_CONTROL_TILE_MODE_MASK,
+		info.frame_buffer_offset, info.bytes_per_row, bytesPerPixel,
+		surfaceSize);
 }
-
 
 // Haswell Gen7.5 uses the plane surface plus DSPxOFFSET coordinates rather
 // than the Ivy Bridge byte-addressed DSPxLINOFF. Verify the programmed

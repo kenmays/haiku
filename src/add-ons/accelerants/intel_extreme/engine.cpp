@@ -422,7 +422,7 @@ current_haswell_blt_surface()
 // field; these readbacks ensure that the programmed state took effect.
 static bool
 gen4plus_scanout_is_linear(const intel_shared_info& info,
-	uint32 bytesPerPixel)
+	uint32 bytesPerPixel, bool hasPipeC)
 {
 	if (bytesPerPixel == 0)
 		return false;
@@ -430,6 +430,7 @@ gen4plus_scanout_is_linear(const intel_shared_info& info,
 	const uint32 planeOffsets[] = {
 		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2
 	};
+	uint32 planeCount = hasPipeC ? 3 : 2;
 	bool foundActivePlane = false;
 	uint64 surfaceSize = (uint64)info.bytes_per_row
 		* info.current_mode.virtual_height;
@@ -443,7 +444,7 @@ gen4plus_scanout_is_linear(const intel_shared_info& info,
 		return false;
 	}
 
-	for (uint32 i = 0; i < 2; i++) {
+	for (uint32 i = 0; i < planeCount; i++) {
 		uint32 offset = planeOffsets[i];
 		uint32 control = read32(INTEL_DISPLAY_A_CONTROL + offset);
 		if ((control & DISPLAY_CONTROL_ENABLED) == 0)
@@ -537,10 +538,12 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	// Gen4+ primary planes use DSPSURF plus DSPLINOFF for linear
 	// scanout. This includes Ivy Bridge and ValleyView; Haswell uses
 	// DSPSURF plus DSPOFFSET and is validated separately below.
-	if ((info.device_type.InGroup(INTEL_GROUP_IVB)
+	if ((info.device_type.InGroup(INTEL_GROUP_SNB)
+			|| info.device_type.InGroup(INTEL_GROUP_IVB)
 			|| info.device_type.InGroup(INTEL_GROUP_VLV))
 		&& !gen4plus_scanout_is_linear(info,
-			(info.bits_per_pixel == 15 ? 2 : info.bits_per_pixel / 8))) {
+			(info.bits_per_pixel == 15 ? 2 : info.bits_per_pixel / 8),
+			!info.device_type.InGroup(INTEL_GROUP_SNB))) {
 		return false;
 	}
 

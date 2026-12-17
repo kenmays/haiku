@@ -194,6 +194,18 @@ init_common(int device, bool isClone)
 static void
 uninit_common(void)
 {
+	// Port and pipe objects are accelerant-local. Release them before the
+	// mapped register/shared-info areas disappear; their destructors do not
+	// perform hardware programming.
+	for (uint32 i = 0; i < MAX_PORTS; i++) {
+		delete gInfo->ports[i];
+		gInfo->ports[i] = NULL;
+	}
+	for (uint32 i = 0; i < MAX_PIPES; i++) {
+		delete gInfo->pipes[i];
+		gInfo->pipes[i] = NULL;
+	}
+
 	intel_free_memory(gInfo->context_base);
 
 	delete_area(gInfo->regs_area);

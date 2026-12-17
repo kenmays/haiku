@@ -140,17 +140,19 @@
 // Haiku has a Bay Trail-capable PCH I2C controller, but its mutex only
 // serializes users of that one controller (acquire_bus/release_bus); it does
 // not coordinate PUNIT sideband transactions with PMIC clients on other paths.
-// The x86 architecture currently selects halt_idle() (HLT) as its normal
-// idle function; the inspected path does not expose an ACPI C-state latency
-// constraint or a driver-callable idle veto. The architecture does provide
-// APIC ICI/broadcast primitives, but they require interrupts disabled and the
-// generic ICI handler dispatches the kernel inter-CPU work queue; this is not
-// by itself the synchronous, acknowledged per-CPU "ping" used by i915.
-// The PCH I2C mutex and these low-level primitives are not a shared
-// PMIC/PUNIT coordinator. A driver-private lock or ad-hoc IPI is insufficient.
-// Keep PUNIT power-well changes disabled until a kernel-level coordinator
-// defines PMIC exclusion, CPU idle/latency semantics, IPI completion, and
-// lock ordering for every client of the shared PMIC bus.
+// Haiku does have a cpuidle module interface and x86 ACPI C-state driver.
+// Its cpuidle_set_scheduler_mode() only changes a global policy (the ACPI
+// driver caps idle at C1 in LOW_LATENCY mode and allows C3 in POWER_SAVING);
+// it is not a scoped or reference-counted idle veto. Changing that global
+// policy around a driver transaction would race with scheduler policy users.
+// The architecture also provides APIC ICI/broadcast primitives, but they
+// require interrupts disabled and dispatch the generic kernel ICI work queue;
+// this is not by itself the synchronous, acknowledged per-CPU "ping" used by
+// i915. PCH I2C acquire_bus/release_bus serializes one controller, not all
+// PMIC clients or PUNIT transactions. A safe solution needs a kernel-level,
+// reference-counted coordinator with PMIC exclusion, a scoped CPU idle/latency
+// guarantee, synchronous IPI completion, and documented lock ordering.
+// Until that contract exists, keep PUNIT power-well changes disabled.
 #define VLV_IOSF_PORT_PUNIT			0x04
 #define VLV_IOSF_OPCODE_PRIVATE_READ	0x06
 #define VLV_IOSF_OPCODE_PRIVATE_WRITE	0x07

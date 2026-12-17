@@ -15,6 +15,7 @@
 
 #include "accelerant.h"
 #include "intel_extreme.h"
+#include "intel_gen12_scanout_validation.h"
 
 
 #undef TRACE
@@ -74,6 +75,20 @@ PanelFitter::IsEnabled()
 {
 	return (read32(fRegisterBase + PCH_PANEL_FITTER_CONTROL)
 		& PANEL_FITTER_ENABLED) != 0;
+}
+
+
+bool
+PanelFitter::IsScalingWithinLimits(uint32 sourceWidth, uint32 sourceHeight)
+{
+	if (!IsEnabled())
+		return true;
+
+	uint32 windowSize = read32(fRegisterBase + PCH_PANEL_FITTER_WINDOW_SIZE);
+	uint32 destinationWidth = (windowSize >> 16) & 0xffff;
+	uint32 destinationHeight = windowSize & 0xffff;
+	return intel_tgl_scaling_is_supported(sourceWidth, sourceHeight,
+		destinationWidth, destinationHeight);
 }
 
 

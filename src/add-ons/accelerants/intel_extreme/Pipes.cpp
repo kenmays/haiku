@@ -190,6 +190,63 @@ disable_gen12_cursor()
 
 
 static bool
+wait_for_tgl_pipe_vblank(uint32 pipeOffset)
+{
+	// PIPE_SCANLINE resets at the first active line. VBLANK_START/END
+	// are stored as line-number-minus-one fields.
+	uint32 vblank = read32(INTEL_DISPLAY_A_VBLANK + pipeOffset);
+	uint32 start = vblank & 0xffff;
+	uint32 end = (vblank >> 16) & 0xffff;
+	if (start >= end)
+		return false;
+
+	bool leftVblank = false;
+	for (uint32 i = 0; i < 50000; i++) {
+		uint32 line = read32(INTEL_TGL_PIPE_SCANLINE_A + pipeOffset)
+			& 0x1fff;
+		if (line <= start || line > end) {
+			leftVblank = true;
+			break;
+		}
+		spin(1);
+	}
+	if (!leftVblank)
+		return false;
+
+	for (uint32 i = 0; i < 50000; i++) {
+		uint32 line = read32(INTEL_TGL_PIPE_SCANLINE_A + pipeOffset)
+			& 0x1fff;
+		if (line > start && line <= end)
+			return true;
+		spin(1);
+	}
+	return false;
+}
+
+
+static void
+program_tgl_mbus_abox_credits()
+{
+	const uint32 registers[] = {
+		INTEL_TGL_MBUS_ABOX_CTL,
+		INTEL_TGL_MBUS_ABOX1_CTL,
+		INTEL_TGL_MBUS_ABOX2_CTL
+	};
+	const uint32 creditValue = (1UL << 20) | (1UL << 16)
+		| (16UL << 8) | 16UL;
+	const uint32 preserveMask = (0x1fUL << 22) | (1UL << 13)
+		| (7UL << 5);
+
+	for (uint32 i = 0; i < 3; i++) {
+		uint32 control = read32(registers[i]);
+		control = (control & preserveMask) | creditValue;
+		write32(registers[i], control);
+		read32(registers[i]);
+	}
+}
+
+
+static bool
 enable_tgl_dbuf_slice(uint32 controlRegister, uint32 serviceRegister)
 {
 	// DBUF_CTL2 service intervals must be nonzero. Preserve firmware's
@@ -285,10 +342,28 @@ program_tgl_basic_display_buffers()
 		return B_NOT_SUPPORTED;
 	}
 
+	// MBUS ABox credits are global and not double-buffered.
+	program_tgl_mbus_abox_credits();
+
 	for (uint32 i = 0; i < 4; i++) {
 		if (!activePipes[i])
 			continue;
 		const uint32 offset = pipeOffsets[i];
+
+		// The per-pipe DBox is double-buffered and latches at the start of
+		// vblank. Program it while the primary plane is blanked, then wait
+		// for that pipe's own vblank before enabling scanout.
+		const uint32 dboxRegister = INTEL_TGL_PIPE_MBUS_DBOX_CTL_A + offset;
+		const uint32 dboxMask = (3UL << 14) | (0x1fUL << 8) | 0x0fUL;
+		const uint32 dboxValue = (2UL << 14) | (12UL << 8) | 2UL;
+		uint32 dbox = read32(dboxRegister);
+		dbox = (dbox & (0x1ffUL << 16)) | dboxValue;
+		write32(dboxRegister, dbox);
+		if (!wait_for_tgl_pipe_vblank(offset)
+			|| (read32(dboxRegister) & dboxMask) != dboxValue) {
+			return B_NOT_SUPPORTED;
+		}
+
 		write32(INTEL_DISPLAY_A_PLANE_BUFFER_CONFIG + offset,
 			intel_tgl_basic_plane_buffer_config(i));
 		read32(INTEL_DISPLAY_A_PLANE_BUFFER_CONFIG + offset);

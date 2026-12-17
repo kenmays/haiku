@@ -1154,6 +1154,9 @@ intel_unbind_page(void* aperture, uint32 offset)
 static void
 intel_writeback_invalidate_cpu(void* cookie, int cpu)
 {
+	(void)cookie;
+	(void)cpu;
+
 	// Gen2 GMCH graphics does not reliably snoop CPU write buffers.  The
 	// flush must therefore run on every CPU, not just the CPU which happens
 	// to perform the GTT update.

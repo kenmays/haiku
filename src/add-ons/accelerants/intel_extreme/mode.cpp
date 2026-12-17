@@ -149,7 +149,7 @@ set_frame_buffer_registers(uint32 offset)
 			if (generation >= 9) {
 				if (mode.timing.h_display == 0
 					|| mode.timing.v_display == 0) {
-					ERROR("%s: invalid Gen9+ primary plane dimensions\\n",
+					ERROR("%s: invalid Gen9+ primary plane dimensions\n",
 						__func__);
 					return;
 				}

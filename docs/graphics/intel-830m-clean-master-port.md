@@ -693,3 +693,26 @@ fails. Panel-fitter programming is deferred until link setup succeeds.
 These are fail-closed guards around the existing fixed-link/BIOS-configured
 paths. They do not implement automatic DP link negotiation, FDI retraining,
 or connector-specific mode-list filtering.
+
+
+## Follow-up: FDI error propagation and eDP receiver validation (2026-12-16)
+
+The analog, LVDS, and DVI/HDMI legacy port modeset paths now share a checked
+FDI setup helper. It stops immediately when FDI pre-training, M/N setup, or
+link training fails. These paths no longer continue to program pipe timing
+and clocks after an FDI failure. The LVDS path performs its FDI validation
+before powering down the panel, preserving the existing panel power state
+when validation fails.
+
+The eDP path now validates its active BIOS-programmed link against the panel's
+DPCD receiver capabilities. It accepts only the source link rates represented
+by the driver's existing 1.62 and 2.70 Gbit/s settings, verifies the active
+lane count, and rejects an invalid eDP PLL reference-clock encoding instead
+of silently assuming 2.70 Gbit/s. The existing M/N capacity validation still
+runs after this capability check.
+
+This remains validation of the existing BIOS-selected configuration, not
+full link negotiation. The driver does not select a lower rate or lane count
+when the BIOS configuration exceeds the receiver's capabilities. Connector-
+specific mode-list aggregation/filtering is also still outstanding. No build,
+unit test, emulator, or physical hardware test has been performed.

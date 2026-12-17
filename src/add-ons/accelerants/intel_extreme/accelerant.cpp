@@ -145,12 +145,15 @@ init_common(int device, bool isClone)
 
 	gInfo->pipe_count = 0;
 
-	// Allocate all of our pipes
+	// Allocate the display pipes present on this display engine.
+	// ValleyView (Bay Trail) has only Pipe A and Pipe B; its extra sprite
+	// planes and per-pipe cursor are planes, not additional display pipes.
 	int pipeCnt = 2;
-	if (gInfo->shared_info->device_type.Generation() >= 12)
+	if (gInfo->shared_info->device_type.Generation() >= 12) {
 		pipeCnt = 4;
-	else if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)
-		&& gInfo->shared_info->device_type.Generation() >= 7) {
+	} else if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_VLV)) {
+		pipeCnt = 2;
+	} else if (gInfo->shared_info->device_type.Generation() >= 7) {
 		pipeCnt = 3;
 	}
 

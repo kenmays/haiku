@@ -47,8 +47,8 @@ const struct supported_device {
 	{0x2562, INTEL_GROUP_83x, "i845G"},
 
 	{0x2572, INTEL_GROUP_85x, "i865G"},
-	{0x3582, INTEL_GROUP_85x, "i855G"},
-	{0x358e, INTEL_GROUP_85x, "i855G"},
+	{0x3582, INTEL_MODEL_I855GM, "i855GM"},
+	{0x358e, INTEL_MODEL_I855GM, "i855GME"},
 
 	{0x2582, INTEL_MODEL_915, "i915G"},
 	{0x258a, INTEL_MODEL_915, "i915"},

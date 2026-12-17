@@ -239,7 +239,11 @@ Haiku's original `intel_gart.cpp::intel_flush_tlbs()` performed a local-CPU `wbi
 
 **Implemented follow-up:** the Gen2 path now calls Haiku's exported `call_all_cpus_sync()` with a callback that executes `wbinvd` on each online CPU. The synchronous call ensures all callbacks have completed before the GTT flush returns. Later generations retain the prior local-CPU behavior. This closes the specific local-versus-system-wide CPU cache writeback gap identified in the earlier review.
 
-The Gen2 path still does **not** perform the GMCH `I830_HIC` bit-31 flush/poll sequence, and the i830 host-bridge GTT-entry readback remains skipped. Linux's legacy AGP code says the HIC bit is documented for 855GM and reports that it also works on 845G, while explicitly describing support on other Gen2 chipsets as an assumption. The exact Haiku register access, sequencing, timeout/error policy, and i830M applicability therefore still require Intel documentation review before adding it.
+The Gen2 path still does **not** perform the GMCH `I830_HIC` bit-31 flush/poll sequence, and the i830 host-bridge GTT-entry readback remains skipped. Linux's legacy AGP code labels the register `I830_HIC` at offset `0x70`, says the bit-31 behavior is documented for 855GM, and reports it works on 845G; Linux itself describes support on other Gen2 chipsets as an assumption.
+
+**Intel-documentation distinction:** the publicly available Intel 855GM/855GME GMCH datasheet (document 252615-005) lists a different register, `SHIC`, at Device #0 PCI configuration offset `0x74`–`0x77`; its bit 31 is reserved. That PCI configuration register is not evidence for the Linux `I830_HIC` MMIO register at offset `0x70`. Do not confuse SHIC with I830_HIC or write bit 31 to the SHIC PCI register. The public datasheet does not establish the MMIO HIC bit-31 semantics needed here.
+
+The exact MMIO register block, access method, sequencing, timeout/error policy, and i830M applicability therefore remain unverified against a primary Intel graphics PRM/BSpec source. Keep the HIC operation disabled until that authority is located and the register mapping is confirmed.
 
 **Priority:** high for i830M/845G GTT correctness. The all-CPU writeback is now implemented; verify HIC semantics against the applicable Intel documentation, then implement the remaining chipset flush/readback behavior and test it. CPU-only rendering avoids Gen2 GPU batch submission, but it does not remove the need for correct GTT PTE visibility.
 

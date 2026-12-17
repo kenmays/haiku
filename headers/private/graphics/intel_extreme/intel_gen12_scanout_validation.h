@@ -136,7 +136,25 @@ intel_tgl_cdclk_configuration_is_valid(uint32 dssm, uint32 pllEnable,
 }
 
 
-// Intel Tiger Lake Display Engine PRM Vol. 12, "Display Voltage\n// Frequency Switching". Inputs are in kHz. The highest DDI symbol\n// clock is compared against 594 MHz; disabling a clock is treated as\n// selecting its lowest frequency. This is a pure policy helper: the caller\n// must account for every active DDI before requesting a voltage level.\ninline uint32\nintel_tgl_cdclk_voltage_level(uint32 cdclkKHz, uint32 maxDdiSymbolClockKHz)\n{\n\tif (cdclkKHz <= 312000 && maxDdiSymbolClockKHz <= 594000)\n\t\treturn 0;\n\tif (cdclkKHz <= 326400 && maxDdiSymbolClockKHz <= 594000)\n\t\treturn 1;\n\tif (cdclkKHz <= 556800 && maxDdiSymbolClockKHz > 594000)\n\t\treturn 2;\n\treturn 3;\n}\n\n\n// Process/voltage-dependent Combo PHY compensation references from the
+// Intel Tiger Lake Display Engine PRM Vol. 12, "Display Voltage
+// Frequency Switching". Inputs are in kHz. The highest DDI symbol
+// clock is compared against 594 MHz; disabling a clock is treated as
+// selecting its lowest frequency. This is a pure policy helper: the caller
+// must account for every active DDI before requesting a voltage level.
+inline uint32
+intel_tgl_cdclk_voltage_level(uint32 cdclkKHz, uint32 maxDdiSymbolClockKHz)
+{
+	if (cdclkKHz <= 312000 && maxDdiSymbolClockKHz <= 594000)
+		return 0;
+	if (cdclkKHz <= 326400 && maxDdiSymbolClockKHz <= 594000)
+		return 1;
+	if (cdclkKHz <= 556800 && maxDdiSymbolClockKHz > 594000)
+		return 2;
+	return 3;
+}
+
+
+// Process/voltage-dependent Combo PHY compensation references from the
 // Tiger Lake Display Engine PRM Vol. 12, page 391. PORT_COMP_DW3[28:24]
 // selects the process and voltage bins. 0.85V dot-1 is explicitly N/A.
 struct intel_tgl_procmon_values {

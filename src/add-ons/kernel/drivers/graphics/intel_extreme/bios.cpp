@@ -239,6 +239,7 @@ struct bdb_lfp_backlight_data {
 static struct vbios {
 	area_id			area;
 	uint8*			memory;
+	uint32			size;
 	uint16_t ReadWord(off_t address)
 	{
 		return memory[address] | memory[address + 1] << 8;
@@ -421,6 +422,8 @@ get_bios(int* vbtOffset)
 			}
 		}
 
+		vbios.size = kVBIOSSize;
+
 		// dump ROM to file if selected in settings file
 		if (read_settings_dumpRom())
 			dumprom(vbios.memory, kVBIOSSize, info);
@@ -434,14 +437,21 @@ get_bios(int* vbtOffset)
 			}
 		}
 
-		if ((*vbtOffset + (uint32)sizeof(vbt_header)) >= kVBIOSSize) {
+		if (*vbtOffset < 0 || (uint32)*vbtOffset > vbios.size
+			|| sizeof(vbt_header) > vbios.size - (uint32)*vbtOffset) {
 			TRACE((DEVICE_NAME": bad VBT offset : 0x%x\n", *vbtOffset));
 			delete_area(vbios.area);
 			continue;
 		}
 
 		struct vbt_header* vbt = (struct vbt_header*)(vbios.memory + *vbtOffset);
-		if (memcmp(vbt->signature, "$VBT", 4) != 0) {
+		if (memcmp(vbt->signature, "$VBT", 4) != 0
+			|| vbt->header_size < sizeof(vbt_header)
+			|| vbt->vbt_size < vbt->header_size
+			|| vbt->vbt_size > vbios.size - (uint32)*vbtOffset
+			|| vbt->bdb_offset < vbt->header_size
+			|| vbt->bdb_offset > vbt->vbt_size
+			|| sizeof(bdb_header) > vbt->vbt_size - vbt->bdb_offset) {
 			TRACE((DEVICE_NAME": bad VBT signature: %20s\n", vbt->signature));
 			delete_area(vbios.area);
 			continue;
@@ -488,6 +498,14 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 	display_timing* panelTiming = &info->panel_timing;
 	uint16* minBrightness = &info->min_brightness;
 
+	// Clear parsed panel/backlight state before attempting a fresh VBT parse.
+	*minBrightness = 0;
+	info->backlight_pwm_frequency = 0;
+	info->backlight_control_method = 0;
+	info->backlight_controller = 0;
+	info->backlight_active_low_pwm = false;
+	info->backlight_config_valid = false;
+
 	int vbtOffset = 0;
 	if (!get_bios(&vbtOffset))
 		return false;
@@ -495,10 +513,23 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 	struct vbt_header* vbt = (struct vbt_header*)(vbios.memory + vbtOffset);
 	int bdbOffset = vbtOffset + vbt->bdb_offset;
 
-	struct bdb_header* bdb = (struct bdb_header*)(vbios.memory + bdbOffset);
-	if (memcmp(bdb->signature, "BIOS_DATA_BLOCK ", 16) != 0) {
-		TRACE((DEVICE_NAME": bad BDB signature\n"));
+	if (vbt->bdb_offset > vbt->vbt_size
+		|| sizeof(bdb_header) > vbt->vbt_size - vbt->bdb_offset) {
+		TRACE((DEVICE_NAME ": invalid BDB offset\n"));
 		delete_area(vbios.area);
+		vbios.area = -1;
+		return false;
+	}
+
+	struct bdb_header* bdb = (struct bdb_header*)(vbios.memory + bdbOffset);
+	if (memcmp(bdb->signature, "BIOS_DATA_BLOCK ", 16) != 0
+		|| bdb->header_size < sizeof(bdb_header)
+		|| bdb->bdb_size < bdb->header_size
+		|| bdb->bdb_size > vbt->vbt_size - vbt->bdb_offset) {
+		TRACE((DEVICE_NAME": invalid BDB header\n"));
+		delete_area(vbios.area);
+		vbios.area = -1;
+		return false;
 	}
 	TRACE((DEVICE_NAME ": VBT signature \"%.*s\", BDB version %d\n",
 			(int)sizeof(vbt->signature), vbt->signature, bdb->version));
@@ -507,12 +538,42 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 	int panelType = -1;
 	bool panelTimingFound = false;
 
-	for (int bdbBlockOffset = bdb->header_size; bdbBlockOffset < bdb->bdb_size;
+	for (uint32 bdbBlockOffset = bdb->header_size; bdbBlockOffset < bdb->bdb_size;
 			bdbBlockOffset += blockSize) {
-		int start = bdbOffset + bdbBlockOffset;
+		if (bdb->bdb_size - bdbBlockOffset < 3) {
+			TRACE((DEVICE_NAME ": truncated BDB block header\n"));
+			break;
+		}
 
+		int start = bdbOffset + bdbBlockOffset;
 		int id = vbios.memory[start];
 		blockSize = vbios.ReadWord(start + 1) + 3;
+		// BDB MIPI Sequence block version 3+ carries a 32-bit payload
+		// length after its 3-byte legacy header and version byte.
+		if (id == 53 && bdb->bdb_size - bdbBlockOffset < 4) {
+			TRACE((DEVICE_NAME ": truncated MIPI sequence block header\n"));
+			break;
+		}
+		if (id == 53 && vbios.memory[start + 3] >= 3) {
+			if (bdb->bdb_size - bdbBlockOffset < 8) {
+				TRACE((DEVICE_NAME ": truncated extended MIPI sequence header\n"));
+				break;
+			}
+			uint32 payloadSize = vbios.memory[start + 4]
+				| ((uint32)vbios.memory[start + 5] << 8)
+				| ((uint32)vbios.memory[start + 6] << 16)
+				| ((uint32)vbios.memory[start + 7] << 24);
+			if (payloadSize > bdb->bdb_size - bdbBlockOffset - 3) {
+				TRACE((DEVICE_NAME ": invalid MIPI sequence block size %"
+					B_PRIu32 "\n", payloadSize));
+				break;
+			}
+			blockSize = payloadSize + 3;
+		}
+		if (blockSize < 3 || blockSize > bdb->bdb_size - bdbBlockOffset) {
+			TRACE((DEVICE_NAME ": invalid BDB block size %d for block %d\n", blockSize, id));
+			break;
+		}
 		switch (id) {
 			case BDB_GENERAL_FEATURES:
 			{
@@ -534,6 +595,10 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 				if (bdb->version < 111)
 					break;
 				defs = (struct bdb_general_definitions*)(vbios.memory + start);
+				if (blockSize < sizeof(*defs) || defs->child_device_size == 0) {
+					TRACE((DEVICE_NAME ": invalid child device table size\n"));
+					break;
+				}
 				uint8 childDeviceSize = defs->child_device_size;
 				uint32 device_config_count = (blockSize - sizeof(*defs)) / childDeviceSize;
 				for (uint32 i = 0; i < device_config_count; i++) {
@@ -552,6 +617,10 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 			}
 			case BDB_LVDS_OPTIONS:
 			{
+				if (blockSize < sizeof(lvds_bdb1)) {
+					TRACE((DEVICE_NAME ": truncated LVDS options block\n"));
+					break;
+				}
 				struct lvds_bdb1 *lvds1;
 				lvds1 = (struct lvds_bdb1 *)(vbios.memory + start);
 				panelType = lvds1->panel_type;
@@ -576,15 +645,32 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 				struct lvds_bdb2 *lvds2;
 				struct lvds_bdb2_lfp_info *lvds2_lfp_info;
 
+				if (blockSize < offsetof(lvds_bdb2, panels)
+						+ (panelType + 1) * sizeof(lvds_bdb2_entry)) {
+					TRACE((DEVICE_NAME ": truncated LFP data pointer table\n"));
+					break;
+				}
 				lvds2 = (struct lvds_bdb2 *)(vbios.memory + start);
+				const lvds_bdb2_entry& panel = lvds2->panels[panelType];
+				if (panel.lfp_info_offset < bdb->header_size
+						|| panel.lfp_info_offset > bdb->bdb_size
+						|| panel.lfp_info_size < sizeof(lvds_bdb2_lfp_info)
+						|| panel.lfp_info_size > bdb->bdb_size - panel.lfp_info_offset
+						|| panel.lfp_edid_dtd_offset < bdb->header_size
+						|| panel.lfp_edid_dtd_offset > bdb->bdb_size
+						|| panel.lfp_edid_dtd_size < 12
+						|| panel.lfp_edid_dtd_size
+							> bdb->bdb_size - panel.lfp_edid_dtd_offset) {
+					TRACE((DEVICE_NAME ": invalid LFP panel data offsets or sizes\n"));
+					break;
+				}
 				lvds2_lfp_info = (struct lvds_bdb2_lfp_info *)
-					(vbios.memory + bdbOffset
-					+ lvds2->panels[panelType].lfp_info_offset);
+					(vbios.memory + bdbOffset + panel.lfp_info_offset);
 				/* Show terminator: Check not done in drm i915 driver: Assuming chk not valid. */
 				TRACE((DEVICE_NAME ": LFP info terminator %x\n", lvds2_lfp_info->terminator));
 
 				uint8_t* timing_data = vbios.memory + bdbOffset
-					+ lvds2->panels[panelType].lfp_edid_dtd_offset;
+					+ panel.lfp_edid_dtd_offset;
 				TRACE((DEVICE_NAME ": found LFP of size %d x %d "
 					"in BIOS VBT tables\n",
 					lvds2_lfp_info->x_res, lvds2_lfp_info->y_res));
@@ -612,8 +698,13 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 				if (panelType == -1)
 					break;
 
+				if (blockSize < sizeof(bdb_generic_dtd)) {
+					TRACE((DEVICE_NAME ": truncated generic DTD block\n"));
+					break;
+				}
 				bdb_generic_dtd* generic_dtd = (bdb_generic_dtd*)(vbios.memory + start);
-				if (generic_dtd->gdtd_size < sizeof(bdb_generic_dtd)) {
+				if (generic_dtd->gdtd_size < sizeof(bdb_generic_dtd)
+						|| generic_dtd->gdtd_size > blockSize) {
 					TRACE((DEVICE_NAME ": invalid gdtd_size %d\n", generic_dtd->gdtd_size));
 					break;
 				}
@@ -659,6 +750,11 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 				if (panelType == -1)
 					break;
 
+				if (blockSize < offsetof(bdb_lfp_backlight_data, data)
+						+ sizeof(bdb_lfp_backlight_data_entry) * (panelType + 1)) {
+					TRACE((DEVICE_NAME ": truncated backlight data entries\n"));
+					break;
+				}
 				bdb_lfp_backlight_data* backlightData
 					= (bdb_lfp_backlight_data*)(vbios.memory + start);
 				if (backlightData->entry_size != sizeof(backlightData->data[0])) {
@@ -667,22 +763,65 @@ parse_vbt_from_bios(struct intel_shared_info* info)
 					break;
 				}
 
+				if (blockSize < offsetof(bdb_lfp_backlight_data, data)
+						+ sizeof(backlightData->data[0]) * (panelType + 1)) {
+					TRACE((DEVICE_NAME ": backlight panel entry exceeds block\n"));
+					break;
+				}
 				const struct bdb_lfp_backlight_data_entry* entry = &backlightData->data[panelType];
 
 				if (entry->type == BDB_BACKLIGHT_TYPE_PWM) {
+					// Linux i915 treats Display DDI as the default control method
+					// when the versioned VBT method field is absent.
+					info->backlight_control_method
+						= INTEL_BACKLIGHT_CONTROL_DISPLAY_DDI;
+
+					// A zero frequency cannot describe a usable PWM generator.
+					// Keep the entry invalid rather than advertising brightness
+					// hooks that would later divide by an unconfigured period.
+					if (entry->pwm_freq_hz == 0) {
+						TRACE((DEVICE_NAME ": invalid zero backlight PWM frequency\\n"));
+						break;
+					}
+					info->backlight_pwm_frequency = entry->pwm_freq_hz;
+					info->backlight_active_low_pwm = entry->active_low_pwm;
+					const uint32 controlEnd = offsetof(bdb_lfp_backlight_data,
+						backlight_control)
+						+ sizeof(backlightData->backlight_control[0]) * (panelType + 1);
+					if (bdb->version >= 191 && blockSize >= controlEnd) {
+						info->backlight_control_method
+							= backlightData->backlight_control[panelType].type;
+						info->backlight_controller
+							= backlightData->backlight_control[panelType].controller;
+					}
 					uint16 minLevel;
 					if (bdb->version < 234) {
 						minLevel = entry->min_brightness;
 					} else {
+						const uint32 minLevelEnd = offsetof(bdb_lfp_backlight_data,
+							brightness_min_level)
+							+ sizeof(backlightData->brightness_min_level[0]) * (panelType + 1);
+						if (blockSize < minLevelEnd) {
+							TRACE((DEVICE_NAME ": truncated extended backlight levels\n"));
+							break;
+						}
 						minLevel = backlightData->brightness_min_level[panelType].level;
-						if (bdb->version >= 236
-							&& backlightData->brightness_precision_bits[panelType] == 16) {
-							TRACE((DEVICE_NAME ": divide level by 255\n"));
-							minLevel /= 255;
+						if (bdb->version >= 236) {
+							const uint32 precisionEnd = offsetof(bdb_lfp_backlight_data,
+								brightness_precision_bits) + panelType + 1;
+							if (blockSize < precisionEnd) {
+								TRACE((DEVICE_NAME ": truncated backlight precision data\n"));
+								break;
+							}
+							if (backlightData->brightness_precision_bits[panelType] == 16) {
+								TRACE((DEVICE_NAME ": divide level by 255\n"));
+								minLevel /= 255;
+							}
 						}
 					}
 
 					*minBrightness = minLevel;
+					info->backlight_config_valid = true;
 					TRACE((DEVICE_NAME ": display %d min brightness level is %u\n", panelType,
 						minLevel));
 				} else {

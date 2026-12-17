@@ -9,6 +9,50 @@
 
 #include "accelerant_protos.h"
 #include "accelerant.h"
+#include "intel_backlight_pwm.h"
+
+
+// Backlight hooks are meaningful only for an internal panel. Legacy
+// platforms identify LVDS during port probing. DDI platforms use the VBT child
+// device table to identify an internal DisplayPort/eDP connector. Do not infer
+// a panel from the mobile SKU bit or panel timings alone: either can be present
+// without a PWM-controlled internal panel.
+static bool
+has_backlight_control()
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL)
+		return false;
+
+	const intel_shared_info& shared = *gInfo->shared_info;
+
+	// VBT timing/method metadata is required for either legacy LVDS or
+	// DDI/eDP PWM. Legacy LVDS is identified by port probing; DDI/eDP also
+	// requires an internal DisplayPort child-device entry.
+	bool lvdsPanel = (gInfo->head_mode & HEAD_MODE_LVDS_PANEL) != 0;
+	bool internalDisplayPort = false;
+	if (!lvdsPanel) {
+		uint32 configCount = shared.device_config_count;
+		if (configCount > B_COUNT_OF(shared.device_configs))
+			configCount = B_COUNT_OF(shared.device_configs);
+		for (uint32 i = 0; i < configCount; i++) {
+			const child_device_config& config = shared.device_configs[i];
+			const uint16 internalDp = DEVICE_TYPE_INTERNAL_CONNECTOR
+				| DEVICE_TYPE_DISPLAYPORT_OUTPUT;
+			if ((config.device_type & internalDp) == internalDp
+				&& config.dvo_port <= DVO_PORT_HDMII) {
+				internalDisplayPort = true;
+				break;
+			}
+		}
+	}
+
+	return intel_backlight_control_is_eligible(shared.got_vbt,
+		shared.backlight_config_valid, shared.backlight_pwm_frequency,
+		shared.backlight_control_method == INTEL_BACKLIGHT_CONTROL_DISPLAY_DDI,
+		shared.backlight_controller, shared.pch_info == INTEL_PCH_APL,
+		lvdsPanel, shared.device_type.HasDDI(), internalDisplayPort);
+}
+
 
 
 extern "C" void*
@@ -50,7 +94,7 @@ get_accelerant_hook(uint32 feature, void* data)
 
 		/* laptop panel backlight */
 		case B_SET_BRIGHTNESS:
-			if (gInfo->shared_info->device_type.IsMobile())
+			if (has_backlight_control())
 				return (void*)intel_set_brightness;
 		case B_GET_BRIGHTNESS:
 			if (gInfo->shared_info->device_type.IsMobile())
@@ -77,7 +121,13 @@ get_accelerant_hook(uint32 feature, void* data)
 		case B_SET_DPMS_MODE:
 			return (void*)intel_set_dpms_mode;
 
-		/* cursor managment */
+		/* cursor management */
+		case B_SET_CURSOR_BITMAP:
+			if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_HAS)
+				&& gInfo->shared_info->cursor_memory != NULL)
+				return (void*)intel_set_cursor_bitmap;
+			return NULL;
+
 		case B_SET_CURSOR_SHAPE:
 			if (gInfo->shared_info->cursor_memory != NULL)
 				return (void*)intel_set_cursor_shape;

@@ -109,6 +109,11 @@ extern void setup_ring_buffer(ring_buffer &ringBuffer, const char* name);
 
 // modes.cpp
 extern void wait_for_vblank(void);
+extern status_t wait_for_pipe_vblank(pipe_index pipe);
+extern status_t intel_haswell_acquire_display_power_well(void);
+extern status_t intel_haswell_release_display_power_well(void);
+extern status_t intel_haswell_cursor_retire(void);
+extern status_t intel_haswell_cursor_restore(void);
 extern void set_frame_buffer_base(void);
 extern status_t create_mode_list(void);
 

@@ -11,6 +11,7 @@
 
 
 #include "lock.h"
+#include "haswell_overlay_pipe_state.h"
 
 #include <Accelerant.h>
 #include <Drivers.h>
@@ -425,6 +426,17 @@ enum hpd_pin {
 };
 
 
+
+enum haswell_sprite_lifecycle_state {
+	// Preserve existing shared-info numeric values.
+	HASWELL_SPRITE_DISABLED = 0,
+	HASWELL_SPRITE_ACTIVE,
+	HASWELL_SPRITE_DISABLING,
+	HASWELL_SPRITE_PINNED,
+	HASWELL_SPRITE_ALLOCATING,
+	HASWELL_SPRITE_PROGRAMMING
+};
+
 struct intel_shared_info {
 	area_id			mode_list_area;		// area containing display mode list
 	uint32			mode_count;
@@ -435,6 +447,12 @@ struct intel_shared_info {
 	uint32			bits_per_pixel;
 	uint32			dpms_mode;
 	uint16			min_brightness;
+	uint16			backlight_pwm_frequency;
+	uint8			backlight_control_method;
+	uint8			backlight_controller;
+	bool			backlight_active_low_pwm;
+	bool			backlight_config_valid;
+	bool			backlight_pch_high_performance;
 
 	area_id			registers_area;		// area of memory mapped registers
 	uint32			register_blocks[REGISTER_BLOCK_COUNT];
@@ -466,8 +484,21 @@ struct intel_shared_info {
 	phys_addr_t		physical_overlay_registers;
 	uint32			overlay_offset;
 
+	// Pipe-qualified Haswell overlay ownership is shared across kernel and
+	// accelerant clones; tokens are opaque and guarded by accelerant_lock.
+	haswell_overlay_pipe_record haswell_overlay_pipes[3];
+
+	uint32			haswell_sprite_state;
+	uint32			haswell_sprite_pipe;
+	addr_t			haswell_sprite_buffer_base;
+	uint32			haswell_sprite_buffer_offset;
+	uint32			haswell_sprite_buffer_size;
+	uint32			haswell_sprite_stride;
+	bool			haswell_sprite_power_well_requested;
+
 	bool			hardware_cursor_enabled;
 	sem_id			vblank_sem;
+	sem_id			haswell_pipe_vblank_sem[3];
 
 	uint8*			cursor_memory;
 	phys_addr_t		physical_cursor_memory;
@@ -476,8 +507,16 @@ struct intel_shared_info {
 	bool			cursor_visible;
 	uint16			cursor_hot_x;
 	uint16			cursor_hot_y;
+	bool			haswell_cursor_retirement_pending;
+	uint16			cursor_x;
+	uint16			cursor_y;
+	uint16			cursor_width;
+	uint16			cursor_height;
+	addr_t			cursor_allocation_base;
+	uint32			cursor_allocation_size;
 
 	DeviceType		device_type;
+	bool			haswell_hd4600;
 	char			device_identifier[32];
 	struct pll_info	pll_info;
 
@@ -1631,6 +1670,43 @@ struct intel_brightness_legacy {
 	// Linux VLV_BLC_PWM_CTL (one register per pipe) or BLC_PWM_CTL (a single register that can be
 	// programmed for use on either pipe)
 #define BLM_LEGACY_MODE					(1 << 16)
+
+
+// Intel PWM controller metadata and register definitions used by the
+// generation-aware, firmware-preserving backlight path.
+#define INTEL_BACKLIGHT_CONTROL_PMIC		0
+#define INTEL_BACKLIGHT_CONTROL_LPSS		1
+#define INTEL_BACKLIGHT_CONTROL_DISPLAY_DDI	2
+#define INTEL_BACKLIGHT_CONTROL_DSI_DCS		3
+#define INTEL_BACKLIGHT_CONTROL_PANEL		4
+#define INTEL_CBR1_VLV						(0x70400 | REGS_SOUTH_SHARED)
+#define INTEL_CBR_PWM_CLOCK_MUX_SELECT	(1UL << 30)
+#define INTEL_SOUTH_CHICKEN1				(0xc2000 | REGS_SOUTH_SHARED)
+#define INTEL_SPT_PWM_GRANULARITY		(1UL << 0)
+#define INTEL_SOUTH_CHICKEN2				(0xc2004 | REGS_SOUTH_SHARED)
+#define INTEL_LPT_PWM_GRANULARITY		(1UL << 5)
+#define MCH_BLC_PWM_CTL2				(0x1250 | REGS_NORTH_PIPE_AND_PORT)
+#define BLM_POLARITY_I965				(1UL << 28)
+#define BLM_POLARITY_PNV				(1UL << 0)
+#define BLM_PCH_PWM_ENABLE				(1UL << 31)
+#define BLM_PCH_POLARITY				(1UL << 29)
+#define BLM_PWM_ENABLE					(1UL << 31)
+#define BLM_BXT_PWM_ENABLE				(1UL << 31)
+#define BLM_BXT_PWM_POLARITY			(1UL << 29)
+#define BLM_BXT_PWM_VALUE_MASK			0xffff
+#define BXT_BLC_PWM_CONTROL2				(0x8350 | REGS_SOUTH_SHARED)
+#define BXT_BLC_PWM_PERIOD2				(0x8354 | REGS_SOUTH_SHARED)
+#define BXT_BLC_PWM_DUTY_CYCLE2			(0x8358 | REGS_SOUTH_SHARED)
+#define UTIL_PIN_CTL					(0x8400 | REGS_NORTH_SHARED)
+#define UTIL_PIN_ENABLE					(1UL << 31)
+#define UTIL_PIN_PIPE_MASK				(3UL << 29)
+#define UTIL_PIN_MODE_MASK				(0xfUL << 24)
+#define UTIL_PIN_MODE_PWM				(1UL << 24)
+#define UTIL_PIN_POLARITY				(1UL << 22)
+#define VLV_BLC_PWM_CTL2_A				(0x1250 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_BLC_PWM_CTL2_B				(0x1350 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_BLC_PWM_CTL_A				(0x1254 | REGS_NORTH_PIPE_AND_PORT)
+#define VLV_BLC_PWM_CTL_B				(0x1354 | REGS_NORTH_PIPE_AND_PORT)
 
 // ring buffer commands
 

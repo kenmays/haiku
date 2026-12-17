@@ -12,9 +12,11 @@
 #include "intel_extreme.h"
 
 #include <unistd.h>
+#include <OS.h>
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
+#include <stdlib.h>
 
 #include <boot_item.h>
 #include <driver_settings.h>
@@ -25,6 +27,8 @@
 
 #include "driver.h"
 #include "power.h"
+#include "intel_vlv_cck_clock.h"
+#include "intel_legacy_cdclk.h"
 #include "utility.h"
 
 
@@ -84,6 +88,37 @@ release_vblank_sem(intel_info &info)
 }
 
 
+static int32
+release_pipe_vblank_sem(intel_info& info, pipe_index pipe)
+{
+	if (pipe < INTEL_PIPE_A || pipe > INTEL_PIPE_C)
+		return B_HANDLED_INTERRUPT;
+
+	sem_id sem = info.shared_info->haswell_pipe_vblank_sem[pipe - INTEL_PIPE_A];
+	if (sem < B_OK)
+		return B_HANDLED_INTERRUPT;
+
+	int32 count;
+	if (get_sem_count(sem, &count) == B_OK && count < 0) {
+		release_sem_etc(sem, -count, B_DO_NOT_RESCHEDULE);
+		return B_INVOKE_SCHEDULER;
+	}
+
+	return B_HANDLED_INTERRUPT;
+}
+
+
+static int32
+release_pipe_and_global_vblank_sem(intel_info& info, pipe_index pipe)
+{
+	int32 globalStatus = release_vblank_sem(info);
+	int32 pipeStatus = release_pipe_vblank_sem(info, pipe);
+	return globalStatus == B_INVOKE_SCHEDULER
+		|| pipeStatus == B_INVOKE_SCHEDULER
+		? B_INVOKE_SCHEDULER : B_HANDLED_INTERRUPT;
+}
+
+
 static void
 gen8_enable_interrupts(intel_info& info, pipe_index pipe, bool enable)
 {
@@ -128,7 +163,7 @@ gen8_handle_interrupts(intel_info& info, uint32 interrupt)
 		const uint32 regIdentity = PCH_INTERRUPT_PIPE_IDENTITY_BDW(INTEL_PIPE_A);
 		uint32 identity = read32(info, regIdentity);
 		if ((identity & PCH_INTERRUPT_VBLANK_BDW) != 0) {
-			handled = release_vblank_sem(info);
+			handled = release_pipe_and_global_vblank_sem(info, INTEL_PIPE_A);
 			write32(info, regIdentity, identity | PCH_INTERRUPT_VBLANK_BDW);
 		} else {
 			dprintf("gen8_handle_interrupts unhandled interrupt on pipe A\n");
@@ -139,7 +174,7 @@ gen8_handle_interrupts(intel_info& info, uint32 interrupt)
 		const uint32 regIdentity = PCH_INTERRUPT_PIPE_IDENTITY_BDW(INTEL_PIPE_B);
 		uint32 identity = read32(info, regIdentity);
 		if ((identity & PCH_INTERRUPT_VBLANK_BDW) != 0) {
-			handled = release_vblank_sem(info);
+			handled = release_pipe_and_global_vblank_sem(info, INTEL_PIPE_B);
 			write32(info, regIdentity, identity | PCH_INTERRUPT_VBLANK_BDW);
 		} else {
 			dprintf("gen8_handle_interrupts unhandled interrupt on pipe B\n");
@@ -150,7 +185,7 @@ gen8_handle_interrupts(intel_info& info, uint32 interrupt)
 		const uint32 regIdentity = PCH_INTERRUPT_PIPE_IDENTITY_BDW(INTEL_PIPE_C);
 		uint32 identity = read32(info, regIdentity);
 		if ((identity & PCH_INTERRUPT_VBLANK_BDW) != 0) {
-			handled = release_vblank_sem(info);
+			handled = release_pipe_and_global_vblank_sem(info, INTEL_PIPE_C);
 			write32(info, regIdentity, identity | PCH_INTERRUPT_VBLANK_BDW);
 		} else {
 			dprintf("gen8_handle_interrupts unhandled interrupt on pipe C\n");
@@ -244,13 +279,11 @@ intel_get_interrupt_mask(intel_info& info, pipe_index pipe, bool enable)
 			mask |= INTERRUPT_VBLANK_PIPEB;
 	}
 
-#if 0 // FIXME enable when we support the 3rd pipe
 	if (pipe == INTEL_PIPE_C) {
-		// Older generations only had two pipes
+		// The third pipe is present on Haswell and later PCH platforms.
 		if (hasPCH && info.device_type.Generation() > 6)
 			mask |= PCH_INTERRUPT_VBLANK_PIPEC;
 	}
-#endif
 
 	// On SandyBridge, there is an extra "global enable" flag, which must also
 	// be set when enabling the interrupts (but not when testing for them).
@@ -271,6 +304,8 @@ intel_enable_interrupts(intel_info& info, pipes which, bool enable)
 		finalMask |= pipeAMask;
 	if (which.HasPipe(INTEL_PIPE_B))
 		finalMask |= pipeBMask;
+	if (which.HasPipe(INTEL_PIPE_C))
+		finalMask |= intel_get_interrupt_mask(info, INTEL_PIPE_C, true);
 
 	const uint32 value = enable ? finalMask : 0;
 
@@ -289,12 +324,15 @@ intel_check_interrupt(intel_info& info, pipes& which)
 	which.ClearPipe(INTEL_PIPE_ANY);
 	const uint32 pipeAMask = intel_get_interrupt_mask(info, INTEL_PIPE_A, false);
 	const uint32 pipeBMask = intel_get_interrupt_mask(info, INTEL_PIPE_B, false);
+	const uint32 pipeCMask = intel_get_interrupt_mask(info, INTEL_PIPE_C, false);
 	const uint32 regIdentity = find_reg(info, INTEL_INTERRUPT_IDENTITY);
 	const uint32 interrupt = read32(info, regIdentity);
 	if ((interrupt & pipeAMask) != 0)
 		which.SetPipe(INTEL_PIPE_A);
 	if ((interrupt & pipeBMask) != 0)
 		which.SetPipe(INTEL_PIPE_B);
+	if ((interrupt & pipeCMask) != 0)
+		which.SetPipe(INTEL_PIPE_C);
 	return which.HasPipe(INTEL_PIPE_ANY);
 }
 
@@ -396,25 +434,22 @@ intel_interrupt_handler(void* data)
 
 	while (shouldHandle) {
 		if (which.HasPipe(INTEL_PIPE_A)) {
-			handled = release_vblank_sem(info);
+			handled = release_pipe_and_global_vblank_sem(info, INTEL_PIPE_A);
 
 			intel_clear_pipe_interrupt(info, INTEL_PIPE_A);
 		}
 
 		if (which.HasPipe(INTEL_PIPE_B)) {
-			handled = release_vblank_sem(info);
+			handled = release_pipe_and_global_vblank_sem(info, INTEL_PIPE_B);
 
 			intel_clear_pipe_interrupt(info, INTEL_PIPE_B);
 		}
 
-#if 0
-		// FIXME we don't have support for the 3rd pipe yet
 		if (which.HasPipe(INTEL_PIPE_C)) {
-			handled = release_vblank_sem(info);
-
+			handled = release_pipe_and_global_vblank_sem(info,
+				INTEL_PIPE_C);
 			intel_clear_pipe_interrupt(info, INTEL_PIPE_C);
 		}
-#endif
 
 		shouldHandle = intel_check_interrupt(info, which);
 	}
@@ -426,11 +461,24 @@ intel_interrupt_handler(void* data)
 static void
 init_interrupt_handler(intel_info &info)
 {
+	for (uint32 i = 0; i < 3; i++)
+		info.shared_info->haswell_pipe_vblank_sem[i] = B_BAD_SEM_ID;
+
 	info.shared_info->vblank_sem = create_sem(0, "intel extreme vblank");
 	if (info.shared_info->vblank_sem < B_OK)
 		return;
 
 	status_t status = B_OK;
+	for (uint32 i = 0; i < 3; i++) {
+		info.shared_info->haswell_pipe_vblank_sem[i] = create_sem(0,
+			i == 0 ? "intel Haswell pipe A vblank"
+			: i == 1 ? "intel Haswell pipe B vblank"
+			: "intel Haswell pipe C vblank");
+		if (info.shared_info->haswell_pipe_vblank_sem[i] < B_OK) {
+			status = B_NO_MEMORY;
+			break;
+		}
+	}
 
 	// We need to change the owner of the sem to the calling team (usually the
 	// app_server), because userland apps cannot acquire kernel semaphores
@@ -440,6 +488,12 @@ init_interrupt_handler(intel_info &info)
 		|| set_sem_owner(info.shared_info->vblank_sem, threadInfo.team)
 			!= B_OK) {
 		status = B_ERROR;
+	}
+	for (uint32 i = 0; status == B_OK && i < 3; i++) {
+		if (set_sem_owner(info.shared_info->haswell_pipe_vblank_sem[i],
+				threadInfo.team) != B_OK) {
+			status = B_ERROR;
+		}
 	}
 
 	// Find the right interrupt vector, using MSIs if available.
@@ -556,6 +610,8 @@ init_interrupt_handler(intel_info &info)
 				pipes which;
 				which.SetPipe(INTEL_PIPE_A);
 				which.SetPipe(INTEL_PIPE_B);
+				if (info.device_type.InGroup(INTEL_GROUP_HAS))
+					which.SetPipe(INTEL_PIPE_C);
 				intel_enable_interrupts(info, which, true);
 			}
 		}
@@ -572,6 +628,12 @@ init_interrupt_handler(intel_info &info)
 	}
 
 	if (status < B_OK) {
+		for (uint32 i = 0; i < 3; i++) {
+			if (info.shared_info->haswell_pipe_vblank_sem[i] >= B_OK) {
+				delete_sem(info.shared_info->haswell_pipe_vblank_sem[i]);
+				info.shared_info->haswell_pipe_vblank_sem[i] = B_BAD_SEM_ID;
+			}
+		}
 		delete_sem(info.shared_info->vblank_sem);
 		info.shared_info->vblank_sem = B_ERROR;
 	}
@@ -581,19 +643,279 @@ init_interrupt_handler(intel_info &info)
 //	#pragma mark -
 
 
-status_t
-intel_free_memory(intel_info &info, addr_t base)
+static intel_graphics_allocation*
+find_graphics_allocation(intel_info& info, addr_t base)
 {
-	return gGART->free_memory(info.aperture, base);
+	for (intel_graphics_allocation* allocation = info.graphics_allocations;
+			allocation != NULL; allocation = allocation->next) {
+		if (allocation->base == base)
+			return allocation;
+	}
+	return NULL;
+}
+
+
+status_t
+intel_free_memory(intel_info &info, addr_t base, bool userRequest)
+{
+	if (info.graphics_allocation_lock < B_OK)
+		return B_NO_INIT;
+
+	status_t status = acquire_sem(info.graphics_allocation_lock);
+	if (status != B_OK)
+		return status;
+
+	intel_graphics_allocation** link = &info.graphics_allocations;
+	while (*link != NULL && (*link)->base != base)
+		link = &(*link)->next;
+	if (*link == NULL) {
+		release_sem(info.graphics_allocation_lock);
+		return B_BAD_VALUE;
+	}
+
+	intel_graphics_allocation* allocation = *link;
+
+	if (userRequest) {
+		thread_info threadInfo;
+		if (!allocation->user_freeable
+			|| get_thread_info(find_thread(NULL), &threadInfo) != B_OK
+			|| allocation->owner_team != threadInfo.team) {
+			release_sem(info.graphics_allocation_lock);
+			return B_NOT_ALLOWED;
+		}
+	}
+
+	// A display reference is a kernel-owned lifetime hold. The GART range
+	// cannot be returned while any plane/cursor transaction may still fetch it.
+	if (!haswell_display_reference_can_free(
+			allocation->display_references)) {
+		release_sem(info.graphics_allocation_lock);
+		return B_BUSY;
+	}
+
+	status = gGART->free_memory(info.aperture, base);
+	if (status == B_OK) {
+		*link = allocation->next;
+		free(allocation);
+	}
+
+	release_sem(info.graphics_allocation_lock);
+	return status;
+}
+
+
+/*
+ * Acquire/release a kernel-owned reference to a user graphics allocation.
+ * The allocation registry lock serializes this operation with free_memory(),
+ * so a successful pin makes a concurrent free fail with B_BUSY. Only the
+ * creating team may change references for its own user-freeable allocation.
+ */
+status_t
+intel_update_display_reference(intel_info& info, addr_t base, bool acquire)
+{
+	if (!intel_is_hd4600(info))
+		return B_NOT_SUPPORTED;
+	if (base == 0 || info.graphics_allocation_lock < B_OK)
+		return B_BAD_VALUE;
+
+	thread_info threadInfo;
+	if (get_thread_info(find_thread(NULL), &threadInfo) != B_OK)
+		return B_ERROR;
+
+	status_t status = acquire_sem(info.graphics_allocation_lock);
+	if (status != B_OK)
+		return status;
+
+	intel_graphics_allocation* allocation = find_graphics_allocation(info, base);
+	if (allocation == NULL || !allocation->user_freeable
+		|| allocation->owner_team != threadInfo.team) {
+		status = B_NOT_ALLOWED;
+	} else if (acquire) {
+		status = haswell_display_reference_acquire(
+			allocation->display_references) ? B_OK : B_BUSY;
+	} else {
+		status = haswell_display_reference_release(
+			allocation->display_references) ? B_OK : B_BAD_VALUE;
+	}
+
+	release_sem(info.graphics_allocation_lock);
+	return status;
 }
 
 
 status_t
 intel_allocate_memory(intel_info &info, size_t size, size_t alignment,
-	uint32 flags, addr_t* _base, phys_addr_t* _physicalBase)
+	uint32 flags, addr_t* _base, phys_addr_t* _physicalBase,
+	bool userFreeable)
 {
-	return gGART->allocate_memory(info.aperture, size, alignment,
-		flags, _base, _physicalBase);
+	if (info.graphics_allocation_lock < B_OK)
+		return B_NO_INIT;
+
+	team_id ownerTeam = -1;
+	if (userFreeable) {
+		thread_info threadInfo;
+		if (get_thread_info(find_thread(NULL), &threadInfo) != B_OK)
+			return B_ERROR;
+		ownerTeam = threadInfo.team;
+	}
+
+	addr_t base = 0;
+	status_t status = gGART->allocate_memory(info.aperture, size, alignment,
+		flags, &base, _physicalBase);
+	if (status != B_OK)
+		return status;
+
+	intel_graphics_allocation* allocation
+		= (intel_graphics_allocation*)malloc(sizeof(intel_graphics_allocation));
+	if (allocation == NULL) {
+		gGART->free_memory(info.aperture, base);
+		return B_NO_MEMORY;
+	}
+
+	allocation->base = base;
+	allocation->size = size;
+	allocation->user_freeable = userFreeable;
+	allocation->owner_team = ownerTeam;
+	allocation->display_references = 0;
+
+	status = acquire_sem(info.graphics_allocation_lock);
+	if (status != B_OK) {
+		free(allocation);
+		gGART->free_memory(info.aperture, base);
+		return status;
+	}
+
+	allocation->next = info.graphics_allocations;
+	info.graphics_allocations = allocation;
+	release_sem(info.graphics_allocation_lock);
+
+	*_base = base;
+	return B_OK;
+}
+
+
+static void
+unmap_aperture_after_init_failure(intel_info& info)
+{
+	status_t status = gGART->unmap_aperture(info.aperture);
+	if (status != B_OK) {
+		ERROR("Unable to unmap Intel GGTT aperture after init failure (%"
+			B_PRId32 "); retaining device and GART state\n", status);
+		info.aperture_pinned = true;
+	}
+}
+
+
+// Refuse to reuse GGTT storage if a previous driver instance left BCS
+// enabled. Stop Ring contains further fetches, but without the old driver's
+// completion record we cannot prove its in-flight memory accesses retired;
+// therefore the aperture remains pinned and initialization fails.
+static bool
+contain_stale_haswell_bcs(intel_info& info)
+{
+	uint32 control = INTEL_BLITTER_RING_BUFFER + RING_BUFFER_CONTROL;
+	uint32 controlValue = read32(info, control);
+	if (controlValue == UINT32_MAX) {
+		info.aperture_pinned = true;
+		ERROR("Unable to read Haswell BCS ring control; pinning GGTT\n");
+		return false;
+	}
+	if ((controlValue & INTEL_RING_BUFFER_ENABLED) == 0)
+		return true;
+
+	write32(info, INTEL_BCS_MI_MODE,
+		INTEL_BCS_MI_MODE_STOP_RING_MASK | INTEL_BCS_MI_MODE_STOP_RING);
+	(void)read32(info, INTEL_BCS_MI_MODE);
+
+	bigtime_t deadline = system_time() + 1000000;
+	bool ringIdle = false;
+	while (system_time() < deadline) {
+		if ((read32(info, INTEL_BCS_MI_MODE)
+				& INTEL_BCS_MI_MODE_RING_IDLE) != 0) {
+			ringIdle = true;
+			break;
+		}
+		snooze(50);
+	}
+
+	if (ringIdle) {
+		write32(info, control, 0);
+		(void)read32(info, control);
+	}
+
+	info.aperture_pinned = true;
+	ERROR("Haswell BCS was left enabled by a previous instance "
+		"(ringIdle=%d); refusing CPU-only initialization and pinning GGTT\n",
+		ringIdle);
+	return false;
+}
+
+
+/*
+ * Valleyview/Cherryview CCK reads use the IOSF sideband mailbox. Keep the
+ * mailbox transaction in the kernel, serialize it, and never expose an
+ * unverified clock to the accelerant.
+ */
+static status_t
+intel_vlv_cck_read_locked(intel_info& info, uint32 address, uint32* _value)
+{
+	const uint32 requestRegister = 0x2100 | REGS_SOUTH_SHARED;
+	const uint32 dataRegister = 0x2104 | REGS_SOUTH_SHARED;
+	const uint32 addressRegister = 0x2108 | REGS_SOUTH_SHARED;
+	const uint32 request = (0x06 << 16) | (0x14 << 8) | (0xf << 4) | 1;
+
+	if (_value == NULL)
+		return B_BAD_VALUE;
+
+	// Keep the mailbox transaction non-blocking once the sideband semaphore
+	// is held. Voluntarily sleeping while polling only delays completion
+	// observation and extends the time other sideband users wait for the
+	// serialized mailbox. Use bounded, monotonic-time polling instead.
+	const bigtime_t idleDeadline = system_time() + 5000;
+	while ((read32(info, requestRegister) & 1) != 0) {
+		if (system_time() >= idleDeadline)
+			return B_TIMED_OUT;
+	}
+	
+	write32(info, addressRegister, address);
+	write32(info, dataRegister, 0);
+	write32(info, requestRegister, request);
+
+	const bigtime_t completionDeadline = system_time() + 10000;
+	while ((read32(info, requestRegister) & 1) != 0) {
+		if (system_time() >= completionDeadline)
+			return B_TIMED_OUT;
+	}
+
+	*_value = read32(info, dataRegister);
+	return B_OK;
+}
+
+
+static status_t
+intel_read_vlv_hraw_clock(intel_info& info, uint32* _clockHz)
+{
+	if (_clockHz == NULL || info.sideband_lock < B_OK)
+		return B_BAD_VALUE;
+
+	status_t status = acquire_sem(info.sideband_lock);
+	if (status != B_OK)
+		return status;
+
+	uint32 fuseValue = 0;
+	uint32 clockControl = 0;
+	status = intel_vlv_cck_read_locked(info, 0x08, &fuseValue);
+	if (status == B_OK)
+		status = intel_vlv_cck_read_locked(info, 0x6c, &clockControl);
+
+	release_sem(info.sideband_lock);
+	if (status != B_OK)
+		return status;
+
+	if (!intel_vlv_cck_hraw_clock(fuseValue, clockControl, _clockHz))
+		return B_BUSY;
+
+	return B_OK;
 }
 
 
@@ -601,12 +923,27 @@ status_t
 intel_extreme_init(intel_info &info)
 {
 	CALLED();
+	// Do not remap/reuse GGTT storage after an unclean teardown.
+	if (info.aperture_pinned)
+		return B_BUSY;
+
+	info.graphics_allocations = NULL;
+	info.graphics_allocation_lock = B_BAD_SEM_ID;
+	info.sideband_lock = B_BAD_SEM_ID;
+
 	info.aperture = gGART->map_aperture(info.pci->bus, info.pci->device,
 		info.pci->function, 0, &info.aperture_base);
 	if (info.aperture < B_OK) {
 		ERROR("error: could not map GART aperture! (%s)\n",
 			strerror(info.aperture));
 		return info.aperture;
+	}
+
+	info.graphics_allocation_lock = create_sem(1,
+		"intel extreme graphics allocation registry");
+	if (info.graphics_allocation_lock < B_OK) {
+		unmap_aperture_after_init_failure(info);
+		return info.graphics_allocation_lock;
 	}
 
 	AreaKeeper sharedCreator;
@@ -617,7 +954,9 @@ intel_extreme_init(intel_info &info)
 		B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA | B_CLONEABLE_AREA);
 	if (info.shared_area < B_OK) {
 		ERROR("error: could not create shared area!\n");
-		gGART->unmap_aperture(info.aperture);
+		unmap_aperture_after_init_failure(info);
+		delete_sem(info.graphics_allocation_lock);
+		info.graphics_allocation_lock = B_BAD_SEM_ID;
 		return info.shared_area;
 	}
 
@@ -626,6 +965,9 @@ intel_extreme_init(intel_info &info)
 		PCI_pm_state_d0);
 
 	memset((void*)info.shared_info, 0, sizeof(intel_shared_info));
+	info.shared_info->vblank_sem = B_BAD_SEM_ID;
+	for (uint32 i = 0; i < 3; i++)
+		info.shared_info->haswell_pipe_vblank_sem[i] = B_BAD_SEM_ID;
 
 	int mmioIndex = 1;
 	if (info.device_type.Generation() >= 3) {
@@ -657,8 +999,31 @@ intel_extreme_init(intel_info &info)
 		(void**)&info.registers);
 	if (mmioMapper.InitCheck() < B_OK) {
 		ERROR("error: could not map memory I/O!\n");
-		gGART->unmap_aperture(info.aperture);
+		unmap_aperture_after_init_failure(info);
+		delete_sem(info.graphics_allocation_lock);
+		info.graphics_allocation_lock = B_BAD_SEM_ID;
 		return info.registers_area;
+	}
+
+	// Enable PCI memory decoding before probing the stale BCS register.
+	set_pci_config(info.pci, PCI_command, 2,
+		get_pci_config(info.pci, PCI_command, 2) | PCI_command_memory);
+
+	if (intel_is_hd4600(info) && !contain_stale_haswell_bcs(info)) {
+		delete_sem(info.graphics_allocation_lock);
+		info.graphics_allocation_lock = B_BAD_SEM_ID;
+		return B_BUSY;
+	}
+
+	if (info.device_type.InGroup(INTEL_GROUP_VLV)
+		|| info.device_type.InGroup(INTEL_GROUP_CHV)) {
+		info.sideband_lock = create_sem(1, "intel extreme IOSF sideband");
+		if (info.sideband_lock < B_OK) {
+			unmap_aperture_after_init_failure(info);
+			delete_sem(info.graphics_allocation_lock);
+			info.graphics_allocation_lock = B_BAD_SEM_ID;
+			return info.sideband_lock;
+		}
 	}
 
 	bool hasPCH = (info.pch_info != INTEL_PCH_NONE);
@@ -724,12 +1089,19 @@ intel_extreme_init(intel_info &info)
 	// write combining...
 
 	ring_buffer &primary = info.shared_info->primary_ring_buffer;
+	primary.base = NULL;
+	primary.register_base = 0;
+	primary.offset = 0;
+	primary.size = 0;
+	primary.position = 0;
+	primary.space_left = 0;
 	if (intel_allocate_memory(info, 16 * B_PAGE_SIZE, 0, 0,
 			(addr_t*)&primary.base) == B_OK) {
 		primary.register_base = INTEL_PRIMARY_RING_BUFFER;
 		primary.size = 16 * B_PAGE_SIZE;
 		primary.offset = (addr_t)primary.base - info.aperture_base;
 	}
+
 
 	// Enable clock gating
 	intel_en_gating(info);
@@ -753,7 +1125,11 @@ intel_extreme_init(intel_info &info)
 	info.shared_info->min_brightness = 2;
 	info.shared_info->internal_crt_support = true;
 	info.shared_info->pch_info = info.pch_info;
+	info.shared_info->backlight_pch_high_performance
+		= info.pch_high_performance;
 	info.shared_info->device_type = info.device_type;
+	info.shared_info->haswell_hd4600 = info.pci != NULL
+		&& info.pci->vendor_id == 0x8086 && info.pci->device_id == 0x0412;
 
 	// Pull VBIOS info for later use
 	info.shared_info->got_vbt = parse_vbt_from_bios(info.shared_info);
@@ -844,14 +1220,52 @@ intel_extreme_init(intel_info &info)
 	TRACE("Allocating hardware status page");
 
 	if (intel_allocate_memory(info, B_PAGE_SIZE, 0, B_APERTURE_NEED_PHYSICAL,
-			(addr_t*)info.shared_info->status_page,
+			(addr_t*)&info.shared_info->status_page,
 			&info.shared_info->physical_status_page) == B_OK) {
 		// TODO: set status page
 	}
-	if (hardwareCursor) {
-		intel_allocate_memory(info, B_PAGE_SIZE, 0, B_APERTURE_NEED_PHYSICAL,
-			(addr_t*)&info.shared_info->cursor_memory,
+	// Only Haswell has a runtime cursor implementation. Do not allocate a
+	// one-page legacy cursor surface for older platforms: i845/i865 need a
+	// variable-size ARGB image and i9xx needs up to 256x256x4 bytes. Their
+	// register paths remain deliberately disabled until those allocations,
+	// address semantics, and vblank retirement rules are implemented.
+	if (hardwareCursor && info.device_type.InGroup(INTEL_GROUP_HAS)) {
+		// Haswell supports up to a 256x256 ARGB cursor (256KiB), plus
+		// two guard PTEs. Reserve another 64KiB for worst-case alignment
+		// padding when selecting the 64KiB-aligned GGTT surface.
+		const size_t cursorSize = 64 * 1024 + 66 * B_PAGE_SIZE;
+		addr_t cursorAllocationBase = 0;
+		status_t cursorStatus = intel_allocate_memory(info, cursorSize,
+			B_PAGE_SIZE, B_APERTURE_NON_RESERVED, &cursorAllocationBase,
 			&info.shared_info->physical_cursor_memory);
+		if (cursorStatus == B_OK) {
+			if (cursorAllocationBase < info.aperture_base) {
+				ERROR("invalid Haswell cursor allocation address\n");
+			} else {
+				addr_t allocationOffset = cursorAllocationBase
+					- info.aperture_base;
+				addr_t cursorOffset = (allocationOffset + 0xffff)
+					& ~(addr_t)0xffff;
+				if (cursorOffset == 0)
+					cursorOffset = 64 * 1024;
+				addr_t padding = cursorOffset - allocationOffset;
+				if (padding + 66 * B_PAGE_SIZE <= cursorSize
+					&& cursorOffset <= UINT32_MAX
+					&& cursorOffset + 66 * B_PAGE_SIZE
+						<= info.aperture_size) {
+					info.shared_info->cursor_allocation_base
+						= cursorAllocationBase;
+					info.shared_info->cursor_allocation_size
+						= cursorSize;
+					info.shared_info->cursor_buffer_offset
+						= (uint32)cursorOffset;
+					info.shared_info->cursor_memory
+						= (uint8*)(info.aperture_base + cursorOffset);
+				} else {
+					ERROR("unable to align Haswell cursor surface in GGTT aperture\n");
+				}
+			}
+		}
 	}
 
 	edid1_info* edidInfo = (edid1_info*)get_boot_item(VESA_EDID_BOOT_INFO,
@@ -863,54 +1277,272 @@ intel_extreme_init(intel_info &info)
 
 	init_interrupt_handler(info);
 
+	// Keep unknown clocks explicit; some pre-PCH platforms require a
+	// platform-specific clock source rather than PCH_RAWCLK_FREQ.
+	info.shared_info->hraw_clock = 0;
+	info.shared_info->hw_cdclk = 0;
+	if (info.device_type.InGroup(INTEL_GROUP_VLV)
+		|| info.device_type.InGroup(INTEL_GROUP_CHV)) {
+		uint32 hrawClock = 0;
+		status_t clockStatus = intel_read_vlv_hraw_clock(info, &hrawClock);
+		if (clockStatus == B_OK) {
+			info.shared_info->hraw_clock = hrawClock;
+			TRACE("%s: VLV/CHV CCK rawclk rate: %" B_PRIu32 " Hz\n",
+				__func__, hrawClock);
+		} else {
+			ERROR("%s: unable to validate VLV/CHV CCK raw clock (%" B_PRId32
+				"); keeping it unknown\n", __func__, clockStatus);
+		}
+	}
 	if (hasPCH) {
-		if (info.device_type.Generation() == 5) {
+		if (info.shared_info->pch_info == INTEL_PCH_APL) {
+			// Apollo Lake/Broxton uses DDI links; it has no FDI link clock.
+			info.shared_info->fdi_link_frequency = 0;
+		} else if (info.device_type.Generation() == 5) {
 			info.shared_info->fdi_link_frequency = (read32(info, FDI_PLL_BIOS_0)
 				& FDI_PLL_FB_CLOCK_MASK) + 2;
 			info.shared_info->fdi_link_frequency *= 100;
 		} else {
 			info.shared_info->fdi_link_frequency = 2700;
 		}
-		if (info.shared_info->pch_info >= INTEL_PCH_CNP) {
-			// TODO read/write info.shared_info->hraw_clock
+		if (info.shared_info->pch_info >= INTEL_PCH_CNP
+			&& info.shared_info->pch_info != INTEL_PCH_APL
+			&& info.shared_info->pch_info <= INTEL_PCH_ADP) {
+			// Cannon Lake through Alder Lake select a 24 MHz or 19.2 MHz
+			// display raw clock using the SFUSE strap. Apollo Lake is BXT
+			// and uses its separate 19.2 MHz PWM clock model; retain its
+			// firmware-programmed RAWCLK_FREQ value below.
+			info.shared_info->hraw_clock
+				= (read32(info, SFUSE_STRAP) & SFUSE_STRAP_RAW_FREQUENCY)
+					? 24000000 : 19200000;
 		} else {
 			info.shared_info->hraw_clock = (read32(info, PCH_RAWCLK_FREQ)
 				& RAWCLK_FREQ_MASK) * 1000;
-			TRACE("%s: rawclk rate: %" B_PRIu32 " kHz\n", __func__, info.shared_info->hraw_clock);
 		}
+		TRACE("%s: rawclk rate: %" B_PRIu32 " Hz\n", __func__,
+			info.shared_info->hraw_clock);
 	} else {
-		// TODO read info.shared_info->hraw_clock
 		info.shared_info->fdi_link_frequency = 0;
+
+		// Gen3+ HRAWCLK is one quarter of the FSB strap frequency.
+		// CLKCFG lives in the MCHBAR mirror at graphics MMIO + 0x10c00.
+		if (info.device_type.Generation() >= 3
+			&& info.device_type.Generation() <= 4) {
+			uint16 hostBridgeVendor = gPCI->read_pci_config(0, 0, 0,
+				0x00, 2);
+			// 945/Pineview use MCHBAR 0x44; G33 and Gen4 use 0x48.
+			// 915G/GM instead gate MCHBAR through DEVEN bit 28.
+			uint16 mchbarOffset = 0x44;
+			uint32 enableMask = 1;
+			if (info.device_type.IsModel(INTEL_MODEL_915)
+				|| info.device_type.IsModel(INTEL_MODEL_915M)) {
+				// 915G/GM use DEVEN.MCHBAR_EN instead of MCHBAREN.
+				mchbarOffset = 0x54;
+				enableMask = 1 << 28;
+			} else if (info.device_type.Generation() >= 4
+				|| info.device_type.IsModel(INTEL_MODEL_G33)) {
+				// G33 uses the 965-style MCHBAR config location despite its
+				// Gen3 display engine classification.
+				mchbarOffset = 0x48;
+			}
+
+			uint32 mchbarConfig = 0xffffffff;
+			if (hostBridgeVendor == 0x8086) {
+				mchbarConfig = gPCI->read_pci_config(0, 0, 0,
+					mchbarOffset, 4);
+			}
+
+			const uint32 clkcfgOffset = 0x10000 + 0xc00;
+			const uint32 mmioSize = info.pci->u.h0.base_register_sizes[0];
+			if (intel_legacy_mchbar_enabled(mchbarConfig, enableMask)
+				&& info.registers != 0
+				&& mmioSize >= clkcfgOffset + sizeof(uint32)) {
+				uint32 clkcfg = *(volatile uint32*)(info.registers
+					+ clkcfgOffset);
+				uint32 hrawClock = 0;
+				if (intel_i9xx_hrawclk(clkcfg,
+						info.device_type.IsMobile()
+							|| info.device_type.InGroup(INTEL_GROUP_PIN),
+						&hrawClock)) {
+					info.shared_info->hraw_clock = hrawClock;
+					TRACE("%s: CLKCFG 0x%08" B_PRIx32 " selects HRAWCLK "
+						"%" B_PRIu32 " Hz\n", __func__, clkcfg, hrawClock);
+				} else {
+					ERROR("%s: unable to decode HRAWCLK from CLKCFG "
+						"0x%08" B_PRIx32 "; keeping HRAWCLK unknown\n",
+						__func__, clkcfg);
+				}
+			} else {
+				TRACE("%s: Gen3+ MCHBAR mirror unavailable; keeping "
+					"HRAWCLK unknown\n", __func__);
+			}
+		}
+
+		// i830 has a fixed display clock. The i845G shares the old
+		// 83x device group but does not use the i830 fixed-clock profile.
+		if (info.pci->device_id == 0x3582
+			|| info.pci->device_id == 0x358e) {
+			// HPLLCC belongs to host-bridge function 3, not the graphics
+			// function. Match Linux i85x's read-only PCI config access.
+			uint16 hpllcc = gPCI->read_pci_config(info.pci->bus, 0, 3,
+				0xc0, 2);
+			uint32 cdclk = 0;
+			if (intel_i85x_cdclk(hpllcc, info.pci->revision, &cdclk)) {
+				info.shared_info->hw_cdclk = cdclk;
+				TRACE("%s: i85x HPLLCC 0x%04x selects CDCLK %" B_PRIu32
+					" kHz\n", __func__, hpllcc, cdclk);
+			} else {
+				ERROR("%s: unable to decode i85x HPLLCC 0x%04x; "
+					"keeping CDCLK unknown\n", __func__, hpllcc);
+			}
+		} else if (info.pci->device_id == 0x2562) {
+			// Linux i915 identifies i845G CDCLK as a fixed 200 MHz.
+			uint32 cdclk = 0;
+			if (intel_i845_cdclk(&cdclk))
+				info.shared_info->hw_cdclk = cdclk;
+		} else if (info.pci->device_id == 0x2572) {
+			uint32 cdclk = 0;
+			if (intel_i865_cdclk(&cdclk))
+				info.shared_info->hw_cdclk = cdclk;
+		} else if (info.pci->device_id == 0x3577) {
+			uint32 cdclk = 0;
+			if (intel_i830_cdclk(&cdclk))
+				info.shared_info->hw_cdclk = cdclk;
+		} else if (info.device_type.IsModel(INTEL_MODEL_915)) {
+			info.shared_info->hw_cdclk = 333333;
+		} else if (info.device_type.IsModel(INTEL_MODEL_945)) {
+			info.shared_info->hw_cdclk = 400000;
+		} else if (info.device_type.IsModel(INTEL_MODEL_965)) {
+			// i965G desktop uses a fixed 400 MHz display core clock.
+			uint32 cdclk = 0;
+			if (intel_i965g_cdclk(&cdclk))
+				info.shared_info->hw_cdclk = cdclk;
+		} else if (info.device_type.IsModel(INTEL_MODEL_915M)
+			|| info.device_type.IsModel(INTEL_MODEL_945M)
+			|| info.device_type.InGroup(INTEL_GROUP_PIN)) {
+			// GCFGC is a read-only platform strap at PCI config offset F0.
+			// Do not infer a clock from an unknown/all-ones config response.
+			uint16 gcfgc = get_pci_config(info.pci, 0xf0, 2);
+			uint32 cdclk = 0;
+			bool validClock = false;
+			if (info.device_type.IsModel(INTEL_MODEL_915M)) {
+				validClock = intel_i915gm_cdclk(gcfgc, &cdclk);
+			} else if (info.device_type.IsModel(INTEL_MODEL_945M)) {
+				validClock = intel_i945gm_cdclk(gcfgc, &cdclk);
+			} else {
+				validClock = intel_pineview_cdclk(gcfgc, &cdclk);
+			}
+			if (validClock) {
+				info.shared_info->hw_cdclk = cdclk;
+				TRACE("%s: legacy GCFGC 0x%04x selects CDCLK %" B_PRIu32
+					" kHz\n", __func__, gcfgc, cdclk);
+			} else {
+				ERROR("%s: unable to decode legacy GCFGC 0x%04x; "
+					"keeping CDCLK unknown\n", __func__, gcfgc);
+			}
+		} else if (info.device_type.IsModel(INTEL_MODEL_965M)
+			|| info.device_type.IsModel(INTEL_MODEL_G33)
+			|| info.device_type.IsModel(INTEL_MODEL_G45)
+			|| info.device_type.IsModel(INTEL_MODEL_GM45)) {
+			// G33 and Gen4 HPLL VCO straps are exposed through the MCHBAR
+			// mirror in graphics MMIO. This path only reads; never reprogram it.
+			intel_legacy_hpll_platform platform;
+			if (info.device_type.IsModel(INTEL_MODEL_965M)) {
+				platform = INTEL_LEGACY_HPLL_I965GM;
+			} else if (info.device_type.IsModel(INTEL_MODEL_G33)) {
+				platform = INTEL_LEGACY_HPLL_G33;
+			} else if (info.device_type.IsModel(INTEL_MODEL_G45)) {
+				platform = INTEL_LEGACY_HPLL_G45;
+			} else {
+				platform = INTEL_LEGACY_HPLL_GM45;
+			}
+
+			// The Haiku PCI API reports BAR sizes as uint32 values.
+			const uint32 mmioSize = info.pci->u.h0.base_register_sizes[0];
+			const uint32 hpllOffset = 0x10000
+				+ (info.device_type.IsMobile() ? 0xc0f : 0xc38);
+
+			// These HPLL platforms use the 965-style MCHBAR config
+			// register at 0x48, including G33.
+			uint16 mchbarOffset = 0x48;
+			uint16 hostBridgeVendor = gPCI->read_pci_config(0, 0, 0, 0x00, 2);
+			uint32 mchbarConfig = 0xffffffff;
+			if (hostBridgeVendor == 0x8086) {
+				mchbarConfig = gPCI->read_pci_config(0, 0, 0,
+					mchbarOffset, 4);
+			}
+			if (!intel_legacy_mchbar_enabled(mchbarConfig)) {
+				ERROR("%s: host MCHBAR is absent or disabled (vendor 0x%04x, "
+					"config 0x%08" B_PRIx32 "); keeping CDCLK unknown\n",
+					__func__, hostBridgeVendor, mchbarConfig);
+			} else if (info.registers != 0
+				&& mmioSize >= hpllOffset + 1) {
+				// HPLLVCO_MOBILE is byte-aligned at 0xc0f. Use an 8-bit
+				// volatile access for both register variants.
+				uint8 hpll = *(volatile uint8*)(info.registers + hpllOffset);
+				uint16 gcfgc = get_pci_config(info.pci, 0xf0, 2);
+				uint32 cdclk = 0;
+				if (intel_legacy_cdclk(hpll & 0x7, gcfgc, platform,
+						&cdclk)) {
+					info.shared_info->hw_cdclk = cdclk;
+					TRACE("%s: Gen4 HPLLVCO 0x%02x / GCFGC 0x%04x "
+						"select CDCLK %" B_PRIu32 " kHz\n", __func__,
+						hpll, gcfgc, cdclk);
+				} else {
+					ERROR("%s: unable to decode Gen4 HPLLVCO 0x%02x / "
+						"GCFGC 0x%04x; keeping CDCLK unknown\n",
+						__func__, hpll, gcfgc);
+				}
+			} else {
+				ERROR("%s: Gen4 graphics BAR is too small for the "
+					"MCHBAR HPLL mirror; keeping CDCLK unknown\n",
+					__func__);
+			}
+		}
 	}
 
-	if (info.device_type.InGroup(INTEL_GROUP_BDW)) {
+	if (info.shared_info->pch_info == INTEL_PCH_APL) {
+		// Apollo Lake/Broxton uses the DE PLL and CDCLK_CTL divider,
+		// not the Haswell/Broadwell LCPLL frequency straps.
+		uint32 cdclk = 0;
+		if (intel_bxt_cdclk(read32(info, BXT_DE_PLL_ENABLE),
+				read32(info, BXT_DE_PLL_CTL),
+				read32(info, BXT_CDCLK_CTL), &cdclk)) {
+			info.shared_info->hw_cdclk = cdclk;
+			TRACE("%s: BXT DE PLL selects CDCLK %" B_PRIu32
+				" kHz\n", __func__, cdclk);
+		} else {
+			ERROR("%s: unable to decode BXT DE PLL/CDCLK state; "
+				"keeping CDCLK unknown\n", __func__);
+		}
+	} else if (info.device_type.InGroup(INTEL_GROUP_BDW)
+		|| info.device_type.InGroup(INTEL_GROUP_HAS)) {
+		// Match i915's source/fuse/LCPLL priority. A failed MMIO read must
+		// not be interpreted as the default 675/540 MHz selector.
 		uint32 lcpll = read32(info, LCPLL_CTL);
-		if ((lcpll & LCPLL_CD_SOURCE_FCLK) != 0)
-			info.shared_info->hw_cdclk = 800000;
-		else if ((read32(info, FUSE_STRAP) & HSW_CDCLK_LIMIT) != 0)
-			info.shared_info->hw_cdclk = 450000;
-		else if ((lcpll & LCPLL_CLK_FREQ_MASK) == LCPLL_CLK_FREQ_450)
-			info.shared_info->hw_cdclk = 450000;
-		else if ((lcpll & LCPLL_CLK_FREQ_MASK) == LCPLL_CLK_FREQ_54O_BDW)
-			info.shared_info->hw_cdclk = 540000;
-		else if ((lcpll & LCPLL_CLK_FREQ_MASK) == LCPLL_CLK_FREQ_337_5_BDW)
-			info.shared_info->hw_cdclk = 337500;
-		else
-			info.shared_info->hw_cdclk = 675000;
-	} else if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
-		uint32 lcpll = read32(info, LCPLL_CTL);
-		if ((lcpll & LCPLL_CD_SOURCE_FCLK) != 0)
-			info.shared_info->hw_cdclk = 800000;
-		else if ((read32(info, FUSE_STRAP) & HSW_CDCLK_LIMIT) != 0)
-			info.shared_info->hw_cdclk = 450000;
-		else if ((lcpll & LCPLL_CLK_FREQ_MASK) == LCPLL_CLK_FREQ_450)
-			info.shared_info->hw_cdclk = 450000;
-		/* ULT type is missing
-		else if (IS_ULT)
-			info.shared_info->hw_cdclk = 337500;
-		*/
-		else
-			info.shared_info->hw_cdclk = 540000;
+		uint32 fuseStrap = (lcpll != 0xffffffff
+			&& (lcpll & LCPLL_CD_SOURCE_FCLK) != 0)
+			? 0xffffffff : read32(info, FUSE_STRAP);
+		bool broadwell = info.device_type.InGroup(INTEL_GROUP_BDW);
+		bool haswellULT = !broadwell
+			&& (info.pci->device_id & 0xff00) == 0x0a00;
+		bool haswellULX = !broadwell
+			&& intel_is_haswell_ulx_device(info.pci->device_id);
+		uint32 cdclk = 0;
+		if (intel_hsw_bdw_cdclk(lcpll, fuseStrap, broadwell,
+				haswellULT, haswellULX, &cdclk)) {
+			info.shared_info->hw_cdclk = cdclk;
+			TRACE("%s: %s LCPLL 0x%08" B_PRIx32
+				" / fuse 0x%08" B_PRIx32 " selects CDCLK %" B_PRIu32
+				" kHz%s\n", __func__, broadwell ? "Broadwell" : "Haswell",
+				lcpll, fuseStrap, cdclk,
+				haswellULX ? " (ULX)" : haswellULT ? " (ULT)" : "");
+		} else {
+			ERROR("%s: unable to validate %s LCPLL 0x%08" B_PRIx32
+				" / fuse 0x%08" B_PRIx32
+				"; keeping CDCLK unknown\n", __func__,
+				broadwell ? "Broadwell" : "Haswell", lcpll, fuseStrap);
+		}
 	} else if (info.device_type.InGroup(INTEL_GROUP_SNB)
 		|| info.device_type.InGroup(INTEL_GROUP_IVB)) {
 		info.shared_info->hw_cdclk = 400000;
@@ -924,6 +1556,11 @@ intel_extreme_init(intel_info &info)
 }
 
 
+// The final device_free() runs with gLock held after the last open cookie
+// is released. No new device opens can pass that lock. The HD 4600 2D path is
+// CPU-only, so there is no BCS submission boundary to drain here. User
+// allocations and display-plane references are checked below; uncertain
+// display ownership deliberately keeps the GGTT aperture and mappings pinned.
 void
 intel_extreme_uninit(intel_info &info)
 {
@@ -954,7 +1591,98 @@ intel_extreme_uninit(intel_info &info)
 		}
 	}
 
-	gGART->unmap_aperture(info.aperture);
+	for (uint32 i = 0; i < 3; i++) {
+		if (info.shared_info->haswell_pipe_vblank_sem[i] >= B_OK) {
+			delete_sem(info.shared_info->haswell_pipe_vblank_sem[i]);
+			info.shared_info->haswell_pipe_vblank_sem[i] = B_BAD_SEM_ID;
+		}
+	}
+	if (info.shared_info->vblank_sem >= B_OK) {
+		delete_sem(info.shared_info->vblank_sem);
+		info.shared_info->vblank_sem = B_BAD_SEM_ID;
+	}
+
+	// User allocations remain owned by their creating team. A team-exit
+	// notification hook exists in the kernel, but it is not safe to register
+	// from this driver until callback/module lifetime and mapping revocation
+	// are synchronized with driver unload. Keep the aperture and registry
+	// pinned while any user allocation remains.
+	if (intel_is_hd4600(info)) {
+		for (intel_graphics_allocation* allocation = info.graphics_allocations;
+				allocation != NULL; allocation = allocation->next) {
+			if (allocation->user_freeable) {
+				ERROR("HD 4600 user graphics allocations remain at device "
+					"teardown (owner team %" B_PRId32 "); pinning GGTT "
+					"until allocation mappings can be revoked safely\n",
+					allocation->owner_team);
+				info.aperture_pinned = true;
+				break;
+			}
+		}
+	}
+
+	// Display sprite buffers are also hardware-owned until the live plane
+	// is proven quiescent. The kernel cannot safely perform the accelerant's
+	// pipe-qualified vblank/readback retirement here, so preserve the complete
+	// GGTT aperture and register/shared areas if any sprite record still owns
+	// an allocation or may have armed a fetch.
+	if (info.device_type.InGroup(INTEL_GROUP_HAS)) {
+		bool spriteMemoryReferenced
+			= info.shared_info->haswell_sprite_buffer_base != 0
+			|| info.shared_info->cursor_visible
+			|| info.shared_info->haswell_cursor_retirement_pending;
+		for (uint32 i = 0; i < 3; i++) {
+			const haswell_overlay_pipe_record& record
+				= info.shared_info->haswell_overlay_pipes[i];
+			if ((record.state != HASWELL_OVERLAY_PIPE_FREE
+					&& record.state != HASWELL_OVERLAY_PIPE_ALLOCATED)
+				|| record.buffer_base != 0
+				|| record.pending_surface != 0
+				|| record.retired_surface != 0) {
+				spriteMemoryReferenced = true;
+				break;
+			}
+		}
+		if (spriteMemoryReferenced) {
+			ERROR("Haswell sprite/cursor ownership remains at device teardown; "
+				"pinning GGTT aperture and register/shared areas until "
+				"reset or power-cycle\n");
+			info.aperture_pinned = true;
+		}
+	}
+
+	if (info.sideband_lock >= B_OK) {
+		delete_sem(info.sideband_lock);
+		info.sideband_lock = B_BAD_SEM_ID;
+	}
+
+	// CPU-side 2D work has no GPU command stream to stop. If display-plane
+	// ownership or outstanding user allocations required pinning, retain the
+	// aperture and mappings until a safe lifecycle cleanup is available.
+	if (info.aperture_pinned) {
+		ERROR("Haswell GGTT aperture remains pinned; retaining mappings and "
+			"register/shared areas until reset or power-cycle\n");
+		return;
+	}
+
+	status_t unmapStatus = gGART->unmap_aperture(info.aperture);
+	if (unmapStatus != B_OK) {
+		ERROR("Unable to unmap Intel GGTT aperture (%" B_PRId32
+			"); retaining allocation registry and register/shared areas\n",
+			unmapStatus);
+		info.aperture_pinned = true;
+		return;
+	}
+
+	while (info.graphics_allocations != NULL) {
+		intel_graphics_allocation* allocation = info.graphics_allocations;
+		info.graphics_allocations = allocation->next;
+		free(allocation);
+	}
+	if (info.graphics_allocation_lock >= B_OK) {
+		delete_sem(info.graphics_allocation_lock);
+		info.graphics_allocation_lock = B_BAD_SEM_ID;
+	}
 
 	delete_area(info.registers_area);
 	delete_area(info.shared_area);

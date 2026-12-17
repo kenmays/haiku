@@ -23,6 +23,7 @@
 
 
 void program_pipe_color_modes(uint32 colorMode);
+status_t program_tgl_basic_display_buffers();
 
 //class FDILink;
 //class PanelFitter;

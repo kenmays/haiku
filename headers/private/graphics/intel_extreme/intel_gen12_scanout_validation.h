@@ -46,8 +46,9 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 	// surfaces which this CPU renderer does not own or validate.
 	if ((plane.control & tileModeMask) != 0
 		|| (plane.control & rotationMask) != 0
-		|| (plane.control & ((1UL << 15) | (1UL << 9) | (1UL << 8)
-			| (1UL << 4))) != 0
+		|| (plane.control & ((1UL << 15) | (1UL << 14) | (1UL << 9)
+			| (1UL << 8) | (3UL << 6) | (1UL << 4) | (1UL << 3)
+			| (1UL << 2))) != 0
 		|| (plane.control & formatMask) != expectedFormat
 		|| (plane.surface & (surfaceAlignment - 1)) != 0
 		|| plane.surface != expectedSurface

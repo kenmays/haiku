@@ -647,7 +647,7 @@ gen12plus_scanout_is_linear(const intel_shared_info& info,
 		for (uint32 level = 0; level < 7; level++) {
 			plane.watermarkHigh[level] = read32(
 				INTEL_DISPLAY_A_PLANE_WATERMARK_0 + offset
-					+ (level + 1) * sizeof(uint32));
+					+ (level + 1) * 4);
 		}
 		plane.bufferConfig = read32(INTEL_DISPLAY_A_PLANE_BUFFER_CONFIG
 			+ offset);

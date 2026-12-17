@@ -337,6 +337,12 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 	if (engineToken != &sEngineToken)
 		return B_BAD_VALUE;
 
+	// A late release callback must not dereference shared state after
+	// accelerant teardown has unpublished it. The teardown path owns lock
+	// destruction; there is no valid shared lock to release in this state.
+	if (gInfo == NULL || gInfo->shared_info == NULL)
+		return B_ERROR;
+
 	status_t status = B_OK;
 	// CPU rendering is synchronous. Drain write-combining framebuffer stores
 	// before publishing completion or releasing the engine lock.

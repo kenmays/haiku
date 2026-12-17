@@ -356,6 +356,34 @@ determine_gtt_stolen(intel_info &info, size_t gttSize, size_t &stolenSize)
 					return B_BAD_DATA;
 			}
 		}
+	} else if (info.type->InGroup(INTEL_GROUP_VLV)) {
+		// ValleyView GGC.GMS is bits 7:3. Encoding 1 (32 MB) is only
+		// valid on C0 and later steppings; until the stepping threshold is
+		// documented here, reject it rather than mis-size stolen memory.
+		switch (memoryConfig & VLV_GMS_MASK) {
+			case 0:
+				stolenSize = 0;
+				return B_OK;
+			case VLV_GMS_64MB: memorySize = 64 << 20; break;
+			case VLV_GMS_96MB: memorySize = 96 << 20; break;
+			case VLV_GMS_128MB: memorySize = 128 << 20; break;
+			case VLV_GMS_160MB: memorySize = 160 << 20; break;
+			case VLV_GMS_192MB: memorySize = 192 << 20; break;
+			case VLV_GMS_224MB: memorySize = 224 << 20; break;
+			case VLV_GMS_256MB: memorySize = 256 << 20; break;
+			case VLV_GMS_288MB: memorySize = 288 << 20; break;
+			case VLV_GMS_320MB: memorySize = 320 << 20; break;
+			case VLV_GMS_352MB: memorySize = 352 << 20; break;
+			case VLV_GMS_384MB: memorySize = 384 << 20; break;
+			case VLV_GMS_416MB: memorySize = 416 << 20; break;
+			case VLV_GMS_448MB: memorySize = 448 << 20; break;
+			case VLV_GMS_480MB: memorySize = 480 << 20; break;
+			case VLV_GMS_512MB: memorySize = 512 << 20; break;
+			default:
+				ERROR("unsupported ValleyView GMS encoding 0x%02x\\n",
+					memoryConfig & VLV_GMS_MASK);
+				return B_NOT_SUPPORTED;
+		}
 	} else if (info.type->InGroup(INTEL_GROUP_SNB)
 		|| info.type->InGroup(INTEL_GROUP_IVB)
 		|| info.type->InGroup(INTEL_GROUP_HAS)) {
@@ -637,6 +665,22 @@ determine_gtt_size(intel_info &info)
 				gttSize = 4 << 20;
 				break;
 		}
+	} else if (info.type->InGroup(INTEL_GROUP_VLV)) {
+		// ValleyView GGC.GGMS: 1 MB or 2 MB of GTT storage. Zero and
+		// reserved encodings mean the GTT aperture is not usable by this
+		// driver; do not fall back to GMADR-size heuristics.
+		switch (memoryConfig & VLV_GGMS_MASK) {
+			case VLV_GGMS_1MB:
+				gttSize = 1 << 20;
+				break;
+			case VLV_GGMS_2MB:
+				gttSize = 2 << 20;
+				break;
+			default:
+				ERROR("unsupported ValleyView GGMS encoding 0x%04x\\n",
+					memoryConfig & VLV_GGMS_MASK);
+				return 0;
+		}
 	} else if (info.type->InGroup(INTEL_GROUP_SNB)
 			|| info.type->InGroup(INTEL_GROUP_IVB)
 			|| info.type->InGroup(INTEL_GROUP_HAS)) {
@@ -691,7 +735,14 @@ determine_gtt_size(intel_info &info)
 static void
 set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 {
-	if (info.type->Generation() >= 8) {
+	if (info.type->InGroup(INTEL_GROUP_VLV)) {
+		// ValleyView uses the Bay Trail PTE format, not the Ivy Bridge
+		// GEN7_PTE_CACHE_L3_LLC encoding. The PRM assigns bit 2:1 to CPU
+		// coherency control; Linux byt_pte_encode sets bit 2 for CPU-cache
+		// snooping and bit 1 for writable mappings. Bit 0 is added below.
+		physicalAddress |= (physicalAddress >> 28) & 0x0ff0;
+		physicalAddress |= 0x06;
+	} else if (info.type->Generation() >= 8) {
 		// CHV + BXT
 		physicalAddress |= (physicalAddress >> 28) & 0x07f0;
 		// TODO: cache control?
@@ -834,6 +885,13 @@ intel_map(intel_info &info)
 		|| (stolenSize % B_PAGE_SIZE) != 0) {
 		ERROR("invalid GTT geometry: GTT table size %lu, stolen prefix %lu\n",
 			gttSize, stolenSize);
+		return B_BAD_DATA;
+	}
+
+	if (info.type->InGroup(INTEL_GROUP_VLV)
+		&& (barSize < (2UL << 20) + gttSize)) {
+		ERROR("ValleyView GTT alias exceeds GTTMMADR BAR (BAR %llu, GTT %lu)\\n",
+			(unsigned long long)barSize, gttSize);
 		return B_BAD_DATA;
 	}
 

@@ -317,6 +317,11 @@ gtt_memory_config(intel_info &info)
 	if (info.type->Generation() >= 6)
 		controlRegister = SNB_GRAPHICS_MEMORY_CONTROL;
 
+	// ValleyView moved GGC to the graphics function (PCI 0:2:0), not the
+	// host bridge. The Intel VLV PRM identifies GGC at Device 2 offset 0x50.
+	if (info.type->InGroup(INTEL_GROUP_VLV))
+		return get_pci_config(info.display, controlRegister, 2);
+
 	return get_pci_config(info.bridge, controlRegister, 2);
 }
 
@@ -997,9 +1002,15 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 	if (intel_map(sInfo) < B_OK)
 		return B_ERROR;
 
-	uint16 gmchControl = get_pci_config(sInfo.bridge,
-		INTEL_GRAPHICS_MEMORY_CONTROL, 2) | MEMORY_CONTROL_ENABLED;
-	set_pci_config(sInfo.bridge, INTEL_GRAPHICS_MEMORY_CONTROL, 2, gmchControl);
+	// VLV GGC has no legacy GMCH_MEMORY_CONTROL enable bit. Its GTT
+	// alias and GGMS allocation are firmware-programmed in Device 2 config
+	// space; writing the old bit-2 enable value would touch a reserved field.
+	if (!sInfo.type->InGroup(INTEL_GROUP_VLV)) {
+		uint16 gmchControl = get_pci_config(sInfo.bridge,
+			INTEL_GRAPHICS_MEMORY_CONTROL, 2) | MEMORY_CONTROL_ENABLED;
+		set_pci_config(sInfo.bridge, INTEL_GRAPHICS_MEMORY_CONTROL, 2,
+			gmchControl);
+	}
 
 	write32(sInfo.registers + INTEL_PAGE_TABLE_CONTROL,
 		sInfo.gtt_physical_base | PAGE_TABLE_ENABLED);

@@ -184,3 +184,86 @@ The Freedesktop DDX review is sufficient to establish its architectural boundari
 7. Gen4–Gen7 generation-specific differences and later i915 display code only where it informs Haiku's requested coverage.
 
 No Haiku code was changed by this review document. No build, unit test, emulator or physical-hardware test was performed as part of this source review.
+
+## 11. Linux i915 kernel follow-up: Gen2 hardware-specific behavior
+
+The kernel-side review was extended into the current Linux i915 display and GT sources. This is the layer that owns the hardware details absent from the X.Org DDX.
+
+### 11.1 i830 and i845 are not interchangeable
+
+The current i915 display-device descriptors define distinct platform capabilities:
+
+- i830: pipes A and B; physical cursor and overlay requirements; DVO ports A/B/C.
+- i845G: pipe A only; overlay requiring physical memory; DVO ports B/C.
+- i85x: pipes A and B.
+- i865G: pipe A only.
+
+Haiku previously assigned two pipes to every Gen2 device. It now limits non-mobile Gen2 desktop devices (i845G/i865G) to pipe A, while retaining A+B for i830M/855GM. The PCI device-type table now preserves the mobile identity of i830M and 855GM rather than collapsing them into the same group-only type as their desktop relatives.
+
+This matters because the shared generation number alone does not describe the actual pipe mask. Platform-specific capability data must take precedence over a generic Gen2 assumption.
+
+### 11.2 i830 pipe lifetime
+
+The current i915 display implementation explicitly keeps both i830 pipes enabled. Its transcoder enable/disable paths special-case i830 and do not disable the pipe or its PLL during ordinary modeset transitions. The same source has an i830-specific path to clock a pipe down to 640x480 after disabling a CRTC.
+
+Haiku's `Pipe::Enable(false)` previously disabled the pipe for every generation through Gen5. It now disables the primary plane and waits for vblank on i830, but leaves the i830 pipe enabled. The exception is deliberately restricted to the i830 model; i845G is not given the same pipe-lifetime behavior.
+
+### 11.3 Primary plane self-arming and stale readback
+
+The i915 `i9xx_plane.c` implementation documents two relevant errata:
+
+- On i830/i845, all primary-plane registers are self-arming (ALM040). The driver therefore writes the non-address plane state first, then writes the control/address state to complete the update.
+- On i830, register reads can return the last latched value rather than the last written value (ALM026). A readback must not be treated as proof that the most recent plane write has taken effect.
+
+Haiku already uses generation-specific BASE/SURFACE latch writes and readbacks as bus-posting operations. The remaining review requirement is to ensure every i830/i845 plane update sequence is ordered around the self-arming behavior, and that no state verification relies on readback of a write that has not yet latched.
+
+### 11.4 i830 has no panel fitter
+
+The i915 panel-fitter code explicitly reports that i830 does not have the GMCH panel fitter. Haiku's VBT-native timing/scale preflight is gated to Gen3–Gen6, so it does not apply the later LVDS scaling behavior to i830. Do not add i830 panel-fitter programming based on later-generation code.
+
+### 11.5 Gen2 fence register encoding
+
+The current i915 fence code has a dedicated Gen2 writer. It encodes the GTT start, Y-tiling selector, fence size, pitch as `ilog2(stride / 128)`, and the valid bit in the 32-bit fence register. Gen3 and Gen4+ use different writers. This confirms that the Gen2 fence format must not be treated as the Gen3 or 64-bit Gen4+ format.
+
+Haiku's current Gen2 fence clearing (eight 32-bit registers) is consistent with the register-bank shape; it does not implement tiled allocations in the CPU-only scanout path.
+
+### 11.6 Important remaining GTT coherency discrepancy
+
+The Linux GMCH GTT path does more than write PTEs:
+
+- After inserting a PTE, it reads the written GTT entry and invokes the chipset flush callback.
+- The 8xx chipset flush performs a system-wide write-back/invalidate (`wbinvd_on_all_cpus()`), sets bit 31 in `I830_HIC` (offset 0x70), and polls until the hardware clears that bit.
+- The Linux source comments that `clflush` alone is insufficient, that the magic HIC bit is documented for 855GM, and that it also works on 845G.
+
+Haiku's current `intel_gart.cpp::intel_flush_tlbs()` performs a local-CPU `wbinvd` and skips the GTT-entry readback for the i830 host bridge. It does not perform the HIC bit-31 flush/poll sequence. This is a concrete Gen2 memory-coherency difference that requires further Haiku-kernel API research before changing it: a local `wbinvd` is not equivalent to Linux's all-CPU operation. Do not silently replace it with a local-only HIC sequence and claim equivalence.
+
+**Priority:** high for i830M/845G GTT correctness. Research a safe Haiku SMP-wide cache writeback mechanism, verify HIC access/timeout semantics against the appropriate Intel documentation, then implement and test the full sequence. The existing CPU-only rendering policy avoids Gen2 GPU batch submission, but it does not remove the need for correct GTT PTE visibility.
+
+### 11.7 Gen2 batch-buffer TLB workaround (reference only)
+
+The current i915 Gen2 engine code has an i830-specific batch-start workaround:
+
+- It uses a small BLT operation to evict invalid PTE translations from the TLB.
+- For non-pinned batch buffers, it copies the batch into a stable scratch buffer before execution.
+- It limits this workaround batch to 256 KiB and checks that the scratch allocation is large enough.
+
+This is part of Linux's GPU command-submission workaround, not something to port into Haiku's CPU-only 2D renderer. It is further evidence that enabling Gen2 GPU acceleration without reproducing the complete kernel workaround would be unsafe.
+
+### 11.8 i830 DPLL erratum requiring separate follow-up
+
+The current i915 DPLL implementation cites the Almador erratum: for correct operation of the muxed DVO pins, DPLL VCO enable and DVO 2X clock enable must be set in both DPLL A and DPLL B. Linux elects to keep those bits enabled in both PLLs on i830.
+
+The Haiku PLL implementation still needs a focused audit of the exact i830 DPLL control-word construction and both-PLL initialization/retention behavior against the Intel PRM and this kernel workaround. This review records the requirement but does not yet change PLL programming.
+
+## 12. Haiku commits from this review
+
+The source review led to these implementation commits on `work/intel-extreme-clean-master-20261216`:
+
+- `e29cf2be63e1db2cc7ed96e33ad728c7711d589e` — distinguish i830 from 845G in the device type.
+- `11215da5bfe566d3f40d8d05d8f874639834ece5` — identify i830M separately in the PCI device table.
+- `88c2071910188c5cba275fb0ff94f4afc608e062` — keep i830 display pipes enabled during plane/DPMS disable.
+- `d0ee1e27f468168da0db8f50e7b848f4cf9fc23c` — encode mobile identity for i830M/855GM.
+- `ad56369b07f8fa6787c4ea0e1a6bab466f12fec3` — identify 855GM/855GME mobile PCI IDs.
+- `b8e5ba708e5bb90fb85e8ca6769f06d57e4f0b10` — expose only pipe A on desktop Gen2 devices.
+
+These changes have not been built or tested. The GTT HIC coherency sequence, complete i830 DPLL erratum handling, and full i830/i845 self-arming plane-state audit remain open.

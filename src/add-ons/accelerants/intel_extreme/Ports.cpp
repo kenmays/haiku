@@ -1648,19 +1648,16 @@ DigitalPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 		return B_BAD_VALUE;
 	}
 
-	// Setup PanelFitter and Train FDI if it exists
+	// Validate and establish FDI before changing the panel fitter or pipe.
+	status_t linkStatus = configure_fdi_link(fPipe, target->timing);
+	if (linkStatus != B_OK) {
+		ERROR("%s: FDI setup failed for %s (%" B_PRId32 ")\\n",
+			__func__, PortName(), linkStatus);
+		return linkStatus;
+	}
 	PanelFitter* fitter = fPipe->PFT();
 	if (fitter != NULL)
 		fitter->Enable(target->timing);
-	FDILink* link = fPipe->FDI();
-	if (link != NULL) {
-		uint32 lanes = 0;
-		uint32 linkBandwidth = 0;
-		uint32 bitsPerPixel = 0;
-		link->PreTrain(&target->timing, &linkBandwidth, &lanes, &bitsPerPixel);
-		fPipe->SetFDILink(target->timing, linkBandwidth, lanes, bitsPerPixel);
-		link->Train(&target->timing, lanes);
-	}
 
 
 	uint32 extraPLLFlags = 0;

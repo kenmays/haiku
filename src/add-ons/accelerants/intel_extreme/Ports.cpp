@@ -43,6 +43,29 @@
 #define CALLED(x...) TRACE("CALLED %s\n", __PRETTY_FUNCTION__)
 
 
+static status_t
+configure_fdi_link(Pipe* pipe, const display_timing& timing)
+{
+	FDILink* link = pipe->FDI();
+	if (link == NULL)
+		return B_OK;
+
+	uint32 lanes = 0;
+	uint32 linkBandwidth = 0;
+	uint32 bitsPerPixel = 0;
+	status_t status = link->PreTrain((display_timing*)&timing, &linkBandwidth,
+		&lanes, &bitsPerPixel);
+	if (status != B_OK)
+		return status;
+
+	status = pipe->SetFDILink(timing, linkBandwidth, lanes, bitsPerPixel);
+	if (status != B_OK)
+		return status;
+
+	return link->Train((display_timing*)&timing, lanes);
+}
+
+
 static bool
 wait_for_set(addr_t address, uint32 mask, uint32 timeout)
 {
@@ -1160,19 +1183,16 @@ AnalogPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 		return B_BAD_VALUE;
 	}
 
-	// Setup PanelFitter and Train FDI if it exists
+	// Validate and establish FDI before changing the panel fitter or pipe.
+	status_t linkStatus = configure_fdi_link(fPipe, target->timing);
+	if (linkStatus != B_OK) {
+		ERROR("%s: FDI setup failed for %s (%" B_PRId32 ")\\n",
+			__func__, PortName(), linkStatus);
+		return linkStatus;
+	}
 	PanelFitter* fitter = fPipe->PFT();
 	if (fitter != NULL)
 		fitter->Enable(target->timing);
-	FDILink* link = fPipe->FDI();
-	if (link != NULL) {
-		uint32 lanes = 0;
-		uint32 linkBandwidth = 0;
-		uint32 bitsPerPixel = 0;
-		link->PreTrain(&target->timing, &linkBandwidth, &lanes, &bitsPerPixel);
-		fPipe->SetFDILink(target->timing, linkBandwidth, lanes, bitsPerPixel);
-		link->Train(&target->timing, lanes);
-	}
 
 	uint32 extraPLLFlags = 0;
 	if (gInfo->shared_info->device_type.Generation() >= 3)
@@ -1412,19 +1432,17 @@ LVDSPort::SetDisplayMode(display_mode* target, uint32 colorMode)
 		return B_BAD_VALUE;
 	}
 
-	// Setup PanelFitter and Train FDI if it exists
+	// Validate and establish FDI before powering down or reconfiguring
+	// the panel. Keep the existing panel state if link setup fails.
+	status_t linkStatus = configure_fdi_link(fPipe, hardwareTarget);
+	if (linkStatus != B_OK) {
+		ERROR("%s: FDI setup failed for %s (%" B_PRId32 ")\\n",
+			__func__, PortName(), linkStatus);
+		return linkStatus;
+	}
 	PanelFitter* fitter = fPipe->PFT();
 	if (fitter != NULL)
 		fitter->Enable(hardwareTarget);
-	FDILink* link = fPipe->FDI();
-	if (link != NULL) {
-		uint32 lanes = 0;
-		uint32 linkBandwidth = 0;
-		uint32 bitsPerPixel = 0;
-		link->PreTrain(&hardwareTarget, &linkBandwidth, &lanes, &bitsPerPixel);
-		fPipe->SetFDILink(hardwareTarget, linkBandwidth, lanes, bitsPerPixel);
-		link->Train(&hardwareTarget, lanes);
-	}
 
 
 	uint32 lvds = read32(_PortRegister())

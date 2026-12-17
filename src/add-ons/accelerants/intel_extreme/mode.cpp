@@ -138,6 +138,8 @@ set_frame_buffer_registers(uint32 offset)
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_96x)
 		|| sharedInfo.device_type.InGroup(INTEL_GROUP_G4x)
 		|| sharedInfo.device_type.InGroup(INTEL_GROUP_ILK)
+		|| sharedInfo.device_type.InGroup(INTEL_GROUP_SNB)
+		|| sharedInfo.device_type.InGroup(INTEL_GROUP_IVB)
 		|| sharedInfo.device_type.InFamily(INTEL_FAMILY_SER5)
 		|| sharedInfo.device_type.InFamily(INTEL_FAMILY_LAKE)
 		|| sharedInfo.device_type.InFamily(INTEL_FAMILY_SOC0)) {

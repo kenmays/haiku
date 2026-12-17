@@ -106,6 +106,10 @@ extern status_t intel_update_display_reference(intel_info& info,
 extern status_t intel_allocate_memory(intel_info& info, size_t size,
 	size_t alignment, uint32 flags, addr_t* _offset,
 	phys_addr_t* _physicalBase = NULL, bool userFreeable = false);
+extern status_t intel_vlv_dpio_read_locked(intel_info& info,
+	uint32 address, uint32* _value);
+extern status_t intel_vlv_dpio_write_locked(intel_info& info,
+	uint32 address, uint32 value);
 extern status_t intel_extreme_init(intel_info& info);
 extern void intel_extreme_uninit(intel_info& info);
 

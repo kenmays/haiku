@@ -352,9 +352,46 @@ wait_for_pipe_vblank(pipe_index pipe)
 	if (sem < B_OK)
 		return B_NO_INIT;
 
-	// This semaphore is signalled only by the matching pipe's interrupt.
-	// The timeout remains bounded for DPMS-off and lost-interrupt cases.
-	return acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 21000);
+	// Allow low-refresh modes (down to 10 Hz) while keeping a bounded
+	// timeout for DPMS-off and lost-interrupt cases.
+	return acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 100000);
+}
+
+/*
+ * Gen8+ plane surface updates latch at vertical blank. A register readback
+ * only drains the MMIO write; it does not prove that scanout has switched
+ * away from the previous surface. Wait for each distinct connected pipe
+ * before allowing the previous framebuffer allocation to be recycled.
+ */
+static status_t
+wait_for_connected_pipe_vblanks()
+{
+	bool waited[3] = {false, false, false};
+
+	for (uint32 i = 0; i < gInfo->port_count; i++) {
+		Port* port = gInfo->ports[i];
+		if (port == NULL || !port->IsConnected())
+			continue;
+
+		Pipe* pipe = port->GetPipe();
+		if (pipe == NULL)
+			return B_NO_INIT;
+
+		pipe_index index = pipe->Index();
+		if (index < INTEL_PIPE_A || index > INTEL_PIPE_C)
+			return B_NOT_SUPPORTED;
+
+		uint32 slot = index - INTEL_PIPE_A;
+		if (waited[slot])
+			continue;
+
+		status_t status = wait_for_pipe_vblank(index);
+		if (status != B_OK)
+			return status;
+		waited[slot] = true;
+	}
+
+	return B_OK;
 }
 
 
@@ -746,7 +783,18 @@ intel_set_display_mode(display_mode* mode)
 
 		if (rollbackSucceeded) {
 			set_display_power_mode(sharedInfo.dpms_mode);
-		} else {
+			if (sharedInfo.device_type.Generation() >= 8
+				&& sharedInfo.device_type.Generation() <= 11) {
+				status_t vblankStatus = wait_for_connected_pipe_vblanks();
+				if (vblankStatus != B_OK) {
+					ERROR("%s: Rollback surface latch was not confirmed (%"
+						B_PRId32 "); retaining both framebuffer allocations\\n",
+						__func__, vblankStatus);
+					rollbackSucceeded = false;
+				}
+			}
+		}
+		if (!rollbackSucceeded) {
 			// A failed rollback leaves the display state uncertain. Keep both
 			// allocations registered and request display-off rather than risk
 			// freeing storage that scanout may still reference.
@@ -816,6 +864,21 @@ intel_set_display_mode(display_mode* mode)
 		// triggers writing back double-buffered registers
 		// which is INTEL_DISPLAY_X_BYTES_PER_ROW only apparantly
 
+	bool surfaceLatchConfirmed = true;
+	if (sharedInfo.device_type.Generation() >= 8
+		&& sharedInfo.device_type.Generation() <= 11) {
+		status_t vblankStatus = wait_for_connected_pipe_vblanks();
+		if (vblankStatus != B_OK) {
+			// The new mode is programmed, but without a per-pipe vblank
+			// completion we cannot retire the old scanout surface safely.
+			// Keep it allocated; the active framebuffer remains usable.
+			surfaceLatchConfirmed = false;
+			ERROR("%s: New surface latch was not confirmed (%" B_PRId32
+				"); retaining previous framebuffer allocation\\n",
+				__func__, vblankStatus);
+		}
+	}
+
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_HAS)) {
 		status_t cursorStatus = intel_haswell_cursor_restore();
 		if (cursorStatus != B_OK)
@@ -831,7 +894,7 @@ intel_set_display_mode(display_mode* mode)
 
 	// The new framebuffer is now active. Retire the previous allocation only
 	// after CPU raster work was blocked across the metadata/mode transition.
-	if (oldFrameBuffer != 0) {
+	if (oldFrameBuffer != 0 && surfaceLatchConfirmed) {
 		status_t freeStatus = intel_free_memory_checked(oldFrameBuffer);
 		if (freeStatus != B_OK) {
 			ERROR("%s: old framebuffer retained after failed post-modeset release "

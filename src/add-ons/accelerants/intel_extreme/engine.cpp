@@ -231,8 +231,16 @@ uninit_ring_buffer(ring_buffer &ringBuffer)
 	if (ringBuffer.size == 0 || ringBuffer.register_base == 0)
 		return;
 
-	// Stop hardware before destroying the software lock.
-	write32(ringBuffer.register_base + RING_BUFFER_CONTROL, 0);
+	// Stop command fetches before destroying the software lock. The
+	// Iron Lake PRM defines bit 0 as Ring Buffer Enable and permits disabling
+	// the ring even when instructions are pending. Read back the control
+	// register to flush the posted MMIO write before teardown continues.
+	uint32 controlRegister
+		= ringBuffer.register_base + RING_BUFFER_CONTROL;
+	write32(controlRegister, 0);
+	if ((read32(controlRegister) & INTEL_RING_BUFFER_ENABLED) != 0) {
+		ERROR("command ring did not disable; retaining its backing allocation.\\n");
+	}
 	uninit_lock(&ringBuffer.lock);
 }
 

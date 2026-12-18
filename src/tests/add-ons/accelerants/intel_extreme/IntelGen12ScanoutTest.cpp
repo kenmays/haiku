@@ -118,6 +118,26 @@ main()
 	CHECK(!intel_tgl_get_procmon_values((3u << 24), procmon));
 	CHECK(!intel_tgl_get_procmon_values((1u << 24) | (2u << 26), procmon));
 
+
+	// ADL-P Display 13 MBUS DBOX credits include the TGL+ B2B controls
+	// and the ADL-P-specific Wa_22010947358 A-credit values.
+	{
+		uint32 value = 0;
+		CHECK(intel_adlp_mbus_dbox_control_value(0, 1u << 0, value));
+		CHECK(value == 0x01038806);
+		CHECK(intel_adlp_mbus_dbox_control_value(1, 1u << 1, value));
+		CHECK(value == 0x01038806);
+		CHECK(intel_adlp_mbus_dbox_control_value(0,
+			(1u << 0) | (1u << 1), value));
+		CHECK(value == 0x01038804);
+		CHECK(intel_adlp_mbus_dbox_control_value(1,
+			(1u << 0) | (1u << 1), value));
+		CHECK(value == 0x01038804);
+		CHECK(!intel_adlp_mbus_dbox_control_value(2, 1u << 0, value));
+		CHECK(!intel_adlp_mbus_dbox_control_value(0, 1u << 2, value));
+		CHECK(!intel_adlp_mbus_dbox_control_value(0, 0, value));
+	}
+
 	// Alder Lake-P Display IP 13 DBUF slice table. Masks are S1..S4
 	// in bits 0..3. Only single-pipe A/B configurations have joined-MBUS
 	// entries; all unsupported join/configuration pairs fail closed.

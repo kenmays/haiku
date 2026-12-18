@@ -542,7 +542,7 @@ intel_adlp_compute_wm_result(uint32 selectedResult16_16,
 	intel_adlp_wm_result& result)
 {
 	if (selectedResult16_16 == 0 || planeBlocksPerLine16_16 == 0
-		|| (yTiled && yMinScanlines == 0)) {
+		|| (yTiled && (yMinScanlines == 0 || yMinScanlines > 128))) {
 		return false;
 	}
 
@@ -555,6 +555,12 @@ intel_adlp_compute_wm_result(uint32 selectedResult16_16,
 
 	uint32 blocks = (uint32)blocks64;
 	uint32 lines = (uint32)lines64;
+	// Display 13 uses line-based watermarks at every level. At least one
+	// complete line of DDB blocks must be reserved when line mode is active.
+	uint64 oneLineBlocks = ((uint64)planeBlocksPerLine16_16 + 0xffff) >> 16;
+	if (oneLineBlocks > blocks)
+		blocks = (uint32)oneLineBlocks;
+
 	if (yTiled) {
 		uint32 remainder = lines % yMinScanlines;
 		uint32 extraLines = remainder == 0 ? yMinScanlines

@@ -682,6 +682,14 @@ main()
 		CHECK(!intel_adlp_sagv_ddb_allocations_are_valid(0, planes,
 			sagvMinimums, transitionMinimums, cursor, 12, 18,
 			sagv, transition));
+		const intel_adlp_plane_ddb_entry malformed[] = {
+			{100, 100}, {200, 280}
+		};
+		// Invalid DDB ranges must be rejected even if the cursor alone
+		// would already make SAGV ineligible.
+		CHECK(!intel_adlp_sagv_ddb_allocations_are_valid(2, malformed,
+			sagvMinimums, transitionMinimums, cursor, 21, 18,
+			sagv, transition));
 	}
 
 	// Display 13 WM result calculation. The selected 16.16 result is an

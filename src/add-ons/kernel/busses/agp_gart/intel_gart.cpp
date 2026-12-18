@@ -732,6 +732,10 @@ intel_unmap(intel_info &info)
 static status_t
 intel_map(intel_info &info)
 {
+	AreaKeeper flushMapper;
+	info.flush_page_area = B_ERROR;
+	info.flush_page = NULL;
+
 	int fbIndex = 0;
 	int mmioIndex = 1;
 	if (info.type->Generation() >= 3) {
@@ -785,15 +789,12 @@ intel_map(intel_info &info)
 					ifpAddressRegister + 4, 4) << 32;
 			}
 			if ((flushAddress & (B_PAGE_SIZE - 1)) == 0) {
-				AreaKeeper flushMapper;
 				info.flush_page_area = flushMapper.Map(
 					"intel GTT chipset flush page", flushAddress,
 					B_PAGE_SIZE, B_ANY_KERNEL_ADDRESS | B_UNCACHED_MEMORY,
 					B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA,
 					(void**)&info.flush_page);
-				if (flushMapper.InitCheck() == B_OK)
-					flushMapper.Detach();
-				else {
+				if (flushMapper.InitCheck() != B_OK) {
 					info.flush_page_area = B_ERROR;
 					info.flush_page = NULL;
 				}
@@ -952,6 +953,8 @@ intel_map(intel_info &info)
 	mmioMapper.Detach();
 	scratchCreator.Detach();
 	apertureMapper.Detach();
+	if (info.flush_page != NULL)
+		flushMapper.Detach();
 
 	return B_OK;
 }

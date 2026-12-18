@@ -38,7 +38,7 @@ intel_tgl_request_display_voltage_after_frequency_change(uint32)
 }
 
 #define CHECK(expr) do { if (!(expr)) { \
-	fprintf(stderr, "FAIL: %s:%d: %s\\n", __FILE__, __LINE__, #expr); \
+	fprintf(stderr, "FAIL: %s:%d: %s\n", __FILE__, __LINE__, #expr); \
 	return 1; \
 } } while (0)
 
@@ -108,6 +108,6 @@ main()
 		}
 	}
 
-	printf("Tiger Lake PLL calculation tests passed\\n");
+	printf("Tiger Lake PLL calculation tests passed\n");
 	return 0;
 }

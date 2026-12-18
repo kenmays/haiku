@@ -212,6 +212,17 @@ main()
 	CHECK(!intel_adlp_mbus_is_joined(1u << 4));
 
 	intel_adlp_dbuf_transition adlpTransition;
+	uint32 dbufCtl = 0x00001234;
+	CHECK(intel_adlp_dbuf_power_request_value(dbufCtl, true)
+		== (dbufCtl | 0x80000000));
+	CHECK(intel_adlp_dbuf_power_request_value(dbufCtl | 0x80000000,
+		false) == dbufCtl);
+	CHECK(intel_adlp_dbuf_power_state_matches(0xc0000000, true));
+	CHECK(intel_adlp_dbuf_power_state_matches(0x00000000, false));
+	CHECK(!intel_adlp_dbuf_power_state_matches(0x40000000, true));
+	CHECK(!intel_adlp_dbuf_power_state_matches(0x40000000, false));
+	CHECK(!intel_adlp_dbuf_power_state_matches(0x80000000, true));
+
 	CHECK(intel_adlp_supported_dbuf_slice_mask() == 0x0f);
 	CHECK(intel_adlp_compute_dbuf_transition(0x03, 0x0c,
 		intel_adlp_supported_dbuf_slice_mask(), adlpTransition));

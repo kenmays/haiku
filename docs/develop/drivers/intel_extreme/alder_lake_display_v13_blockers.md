@@ -338,3 +338,37 @@ gate remains unchanged. Before live use, still required are exact
 Display 13 register semantics, DBUF power/overlap programming order,
 MBUS joining and credit programming, DDB block allocation, watermark/SAGV
 calculation, DPT/GGTT mode validation, and stepping-specific errata.
+
+
+14. MBUS join selection is now a separate pure policy decision
+
+Upstream i915 does not treat the MBUS join flag as an arbitrary caller choice.
+adlp_check_mbus_joined() scans adlp_allowed_dbufs[] and returns the join flag
+from the first row matching the active-pipe mask. The table intentionally puts
+the two joined rows first: a lone Pipe A and a lone Pipe B. Every other listed
+active-pipe topology selects unjoined MBUS. An unknown active-pipe mask falls
+back to unjoined in Linux; Haiku's helper returns false for unknown masks,
+which is fail-closed for the supported configurations.
+
+Haiku now exposes intel_adlp_mbus_is_joined(activePipes) as a pure helper and
+tests all 16 four-pipe masks plus an out-of-range mask. This lets callers
+derive the join mode from topology rather than independently supplying a
+potentially contradictory boolean to intel_adlp_dbuf_slice_mask().
+
+This is still not a DBUF/MBUS programming implementation. Linux's DDB
+allocator shows why the slice mask alone is insufficient: it derives a
+contiguous DDB range from the slice set, computes the MBUS-relative offset,
+groups pipes sharing a slice set, weights the shared range by horizontal
+display width, and then checks overlaps using absolute offsets. Per-plane
+DDB and cursor allocations and watermark constraints are subsequent steps.
+Haiku must not convert the helper's overlapping slice masks directly into
+register writes or infer a complete allocation from them.
+
+References:
+* Linux i915 ADL-P slice table and MBUS selection:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/stable/linux-stable/+/8f4e8687c8f9a3387f51cd534d80b383000d7776/drivers/gpu/drm/i915/display/skl_watermark.c
+* The source's DDB range, MBUS offset, per-pipe weighting, and allocation
+  logic are in the same file (skl_ddb_entry_for_slices(),
+  mbus_ddb_offset(), intel_crtc_dbuf_weights(), skl_crtc_allocate_ddb()).
+
+No ADL-P MMIO programming or CPU-raster admission is enabled by this helper.

@@ -42,10 +42,13 @@ Gen2 (830/845/855/865)
 ~~~~~~~~~~~~~~~~~~~~~
 
 The 830/845 group has a distinct stolen-memory configuration path and local
-memory possibility. Haiku now refuses GART setup when the 830 local-memory-only
-configuration is selected, rather than incorrectly assuming the default 1 MB
-system-memory stolen region. The actual local-memory size/layout remains
-unimplemented, so those configurations are still unsupported. The 855GM
+memory possibility. Haiku now derives the i830 local-memory reservation from
+the DRAM Channel Type register at 0x3010: the DDT field selects 0/16/32/64 MB
+per channel and the ND field selects one or two channels, matching the
+maintained Linux Intel GTT implementation. Unknown/zero local-memory sizes
+remain rejected instead of assuming the default 1 MB system-memory region.
+This resolves the reservation-size calculation, but does not establish a
+safe CPU cache policy or Gen2 scanout path. The 855GM
 datasheet documents ATTBASE and the aperture address translation table, but
 does not provide the full GTT PTE mapping-type bit definition needed to
 qualify CPU coherency.

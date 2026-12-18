@@ -82,10 +82,14 @@ The correction was committed on this branch as
    channel-equalization completion. Two AUX failure paths were hardened in
    this review: AUX setup now returns `B_TIMED_OUT` if the power well does
    not acknowledge, and a controller that remains BUSY after the bounded
-   wait is no longer overwritten or retried against. Keep firmware-configured
-   links intact until a PRM-verified training sequence with bounded retries,
-   lane-count/rate negotiation, and failure rollback is implemented and
-   tested. Do not claim HBR2/HBR3 support before then.
+   wait is no longer overwritten or retried against. The transfer layer now
+   rejects short native DPCD reads, preserves actual byte counts for partial
+   I2C-over-AUX reads/writes, and exposes chunked 16-byte native DPCD read/write
+   helpers with 20-bit address-range validation. These helpers are transport
+   primitives, not link training. Keep firmware-configured links intact until
+   a PRM-verified training sequence with bounded retries, lane-count/rate
+   negotiation, and failure rollback is implemented and tested. Do not claim
+   HBR2/HBR3 support before then.
 
 3. **Gen12 hardware cursor remains disabled in this branch.**
    `cursor.cpp` returns `B_NOT_SUPPORTED` for generation 12 and above,

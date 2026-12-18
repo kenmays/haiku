@@ -542,8 +542,18 @@ intel_init_accelerant(int device)
 
 	intel_shared_info &info = *gInfo->shared_info;
 
-	init_lock(&info.accelerant_lock, "intel extreme accelerant");
-	init_lock(&info.engine_lock, "intel extreme engine");
+	status = init_lock(&info.accelerant_lock, "intel extreme accelerant");
+	if (status != B_OK) {
+		uninit_common();
+		return status;
+	}
+
+	status = init_lock(&info.engine_lock, "intel extreme engine");
+	if (status != B_OK) {
+		uninit_lock(&info.accelerant_lock);
+		uninit_common();
+		return status;
+	}
 
 	setup_ring_buffer(info.primary_ring_buffer, "intel primary ring buffer");
 
@@ -563,6 +573,12 @@ intel_init_accelerant(int device)
 
 	status = create_mode_list();
 	if (status != B_OK) {
+		// setup_ring_buffer() may already have enabled command fetches.
+		// Roll back the ring and both shared locks before dropping the
+		// primary accelerant's device/shared-info references.
+		uninit_ring_buffer(info.primary_ring_buffer);
+		uninit_lock(&info.accelerant_lock);
+		uninit_lock(&info.engine_lock);
 		uninit_common();
 		return status;
 	}

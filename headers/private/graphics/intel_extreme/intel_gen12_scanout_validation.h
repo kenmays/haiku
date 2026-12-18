@@ -540,6 +540,60 @@ struct intel_adlp_wm_result {
 // are microseconds; block size is bytes; planeBlocksPerLine is unsigned
 // 16.16. This deliberately accepts measured/caller-derived geometry and
 // latency rather than embedding unverified ADL-P platform values.
+// Decode the two GEN9_PCODE_READ_MEM_LATENCY response dwords and apply
+// the common i915 latency sanitization. The caller must have successfully
+// completed both mailbox transactions before calling this pure helper.
+// ADL-P uses multiplier 1 and a 3us read-latency adjustment (Display 12+).
+inline bool
+intel_adlp_decode_wm_latencies(uint32 firstResponse, uint32 secondResponse,
+	uint32 numLevels, uint32 readLatencyUs, bool adjustLevel0,
+	uint32* latencies)
+{
+	if (latencies == NULL || (numLevels != 6 && numLevels != 8)
+		|| readLatencyUs == 0) {
+		return false;
+	}
+
+	latencies[0] = firstResponse & 0xff;
+	latencies[1] = (firstResponse >> 8) & 0xff;
+	latencies[2] = (firstResponse >> 16) & 0xff;
+	latencies[3] = (firstResponse >> 24) & 0xff;
+	latencies[4] = secondResponse & 0xff;
+	latencies[5] = (secondResponse >> 8) & 0xff;
+	latencies[6] = (secondResponse >> 16) & 0xff;
+	latencies[7] = (secondResponse >> 24) & 0xff;
+
+	for (uint32 i = numLevels; i < 8; i++)
+		latencies[i] = 0;
+
+	uint32 validLevels = numLevels;
+	for (uint32 level = 1; level < validLevels; level++) {
+		if (latencies[level] == 0) {
+			for (uint32 i = level + 1; i < validLevels; i++)
+				latencies[i] = 0;
+			validLevels = level;
+			break;
+		}
+	}
+
+	if (latencies[0] == 0) {
+		for (uint32 level = 0; level < validLevels; level++) {
+			if (latencies[level] > UINT32_MAX - readLatencyUs)
+				return false;
+			latencies[level] += readLatencyUs;
+		}
+	}
+
+	if (adjustLevel0) {
+		if (latencies[0] == UINT32_MAX)
+			return false;
+		latencies[0]++;
+	}
+
+	return true;
+}
+
+
 inline bool
 intel_adlp_select_wm_method(uint32 planePixelRate, uint32 cpp,
 	uint32 latencyUs, uint32 dbufBlockSize, uint32 pipeHtotal,

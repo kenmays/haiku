@@ -38,7 +38,7 @@ intel_tgl_request_display_voltage_after_frequency_change(uint32)
 }
 
 #define CHECK(expr) do { if (!(expr)) { \
-	fprintf(stderr, "FAIL: %s:%d: %s\n", __FILE__, __LINE__, #expr); \
+	fprintf(stderr, "FAIL: %s:%d: %s\\n", __FILE__, __LINE__, #expr); \
 	return 1; \
 } } while (0)
 
@@ -48,6 +48,19 @@ main()
 	const int clocks[] = {25175, 65000, 74250, 148500, 297000, 594000};
 	for (uint32 i = 0; i < B_COUNT_OF(clocks); i++) {
 		int p = 0;
+		int q = 0;
+		int k = 0;
+		float dco = 0;
+		CHECK(ComputeHdmiDpll(clocks[i], &p, &q, &k, &dco));
+		CHECK(p == 2 || p == 3 || p == 5 || p == 7);
+		CHECK(q >= 1 && q <= 255);
+		CHECK(k >= 1 && k <= 3);
+		float recovered = dco * 1000.0f / (5.0f * p * q * k);
+		CHECK(recovered > clocks[i] - 1.0f);
+		CHECK(recovered < clocks[i] + 1.0f);
+	}
+
+	int p = 0;
 	int q = 0;
 	int k = 0;
 	float dco = 0;
@@ -95,6 +108,6 @@ main()
 		}
 	}
 
-	printf("Tiger Lake PLL calculation tests passed\n");
+	printf("Tiger Lake PLL calculation tests passed\\n");
 	return 0;
 }

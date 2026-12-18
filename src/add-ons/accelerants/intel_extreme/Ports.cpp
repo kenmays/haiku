@@ -805,6 +805,13 @@ Port::_DpAuxTransfer(dp_aux_msg* message)
 					result--;
 					if (message->buffer != NULL)
 						memcpy(message->buffer, receiveBuffer + 1, result);
+					// A short AUX read is not a successful full transfer. The
+					// caller advances by the requested size after ACK, so accepting
+					// a short payload would silently skip uninitialized bytes.
+					if (message->request == DP_AUX_NATIVE_READ
+							&& result != message->size) {
+						return B_IO_ERROR;
+					}
 				}
 				break;
 			default:

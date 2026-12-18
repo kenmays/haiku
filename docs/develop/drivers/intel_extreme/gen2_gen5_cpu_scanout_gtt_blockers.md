@@ -228,7 +228,12 @@ non-cache-requesting entry policy and does not copy Gen4's PTE mapping bits.
 The CPU aperture policy is now changed for Iron Lake: it is explicitly mapped
 uncached, and the mapping attribute is propagated to the accelerant. This
 avoids depending on WC buffers or CPU cache eviction for CPU writes through
-the non-snooped GTT aperture. The CPU raster gate is enabled only for the
+the non-snooped GTT aperture. Firmware-configured IFPADDR values are now
+validated before mapping: 915/945-style addresses must be page-aligned and
+fit in 32 bits, while i965/G4x/Iron Lake addresses must be page-aligned and
+fit in 36 bits. Invalid enabled firmware addresses fail closed rather than
+being mapped with truncated or reserved high address bits. The GTT PTE test
+covers the 32-bit and 36-bit flush-page address limits. The CPU raster gate is enabled only for the
 Iron Lake desktop model, and only when the uncached mapping and chipset
 flush-page capability are both reported and the primary plane passes the
 Iron Lake linear/trickle-feed validator. Iron Lake mobile remains fail-closed

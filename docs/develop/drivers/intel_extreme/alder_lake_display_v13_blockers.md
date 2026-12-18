@@ -934,16 +934,11 @@ or DDB programming is enabled by this planner.
 
 Added the pure helper `intel_adlp_min_tracker_state_service_value()` for
 the ADL-P runtime `DBUF_MIN_TRACKER_STATE_SERVICE` field. The field occupies
-bits [18:16] of DBUF_CTL_S on ADL-P and stores the effective clock ratio
-minus one. Upstream i915 derives an MDCLK:CDCLK ratio from display clock
-state, doubles that ratio when MBUS is joined, and updates the field on
-each DBUF slice.
-
-For ADL-P, i915's clock-ratio policy supplies a fixed MDCLK:CDCLK
-ratio of 1 on display versions below 20; the ratio becomes dynamically
-derived only on later display versions. MBUS joining doubles the ADL-P
-ratio, so the encoded field is 0 when unjoined and 1 when joined. The
-helper encodes only those two ADL-P states and does not program DBUF_CTL.
+bits [18:16] of DBUF_CTL_S. Upstream i915 explicitly programs field value 3
+when MBUS is joined and 1 when it is unjoined. These are field values, not
+the initialization `DBUF_TRACKER_STATE_SERVICE` value and not an assumed
+ratio-minus-one formula. The helper encodes only the documented ADL-P
+joined/unjoined values and does not program DBUF_CTL.
 
 This is distinct from `DBUF_TRACKER_STATE_SERVICE` in bits [23:19].
 BSpec 49213 says initialization should rewrite that field to 0x8 only on
@@ -967,3 +962,87 @@ References:
   DBUF_MIN_TRACKER_STATE_SERVICE [18:16], DBUF_POWER_REQUEST bit 31,
   DBUF_POWER_STATE bit 30:
   https://gbmc.googlesource.com/linux/%2B/5e049663f678938dd56812ba870a471060f8ce28/drivers/gpu/drm/i915/i915_reg.h
+
+
+## 35. ADL-P MBUS/DBUF sequencing: verified software ordering, hardware gates
+
+The MBUS/DBUF sequence must be treated as a state transition coupled to
+DDB and plane updates, not as independent register writes. The reviewed
+upstream i915 implementation and Intel-authored BSpec discussion establish
+the following ordering model:
+
+1. Compute the complete new display state before touching hardware:
+   active pipe mask, joined-MBUS state, per-slice DDB allocation, plane and
+   cursor watermarks, DBUF slice mask, and DBOX credit values. Reject the
+   transition if any allocation or watermark does not fit.
+2. Power on every DBUF slice in old|new before moving any DDB allocation.
+   For each slice, set DBUF_POWER_REQUEST and verify DBUF_POWER_STATE.
+   Never power down an old slice while any old DDB allocation can still
+   reference it.
+3. For a transition from multiple active pipes to a joined single-pipe
+   topology, program the pre-DDB MBUS join state, the per-slice minimum
+   tracker service value (3 for joined, 1 for unjoined), and DBOX credits
+   in the pre-plane phase, with the required active-pipe synchronization
+   selection. Keep the old/new slice union powered.
+4. Reprogram DDB allocations and the associated plane/cursor watermarks
+   while the required old and new DBUF slices are powered. Plane and
+   surface programming must obey the relevant pipe/plane enable sequencing.
+5. For a transition from joined single-pipe to multiple active pipes,
+   perform the MBUS unjoin and DBOX credit changes after DDB reallocation
+   but before enabling the additional CRTC/pipe. When this is a fastset
+   rather than a full modeset, wait for the required vblank on the still
+   active synchronization pipe before enabling the additional display.
+6. For a transition from joined to unjoined during a non-modeset update,
+   update the runtime minimum tracker service and DBOX state, change MBUS
+   hashing/join state with the selected synchronization pipe, and wait for
+   the required next vblank. DBOX credit changes also require a vblank
+   wait when the affected CRTC was already active and no full modeset is
+   being performed.
+7. Only after DDB and plane state no longer reference obsolete slices may
+   the post-plane phase power down old\new slices. Check every power-state
+   transition and abort/fail closed on mismatch.
+
+The pipe selector is not always NONE. The vblank-synchronized i915 sequence
+selects the active pipe when that pipe remains active without a modeset;
+otherwise it uses JOIN_PIPE_SELECT_NONE. A single-pipe topology is required
+for joined mode. The exact pipe and wait decision must come from the old/new
+atomic state, not just the new active-pipe mask.
+
+The upstream implementation explicitly notes that MBUS joining must be
+vblank synchronized and coordinated with DBUF reprogramming. Its sequence
+places joined-MBUS enable before the DDB transition and unjoin after DDB
+reallocation but before enabling more displays. The upstream patch history
+also records the additional vblank wait requirements for unjoining and DBOX
+credit changes. These ordering rules are corroboration, not a substitute
+for the Alder Lake-P BSpec.
+
+Hardware authority remains incomplete. The public Intel Tiger Lake Display
+Engine PRM documents DBUF request/state sequencing and a 10 us timeout, but
+Tiger Lake is Display 12 and is not sufficient authority to copy power
+well, slice, or timing details to Alder Lake-P Display 13. The reviewed
+public Intel Alder Lake-P documentation landing page did not expose an
+ADL-P Display Engine PRM or the relevant BSpec pages. Therefore the exact
+ADL-P DBUF slice power request timeout/settle behavior, DBUF_CTL register
+instance-to-logical-slice mapping, DBOX vblank behavior, MBUS transition
+timing, and rollback/recovery rules remain unverified against primary
+ADL-P hardware documentation.
+
+No live ADL-P MMIO sequence is enabled. Do not relax scanout admission
+until the ADL-P PRM/BSpec pages or an equivalent Intel-authorized hardware
+reference verify every register field, power dependency, ordering rule,
+timeout, and error-recovery requirement, followed by build/test and
+physical-hardware validation.
+
+References:
+* i915 vblank-synchronized MBUS transition patch, including pre/post DDB
+  ordering, pipe selection, DBOX updates, and vblank waits:
+  https://www.mail-archive.com/intel-gfx@lists.freedesktop.org/msg335321.html
+* i915 follow-up MBUS transition implementation:
+  https://www.mail-archive.com/intel-gfx@lists.freedesktop.org/msg336906.html
+* i915 DBUF_CTL register field definitions:
+  https://code.googlesource.com/linux/torvalds/linux/+/4df22ca85d3d73f9822b1a354bb56dd1872180cd/drivers/gpu/drm/i915/i915_reg.h
+* Intel Tiger Lake Display Engine PRM, used only as a comparison and
+  explicitly not treated as Alder Lake-P authority:
+  https://cdrdv2-public.intel.com/705833/intel-gfx-prm-osrc-tgl-vol-12-display-engine.pdf
+* Intel Alder Lake-P public documentation landing page:
+  https://www.intel.com/content/www/us/en/products/platforms/details/alder-lake-p/docs.html

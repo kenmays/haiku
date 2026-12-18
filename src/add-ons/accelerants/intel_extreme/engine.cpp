@@ -979,27 +979,18 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	if (!supportedScanout)
 		return false;
 
-	// Iron Lake has a separate primary-plane trickle-feed requirement.
-	// Plane validation alone does not authorize CPU writes: the global SNBT
-	// PTE field definition is still missing from the reviewed Intel PRM set.
-	if (ironLakeDisplay
-		&& !gen4plus_scanout_is_linear(info,
-			(info.bits_per_pixel == 15 ? 2 : info.bits_per_pixel / 8),
-			false)) {
-		return false;
-	}
-	// The Iron Lake SNBT Range chapter containing the global PTE bit
-	// definitions is not present in the reviewed public Intel PRM set.
-	// Do not enable even desktop CPU raster from Linux's corroborating PTE
-	// writer alone. Mobile additionally needs the VT-d idle-before-unbind
-	// workaround. The fourth predicate is deliberately false until Intel's
-	// authoritative global-PTE policy is available and reviewed.
+	// Fail closed on Iron Lake before reading display MMIO. The global SNBT
+	// PTE bit definition is still missing from the reviewed Intel PRM set,
+	// and mobile also needs VT-d-aware GPU-idle-before-unbind ordering.
+	// Keep the plane validator below the admission gate so no framebuffer
+	// CPU access (or unnecessary plane-register probing) occurs meanwhile.
 	if (ironLakeDisplay
 		&& !intel_ironlake_cpu_aperture_is_valid(ironLakeDesktop,
 			info.graphics_memory_uncached,
 			info.graphics_memory_gtt_flush_page, false)) {
 		return false;
 	}
+
 
 	// Gen4+ primary planes use DSPSURF plus DSPLINOFF for linear
 	// scanout. This includes Sandy Bridge, Ivy Bridge, and ValleyView; Haswell uses

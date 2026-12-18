@@ -28,4 +28,14 @@ intel_encode_legacy_gtt_address_36bit(uint64 address, uint32* _encoded)
 	return true;
 }
 
+// Validate a firmware-provided chipset flush-page address before mapping it.
+// The 915/945 IFPADDR is 32-bit; i965/G4x/Iron Lake use a 36-bit address.
+static inline bool
+intel_legacy_gtt_flush_page_address_is_valid(uint64 address,
+	bool address64Bit)
+{
+	uint64 addressLimit = address64Bit ? (1ULL << 36) : (1ULL << 32);
+	return (address & 0xfff) == 0 && address < addressLimit;
+}
+
 #endif /* _INTEL_LEGACY_GTT_PTE_H */

@@ -50,6 +50,19 @@ main()
 	kWidth, kHeight, kX, kY, kDisplayWidth, kDisplayHeight, kSurfaceSize)
 
 	CHECK("two active linear planes", VALID());
+	CHECK("Iron Lake active planes require trickle feed",
+		intel_ironlake_scanout_trickle_feed_is_valid(planes, 2,
+			kEnabled, 1UL << 14));
+	planes[1].control = 0;
+	CHECK("inactive Iron Lake plane does not require trickle feed",
+		intel_ironlake_scanout_trickle_feed_is_valid(planes, 2,
+			kEnabled, 1UL << 14));
+	planes[1].control = kEnabled | kRGB32;
+	planes[1].control &= ~(1UL << 14);
+	CHECK("active Iron Lake plane without trickle feed rejected",
+		!intel_ironlake_scanout_trickle_feed_is_valid(planes, 2,
+			kEnabled, 1UL << 14));
+	planes[1].control = kEnabled | kRGB32 | (1UL << 14);
 	planes[1].control = 0;
 	CHECK("inactive secondary plane ignored", VALID());
 	planes[0].control |= 1UL << 10;

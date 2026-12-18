@@ -22,6 +22,15 @@ static int32 sFailures = 0;
 int
 main()
 {
+	CHECK("Iron Lake desktop uncached aperture with flush page admitted",
+		intel_ironlake_cpu_aperture_is_valid(true, true, true));
+	CHECK("Iron Lake mobile remains excluded",
+		!intel_ironlake_cpu_aperture_is_valid(false, true, true));
+	CHECK("Iron Lake cached aperture rejected",
+		!intel_ironlake_cpu_aperture_is_valid(true, false, true));
+	CHECK("Iron Lake missing flush page rejected",
+		!intel_ironlake_cpu_aperture_is_valid(true, true, false));
+
 	const uint32 kEnabled = 1UL << 31;
 	const uint32 kTileMask = 7UL << 10;
 	const uint32 kFormatMask = 15UL << 26;

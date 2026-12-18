@@ -263,3 +263,69 @@ substitute for the Intel PRMs. Mesa Crocus is relevant to Gen4–Gen7 command
 and buffer-management distinctions, but its GPU rendering path is not to be
 ported into Haiku's CPU-only 2D renderer. Mesa Iris is not a Gen2–Gen5
 hardware reference.
+
+
+Additional Intel documentation findings (2026-12-17)
+-----------------------------------------------------
+
+The Gen2 and Gen3 cache-policy review must distinguish the transaction path
+and the chipset generation instead of applying one generic "AGP aperture"
+rule.
+
+* The Intel 855GM/855GME Platform Design Guide states that PCI-semantic
+  (FRAME#-initiated) DRAM accesses are snooped, while AGP-semantic PIPE#/SBA
+  traffic to DRAM is not snooped on the processor system bus and is not
+  coherent with CPU caches. This is an explicit warning against treating
+  every path to graphics DRAM as cache coherent. It does not, by itself,
+  prove that CPU loads/stores through the internal graphics aperture use the
+  same transaction semantics; that must be established from the GMCH
+  address-decode and aperture sections before selecting a CPU mapping policy.
+  Official Intel document:
+  https://www.intel.com/content/dam/doc/design-guide/855gm-855gme-chipset-platform-design-guide.pdf
+
+* The 855GM/855GME datasheet confirms the integrated graphics controller,
+  graphics aperture, translation table, and hardware BLT engine. The existence
+  of a hardware BLT engine is not a requirement for the selected Haiku design:
+  this project intentionally uses CPU raster operations. The datasheet's
+  graphics feature list does not establish that arbitrary CPU stores through
+  the aperture are safe or coherent.
+  Official Intel document:
+  https://www.intel.com/content/dam/doc/datasheet/855gm-gme-chipset-graphics-memory-controller-hub-datasheet.pdf
+
+* The Intel 915G/915GV/915GL/915P/915PL/910GL datasheet describes GMADR as
+  the graphics memory aperture, GTTADR as the GTT programming range, and
+  states that the memory range allocated through the GTT is prefetchable to
+  apply the processor's USWC attribute. This is useful evidence for the
+  915-family CPU aperture policy. It must not be generalized automatically
+  to 945, G33, or Pineview without checking their own chipset documentation
+  and errata.
+  Datasheet copy used for this review:
+  https://datasheet.octopart.com/NG82915GL-Intel-datasheet-180114433.pdf
+
+Consequences for implementation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. Gen2 must be reviewed against the internal graphics aperture transaction
+   path, not inferred from AGP PIPE#/SBA behavior alone. The Linux Gen2 WC
+   restriction remains a conservative implementation constraint until
+   Haiku can establish a documented alternative mapping and complete HIC
+   flush protocol. Do not enable the CPU path merely because a datasheet
+   advertises 2D BLTs.
+2. Gen3 915 has stronger documentation for a prefetchable USWC aperture.
+   The next implementation step is still not to enable the raster engine:
+   verify the precise CPU mapping API semantics, GTT PTE format, chipset
+   flush-page requirements, primary-plane register layout, and final scanout
+   bounds. Confirm 945/G33/Pineview independently.
+3. Gen4 remains the best candidate for the first fully qualified legacy CPU
+   scanout implementation, but firmware-dependent flush-page availability
+   still prevents universal support.
+4. Gen5 remains blocked on Ironlake-specific cache policy and VT-d
+   qualification. A platform with unknown IOMMU state must not be treated as
+   equivalent to the no-VT-d case.
+5. These documentation findings do not change the fail-closed allowlist in
+   engine.cpp. No additional generation is enabled by this documentation-only
+   review.
+
+This document records implementation status, not a claim of successful
+hardware qualification. Completion requires a full Haiku build, the actual
+accelerant test target, and representative physical hardware tests.

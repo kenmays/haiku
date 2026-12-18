@@ -433,7 +433,9 @@ current_haswell_blt_surface()
 // Validate the active linear framebuffer mapping before touching it; formats
 // not covered by the CPU raster routines are rejected rather than guessed.
 // Gen4+ primary planes use a surface base plus a linear display offset.
-// The validator covers 965/G45, Sandy Bridge, Ivy Bridge, and ValleyView.
+// The validator covers 965/G45, Iron Lake, Sandy Bridge, Ivy Bridge, and
+// ValleyView. Iron Lake additionally requires Trickle_Feed_Enable on each
+// active primary plane; its CPU-raster admission remains blocked separately.
 // Verify every active primary plane is actually in linear mode before
 // exposing the framebuffer to CPU raster operations. Pipe::Enable() clears
 // the tile-mode field; these readbacks ensure that programming took effect.
@@ -497,6 +499,12 @@ gen4plus_scanout_is_linear(const intel_shared_info& info,
 		// On i965 and newer DSPxBASE aliases DSPxLINOFF for linear
 		// scanout. DSPxOFFSET at 0x1a4 is the tiled offset register.
 		planes[i].linear_offset = read32(INTEL_DISPLAY_A_BASE + offset);
+	}
+
+	if (info.device_type.InGroup(INTEL_GROUP_ILK)
+		&& !intel_ironlake_scanout_trickle_feed_is_valid(planes,
+			planeCount, DISPLAY_CONTROL_ENABLED, 1UL << 14)) {
+		return false;
 	}
 
 	return intel_legacy_scanout_is_valid(planes, planeCount,
@@ -899,8 +907,7 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 		return false;
 
 	intel_shared_info& info = *gInfo->shared_info;
-	if (info.graphics_memory == NULL || info.frame_buffer == 0
-		|| !info.graphics_memory_write_combining) {
+	if (info.graphics_memory == NULL || info.frame_buffer == 0) {
 		return false;
 	}
 
@@ -918,6 +925,8 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	bool gen4Display = generation == 4
 		&& (info.device_type.InGroup(INTEL_GROUP_96x)
 			|| info.device_type.InGroup(INTEL_GROUP_G4x));
+	bool ironLakeDisplay = generation == 5
+		&& info.device_type.InGroup(INTEL_GROUP_ILK);
 	// Gen4 CPU scanout also depends on the chipset flush-page operation
 	// after GTT PTE updates. A GTT readback alone is not equivalent.
 	if (gen4Display && !info.graphics_memory_gtt_flush_page)
@@ -936,10 +945,22 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 		|| info.device_type.InGroup(INTEL_GROUP_SNB)
 		|| info.device_type.InGroup(INTEL_GROUP_IVB)
 		|| info.device_type.InGroup(INTEL_GROUP_VLV)
+		|| ironLakeDisplay
 		|| info.device_type.InGroup(INTEL_GROUP_HAS)
 		|| gen8ThroughGen11 || gen12Plus;
 	if (!supportedScanout)
 		return false;
+
+	// Iron Lake's CPU display engine uses the same surface, stride, and
+	// linear-offset register layout, but has its own mandatory trickle-feed
+	// control bit. This validates scanout state only; WC remains disabled
+	// for Iron Lake until global SNBT PTE and VT-d policy are qualified.
+	if (ironLakeDisplay
+		&& !gen4plus_scanout_is_linear(info,
+			(info.bits_per_pixel == 15 ? 2 : info.bits_per_pixel / 8),
+			false)) {
+		return false;
+	}
 
 	// Gen4+ primary planes use DSPSURF plus DSPLINOFF for linear
 	// scanout. This includes Sandy Bridge, Ivy Bridge, and ValleyView; Haswell uses
@@ -992,6 +1013,12 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	haswell_blt_surface surface = current_haswell_blt_surface();
 	surface.bits_per_pixel = bitsPerPixel;
 	if (!haswell_cpu_surface_is_valid(surface))
+		return false;
+
+	// A valid register snapshot is not sufficient for CPU writes: the GART
+	// aperture must also be mapped write-combining. In particular, Iron Lake
+	// is intentionally held out until its SNBT cache policy is established.
+	if (!info.graphics_memory_write_combining)
 		return false;
 
 	if (_frameBuffer != NULL)

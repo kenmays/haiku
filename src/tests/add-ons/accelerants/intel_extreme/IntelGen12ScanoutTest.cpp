@@ -139,18 +139,26 @@ main()
 	}
 
 
-	// MBUS_CTL uses 1x4 hashing for joined single-pipe A/B and 2x2
-	// hashing with JOIN_PIPE_SELECT_NONE for the dual-pipe topology.
+	// MBUS_CTL pipe select depends on the transition: select the joined
+	// pipe only when it is not being modeset; otherwise select NONE.
 	{
 		uint32 value = 0;
-		CHECK(intel_adlp_mbus_join_control_value(1u << 0, value));
+		CHECK(intel_adlp_mbus_join_control_value(1u << 0, 0, value));
 		CHECK(value == 0xc0000000);
-		CHECK(intel_adlp_mbus_join_control_value(1u << 1, value));
+		CHECK(intel_adlp_mbus_join_control_value(1u << 1, 1, value));
 		CHECK(value == 0xc4000000);
-		CHECK(intel_adlp_mbus_join_control_value(3u, value));
+		CHECK(intel_adlp_mbus_join_control_value(1u << 0, 7, value));
+		CHECK(value == 0xdc000000);
+		CHECK(intel_adlp_mbus_join_control_value(3u, 7, value));
 		CHECK(value == 0x1c000000);
-		CHECK(!intel_adlp_mbus_join_control_value(0, value));
-		CHECK(!intel_adlp_mbus_join_control_value(1u << 2, value));
+		CHECK(intel_adlp_mbus_join_control_value(3u, 0, value));
+		CHECK(value == 0x00000000);
+		CHECK(intel_adlp_mbus_join_control_value(3u, 1, value));
+		CHECK(value == 0x04000000);
+		CHECK(!intel_adlp_mbus_join_control_value(0, 7, value));
+		CHECK(!intel_adlp_mbus_join_control_value(1u << 2, 7, value));
+		CHECK(!intel_adlp_mbus_join_control_value(1u << 0, 1, value));
+		CHECK(!intel_adlp_mbus_join_control_value(3u, 2, value));
 	}
 
 

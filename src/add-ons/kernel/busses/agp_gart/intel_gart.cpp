@@ -727,15 +727,12 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 		}
 		physicalAddress = encodedAddress;
 	} else if (generation == 4) {
-		// Gen4 GTT PTE bits 2:1 are the mapping type. Leaving them clear
-		// selects non-snooped main memory, as required for CPU access through
-		// the write-combining graphics aperture (965 PRM, section 8.2.1.4).
-		uint32 encodedAddress;
-		if (!intel_encode_legacy_gtt_address_36bit(physicalAddress,
-				&encodedAddress)) {
+		// Gen4 PTE mapping type 00 selects non-snooped Main Memory. Keep the
+		// cacheable System Memory mapping (type 11) out of the CPU aperture.
+		uint32 encodedPte;
+		if (!intel_encode_gen4_gtt_pte(physicalAddress, &encodedPte))
 			return B_BAD_VALUE;
-		}
-		physicalAddress = encodedAddress;
+		physicalAddress = encodedPte & ~1UL;
 	} else if (info.type->InGroup(INTEL_GROUP_ILK)) {
 		// Iron Lake uses the legacy 32-bit global SNBT PTE path and the
 		// i965-style physical-address extension. Upstream Linux i915 selects

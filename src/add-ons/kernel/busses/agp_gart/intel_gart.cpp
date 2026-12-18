@@ -331,9 +331,11 @@ determine_gtt_stolen(intel_info &info)
 		// Older chips
 		switch (memoryConfig & STOLEN_MEMORY_MASK) {
 			case i830_LOCAL_MEMORY_ONLY:
-				// TODO: determine its size!
-				ERROR("getting local memory size not implemented.\n");
-				break;
+				// The local-memory aperture layout is not implemented. Do not
+				// silently reserve the default 1 MB of stolen system memory:
+				// that would make the GTT/aperture boundary incorrect.
+				ERROR("local graphics memory size is not implemented; refusing GART setup.\n");
+				return 0;
 			case i830_STOLEN_512K:
 				memorySize >>= 1;
 				break;
@@ -768,6 +770,10 @@ intel_map(intel_info &info)
 
 	size_t gttSize = determine_gtt_size(info);
 	size_t stolenSize = determine_gtt_stolen(info);
+	if (stolenSize == 0) {
+		ERROR("could not determine a safe stolen-memory boundary; refusing GART setup.\n");
+		return B_NOT_SUPPORTED;
+	}
 
 	info.gtt_entries = gttSize / 4096;
 	info.gtt_stolen_entries = stolenSize / 4096;

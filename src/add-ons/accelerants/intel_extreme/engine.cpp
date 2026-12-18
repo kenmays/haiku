@@ -433,6 +433,7 @@ current_haswell_blt_surface()
 // Validate the active linear framebuffer mapping before touching it; formats
 // not covered by the CPU raster routines are rejected rather than guessed.
 // Gen4+ primary planes use a surface base plus a linear display offset.
+// The validator covers 965/G45, Sandy Bridge, Ivy Bridge, and ValleyView.
 // Verify every active primary plane is actually in linear mode before
 // exposing the framebuffer to CPU raster operations. Pipe::Enable() clears
 // the tile-mode field; these readbacks ensure that programming took effect.

@@ -1334,3 +1334,53 @@ mobile 965/G45 systems.
 Primary reference:
 * Intel G45 Volume 3: Display Registers, section 2.9.1.1, PP_STATUS:
   https://cdrdv2-public.intel.com/691013/g45_vol_3_register_0_0.pdf
+
+
+Gen2 SMP cache-drain primitive audit (2026-12-18)
+-------------------------------------------------
+
+The Haiku kernel source audit found that a system-wide CPU callback mechanism
+already exists; a new architecture-specific rendezvous implementation is
+not inherently required just to execute a cache operation on every CPU.
+
+The private kernel SMP interface declares
+`smp_broadcast_ici(SMP_MSG_CALL_FUNCTION, ..., SMP_MSG_FLAG_SYNC)`. Its
+callback type is `smp_call_func`, and the synchronous flag waits until all
+participating CPUs have processed the callback. The kernel's
+`src/system/kernel/arch/x86/arch_cpu.cpp` also uses an explicit multi-CPU
+rendezvous around cache disable/invalidate/enable operations for MTRR
+updates. This demonstrates an established kernel pattern for coordinated
+cache maintenance.
+
+There are important constraints before using this from the Intel GART
+module:
+
+* The callback runs through the inter-CPU interrupt/message path. The GART
+  flush call must be made from a context that can safely wait for a
+  synchronous ICI; it must not be invoked from an interrupt handler or while
+  holding a lock needed by another CPU to process its ICI.
+* `smp_broadcast_ici()` has an early-boot fallback when ICI is not enabled;
+  that fallback invokes the callback locally. A driver must not assume that
+  a broadcast necessarily reaches every CPU during early initialization.
+* The interface is declared in the private kernel SMP header and is not a
+  general-purpose public driver ABI. Its availability and intended use from
+  this add-on must be checked against the module build/link environment before
+  adopting it.
+* A successful all-CPU `wbinvd` still does not perform the undocumented
+  Gen2 GMCH HIC operation. It addresses only the processor-cache portion of
+  the legacy Linux sequence.
+
+The current GART callback `intel_flush_tlbs()` returns void, and its fallback
+performs `wbinvd` only on the calling CPU. The existing GART manager also
+cannot retain framebuffer backing pages based on a reported flush failure
+because the callback contract does not return a status. Do not change this
+contract piecemeal: first audit every GART module implementation and caller,
+then migrate the interface consistently if an error-reporting flush is
+needed.
+
+**Updated blocker status:** Haiku has a plausible existing synchronous SMP
+broadcast primitive, so the earlier statement that an SMP rendezvous
+primitive itself must be invented is too broad. The remaining blockers are
+validation of the driver's legal calling context and linkage, an Intel-backed
+GMCH flush operation for each supported Gen2 chipset, and an error-propagating
+GART lifetime contract. Gen2 CPU raster remains disabled.

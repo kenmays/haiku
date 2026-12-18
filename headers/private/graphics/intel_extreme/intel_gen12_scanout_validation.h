@@ -446,6 +446,58 @@ intel_adlp_compute_dbuf_transition(uint32 oldSlices, uint32 newSlices,
 	return true;
 }
 
+// Recovery policy for a failed DBUF power phase. A failed enable happens
+// before DDB is changed: retain the old allocation and request the old slice
+// mask again. A failed disable happens after DDB is changed: keep the new
+// allocation valid and re-request power for the failed-to-disable slices.
+// This is a policy result only; the caller must still verify every handshake.
+struct intel_adlp_dbuf_recovery {
+	uint32 requestSlices;
+	uint32 requiredPoweredSlices;
+	bool ddbMayProceed;
+	bool preserveOldDdb;
+	bool degraded;
+};
+
+inline bool
+intel_adlp_compute_dbuf_recovery(uint32 oldSlices, uint32 newSlices,
+	uint32 failedEnableSlices, uint32 failedDisableSlices,
+	uint32 supportedSlices, intel_adlp_dbuf_recovery& recovery)
+{
+	if (supportedSlices == 0 || (oldSlices & ~supportedSlices) != 0
+		|| (newSlices & ~supportedSlices) != 0
+		|| (failedEnableSlices & ~(newSlices & ~oldSlices)) != 0
+		|| (failedDisableSlices & ~(oldSlices & ~newSlices)) != 0
+		|| (failedEnableSlices != 0 && failedDisableSlices != 0)) {
+		return false;
+	}
+
+	if (failedEnableSlices != 0) {
+		// DDB has not moved. Roll back all newly requested slices and leave
+		// the old allocation untouched; never continue into DDB programming.
+		recovery.requestSlices = oldSlices;
+		recovery.requiredPoweredSlices = oldSlices;
+		recovery.ddbMayProceed = false;
+		recovery.preserveOldDdb = true;
+		recovery.degraded = true;
+		return true;
+	}
+
+	if (failedDisableSlices != 0) {
+		// DDB already uses newSlices. Keep any slice whose shutdown failed
+		// requested and powered; excess powered DBUF is safer than removing
+		// a slice whose state is uncertain.
+		recovery.requestSlices = newSlices | failedDisableSlices;
+		recovery.requiredPoweredSlices = newSlices | failedDisableSlices;
+		recovery.ddbMayProceed = true;
+		recovery.preserveOldDdb = false;
+		recovery.degraded = true;
+		return true;
+	}
+
+	return false;
+}
+
 
 
 struct intel_adlp_ddb_entry {

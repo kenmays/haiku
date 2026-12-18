@@ -49,6 +49,24 @@ the display patches landed. Later Linux display enablement is a separate
 body of work, not a blanket guarantee that the existing Haiku accelerant is
 compatible.
 
+Display IP findings from Intel's Xe3 enablement
+------------------------------------------------
+
+Panther Lake's display IP is version 30.02 (Xe3-LPD). Intel's upstream
+display enablement adds 30.02 as a distinct display version and reuses some
+Xe2-LPD base definitions only where explicitly reviewed. It still has
+version-specific differences that must not be skipped:
+
+* Display-version 30.02 has its own display workarounds.
+* DMC firmware selection is extended for 30.02.
+* Display bandwidth parameters are different from the earlier 30.00 profile.
+* The maximum CDCLK is lower for 30.02 than for 30.00.
+
+These are concrete examples of why simply routing Xe3 through the Haiku
+Tiger Lake/Gen12 setup is unsafe. The Linux display patches provide a useful
+porting map, but each register sequence and numeric parameter still needs
+Intel PRM/Bspec confirmation and a Haiku-specific test.
+
 Remaining implementation work
 -----------------------------
 
@@ -83,3 +101,7 @@ References
   https://lore-kernel.gnuweeb.org/intel-xe/174965803437.68523.13918478458699145867%401538d3639d33/T/
 * Intel display enablement pull request summary for Panther Lake Xe3 LPD:
   https://lore-kernel.gnuweeb.org/intel-xe/87h68ni0wd.fsf%40intel.com/
+* Intel display-version 30.02 patch (workaround/display IP registration):
+  https://lore-kernel.gnuweeb.org/intel-gfx/20250613102256.3508267-2-dnyaneshwar.bhadane%40intel.com/
+* Intel DMC firmware path update for display 30.02:
+  https://lore-kernel.gnuweeb.org/intel-gfx/20250612203448.2948795-8-dnyaneshwar.bhadane%40intel.com/

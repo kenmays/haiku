@@ -120,9 +120,15 @@ Haiku's Gen4 PTE writer leaves bits 2:1 clear, while the CPU aperture is
 explicitly write-combined. The implementation therefore avoids CPU cache
 lines for these framebuffer accesses. The GTTADDR alias offset is chipset
 specific: Linux's i965 GTT setup uses MMIO + 512 KB for 965, while G4x and
-Ironlake use MMIO + 2 MB. Haiku now follows those distinct offsets. This
-remains subject to physical hardware qualification; the PRM's PTE definition
-does not replace testing on each supported chipset revision.
+Ironlake use MMIO + 2 MB. Haiku now follows those distinct offsets. For linear scanout, the
+965/G35 and G45 DSPASURF documentation specifies a 128 KB-aligned surface
+base. The accelerant now requests 128 KB alignment from the GART allocator
+for these Gen4 framebuffer allocations, and the CPU raster validator rejects
+a misaligned live surface. Linux i915 has a per-device relaxation to 4 KB for
+later i965-family variants; Haiku keeps the stricter PRM-derived alignment
+until each PCI ID's exact register revision/errata is reconciled.
+This remains subject to physical hardware qualification; the PRM's PTE
+definition does not replace testing on each supported chipset revision.
 
 Gen5 (Ironlake)
 ~~~~~~~~~~~~~~~

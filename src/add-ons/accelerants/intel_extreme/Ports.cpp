@@ -626,6 +626,15 @@ status_t
 Port::_DpAuxSendReceive(uint32 slaveAddress,
 	const uint8 *writeBuffer, size_t writeLength, uint8 *readBuffer, size_t readLength)
 {
+	aux_channel channel = _DpAuxChannel();
+	if (channel < AUX_CH_A || channel > AUX_CH_I)
+		return B_BAD_VALUE;
+	Autolock auxLock(gInfo->shared_info->aux_channel_locks[channel]);
+	if (!auxLock.IsLocked())
+		return B_ERROR;
+
+	// Keep address phases, chunks, MOT, and DEFER retries atomic as a logical
+	// I2C-over-AUX transfer; locking each individual MMIO command is too late.
 	size_t transferLength = 16;
 
 	dp_aux_msg message;
@@ -736,6 +745,13 @@ nextRead:
 status_t
 Port::_DpAuxNativeRead(uint32 address, uint8* buffer, size_t size)
 {
+	aux_channel channel = _DpAuxChannel();
+	if (channel < AUX_CH_A || channel > AUX_CH_I)
+		return B_BAD_VALUE;
+	Autolock auxLock(gInfo->shared_info->aux_channel_locks[channel]);
+	if (!auxLock.IsLocked())
+		return B_ERROR;
+
 	if ((size != 0 && buffer == NULL) || address > 0xfffff
 		|| size > 0x100000 - address) {
 		return B_BAD_VALUE;
@@ -763,6 +779,13 @@ Port::_DpAuxNativeRead(uint32 address, uint8* buffer, size_t size)
 status_t
 Port::_DpAuxNativeWrite(uint32 address, const uint8* buffer, size_t size)
 {
+	aux_channel channel = _DpAuxChannel();
+	if (channel < AUX_CH_A || channel > AUX_CH_I)
+		return B_BAD_VALUE;
+	Autolock auxLock(gInfo->shared_info->aux_channel_locks[channel]);
+	if (!auxLock.IsLocked())
+		return B_ERROR;
+
 	if ((size != 0 && buffer == NULL) || address > 0xfffff
 		|| size > 0x100000 - address) {
 		return B_BAD_VALUE;

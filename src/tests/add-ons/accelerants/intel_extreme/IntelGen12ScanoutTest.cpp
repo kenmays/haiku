@@ -135,33 +135,33 @@ main()
 
 	CHECK(intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 
 	plane.colorControl = 1u << 4;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.colorControl = 1u << 31;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	// RGB CPU scanout must not inherit firmware CSC or gamma processing.
 	plane.colorControl = 1u << 23; // Pipe CSC
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.colorControl = 1u << 21; // Plane CSC
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.colorControl = 1u << 20; // Plane input CSC
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.colorControl = 1u << 30; // Deprecated pipe gamma
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.colorControl = 0;
 
 	// A disabled or empty level-zero watermark is not safe for an enabled
@@ -169,80 +169,80 @@ main()
 	plane.watermark0 = 0;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.watermark0 = (1UL << 31) | (2UL << 14) | 160;
 	plane.bufferConfig = 0x000f0000; // Only 16 blocks are reserved.
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.bufferConfig = 0x009f0000;
 	plane.watermarkHigh[0] = 1UL << 31;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.watermarkHigh[0] = 0;
 
 	plane.control |= 1u << 10;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | 1u;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | (1u << 15);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | (1u << 4);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | (1u << 8);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | (1u << 9);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | (1u << 20);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | (1u << 4);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | (1u << 21);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | (1u << 19);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | (1u << 3);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | (1u << 14);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | (1u << 5);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32 | (1u << 13);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, pitch / 64, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, pitch));
+		4096, 32 * 1024, (uint64)pitch * 1082, pitch));
 	plane.control = enabled | format32;
 	plane.stride = 2049;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, 2049, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)pitch * 1080, 2049 * 64));
+		4096, 32 * 1024, (uint64)pitch * 1082, 2049 * 64));
 
 	// Display version 13 has a distinct larger stride allowance. The caller
 	// must pass the display-version-specific limit; it is not inferred from
@@ -253,16 +253,20 @@ main()
 	plane.stride = 2048;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, 2048, offset, size, 0, 4,
-		4096, 32 * 1024, (uint64)128 * 1024 * 1080, 128 * 1024));
+		4096, 32 * 1024, (uint64)128 * 1024 * 1082, 128 * 1024));
 	const uint32 alderLakePitch = 2048 * 64;
 	CHECK(intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, 2048, offset, size, 0, 4,
-		4096, 128 * 1024, (uint64)alderLakePitch * 1080,
+		4096, 128 * 1024, (uint64)alderLakePitch * 1082,
+		alderLakePitch));
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, 2048, offset, size, 0, 4,
+		4096, 128 * 1024, (uint64)alderLakePitch * 1081,
 		alderLakePitch));
 	plane.stride = 4096;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, 4096, offset, size, 0, 4,
-		4096, 128 * 1024, (uint64)alderLakePitch * 1080,
+		4096, 128 * 1024, (uint64)alderLakePitch * 1082,
 		alderLakePitch));
 	plane.stride = 2048;
 
@@ -272,14 +276,14 @@ main()
 	plane.position = 1;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, 2048, offset, size, 0, 4,
-		4096, 128 * 1024, (uint64)128 * 1024 * 1080, 128 * 1024));
+		4096, 128 * 1024, (uint64)128 * 1024 * 1082, 128 * 1024));
 
 	// A source offset that escapes the allocated linear surface is rejected.
 	plane.position = 0;
 	plane.offset = (1080u << 16);
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, 2048, plane.offset, size, 0, 4,
-		4096, 128 * 1024, (uint64)128 * 1024 * 1080, 128 * 1024));
+		4096, 128 * 1024, (uint64)128 * 1024 * 1082, 128 * 1024));
 
 	printf("Gen12+ scanout validation tests passed\n");
 	return 0;

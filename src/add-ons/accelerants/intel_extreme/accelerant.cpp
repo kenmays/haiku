@@ -583,6 +583,7 @@ intel_init_accelerant(int device)
 
 	status = init_lock(&info.accelerant_lock, "intel extreme accelerant");
 	if (status != B_OK) {
+		uninit_aux_channel_locks(info);
 		uninit_common();
 		return status;
 	}
@@ -590,6 +591,7 @@ intel_init_accelerant(int device)
 	status = init_lock(&info.engine_lock, "intel extreme engine");
 	if (status != B_OK) {
 		uninit_lock(&info.accelerant_lock);
+		uninit_aux_channel_locks(info);
 		uninit_common();
 		return status;
 	}
@@ -618,7 +620,6 @@ intel_init_accelerant(int device)
 		uninit_ring_buffer(info.primary_ring_buffer);
 		uninit_lock(&info.accelerant_lock);
 		uninit_lock(&info.engine_lock);
-		uninit_aux_channel_locks(info);
 		uninit_aux_channel_locks(info);
 		uninit_common();
 		return status;
@@ -705,6 +706,7 @@ intel_uninit_accelerant(void)
 		uninit_ring_buffer(info.primary_ring_buffer);
 		uninit_lock(&info.accelerant_lock);
 		uninit_lock(&info.engine_lock);
+		uninit_aux_channel_locks(info);
 	}
 	uninit_common();
 }

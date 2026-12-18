@@ -138,6 +138,21 @@ main()
 		CHECK(!intel_adlp_mbus_dbox_control_value(0, 0, value));
 	}
 
+
+	// MBUS_CTL uses 1x4 hashing for joined single-pipe A/B and 2x2
+	// hashing with JOIN_PIPE_SELECT_NONE for the dual-pipe topology.
+	{
+		uint32 value = 0;
+		CHECK(intel_adlp_mbus_join_control_value(1u << 0, value));
+		CHECK(value == 0xc0000000);
+		CHECK(intel_adlp_mbus_join_control_value(1u << 1, value));
+		CHECK(value == 0xc4000000);
+		CHECK(intel_adlp_mbus_join_control_value(3u, value));
+		CHECK(value == 0x1c000000);
+		CHECK(!intel_adlp_mbus_join_control_value(0, value));
+		CHECK(!intel_adlp_mbus_join_control_value(1u << 2, value));
+	}
+
 	// Alder Lake-P Display IP 13 DBUF slice table. Masks are S1..S4
 	// in bits 0..3. Only single-pipe A/B configurations have joined-MBUS
 	// entries; all unsupported join/configuration pairs fail closed.

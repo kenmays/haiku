@@ -329,3 +329,128 @@ Consequences for implementation
 This document records implementation status, not a claim of successful
 hardware qualification. Completion requires a full Haiku build, the actual
 accelerant test target, and representative physical hardware tests.
+
+
+Gen4/Gen5 focused review (2026-12-17)
+-------------------------------------
+
+The review was narrowed to the 965/G35/G45 (Gen4) and Iron Lake (Gen5)
+paths. This section distinguishes what is now supported by primary Intel
+documentation from what remains an implementation or platform blocker.
+
+Gen4 (965/G35/G45)
+~~~~~~~~~~~~~~~~~~
+
+The existing Gen4 CPU path is intentionally conditional, not universal:
+
+* intel_gart.cpp requests a write-combining aperture mapping and publishes
+  that fact. If the WC mapping fails and the mapper falls back to its default
+  memory type, aperture_write_combining is cleared. The CPU raster engine
+  rejects that fallback.
+* The Gen4 PTE writer uses the i965 extended physical-address encoding and
+  leaves PTE mapping-type bits 2:1 clear. The 965 PRM describes the PTE
+  mapping-type field; the selected non-snooped-main-memory mapping must remain
+  paired with the explicitly WC CPU aperture. Do not substitute a cacheable
+  mapping or infer CPU-cache coherence from sfence.
+* The Gen4 accelerant path requires the GTT chipset flush-page capability,
+  a non-reserved framebuffer allocation, a 128 KB-aligned surface, and
+  readback validation of active A/B primary planes. The validator checks
+  linear mode, format, stride, base, linear offset, visible rectangle, and
+  final fetched byte.
+* The GART currently maps only a firmware-enabled IFPADDR page. If IFPADDR is
+  disabled, malformed, or cannot be mapped uncached, the Gen4 CPU path stays
+  disabled. This is a deliberate fail-closed limitation; the driver does not
+  currently reserve and program a replacement page.
+
+The G45 PRM explicitly separates DSPALINOFF (0x70184) from DSPATILEOFF
+(0x701A4), and documents that the linear offset is used only for linear
+surfaces. The existing Gen4 readback uses INTEL_DISPLAY_A_BASE, which aliases
+the linear-offset register on this display generation; it must not read
+DSPATILEOFF for linear panning. The live surface base alignment is also
+documented as 128 KB for linear memory. These facts support the current
+Gen4 register selection and alignment check.
+
+Gen5 (Iron Lake)
+~~~~~~~~~~~~~~~~
+
+Intel's official Iron Lake Open Source PRM is now included in the review.
+Volume 1 Part 1 identifies the 2010 Core processor family / Iron Lake device
+tags and describes its global graphics translation table as the SNBT. It
+states that the SNBT/PPSNBT are memory-resident arrays of 32-bit PTEs, that
+the tables reside in unsnooped system memory, and that PTEs map logical
+graphics addresses to physical memory addresses and, in some cases, snooped
+system-memory PCI addresses. It directs readers to the SNBT Range register
+chapter for the exact PTE field definition. This is useful Gen5-specific
+confirmation of the table model, but Volume 1 Part 1 alone does not establish
+the exact PTE mapping-type value for the CPU aperture. The Iron Lake Volume 1
+Part 3 memory-interface chapter and chipset-specific SNBT Range definition
+must be checked before enabling CPU raster.
+
+The Gen5 implementation currently shares the legacy extended-address PTE
+writer with Gen4 (address bits 35:28 are encoded in bits 7:4; mapping-type
+bits 2:1 remain clear). Linux i915 uses the corresponding i965-format path
+for Iron Lake, but that cross-check is not a replacement for the Iron Lake
+SNBT Range definition. Keep this policy unqualified until the exact PRM field
+semantics are reconciled.
+
+Iron Lake's display architecture is PCH-split. The Intel PRM publishes
+separate CPU-display and PCH-display register volumes. Although the current
+mode-setting code routes Iron Lake through the legacy DSPx programming
+branch, the CPU raster allowlist deliberately does not include
+INTEL_GROUP_ILK. There is not yet a Gen5-specific live-plane validator
+proving that the register block being read is the active CPU display plane
+and that all relevant primary planes are linear, correctly formatted, and
+bounded. Do not simply add Iron Lake to gen4plus_scanout_is_linear() based on
+register offset similarity.
+
+The VT-d issue is independently material. The maintained Linux AGP/GTT code
+contains an Iron Lake mobile-specific workaround: when the Iron Lake-M
+graphics device is mapped by the Intel IOMMU, it idles the GPU before GTT
+unmapping. This is not a general rule for every Iron Lake desktop/mobile
+configuration, and Haiku's current GART code has no IOMMU mapping-state query
+or equivalent GPU-idle-before-unmap operation. A platform whose IOMMU state
+is unknown cannot safely be treated as the no-VT-d case. Until Haiku can
+reliably detect the affected Iron Lake-M + IOMMU condition and implement the
+required idle ordering, keep Gen5 CPU raster disabled and avoid introducing
+live GTT unmapping assumptions.
+
+Implementation decisions
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. Keep Gen4 enabled only under the existing WC + flush-page + allocation +
+   plane-readback gates. Do not broaden Gen4 support to G33 or other display
+   layouts through a generation-number test.
+2. Do not add Gen5 to the CPU raster allowlist yet. The missing proof is
+   specifically Iron Lake SNBT PTE mapping semantics, active PCH/CPU primary
+   plane register mapping and readback, and safe VT-d-aware GTT unmapping.
+3. Do not allocate or program a replacement IFPADDR page without a kernel
+   resource-reservation design that prevents collision with firmware or
+   system memory.
+4. A local sfence orders CPU stores but does not replace the chipset GTT
+   flush-page operation, flush CPU cache lines, or idle the GPU for the
+   Iron Lake VT-d workaround.
+5. Gen4 physical qualification and all Gen5 enablement still require a full
+   Haiku build, execution of the repository accelerant tests, and hardware
+   testing. No such build or hardware qualification is claimed by this review.
+
+Additional primary references
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* Intel, Intel HD Graphics Open Source PRM for 2010 Intel Core Processor
+  Family (Formerly Iron Lake), official Intel developer-reference index:
+  https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-core-processor-2010.html
+* Intel Iron Lake PRM, Volume 1 Part 1, Graphics Core, document
+  IHD_OS_V1Pt1_3_10 (March 2010), official PDF:
+  https://cdrdv2-public.intel.com/690951/ilk-ihd-os-vol1-part1r2.pdf
+* Intel Iron Lake PRM, Volume 1 Part 3, Graphics Core - Memory Interface and
+  Commands for the Render Engine (linked from the official index above):
+  https://cdrdv2-public.intel.com/690953/ilk-ihd-os-vol1-part3r2.pdf
+* Intel Iron Lake PRM, Volume 3 Part 2, Display Registers - CPU Registers,
+  and Volume 3 Part 3, PCH Display Registers (both linked from the official
+  index above). The separate volumes must be used to establish which display
+  register bank is authoritative for each active pipe.
+* Intel 965/G35/G45 PRM display-register definitions for DSPALINOFF,
+  DSPASURF, and DSPATILEOFF:
+  https://cdrdv2-public.intel.com/691013/g45_vol_3_register_0_0.pdf
+* Linux Intel AGP/GTT implementation and Iron Lake-M VT-d workaround:
+  https://github.com/torvalds/linux/blob/master/drivers/char/agp/intel-gtt.c

@@ -493,7 +493,7 @@ intel_adlp_allocate_plane_ddb(uint32 pipeStart, uint32 pipeEnd,
 	cursorEntry.start = cursorStart;
 	cursorEntry.end = pipeEnd;
 
-	uint32 remaining = available;
+	uint32 remaining = available - (uint32)requiredPlanes;
 	uint64 remainingRate = totalRate;
 	uint32 start = pipeStart;
 	for (uint32 i = 0; i < planeCount; i++) {

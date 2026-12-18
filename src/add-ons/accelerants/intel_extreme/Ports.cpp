@@ -2262,7 +2262,12 @@ EmbeddedDisplayPort::IsConnected()
 DigitalDisplayInterface::DigitalDisplayInterface(port_index index,
 		const char* baseName)
 	:
-	Port(index, baseName)
+	Port(index, baseName),
+	fMaxLanes(4),
+	fDpcdRevision(0),
+	fDpcdMaxLinkRate(0),
+	fDpcdMaxLanes(0),
+	fDpcdEnhancedFraming(false)
 {
 	// As of Haswell, Intel decided to change eDP ports to a "DDI" bus...
 	// on a dare because the hardware engineers were drunk one night.

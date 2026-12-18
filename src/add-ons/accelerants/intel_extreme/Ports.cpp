@@ -805,12 +805,19 @@ Port::_DpAuxTransfer(dp_aux_msg* message)
 					result--;
 					if (message->buffer != NULL)
 						memcpy(message->buffer, receiveBuffer + 1, result);
-					// A short AUX read is not a successful full transfer. The
-					// caller advances by the requested size after ACK, so accepting
-					// a short payload would silently skip uninitialized bytes.
-					if (message->request == DP_AUX_NATIVE_READ
-							&& result != message->size) {
-						return B_IO_ERROR;
+					// Native DPCD reads are fixed-length: a short response is an
+					// incomplete transaction and must not be reported as success.
+					if ((message->request & ~DP_AUX_I2C_MOT)
+							== DP_AUX_NATIVE_READ) {
+						if (result != message->size)
+							return B_IO_ERROR;
+					} else {
+						// I2C-over-AUX may acknowledge fewer bytes than requested.
+						// Return the actual count so the caller advances only over
+						// bytes received and retries the remaining portion.
+						if (result == 0)
+							return B_IO_ERROR;
+						message->size = result;
 					}
 				}
 				break;

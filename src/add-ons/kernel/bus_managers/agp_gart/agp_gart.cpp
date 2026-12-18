@@ -1069,8 +1069,8 @@ allocate_memory(aperture_id id, size_t size, size_t alignment, uint32 flags,
 		physical_entry entry;
 		status = get_memory_map((void *)memory->base, B_PAGE_SIZE, &entry, 1);
 		if (status < B_OK) {
-			aperture->DeleteMemory(memory);
-			return status;
+			status_t cleanupStatus = aperture->DeleteMemory(memory);
+			return cleanupStatus < B_OK ? cleanupStatus : status;
 		}
 
 		*_physicalBase = entry.address;
@@ -1094,8 +1094,7 @@ free_memory(aperture_id id, addr_t base)
 	if (memory == NULL)
 		return B_BAD_VALUE;
 
-	aperture->DeleteMemory(memory);
-	return B_OK;
+	return aperture->DeleteMemory(memory);
 }
 
 
@@ -1163,9 +1162,13 @@ bind_aperture(aperture_id id, area_id area, addr_t base, size_t size,
 
 	status_t status = aperture->BindMemory(memory, base, size);
 	if (status < B_OK) {
-		if (reservedBase != 0)
-			aperture->DeleteMemory(memory);
-
+		// A reserved allocation belongs to its existing owner. For a new
+		// allocation, discard it only if its GTT mappings were safely removed.
+		if (reservedBase == 0) {
+			status_t cleanupStatus = aperture->DeleteMemory(memory);
+			if (cleanupStatus < B_OK)
+				return cleanupStatus;
+		}
 		return status;
 	}
 
@@ -1196,7 +1199,7 @@ unbind_aperture(aperture_id id, addr_t base)
 		return status;
 
 	if ((memory->flags & RESERVED_APERTURE) == 0)
-		aperture->DeleteMemory(memory);
+		return aperture->DeleteMemory(memory);
 
 	return B_OK;
 }

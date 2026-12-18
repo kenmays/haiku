@@ -977,8 +977,8 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 
 	// Iron Lake's CPU display engine uses the same surface, stride, and
 	// linear-offset register layout, but has its own mandatory trickle-feed
-	// control bit. This validates scanout state only; WC remains disabled
-	// for Iron Lake until global SNBT PTE and VT-d policy are qualified.
+	// control bit. Scanout validation is separate from the aperture policy;
+	// the desktop path below requires an explicitly uncached CPU mapping.
 	if (ironLakeDisplay
 		&& !gen4plus_scanout_is_linear(info,
 			(info.bits_per_pixel == 15 ? 2 : info.bits_per_pixel / 8),
@@ -990,7 +990,7 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	// and restrict initial enablement to desktop Iron Lake, for which the
 	// mobile-specific idle-before-unbind workaround does not apply. The
 	// mobile path remains fail-closed until Haiku can detect VT-d and idle
-	// the GPU before every affected GTT unbind. 
+	// the GPU before every affected GTT unbind.
 	if (ironLakeDisplay
 		&& (!ironLakeDesktop || !info.graphics_memory_uncached)) {
 		return false;

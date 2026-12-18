@@ -143,6 +143,116 @@ private:
 		}
 	}
 
+
+	struct Point { float x, y, z; };
+
+	float _Field(float x, float y, float z) const
+	{
+		float value = 0.0f;
+		for (size_t i = 0; i < fBlobs.size(); ++i) {
+			const Blob& b = fBlobs[i];
+			float rx = b.radius * 1.25f, ry = b.radius * 1.85f;
+			float rz = b.radius * 1.25f;
+			float dx = (x-b.x)/rx, dy = (y-b.y)/ry, dz = (z-b.z)/rz;
+			value += std::exp(-2.0f*(dx*dx + dy*dy + dz*dz));
+		}
+		return value;
+	}
+
+	Point _Normal(const Point& p) const
+	{
+		Point n = {0,0,0};
+		for (size_t i = 0; i < fBlobs.size(); ++i) {
+			const Blob& b = fBlobs[i];
+			float rx=b.radius*1.25f, ry=b.radius*1.85f, rz=b.radius*1.25f;
+			float dx=(p.x-b.x)/rx, dy=(p.y-b.y)/ry, dz=(p.z-b.z)/rz;
+			float d=std::exp(-2.0f*(dx*dx+dy*dy+dz*dz));
+			n.x += 4.0f*d*(p.x-b.x)/(rx*rx);
+			n.y += 4.0f*d*(p.y-b.y)/(ry*ry);
+			n.z += 4.0f*d*(p.z-b.z)/(rz*rz);
+		}
+		float len=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
+		if (len>0.00001f) { n.x/=len; n.y/=len; n.z/=len; }
+		return n;
+	}
+
+	Point _Edge(const Point& a,const Point& b,float va,float vb) const
+	{
+		float t=(0.62f-va)/(vb-va);
+		return {a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t};
+	}
+
+	void _Triangle(const Point& a,const Point& b,const Point& c)
+	{
+		Point center={(a.x+b.x+c.x)/3,(a.y+b.y+c.y)/3,(a.z+b.z+c.z)/3};
+		Point n=_Normal(center);
+		Point ab={b.x-a.x,b.y-a.y,b.z-a.z};
+		Point ac={c.x-a.x,c.y-a.y,c.z-a.z};
+		float d=(ab.y*ac.z-ab.z*ac.y)*n.x+(ab.z*ac.x-ab.x*ac.z)*n.y
+			+(ab.x*ac.y-ab.y*ac.x)*n.z;
+		const Point& v1=a;
+		const Point& v2=d<0?c:b;
+		const Point& v3=d<0?b:c;
+		Point n1=_Normal(v1),n2=_Normal(v2),n3=_Normal(v3);
+		glNormal3f(n1.x,n1.y,n1.z); glVertex3f(v1.x,v1.y,v1.z);
+		glNormal3f(n2.x,n2.y,n2.z); glVertex3f(v2.x,v2.y,v2.z);
+		glNormal3f(n3.x,n3.y,n3.z); glVertex3f(v3.x,v3.y,v3.z);
+	}
+
+	void _Tetra(const Point p[4],const float v[4])
+	{
+		int in[4],out[4],ni=0,no=0;
+		for(int i=0;i<4;i++) { if(v[i]>=0.62f) in[ni++]=i; else out[no++]=i; }
+		if(ni==0||ni==4) return;
+		if(ni==1) {
+			_Triangle(_Edge(p[in[0]],p[out[0]],v[in[0]],v[out[0]]),
+				_Edge(p[in[0]],p[out[1]],v[in[0]],v[out[1]]),
+				_Edge(p[in[0]],p[out[2]],v[in[0]],v[out[2]]));
+		} else if(ni==3) {
+			_Triangle(_Edge(p[out[0]],p[in[0]],v[out[0]],v[in[0]]),
+				_Edge(p[out[0]],p[in[2]],v[out[0]],v[in[2]]),
+				_Edge(p[out[0]],p[in[1]],v[out[0]],v[in[1]]));
+		} else {
+			Point ac=_Edge(p[in[0]],p[out[0]],v[in[0]],v[out[0]]);
+			Point ad=_Edge(p[in[0]],p[out[1]],v[in[0]],v[out[1]]);
+			Point bc=_Edge(p[in[1]],p[out[0]],v[in[1]],v[out[0]]);
+			Point bd=_Edge(p[in[1]],p[out[1]],v[in[1]],v[out[1]]);
+			_Triangle(ac,ad,bc); _Triangle(ad,bd,bc);
+		}
+	}
+
+	void _DrawMetaballs()
+	{
+		const int nx=18,ny=52,nz=18;
+		const float x0=-0.54f,y0=-1.0f,z0=-0.54f;
+		const float dx=1.08f/nx,dy=2.0f/ny,dz=1.08f/nz;
+		const int tet[6][4]={{0,5,1,6},{0,1,2,6},{0,2,3,6},
+			{0,3,7,6},{0,7,4,6},{0,4,5,6}};
+		const int corner[8][3]={{0,0,0},{1,0,0},{1,0,1},{0,0,1},
+			{0,1,0},{1,1,0},{1,1,1},{0,1,1}};
+		GLfloat emission[]={0.24f,0.018f,0.002f,1.0f};
+		glMaterialfv(GL_FRONT_AND_BACK,GL_EMISSION,emission);
+		glColor4f(1.0f,0.19f,0.018f,1.0f);
+		glBegin(GL_TRIANGLES);
+		for(int iy=0;iy<ny;iy++) for(int iz=0;iz<nz;iz++)
+			for(int ix=0;ix<nx;ix++) {
+				Point p[8]; float v[8];
+				for(int c=0;c<8;c++) {
+					p[c]={x0+(ix+corner[c][0])*dx,
+						y0+(iy+corner[c][1])*dy,z0+(iz+corner[c][2])*dz};
+					v[c]=_Field(p[c].x,p[c].y,p[c].z);
+				}
+				for(int t=0;t<6;t++) {
+					Point tp[4]; float tv[4];
+					for(int k=0;k<4;k++) { tp[k]=p[tet[t][k]]; tv[k]=v[tet[t][k]]; }
+					_Tetra(tp,tv);
+				}
+			}
+		glEnd();
+		GLfloat noEmission[]={0,0,0,1};
+		glMaterialfv(GL_FRONT_AND_BACK,GL_EMISSION,noEmission);
+	}
+
 	void _Render()
 	{
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -187,22 +297,8 @@ private:
 		_Sphere(1.0f, 40, 20);
 		glPopMatrix();
 
-		// Animated molten wax: overlapping, softly shaded 3D volumes.
-		for (size_t i = 0; i < fBlobs.size(); ++i) {
-			const Blob& b = fBlobs[i];
-			float pulse = 1.0f + 0.12f * std::sin(fTime * 1.4f + b.phase);
-			glPushMatrix();
-			glTranslatef(b.x, b.y, b.z);
-			glRotatef(18.0f * std::sin(fTime * 0.6f + b.phase), 0, 0, 1);
-			glScalef(0.82f * pulse, 1.28f / pulse, 0.78f);
-			GLfloat emission[] = {0.42f, 0.045f, 0.008f, 1.0f};
-			glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, emission);
-			glColor4f(1.0f, 0.20f + 0.08f * std::sin(b.phase), 0.025f, 1.0f);
-			_Sphere(b.radius * 2.6f, 36, 24);
-			GLfloat noEmission[] = {0, 0, 0, 1};
-			glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, noEmission);
-			glPopMatrix();
-		}
+		// Smooth implicit wax surface: blobs merge and separate naturally.
+		_DrawMetaballs();
 
 		// Transparent outer glass and bright specular edge streaks.
 		glDisable(GL_LIGHTING);

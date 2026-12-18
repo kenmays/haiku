@@ -461,3 +461,30 @@ and calculate per-plane watermark minima, cursor allocation, latency tables,
 and bandwidth/SAGV eligibility. The public Intel documents reviewed so far do
 not provide the complete Display 13 programming reference. This helper does
 not relax the Alder Lake-P fail-closed scanout gate and performs no MMIO.
+
+
+17. Display 13 watermark result arithmetic
+
+Added a pure helper for the final watermark result stage, after the caller has
+selected a latency-derived 16.16 result. It rounds selected blocks and lines
+up, enforces monotonicity against the previous level, applies the Display 13
+255-line limit, and calculates the minimum DDB allocation. For linear planes,
+the i915 Display 11+ rule adds ten-percent headroom (rounded up); for Y-tiled
+planes, it accounts for scanline alignment and the extra tile lines. The
+minimum allocation is made strictly greater than Result Blocks as required by
+the BSpec rule cited in i915 (the final +1).
+
+This is not a complete watermark calculator. It does not choose Method 1 vs
+Method 2, derive plane blocks per line, calculate latency, program registers,
+or determine SAGV eligibility. Its fixed-point and geometry inputs must come
+from a separately qualified Display 13 path. In particular, the Display 13
+latency tables and platform-specific workarounds remain unresolved; no
+Tiger Lake latency values are reused for Alder Lake-P.
+
+Linux i915 source used for arithmetic corroboration:
+https://github.com/torvalds/linux/blob/21eda3ea57c561749b61dfd15776c6da0dd9dc74/drivers/gpu/drm/i915/display/skl_watermark.c
+Relevant functions: skl_compute_plane_wm(), skl_wm_method1(),
+skl_wm_method2(), skl_compute_wm_params(). The source distinguishes
+DISPLAY_VER >= 13 for the 255-line field and DISPLAY_VER >= 11 for minimum
+DDB allocation. This does not establish the exact ADL-P BSpec fields or
+latency values.

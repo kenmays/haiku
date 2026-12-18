@@ -298,4 +298,24 @@ instantiate_screen_saver(BMessage* archive, image_id image)
 		}
 		return n;
 	}
+	void _EmitTriangle(const Point& a, const Point& b, const Point& c)
+	{
+		Point center = {(a.x+b.x+c.x)/3.0f, (a.y+b.y+c.y)/3.0f,
+			(a.z+b.z+c.z)/3.0f};
+		Point faceNormal = _Normal(center);
+		Point ab = {b.x-a.x, b.y-a.y, b.z-a.z};
+		Point ac = {c.x-a.x, c.y-a.y, c.z-a.z};
+		float facing = (ab.y*ac.z-ab.z*ac.y)*faceNormal.x
+			+ (ab.z*ac.x-ab.x*ac.z)*faceNormal.y
+			+ (ab.x*ac.y-ab.y*ac.x)*faceNormal.z;
+		const Point& v1 = a;
+		const Point& v2 = facing < 0.0f ? c : b;
+		const Point& v3 = facing < 0.0f ? b : c;
+		Point n1 = _Normal(v1);
+		Point n2 = _Normal(v2);
+		Point n3 = _Normal(v3);
+		glNormal3f(n1.x,n1.y,n1.z); glVertex3f(v1.x,v1.y,v1.z);
+		glNormal3f(n2.x,n2.y,n2.z); glVertex3f(v2.x,v2.y,v2.z);
+		glNormal3f(n3.x,n3.y,n3.z); glVertex3f(v3.x,v3.y,v3.z);
+	}
 

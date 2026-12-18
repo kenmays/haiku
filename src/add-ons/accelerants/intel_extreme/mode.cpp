@@ -534,8 +534,11 @@ intel_set_display_mode(display_mode* mode)
 			continue;
 
 		status_t status = gInfo->ports[i]->SetDisplayMode(&target, colorMode);
-		if (status != B_OK)
-			ERROR("%s: Unable to set display mode!\n", __func__);
+		if (status != B_OK) {
+			ERROR("%s: Unable to set display mode on port %" B_PRIu32
+				" (status: %" B_PRId32 ")\n", __func__, i, status);
+			return status;
+		}
 	}
 
 	TRACE("%s: Port configuration completed successfully!\n", __func__);

@@ -283,6 +283,7 @@ struct intel_info {
 	area_id		aperture_area;
 	size_t		aperture_size;
 	size_t		aperture_stolen_size;
+	bool		aperture_write_combining;
 
 	phys_addr_t	scratch_page;
 	area_id		scratch_area;
@@ -794,12 +795,16 @@ intel_map(intel_info &info)
 	ERROR("GMR base = 0x%" B_PRIxPHYSADDR "\n", info.aperture_physical_base);
 
 	AreaKeeper apertureMapper;
+	info.aperture_write_combining = true;
 	info.aperture_area = apertureMapper.Map("intel graphics aperture",
 		info.aperture_physical_base, info.aperture_size,
 		B_ANY_KERNEL_BLOCK_ADDRESS | B_WRITE_COMBINING_MEMORY,
 		B_READ_AREA | B_WRITE_AREA, (void**)&info.aperture_base);
 	if (apertureMapper.InitCheck() < B_OK) {
-		// try again without write combining
+		// The fallback mapping is not equivalent for CPU framebuffer writes.
+		// Record that it is not write-combining so the accelerant can keep its
+		// CPU raster engine disabled rather than risk stale cache lines.
+		info.aperture_write_combining = false;
 		ERROR("enabling write combined mode failed.\n");
 
 		info.aperture_area = apertureMapper.Map("intel graphics aperture",
@@ -881,6 +886,8 @@ intel_get_aperture_info(void* aperture, aperture_info* info)
 	info->physical_base = sInfo.aperture_physical_base;
 	info->size = sInfo.aperture_size;
 	info->reserved_size = sInfo.aperture_stolen_size;
+	info->flags = sInfo.aperture_write_combining
+		? B_APERTURE_INFO_WRITE_COMBINING : 0;
 
 	return B_OK;
 }

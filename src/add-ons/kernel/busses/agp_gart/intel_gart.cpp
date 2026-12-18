@@ -668,10 +668,12 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 		physicalAddress |= (physicalAddress >> 28) & 0x0ff0;
 		physicalAddress |= 0x02; // cache control, l3 cacheable
 	} else if (info.type->Generation() >= 4) {
-		// Intel 9xx minus 91x, 94x, G33
-		// possible high bits are stored in the lower end
+		// Gen4 GTT PTE bits 2:1 are the mapping type. Leaving them clear
+		// selects non-snooped main memory, as required for CPU access through
+		// the write-combining graphics aperture (965 PRM, section 8.2.1.4).
+		// Ironlake shares this legacy PTE path but still needs its own PRM
+		// confirmation before the CPU scanout path is enabled there.
 		physicalAddress |= (physicalAddress >> 28) & 0x00f0;
-		// TODO: cache control?
 	}
 
 	// TODO: this is not 64-bit safe!

@@ -24,6 +24,19 @@ _sPrintf(const char*, ...)
 	return 0;
 }
 
+status_t
+intel_tgl_request_display_voltage_before_frequency_change(void)
+{
+	return B_OK;
+}
+
+
+status_t
+intel_tgl_request_display_voltage_after_frequency_change(uint32)
+{
+	return B_OK;
+}
+
 #define CHECK(expr) do { if (!(expr)) { \
 	fprintf(stderr, "FAIL: %s:%d: %s\n", __FILE__, __LINE__, #expr); \
 	return 1; \

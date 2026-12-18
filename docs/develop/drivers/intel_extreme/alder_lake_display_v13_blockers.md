@@ -280,3 +280,58 @@ platform/stepping applicability table and an audit of initialization order.
 No ADL-P MMIO programming, DPT enablement, DBUF power changes, watermark
 programming, or CPU-raster admission is authorized by these source findings
 alone. The current fail-closed gate remains required.
+
+13. Pure ADL-P DBUF slice policy helper
+
+The ADL-P DBUF allocation table has now been transcribed into a pure
+header-only helper, intel_adlp_dbuf_slice_mask(), with unit-test coverage
+for all supported active-pipe combinations and both MBUS-join states.
+Slice mask bits 0..3 represent S1..S4, matching the upstream i915
+enum dbuf_slice ordering.
+
+The source of the table is upstream Linux i915
+skl_watermark.c at commit
+21eda3ea57c561749b61dfd15776c6da0dd9dc74. Its table comment explicitly
+states that the ADL-P table is taken from BSpec 49255. The upstream
+intel_display_power.h enum confirms DBUF_S1, S2, S3, S4 ordering:
+https://github.com/torvalds/linux/blob/21eda3ea57c561749b61dfd15776c6da0dd9dc74/drivers/gpu/drm/i915/display/skl_watermark.c
+https://github.com/torvalds/linux/blob/21eda3ea57c561749b61dfd15776c6da0dd9dc74/drivers/gpu/drm/i915/display/intel_display_power.h
+
+The helper returns zero for unsupported pipe masks, invalid pipe indices,
+and unsupported MBUS-join combinations. It has no MMIO side effects and
+does not power DBUF slices, configure MBUS, allocate per-plane DDB ranges,
+or calculate watermarks. It is policy-table coverage only.
+
+The ADL-P table, expressed as active-pipe mask -> per-pipe DBUF slice mask,
+is:
+
+* A, joined: A=S1|S2|S3|S4
+* B, joined: B=S1|S2|S3|S4
+* A, unjoined: A=S1|S2
+* B, unjoined: B=S3|S4
+* A+B: A=S1|S2; B=S3|S4
+* C: C=S3|S4
+* A+C: A=S1|S2; C=S3|S4
+* B+C: B=S3|S4; C=S3|S4
+* A+B+C: A=S1|S2; B=S3|S4; C=S3|S4
+* D: D=S1|S2
+* A+D: A=S1|S2; D=S1|S2
+* B+D: B=S3|S4; D=S1|S2
+* A+B+D: A=S1|S2; B=S3|S4; D=S1|S2
+* C+D: C=S3|S4; D=S1|S2
+* A+C+D: A=S1|S2; C=S3|S4; D=S1|S2
+* B+C+D: B=S3|S4; C=S3|S4; D=S1|S2
+* A+B+C+D: A=S1|S2; B=S3|S4; C=S3|S4; D=S1|S2
+
+Important: this is the upstream BSpec-derived allowed-slice policy table,
+not a complete runtime allocation algorithm. In particular, overlapping
+per-pipe masks in some configurations must be interpreted together with
+the platform's DBUF overlap detection and DDB allocation rules. Do not
+infer that two active pipes may independently consume the same slice
+without the remaining hardware rules.
+
+The helper and tests do not enable ADL-P. The Tiger Lake-only admission
+gate remains unchanged. Before live use, still required are exact
+Display 13 register semantics, DBUF power/overlap programming order,
+MBUS joining and credit programming, DDB block allocation, watermark/SAGV
+calculation, DPT/GGTT mode validation, and stepping-specific errata.

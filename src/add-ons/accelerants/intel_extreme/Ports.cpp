@@ -214,8 +214,15 @@ Port::Power(bool enabled)
 		return B_ERROR;
 	}
 
-	fPipe->Enable(enabled);
+	if (gInfo->shared_info->device_type.Generation() == 4
+		&& (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_96x)
+			|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x))) {
+		if (enabled)
+			return fPipe->EnableGen4();
+		return fPipe->QuiesceGen4();
+	}
 
+	fPipe->Enable(enabled);
 	return B_OK;
 }
 

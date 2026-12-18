@@ -554,17 +554,12 @@ intel_adlp_decode_wm_latencies(uint32 firstResponse, uint32 secondResponse,
 		return false;
 	}
 
-	latencies[0] = firstResponse & 0xff;
-	latencies[1] = (firstResponse >> 8) & 0xff;
-	latencies[2] = (firstResponse >> 16) & 0xff;
-	latencies[3] = (firstResponse >> 24) & 0xff;
-	latencies[4] = secondResponse & 0xff;
-	latencies[5] = (secondResponse >> 8) & 0xff;
-	latencies[6] = (secondResponse >> 16) & 0xff;
-	latencies[7] = (secondResponse >> 24) & 0xff;
-
-	for (uint32 i = numLevels; i < 8; i++)
-		latencies[i] = 0;
+	// The caller allocates exactly numLevels entries. Do not write the
+	// unused high fields from the second response for six-level platforms.
+	for (uint32 level = 0; level < numLevels; level++) {
+		uint32 response = level < 4 ? firstResponse : secondResponse;
+		latencies[level] = (response >> ((level & 3) * 8)) & 0xff;
+	}
 
 	uint32 validLevels = numLevels;
 	for (uint32 level = 1; level < validLevels; level++) {

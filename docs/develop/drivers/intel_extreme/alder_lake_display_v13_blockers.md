@@ -837,3 +837,31 @@ References:
   https://linux.googlesource.com/linux/kernel/git/torvalds/linux/+/aaed66fadba2d2de8fe0daa0aa3eac827d2076b9/drivers/gpu/drm/i915/display/skl_watermark.c
 * DG1 PRM command 0x23 description (its DG1-specific 100 us timeout is not reused for ADL-P):
   https://kiwitree.net/~lina/intel-gfx-docs/prm/dg1/intel-gfx-prm-osrc-dg1-vol12-displayengine.pdf
+
+
+## 31. SAGV WM0 and transition DDB admission
+
+The regular per-plane allocator establishes the final DDB ranges and the
+cursor receives its separate tail reservation. Display 13 SAGV WM0 and SAGV
+transition watermarks are then checked against those actual allocations for
+every active plane, including the cursor. This follows i915's post-allocation
+checks: WM0 and transition minima are tested independently against each
+plane's DDB range.
+
+The new pure helper
+`intel_adlp_sagv_ddb_allocations_are_valid()` reports SAGV eligibility only
+when every active plane and the cursor can satisfy its SAGV WM0 minimum.
+Transition WM remains optional: it is admitted only when all active planes
+and the cursor have a nonzero transition minimum that fits. A transition
+failure does not by itself disable SAGV; a WM0 failure does.
+
+Regression cases cover successful admission, an oversized transition
+minimum, an oversized SAGV WM0 minimum, a cursor shortage, and invalid empty
+input. The helper is not yet called by a live ADL-P modeset path. No SAGV
+register writes, IPC enablement, or SAGV control requests are performed.
+ADL-P scanout therefore remains fail-closed pending register authority,
+power/MBUS/DBUF sequencing, and complete live modeset integration.
+
+Reference: upstream i915 `skl_crtc_allocate_plane_ddb()` and
+`skl_check_wm_level()` in
+`drivers/gpu/drm/i915/display/skl_watermark.c` (Display 12/13 path).

@@ -467,8 +467,9 @@ not relax the Alder Lake-P fail-closed scanout gate and performs no MMIO.
 
 Added a pure helper for the final watermark result stage, after the caller has
 selected a latency-derived 16.16 result. It rounds selected blocks and lines
-up, enforces monotonicity against the previous level, applies the Display 13
-255-line limit, and calculates the minimum DDB allocation. For linear planes,
+up, enforces at least one full line of blocks, preserves monotonicity against
+the previous level, applies the Display 13 255-line limit, and calculates the
+minimum DDB allocation. For linear planes,
 the i915 Display 11+ rule adds ten-percent headroom (rounded up); for Y-tiled
 planes, it accounts for scanline alignment and the extra tile lines. The
 minimum allocation is made strictly greater than Result Blocks as required by

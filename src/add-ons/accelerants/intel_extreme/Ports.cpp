@@ -2502,8 +2502,22 @@ DigitalDisplayInterface::IsConnected()
 	TRACE("%s: %s Maximum Lanes: %" B_PRId8 "\n", __func__,
 		PortName(), fMaxLanes);
 
-	// fetch EDID but determine 'in use' later (below) so we also catch screens that fail EDID
+	// Fetch EDID but determine 'in use' later (below) so we also catch screens
+	// that fail EDID. On Tiger Lake, read the native DPCD capabilities after
+	// the AUX bus has been initialized by the EDID probe. This is discovery
+	// only: do not change the firmware-configured link until PHY training and
+	// a complete modeset rollback path are available.
 	bool edidDetected = HasEDID();
+	if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL)
+			&& _IsDisplayPortInVBT()) {
+		status_t dpcdStatus = _ReadDpcdCapabilities();
+		if (dpcdStatus == B_OK) {
+			fMaxLanes = min_c(fMaxLanes, fDpcdMaxLanes);
+		} else {
+			TRACE("%s: %s DPCD capability read failed: %" B_PRId32 "\\n",
+				__func__, PortName(), dpcdStatus);
+		}
+	}
 
 	// On laptops we always have an internal panel.. (on the eDP port on DDI systems, fixed on eDP pipe)
 	uint32 pipeState = 0;

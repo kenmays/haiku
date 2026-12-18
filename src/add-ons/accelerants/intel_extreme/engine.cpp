@@ -615,10 +615,13 @@ gen8plus_scanout_is_linear(const intel_shared_info& info,
 }
 
 
-// Tiger Lake and Alder Lake use the Gen12 universal-plane register model.
-// Validate the live register snapshot before exposing the linear surface to
-// CPU writes. Display version is platform-specific: Alder Lake uses display
-// version 13 and has a larger stride limit than Tiger Lake display version 12.
+// Tiger Lake and Alder Lake-P share the Gen12 universal-plane register
+// family, but not the complete display programming model. Alder Lake-S is
+// display version 12; Alder Lake-P is display version 13. The latter has
+// distinct DPT, DBUF/DDB, watermark, arbitration, power, and PHY behavior.
+// Validate only the separately qualified platform profile before exposing
+// a linear surface to CPU writes; common plane register offsets are not
+// sufficient evidence of compatible scanout or memory translation.
 static bool
 gen12plus_scanout_is_linear(const intel_shared_info& info,
 	uint32 bytesPerPixel)

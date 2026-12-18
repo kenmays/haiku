@@ -35,6 +35,7 @@ typedef struct aperture_info {
 /* flags reported by get_aperture_info */
 enum {
 	B_APERTURE_INFO_WRITE_COMBINING = 0x01,
+	B_APERTURE_INFO_GTT_FLUSH_PAGE = 0x02,
 };
 
 /* flags for allocate_memory */

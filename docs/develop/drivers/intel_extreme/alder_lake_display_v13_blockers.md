@@ -912,7 +912,7 @@ The masks are BSpec S1..S4 policy bits. They are not raw DBUF_CTL instance
 indices; explicit translation is still required. The planner does not touch
 MMIO. The hardware path must issue DBUF_POWER_REQUEST, perform the posting
 read/delay, and verify DBUF_POWER_STATE before proceeding. Upstream i915's
-slice power helper uses a bounded 10 us settle and checks the resulting
+slice power helper performs a fixed 10 us delay and then checks the
 power-state bit; the Haiku path still needs an ADL-P-qualified wait/timeout
 and failure rollback strategy.
 

@@ -68,8 +68,15 @@ intel_tgl_scaling_is_supported(uint32 sourceWidth, uint32 sourceHeight,
 		? sourceWidth : destinationWidth;
 	uint64 vertical = sourceHeight > destinationHeight
 		? sourceHeight : destinationHeight;
-	return horizontal * vertical * 8
-		<= (uint64)destinationWidth * destinationHeight * 9;
+	// Compare 8 * sourceArea <= 9 * destinationArea without
+	// multiplying either 64-bit area by its scale factor. Each area fits
+	// in uint64, but the additional multiplication can overflow for
+	// adversarial dimensions supplied to this pure validation helper.
+	uint64 sourceArea = horizontal * vertical;
+	uint64 destinationArea = (uint64)destinationWidth * destinationHeight;
+	if (sourceArea <= destinationArea)
+		return true;
+	return sourceArea - destinationArea <= destinationArea / 8;
 }
 
 

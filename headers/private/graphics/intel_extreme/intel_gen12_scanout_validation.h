@@ -546,6 +546,58 @@ intel_adlp_allocate_plane_ddb(uint32 pipeStart, uint32 pipeEnd,
 }
 
 
+// Validate the hardware-SAGV watermark minima after the regular per-plane
+// DDB partition has been selected. Display 13 uses dedicated SAGV WM0 and
+// SAGV transition registers; these minima must fit each plane's actual
+// allocation, including the cursor's separately reserved tail range.
+// A failed WM0 fit makes SAGV ineligible. Transition WM is optional and is
+// independently disabled if any active plane cannot satisfy its minimum.
+inline bool
+intel_adlp_sagv_ddb_allocations_are_valid(uint32 planeCount,
+	const intel_adlp_plane_ddb_entry* planeEntries,
+	const uint32* planeSagvMinimums,
+	const uint32* planeTransitionMinimums,
+	const intel_adlp_plane_ddb_entry& cursorEntry,
+	uint32 cursorSagvMinimum, uint32 cursorTransitionMinimum,
+	bool& sagvCanEnable, bool& transitionCanEnable)
+{
+	sagvCanEnable = false;
+	transitionCanEnable = false;
+	if (planeCount == 0 || planeCount > 8 || planeEntries == NULL
+		|| planeSagvMinimums == NULL || planeTransitionMinimums == NULL
+		|| cursorEntry.end <= cursorEntry.start) {
+		return false;
+	}
+
+	uint32 cursorSize = cursorEntry.end - cursorEntry.start;
+	if (cursorSagvMinimum == 0 || cursorSagvMinimum > cursorSize)
+		return true;
+
+	bool allTransitionFit = cursorTransitionMinimum != 0
+		&& cursorTransitionMinimum <= cursorSize;
+	bool anyTransition = cursorTransitionMinimum != 0;
+	for (uint32 i = 0; i < planeCount; i++) {
+		if (planeEntries[i].end <= planeEntries[i].start)
+			return false;
+		uint32 size = planeEntries[i].end - planeEntries[i].start;
+		if (planeSagvMinimums[i] == 0
+			|| planeSagvMinimums[i] > size) {
+			return true;
+		}
+		if (planeTransitionMinimums[i] != 0)
+			anyTransition = true;
+		if (planeTransitionMinimums[i] == 0
+			|| planeTransitionMinimums[i] > size) {
+			allTransitionFit = false;
+		}
+	}
+
+	sagvCanEnable = true;
+	transitionCanEnable = anyTransition && allTransitionFit;
+	return true;
+}
+
+
 
 // Display 13 watermark result after latency/method selection. All fixed-point
 // inputs are unsigned 16.16 DDB blocks. Latency tables and method selection

@@ -491,6 +491,36 @@ DDB allocation. This does not establish the exact ADL-P BSpec fields or
 latency values.
 
 
+21. PCODE latency response decoding policy
+
+A pure decoder now covers the data stage after a future, successful PCODE
+transport. It extracts four byte-wide latency values from each of the two
+GEN9_PCODE_READ_MEM_LATENCY responses, accepts only the hardware-selected
+six- or eight-level count, clears unused levels, truncates all levels above
+the first zero intermediate latency, applies the Display 12+ 3us memory-read
+latency adjustment when level 0 is zero, and optionally applies the +1us
+level-0 DIMM workaround. The workaround flag and number of levels are
+explicit caller inputs because they depend on platform memory information and
+HAS_HW_SAGV_WM capability not currently derived by this Haiku path.
+
+The decoder does not issue PCODE commands, assume that a response is valid,
+or enable scanout. The caller must only pass responses after both mailbox
+reads have succeeded. Any mailbox failure must abort latency initialization
+and leave Display 13 watermark programming unavailable.
+
+Tests cover byte extraction, six/eight-level output, zero-level truncation,
+the 3us adjustment, optional level-0 increment, null output and invalid
+level/adjustment arguments. Values are synthetic.
+
+Upstream references:
+* i915 latency adjustment and two-response extraction:
+  https://git.zx2c4.com/wireguard-linux/tree/drivers/gpu/drm/i915/display/skl_watermark.c?id=b08494a8f7416e5f09907318c5460ad6f6e2a548
+* PCODE command 0x6 and byte fields [7:0], [15:8], [23:16], [31:24]:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/will/linux/+/for-next/perf/include/drm/intel/intel_pcode_regs.h
+* i915 mailbox lock, pre-existing-ready rejection, bounded completion poll
+  (500us fast + 20ms slow for reads), and firmware status handling:
+  https://codebrowser.dev/linux/linux/drivers/gpu/drm/i915/intel_pcode.c.html
+
 20. Watermark Result Blocks correction and PCODE transport blocker
 
 A deeper comparison with the complete upstream skl_compute_plane_wm() body

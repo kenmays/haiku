@@ -6,6 +6,7 @@
 #include "TigerLakePLL.h"
 
 #include "accelerant.h"
+#include "accelerant_protos.h"
 
 #include <math.h>
 
@@ -349,12 +350,25 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 		return B_NOT_SUPPORTED;
 	}
 
-	// A frequency increase above 270 MHz may require the PRM's GT voltage
-	// frequency-switching handshake. That mailbox sequence is not implemented;
-	// only program a cold PLL at or below the documented 270 MHz DP profile.
+	// The 270 MHz HBR profile does not require a voltage increase. Higher
+	// DDI clocks must complete the PRM's GT mailbox request before any PLL
+	// programming. Keep the post-change request at Level 3 (maximum) until
+	// every active DDI clock can be enumerated reliably.
 	float symbolClockMHz = dco / (5.0f * Pdiv * Qdiv * Kdiv);
-	if (symbolClockMHz > 270.0f)
+	if (!isfinite(symbolClockMHz) || symbolClockMHz <= 0
+			|| symbolClockMHz > 594.0f) {
 		return B_NOT_SUPPORTED;
+	}
+	bool voltageChange = symbolClockMHz > 270.0f;
+	if (voltageChange) {
+		status_t voltageStatus
+			= intel_tgl_request_display_voltage_before_frequency_change();
+		if (voltageStatus != B_OK) {
+			ERROR("Timed out requesting maximum display voltage before DPLL %d\n",
+				which);
+			return voltageStatus;
+		}
+	}
 
 	// Enable PLL power. The PRM says the power-state acknowledgement should
 	// complete immediately; use a conservative 10 us software timeout.
@@ -404,7 +418,16 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 	}
 	TRACE("PLL is locked\n");
 
-	// TODO Display voltage frequency switching?
+	if (voltageChange) {
+		// Level 3 is conservative until the accelerant tracks every active
+		// DDI's symbol clock. The power controller may retain a higher voltage
+		// requested by another system-agent client.
+		status_t voltageStatus
+			= intel_tgl_request_display_voltage_after_frequency_change(3);
+		if (voltageStatus != B_OK) {
+			ERROR("Could not submit post-DPLL voltage request; maximum voltage remains requested\n");
+		}
+	}
 
 	return B_OK;
 }

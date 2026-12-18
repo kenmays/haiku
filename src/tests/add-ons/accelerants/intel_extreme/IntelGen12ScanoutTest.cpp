@@ -285,6 +285,19 @@ main()
 		formatMask, format32, base, 2048, plane.offset, size, 0, 4,
 		4096, 128 * 1024, (uint64)128 * 1024 * 1082, 128 * 1024));
 
+	// A legal starting address is insufficient if the fetched row crosses
+	// the pitch boundary after applying the byte X offset.
+	plane.offset = (2u << 16) | 2047u;
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, 2048, plane.offset, size, 0, 4,
+		4096, 128 * 1024, (uint64)128 * 1024 * 1082, 128 * 1024));
+
+	// The final source row must fit even when the surface's first byte does.
+	plane.offset = (3u << 16) | 4u;
+	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
+		formatMask, format32, base, 2048, plane.offset, size, 0, 4,
+		4096, 128 * 1024, (uint64)128 * 1024 * 1082, 128 * 1024));
+
 	printf("Gen12+ scanout validation tests passed\n");
 	return 0;
 }

@@ -93,7 +93,7 @@ Gen3 (915/945/G33/Pineview)
 Gen3 is not one GTT PTE format or one GTT BAR layout. Linux's maintained
 Intel AGP/GTT driver selects the 32-bit i830-format writer for 915/945, but
 selects the i965-format writer for G33 and Pineview. The latter encodes
-physical address bits 35:28 in PTE bits 11:4. Haiku now applies that high
+physical address bits 35:32 in PTE bits 7:4. Haiku now applies that high
 address encoding only to G33/Pineview and leaves 915/945 on the 32-bit path.
 
 The same Linux driver identifies the Gen3 GTT modification window as PCI
@@ -433,11 +433,11 @@ Part 3 memory-interface chapter and chipset-specific SNBT Range definition
 must be checked before enabling CPU raster.
 
 The Gen5 implementation currently shares the legacy extended-address PTE
-writer with Gen4 (address bits 35:28 are encoded in bits 7:4; mapping-type
-bits 2:1 remain clear). Linux i915 uses the corresponding i965-format path
-for Iron Lake, but that cross-check is not a replacement for the Iron Lake
-SNBT Range definition. Keep this policy unqualified until the exact PRM field
-semantics are reconciled.
+writer with Gen4 (physical address bits 35:32 are encoded in bits 7:4).
+Linux i915 uses the corresponding i965-format writer for Iron Lake and
+defaults to a valid-only PTE unless a cached mapping is explicitly requested.
+That cross-check is not a replacement for the Iron Lake SNBT Range definition;
+do not infer the exact cacheability field semantics from the Gen4 PRM.
 
 Iron Lake's display architecture is PCH-split. The Intel PRM publishes
 separate CPU-display and PCH-display register volumes. Although the current

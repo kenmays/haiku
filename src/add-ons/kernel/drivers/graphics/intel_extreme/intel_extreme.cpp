@@ -748,6 +748,8 @@ intel_extreme_init(intel_info &info)
 	info.shared_info->graphics_memory = (uint8*)info.aperture_base;
 	info.shared_info->physical_graphics_memory = apertureInfo.physical_base;
 	info.shared_info->graphics_memory_size = apertureInfo.size;
+	info.shared_info->graphics_memory_write_combining
+		= (apertureInfo.flags & B_APERTURE_INFO_WRITE_COMBINING) != 0;
 	info.shared_info->frame_buffer = 0;
 	info.shared_info->dpms_mode = B_DPMS_ON;
 	info.shared_info->min_brightness = 2;

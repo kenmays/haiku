@@ -5,6 +5,7 @@
  */
 
 #include <ScreenSaver.h>
+#include <OS.h>
 #include <GLView.h>
 #include <GL/gl.h>
 #include <GL/glu.h>
@@ -33,7 +34,7 @@ public:
 			B_WILL_DRAW | B_FRAME_EVENTS,
 			BGL_RGB | BGL_DOUBLE | BGL_DEPTH),
 		fTime(0.0f), fWidth(frame.Width() + 1),
-		fHeight(frame.Height() + 1)
+		fHeight(frame.Height() + 1), fGridLevel(1), fFrameCount(0)
 	{
 		for (int i = 0; i < 9; ++i) {
 			Blob blob;
@@ -92,7 +93,17 @@ public:
 		}
 		if (!LockGL())
 			return;
+		bigtime_t start = system_time();
 		_Render();
+		bigtime_t elapsed = system_time() - start;
+		// Adjust mesh density slowly to avoid oscillating quality levels.
+		if (++fFrameCount >= 45) {
+			if (elapsed > 22000 && fGridLevel > 0)
+				--fGridLevel;
+			else if (elapsed < 11000 && fGridLevel < 2)
+				++fGridLevel;
+			fFrameCount = 0;
+		}
 		SwapBuffers();
 		UnlockGL();
 	}
@@ -230,7 +241,9 @@ private:
 
 	void _DrawMetaballs()
 	{
-		const int nx=18,ny=52,nz=18;
+		const int nx = 12 + fGridLevel * 6;
+		const int ny = 34 + fGridLevel * 18;
+		const int nz = 12 + fGridLevel * 6;
 		const float x0=-0.54f,y0=-1.0f,z0=-0.54f;
 		const float dx=1.08f/nx,dy=2.0f/ny,dz=1.08f/nz;
 		const int tet[6][4]={{0,5,1,6},{0,1,2,6},{0,2,3,6},
@@ -374,6 +387,8 @@ private:
 	}
 
 	float fTime;
+	int fGridLevel;
+	int fFrameCount;
 	float fWidth;
 	float fHeight;
 	std::vector<Blob> fBlobs;

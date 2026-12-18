@@ -170,6 +170,45 @@ main()
 	CHECK(intel_adlp_dbuf_slice_mask(4, 1u, true) == 0);
 	CHECK(intel_adlp_dbuf_slice_mask(0, 0, false) == 0);
 
+
+	// ADL-P DDB allocation: use synthetic geometry (four 1024-block
+	// slices) so the policy test does not invent the platform's real size.
+	const uint32 adlpABWidths[4] = {1920, 1920, 0, 0};
+	intel_adlp_ddb_entry adlpA;
+	intel_adlp_ddb_entry adlpB;
+	CHECK(intel_adlp_compute_ddb_entry(0, 3u, false,
+		adlpABWidths, 4096, 4, adlpA));
+	CHECK(intel_adlp_compute_ddb_entry(1, 3u, false,
+		adlpABWidths, 4096, 4, adlpB));
+	CHECK(adlpA.absoluteStart == 0 && adlpA.absoluteEnd == 2048);
+	CHECK(adlpB.absoluteStart == 2048 && adlpB.absoluteEnd == 4096);
+	CHECK(adlpB.mbusOffset == 2048 && adlpB.start == 0
+		&& adlpB.end == 2048);
+	CHECK(intel_adlp_ddb_allocations_are_valid(3u, false,
+		adlpABWidths, 4096, 4));
+
+	// A and D share S1/S2; the 2048-block range is divided by horizontal
+	// width, and the resulting absolute ranges are adjacent, not overlapping.
+	const uint32 adlpADWidths[4] = {1920, 0, 0, 1280};
+	intel_adlp_ddb_entry adlpD;
+	CHECK(intel_adlp_compute_ddb_entry(0, 9u, false,
+		adlpADWidths, 4096, 4, adlpA));
+	CHECK(intel_adlp_compute_ddb_entry(3, 9u, false,
+		adlpADWidths, 4096, 4, adlpD));
+	CHECK(adlpA.absoluteStart == 0 && adlpA.absoluteEnd == 1228);
+	CHECK(adlpD.absoluteStart == 1228 && adlpD.absoluteEnd == 2048);
+	CHECK(intel_adlp_ddb_allocations_are_valid(9u, false,
+		adlpADWidths, 4096, 4));
+
+	const uint32 adlpBadWidths[4] = {1920, 0, 0, 0};
+	CHECK(!intel_adlp_ddb_allocations_are_valid(9u, false,
+		adlpBadWidths, 4096, 4));
+	CHECK(!intel_adlp_ddb_allocations_are_valid(3u, false,
+		adlpABWidths, 4095, 4));
+	CHECK(!intel_adlp_ddb_allocations_are_valid(3u, false,
+		adlpABWidths, 4096, 3));
+	CHECK(!intel_adlp_compute_ddb_entry(2, 3u, false,
+		adlpABWidths, 4096, 4, adlpA));
 	CHECK(intel_tgl_required_power_well_for_pipe_mask(0) == 0);
 	CHECK(intel_tgl_basic_dbuf_slice_mask(0) == 0);
 	CHECK(intel_tgl_basic_plane_buffer_config(0) == 0x009f0000);

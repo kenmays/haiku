@@ -230,7 +230,9 @@ intel_tgl_required_power_well_for_pipe_mask(uint32 pipeMask)
 
 
 // Alder Lake-P Display IP 13 DBUF slice policy. The masks use bit 0..3
-// for DBUF S1..S4. This table is transcribed from the ADL-P table in
+// for the BSpec assignment labels S1..S4. Linux uses zero-based DBUF_CTL
+// instance numbering (S0..S3); do not use these policy bits as register
+// indices without an explicit translation. This table is transcribed from
 // upstream i915 skl_watermark.c, whose source comment identifies BSpec
 // 49255 as its authority. It is a pure policy helper: it does not power
 // slices or program MBUS/DBUF registers. Unknown combinations fail closed.

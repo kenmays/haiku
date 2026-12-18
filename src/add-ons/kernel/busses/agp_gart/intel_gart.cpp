@@ -877,7 +877,8 @@ intel_map(intel_info &info)
 				flushAddress |= (uint64)get_pci_config(info.bridge,
 					ifpAddressRegister + 4, 4) << 32;
 			}
-			if ((flushAddress & (B_PAGE_SIZE - 1)) == 0) {
+			if (intel_legacy_gtt_flush_page_address_is_valid(
+					flushAddress, ifpAddress64Bit)) {
 				info.flush_page_area = flushMapper.Map(
 					"intel GTT chipset flush page", flushAddress,
 					B_PAGE_SIZE, B_ANY_KERNEL_ADDRESS | B_UNCACHED_MEMORY,

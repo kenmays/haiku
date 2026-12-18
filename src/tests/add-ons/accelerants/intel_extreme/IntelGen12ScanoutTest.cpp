@@ -426,6 +426,44 @@ main()
 		4096, 128 * 1024, (uint64)128 * 1024 * 1082, 128 * 1024));
 
 
+	// Display IP 13 Method 1/Method 2 selection, using synthetic
+	// caller-supplied timing and geometry. No ADL-P latency is assumed.
+	{
+		uint32 selected = 0;
+		CHECK(intel_adlp_select_wm_method(148500000, 4, 20, 512,
+			2200, 7680, 15u << 16, 15, false, 0, selected));
+		// latency < line time selects Method 1, including the +1 block.
+		uint64 expectedMethod1 = (((uint64)20 * 148500000 * 4 << 16)
+			/ (1000 * 512)) + (1u << 16);
+		CHECK(selected == expectedMethod1);
+
+		CHECK(intel_adlp_select_wm_method(148500000, 4, 20, 512,
+			2200, 7680, 15u << 16, 10, false, 0, selected));
+		// latency >= line time selects Method 2.
+		uint64 method2Lines = ((uint64)20 * 148500000
+			+ (2200 * 1000 - 1)) / (2200 * 1000);
+		CHECK(selected == method2Lines * (15u << 16));
+
+		CHECK(intel_adlp_select_wm_method(148500000, 4, 20, 512,
+			2200, 7680, 15u << 16, 15, true, 20u << 16,
+			selected));
+		CHECK(selected == 20u << 16);
+		CHECK(!intel_adlp_select_wm_method(0, 4, 20, 512, 2200,
+			7680, 15u << 16, 15, false, 0, selected));
+		CHECK(!intel_adlp_select_wm_method(148500000, 4, 0, 512,
+			2200, 7680, 15u << 16, 15, false, 0, selected));
+	}
+
+	// The tile scanline count is caller-derived; no arbitrary 128-line
+	// ceiling is imposed by this arithmetic helper.
+	{
+		intel_adlp_wm_result result = {};
+		CHECK(intel_adlp_compute_wm_result(1u << 16, 1u << 16,
+			256, true, 0, 0, result));
+		CHECK(!intel_adlp_compute_wm_result(1u << 16, 0,
+			256, true, 0, 0, result));
+	}
+
 	// Plane-level DDB partitioning: minima choose the highest achievable
 	// watermark level; leftover blocks are distributed by relative data rate.
 	{

@@ -426,6 +426,48 @@ main()
 		4096, 128 * 1024, (uint64)128 * 1024 * 1082, 128 * 1024));
 
 
+	// PCODE latency response decoding and i915 sanitization. These are
+	// synthetic response dwords; this test performs no mailbox transaction.
+	{
+		uint32 latency[8] = {};
+		const uint32 first = 0x1e140a00;
+		const uint32 second = 0x463c3228;
+		CHECK(intel_adlp_decode_wm_latencies(first, second, 8, 3,
+			false, latency));
+		CHECK(latency[0] == 0 && latency[1] == 10
+			&& latency[2] == 20 && latency[3] == 30);
+		CHECK(latency[4] == 40 && latency[5] == 50
+			&& latency[6] == 60 && latency[7] == 70);
+
+		CHECK(intel_adlp_decode_wm_latencies(first, second, 8, 3,
+			true, latency));
+		CHECK(latency[0] == 1 && latency[1] == 10);
+		// Level 0 was zero, so the 3us read-latency adjustment applies
+		// to all valid levels before the optional +1us level-0 workaround.
+		CHECK(intel_adlp_decode_wm_latencies(first, second, 8, 3,
+			false, latency));
+		CHECK(latency[0] == 3 && latency[1] == 13
+			&& latency[7] == 73);
+
+		CHECK(intel_adlp_decode_wm_latencies(first, second, 6, 3,
+			false, latency));
+		CHECK(latency[5] == 50 && latency[6] == 0
+			&& latency[7] == 0);
+
+		// A zero intermediate level truncates all higher levels. With
+		// level 0 also zero, only level 0 receives read-latency padding.
+		CHECK(intel_adlp_decode_wm_latencies(0x1e000a00, second,
+			8, 3, false, latency));
+		CHECK(latency[0] == 3 && latency[1] == 10
+			&& latency[2] == 0 && latency[7] == 0);
+		CHECK(!intel_adlp_decode_wm_latencies(first, second, 7, 3,
+			false, latency));
+		CHECK(!intel_adlp_decode_wm_latencies(first, second, 8, 0,
+			false, latency));
+		CHECK(!intel_adlp_decode_wm_latencies(first, second, 8, 3,
+			false, NULL));
+	}
+
 	// Display IP 13 Method 1/Method 2 selection, using synthetic
 	// caller-supplied timing and geometry. No ADL-P latency is assumed.
 	{

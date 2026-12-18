@@ -885,3 +885,28 @@ enabled. This intentionally retains one page rather than risk a stale GTT
 translation targeting reallocated RAM. A future chipset-qualified shutdown
 may release it only after proving the global GTT is disabled or every
 reference to that page has been invalidated and flushed.
+
+
+Iron Lake CPU-aperture coherency constraint (2026-12-17)
+-------------------------------------------------------
+
+A further safety-critical statement was confirmed in Iron Lake Volume 1
+Part 2, section 3.3.1 (Graphics Address Path, printed page 28): CPU accesses
+to graphics memory are not snooped on the front-side bus after GTT
+translation. The PRM explicitly warns that pages mapped cacheable in the GTT
+will not be coherent with CPU cache state when accessed through the graphics
+memory aperture.
+
+This confirms why the missing global SNBT PTE cache/mapping policy is a hard
+gate, not a documentation nicety. The Gen5 aperture must remain non-WC and
+the CPU raster path must remain disabled until the actual global SNBT PTE
+encoding is established. The PPGTT cacheability fields in section 1.3.2
+cannot be substituted: that section's table is for the DevCTG per-process
+table, not the Iron Lake global SNBT. The relevant official manual is
+IHD_OS_V1Pt2_3_10:
+https://kiwitree.net/~lina/intel-gfx-docs/prm/ilk/ilk_ihd_os_vol1_part2r2.pdf
+
+The Iron Lake scanout validator additionally now enforces the CPU PRM's
+primary-plane surface alignment (4KB), linear stride alignment (64 bytes),
+and maximum stride (32KB). These are display-plane format constraints only;
+they do not relax the GTT cacheability gate.

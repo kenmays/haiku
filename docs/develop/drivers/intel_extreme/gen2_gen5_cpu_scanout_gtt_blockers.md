@@ -540,3 +540,41 @@ path has not yet been compiled or exercised on physical 965/G45 or Iron Lake
 hardware. The GART's ability to reserve the page is provided by the locked
 kernel area allocation; no independent firmware resource reservation API is
 being claimed.
+
+
+Iron Lake CPU primary-plane PRM review (2026-12-17)
+----------------------------------------------------
+
+The Iron Lake CPU Display Registers volume is now available and resolves the
+previous primary-plane register-bank uncertainty. Volume 3 Part 2 is explicitly
+the CPU Display Registers manual for DevILK. It defines the Primary A plane
+registers at DSPACNTR 0x70180, DSPALINOFF 0x70184, DSPASTRIDE 0x70188,
+and DSPASURF 0x7019C; Primary B has its corresponding register set. It
+states that DSPASURF is a graphics-aperture offset translated through the
+global GTT, that DSPALINOFF provides linear byte panning, and that a linear
+plane ignores DSPATILEOFF. The linear stride must be 64-byte aligned and is
+limited to 32 KB. The surface base is 4 KB aligned. The primary A plane is
+connected to pipe A. These are the correct CPU-side registers for a Gen5
+live-plane validator; the PCH display volume is not the plane-register
+source.
+
+The same PRM specifies that DSPACNTR bit 14 (Trickle_Feed_Enable) must always
+be programmed to 1 on Iron Lake. Pipe::Enable() now explicitly sets bit 14
+for INTEL_GROUP_ILK while enabling the plane, rather than relying on the BIOS
+value being preserved. This is a concrete Gen5 display-programming correction.
+
+The Gen5 plane layout is sufficiently close to the legacy 965/G4x layout to
+reuse the same base/stride/linear-offset validation primitives once the CPU
+raster gate is reconsidered. The current CPU raster allowlist still excludes
+Iron Lake, and WC is now disabled for all Iron Lake devices because Haiku
+cannot determine whether VT-d maps the graphics device. Do not add Iron Lake
+to the allowlist until global SNBT (not PPGTT) PTE cache policy and the
+VT-d-safe GTT teardown/idle ordering are resolved.
+
+Additional Iron Lake CPU Display Registers reference:
+
+* Intel Iron Lake PRM Volume 3 Part 2, CPU Display Registers, Doc Ref
+  IHD_OS_V3Pt2_3_10: primary A control/format and required bit 14, pp. 176-179;
+  linear offset, stride, surface base, and live surface base, pp. 180-183;
+  primary B plane, pp. 184 onward:
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/ilk/ilk_ihd_os_vol3_part2r2.pdf

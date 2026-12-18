@@ -24,6 +24,22 @@ main()
 {
 	uint32 encoded = 0;
 
+	uint32 gen4Pte = 0;
+	CHECK("Gen4 PTE uses non-snooped Main Memory mapping type 00",
+		intel_encode_gen4_gtt_pte(0x12345000, &gen4Pte)
+			&& gen4Pte == 0x12345001
+			&& (gen4Pte & (3UL << 1)) == 0);
+	CHECK("Gen4 PTE preserves 36-bit address extension",
+		intel_encode_gen4_gtt_pte(0xa12345000ULL, &gen4Pte)
+			&& gen4Pte == 0x123450a1);
+	CHECK("Gen4 PTE rejects unaligned physical address",
+		!intel_encode_gen4_gtt_pte(0x12345001, &gen4Pte));
+	CHECK("Gen4 PTE rejects address above 36 bits",
+		!intel_encode_gen4_gtt_pte(0x1000000000ULL, &gen4Pte));
+	CHECK("Gen4 PTE rejects null output",
+		!intel_encode_gen4_gtt_pte(0x1000, NULL));
+
+
 	CHECK("zero address encodes validly",
 		intel_encode_legacy_gtt_address_36bit(0, &encoded)
 			&& encoded == 0);

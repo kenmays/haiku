@@ -230,12 +230,29 @@ intel_tgl_required_power_well_for_pipe_mask(uint32 pipeMask)
 
 
 // Alder Lake-P Display IP 13 DBUF slice policy. The masks use bit 0..3
-// for the BSpec assignment labels S1..S4. Linux uses zero-based DBUF_CTL
-// instance numbering (S0..S3); do not use these policy bits as register
-// indices without an explicit translation. This table is transcribed from
-// upstream i915 skl_watermark.c, whose source comment identifies BSpec
-// 49255 as its authority. It is a pure policy helper: it does not power
-// slices or program MBUS/DBUF registers. Unknown combinations fail closed.
+// for the Display 13 zero-based DBUF slice IDs (S0..S3). DBUF_CTL register
+// offsets retain the historical address ordering: index 0..3 maps to
+// 0x45008, 0x44fe8, 0x44300, and 0x44304. Keep this translation explicit;
+// do not infer the register offset from a pre-Display-13 S1..S4 label.
+// The allocation table is transcribed from upstream i915 skl_watermark.c,
+// whose source comment identifies BSpec 49255 as its authority. This is a
+// pure policy helper: it does not power slices or program MBUS/DBUF registers. Unknown combinations fail closed.
+// Translate a Display 13 zero-based DBUF slice ID to its DBUF_CTL
+// register offset. The addresses are unchanged from the older S1..S4 naming,
+// but the Display 13 BSpec labels the same instances S0..S3.
+inline bool
+intel_adlp_dbuf_ctl_register_offset(uint32 sliceIndex, uint32& offset)
+{
+	static const uint32 offsets[] = {
+		0x45008, 0x44fe8, 0x44300, 0x44304
+	};
+	if (sliceIndex >= sizeof(offsets) / sizeof(offsets[0]))
+		return false;
+	offset = offsets[sliceIndex];
+	return true;
+}
+
+
 struct intel_adlp_dbuf_slice_entry {
 	uint32 activePipes;
 	bool joinMbus;
@@ -368,8 +385,7 @@ intel_adlp_min_tracker_state_service_value(bool joinedMbus)
 
 // Plan the two-phase DBUF slice transition around a DDB update. New slices
 // are powered before allocations are moved; obsolete slices are powered down
-// only after the DDB update. Masks are logical BSpec S1..S4 bits, not raw
-// DBUF_CTL register instance numbers. The caller must translate each slice,
+// only after the DDB update. Masks are logical Display 13 DBUF slice IDs S0..S3, not MMIO offsets. The caller must translate each slice,
 // issue the power request, and verify DBUF_POWER_STATE before proceeding.
 struct intel_adlp_dbuf_transition {
 	uint32 preDdbSlices;

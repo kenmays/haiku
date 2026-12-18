@@ -632,7 +632,7 @@ intel_set_display_mode(display_mode* mode)
 		sharedInfo.bytes_per_row = bytesPerRow;
 		sharedInfo.bits_per_pixel = bitsPerPixel;
 
-		// Pipe::Enable(false) has completed the Gen4 pipe-off sequence
+		// QuiesceGen4() has confirmed pipe-off for every Gen4 pipe
 		// during DPMS-off. Program offset first and surface last while the
 		// pipe is off, then let DPMS-on enable scanout with coherent state.
 		set_frame_buffer_base();

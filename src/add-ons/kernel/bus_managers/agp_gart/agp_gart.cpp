@@ -122,6 +122,7 @@ public:
 	status_t InitCheck() const { return fLock.sem >= B_OK ? B_OK : fLock.sem; }
 
 	status_t DeleteMemory(aperture_memory *memory);
+	status_t DeleteAllMemory();
 	aperture_memory *CreateMemory(size_t size, size_t alignment, uint32 flags);
 
 	status_t AllocateMemory(aperture_memory *memory, uint32 flags);
@@ -442,6 +443,19 @@ Aperture::~Aperture()
 
 	fModule->delete_aperture(fPrivateAperture);
 	put_module(fModule->info.name);
+}
+
+
+status_t
+Aperture::DeleteAllMemory()
+{
+	while (fFirstMemory != NULL) {
+		status_t status = DeleteMemory(fFirstMemory);
+		if (status < B_OK)
+			return status;
+	}
+
+	return B_OK;
 }
 
 
@@ -1051,11 +1065,9 @@ unmap_aperture(aperture_id id)
 	// Keep the aperture registered until every mapping has been removed.
 	// In particular, do not destroy the object after an unbind failure:
 	// callers must be able to retry cleanup while the provider is loaded.
-	while (aperture->fFirstMemory != NULL) {
-		status_t status = aperture->DeleteMemory(aperture->fFirstMemory);
-		if (status < B_OK)
-			return status;
-	}
+	status_t status = aperture->DeleteAllMemory();
+	if (status < B_OK)
+		return status;
 
 	sApertureHashTable.Remove(aperture);
 	delete aperture;

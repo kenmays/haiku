@@ -444,6 +444,13 @@ gen4plus_scanout_is_linear(const intel_shared_info& info,
 	if (bytesPerPixel == 0)
 		return false;
 
+	// 965/G45 linear primary surfaces require a 128 KB-aligned surface base.
+	if ((info.device_type.InGroup(INTEL_GROUP_96x)
+			|| info.device_type.InGroup(INTEL_GROUP_G4x))
+		&& (info.frame_buffer_offset & ((128 * 1024) - 1)) != 0) {
+		return false;
+	}
+
 	const uint32 planeOffsets[] = {
 		0, INTEL_PLANE_OFFSET, INTEL_PLANE_OFFSET * 2
 	};

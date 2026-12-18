@@ -206,6 +206,23 @@ ComputeDisplayPortDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco
  * reprogramming it altogether. In the case of DisplayPort, most often there is no need to change
  * anything once the clock has been initially set.
  */
+// DPLL status transitions are hardware handshakes. Never let a failed or
+// partially initialized display block hang the accelerant indefinitely.
+static bool
+wait_for_dpll_state(uint32 registerAddress, uint32 mask, uint32 expected)
+{
+	// 10,000 x 10 us gives each documented state transition up to 100 ms.
+	// A timeout is preferable to blocking the app_server forever.
+	for (uint32 attempt = 0; attempt < 10000; attempt++) {
+		if ((read32(registerAddress) & mask) == expected)
+			return true;
+		spin(10);
+	}
+
+	return false;
+}
+
+
 status_t
 ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 {
@@ -238,12 +255,20 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 			return B_BAD_VALUE;
 	}
 
-	// Find the reference frequency (24 or 19.2MHz)
-	int ref_khz = gInfo->shared_info->pll_info.reference_frequency;
+	// Validate the complete request before touching a live display PLL.
+	if (Pdiv != 2 && Pdiv != 3 && Pdiv != 5 && Pdiv != 7)
+		return B_BAD_VALUE;
+	if (Kdiv < 1 || Kdiv > 3 || Qdiv < 1 || Qdiv > 255
+			|| !isfinite(dco) || dco < 7998.0f || dco > 10000.0f) {
+		return B_BAD_VALUE;
+	}
 
-	// There is an automatic divide-by-two in this case
+	// Find the reference frequency (24 or 19.2MHz).
+	int ref_khz = gInfo->shared_info->pll_info.reference_frequency;
 	if (ref_khz == 38400)
 		ref_khz = 19200;
+	if (ref_khz != 19200 && ref_khz != 24000)
+		return B_BAD_VALUE;
 
 	float ref = ref_khz / 1000.0f;
 
@@ -302,16 +327,23 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 		}
 	}
 
-	// Before we start, disable the PLL
+	// Before we start, disable the PLL and wait for the lock state to clear.
 	write32(DPLL_ENABLE, read32(DPLL_ENABLE) & ~TGL_DPLL_ENABLE);
-	while ((read32(DPLL_ENABLE) & TGL_DPLL_LOCK) != 0);
+	if (!wait_for_dpll_state(DPLL_ENABLE, TGL_DPLL_LOCK, 0)) {
+		ERROR("Timed out waiting for DPLL %d to unlock\\n", which);
+		return B_TIMED_OUT;
+	}
 	TRACE("PLL is unlocked\n");
 
-	// Enable PLL power
+	// Enable PLL power and wait for the power-state acknowledgement.
 	write32(DPLL_ENABLE, read32(DPLL_ENABLE) | TGL_DPLL_POWER_ENABLE);
-
-	// Wait for PLL to be powered up
-	while ((read32(DPLL_ENABLE) & TGL_DPLL_POWER_STATE) == 0);
+	if (!wait_for_dpll_state(DPLL_ENABLE, TGL_DPLL_POWER_STATE,
+			TGL_DPLL_POWER_STATE)) {
+		ERROR("Timed out waiting for DPLL %d power-up\\n", which);
+		write32(DPLL_ENABLE, read32(DPLL_ENABLE) & ~TGL_DPLL_POWER_ENABLE);
+		read32(DPLL_ENABLE);
+		return B_TIMED_OUT;
+	}
 	TRACE("PLL is powered on\n");
 
 	// Deactivate spread spectrum
@@ -335,8 +367,14 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 	write32(DPLL_ENABLE, read32(DPLL_ENABLE) | TGL_DPLL_ENABLE);
 	TRACE("DPLL_ENABLE(%" B_PRIx32 ") = %" B_PRIx32 "\n", DPLL_ENABLE, read32(DPLL_ENABLE));
 
-	// Wait for PLL to be enabled
-	while ((read32(DPLL_ENABLE) & TGL_DPLL_LOCK) == 0);
+	// Wait for the PLL lock acknowledgement. On timeout, leave the PLL
+	// disabled so callers can retain the firmware-configured display path.
+	if (!wait_for_dpll_state(DPLL_ENABLE, TGL_DPLL_LOCK, TGL_DPLL_LOCK)) {
+		ERROR("Timed out waiting for DPLL %d to lock\\n", which);
+		write32(DPLL_ENABLE, read32(DPLL_ENABLE) & ~TGL_DPLL_ENABLE);
+		read32(DPLL_ENABLE);
+		return B_TIMED_OUT;
+	}
 	TRACE("PLL is locked\n");
 
 	// TODO Display voltage frequency switching?

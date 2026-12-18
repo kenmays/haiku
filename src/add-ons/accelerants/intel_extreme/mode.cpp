@@ -778,6 +778,9 @@ intel_set_brightness(float brightness)
 	if (brightness < 0 || brightness > 1)
 		return B_BAD_VALUE;
 
+	// Serialize PWM register access with modeset and DPMS panel sequencing.
+	Autolock locker(gInfo->shared_info->accelerant_lock);
+
 	// The "duty cycle" is a proportion of the period (0 = backlight off,
 	// period = maximum brightness).
 	// Additionally we don't want it to be completely 0 here, because then
@@ -869,6 +872,9 @@ intel_get_brightness(float* brightness)
 
 	if (brightness == NULL)
 		return B_BAD_VALUE;
+
+	// Read a consistent PWM state while modeset/DPMS may change panel power.
+	Autolock locker(gInfo->shared_info->accelerant_lock);
 
 	uint32_t duty;
 	uint32_t period;

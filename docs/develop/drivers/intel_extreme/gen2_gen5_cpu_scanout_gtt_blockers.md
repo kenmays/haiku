@@ -29,6 +29,9 @@ Relevant Haiku implementation
     legacy GTT path is qualified for it; Gen2 is deliberately mapped without
     WC, and failed WC mappings are reported as non-WC to the accelerant.
   * GTT entries are programmed in `set_gtt_entry()`.
+  * The GMCH MMIO base is byte-addressed; `registers` is now a byte pointer
+    so register offsets such as PGETBL_CTL and the i830 DRAM Channel Type
+    register are not accidentally scaled by four during pointer arithmetic.
   * Gen4 leaves GTT PTE mapping-type bits clear, which the 965 PRM defines
     as non-snooped main memory. Gen5 shares the same writer but still needs
     its own PRM confirmation. Gen6+ explicitly sets a cache-control field.

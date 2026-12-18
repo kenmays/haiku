@@ -14,7 +14,8 @@ Relevant Haiku implementation
 ------------------------------
 
 * `src/add-ons/accelerants/intel_extreme/engine.cpp`
-  * `cpu_framebuffer_is_valid()` explicitly excludes Gen2–Gen5.
+  * `cpu_framebuffer_is_valid()` keeps Gen2, Gen3, and Gen5 excluded; Gen4 is
+  admitted only after its new GTT allocation and scanout checks pass.
   * The existing generic linear-plane validator is only called for
     Sandy Bridge, Ivy Bridge, and ValleyView.
   * The Haswell CPU raster surface validator checks dimensions, pitch,
@@ -27,9 +28,9 @@ Relevant Haiku implementation
   * The aperture is mapped with `B_WRITE_COMBINING_MEMORY`, falling back
     to a default mapping if that mapping fails.
   * GTT entries are programmed in `set_gtt_entry()`.
-  * Gen4+ currently has a TODO for cache control; Gen6+ explicitly sets a
-    cache-control field. This code must not be generalized by generation
-    number without matching each chipset's PRM.
+  * Gen4 leaves GTT PTE mapping-type bits clear, which the 965 PRM defines
+    as non-snooped main memory. Gen5 shares the same writer but still needs
+    its own PRM confirmation. Gen6+ explicitly sets a cache-control field.
 * `docs/develop/busses/agp_gart/ReadMe.rst`
   * Describes the GART as a shared CPU/GPU address translation mechanism,
     not a guarantee of cache coherence.
@@ -43,7 +44,9 @@ Gen2 (830/845/855/865)
 The 830/845 group has a distinct stolen-memory configuration path and local
 memory possibility. The GART implementation currently reports that local
 memory size is not implemented. That is a hard blocker for any generic
-framebuffer size assumption on those parts.
+framebuffer size assumption on those parts. The 855GM datasheet documents
+ATTBASE and the aperture address translation table, but does not provide the
+full GTT PTE mapping-type bit definition needed to qualify CPU coherency.
 
 The 855/865 group uses the legacy GTT entry format in `set_gtt_entry()`.
 Before enabling CPU rendering, determine from each supported GMCH datasheet
@@ -68,9 +71,9 @@ Gen4 (965/G35/G45)
 
 The 965 display register model exposes a primary-plane linear-offset register
 (`DSPALINOFF`), stride, surface base, and tiled offset. The PRM documents
-these as distinct programming fields. A Gen4 validator should read back the
-plane control, linear offset, stride, and surface base, reject tiled modes,
-and check the complete fetched rectangle rather than merely checking that
+these as distinct programming fields. The branch's validator reads back the
+plane control, linear offset, stride, and surface base, rejects tiled modes,
+and checks the complete fetched rectangle rather than merely checking that
 the starting offset lies within the allocation.
 
 The Haiku branch now validates the Gen4 A/B primary planes using the live
@@ -114,10 +117,11 @@ qualification:
   fails, it retries with the default mapping and still succeeds if the
   fallback mapping works.
 
-These are not interchangeable cache modes. In particular, the Gen4 TODO
-must be resolved against the 965 PRM's GTT PTE definition, and Gen2/Gen3
-must be checked against their respective chipset manuals. The CPU renderer
-must not infer a safe policy from the current fallback behavior.
+These are not interchangeable cache modes. Gen4 now uses the 965 PRM's
+non-snooped PTE mapping with non-reserved framebuffer pages and requires a
+write-combining CPU aperture. Gen2/Gen3 must still be checked against their
+respective chipset manuals, and Gen5 needs its own PRM confirmation. The CPU
+renderer must not infer a safe policy from the current fallback behavior.
 
 Memory/cache-coherency blocker
 ------------------------------
@@ -136,7 +140,7 @@ CPU cache. This establishes why GTT PTE cache policy and CPU aperture memory
 type must be validated together, rather than assuming that a write-combining
 CPU mapping alone solves coherency.
 
-Implementation requirements before enabling any Gen2–Gen5 device
+Remaining implementation requirements before enabling Gen2, Gen3, or Gen5
 ------------------------------------------------------------------
 
 1. Gen2/Gen3: document the exact GTT PTE bit layout and cache policy for
@@ -150,14 +154,14 @@ Implementation requirements before enabling any Gen2–Gen5 device
    and ensure that CPU mapping attributes are compatible.
 5. Reject tiled scanout and any mapping requiring fence detiling or swizzle
    correction. Do not try to repair tiled CPU access implicitly.
-5. Read back the actual active primary-plane programming and validate pixel
+6. Read back the actual active primary-plane programming and validate pixel
    format, pitch, surface base, linear offset, and the complete fetch extent.
-6. Check overflow-safe bounds against the aperture mapping and the active
+7. Check overflow-safe bounds against the aperture mapping and the active
    framebuffer allocation.
-7. Add pure unit tests for every validator, including final-row overflow,
+8. Add pure unit tests for every validator, including final-row overflow,
    pitch overflow, tiled surfaces, mismatched base/stride/format, and
    inactive-plane handling.
-8. Run the accelerant tests and a full Haiku build, then verify with physical
+9. Run the accelerant tests and a full Haiku build, then verify with physical
    hardware. A successful unit test does not qualify cache coherency.
 
 References

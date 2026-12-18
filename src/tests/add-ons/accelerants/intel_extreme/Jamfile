@@ -37,6 +37,11 @@ SimpleTest IntelLegacyScanoutTest :
 	:
 	;
 
+SimpleTest IntelLegacyGttPteTest :
+	IntelLegacyGttPteTest.cpp
+	:
+	;
+
 SimpleTest IntelGen8PlusScanoutTest :
 	IntelGen8PlusScanoutTest.cpp
 	:

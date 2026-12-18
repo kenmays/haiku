@@ -803,14 +803,13 @@ main()
 	}
 
 
-	// ADL-P runtime minimum tracker-state-service ratio is separate from
-	// the initialization tracker-state-service default. The joined MBUS
-	// doubles the supplied MDCLK:CDCLK ratio before encoding bits 18:16.
+	// ADL-P runtime minimum tracker-state-service field values are
+	// 1 unjoined and 3 joined; do not confuse this with the init field.
 	{
 		CHECK(intel_adlp_min_tracker_state_service_value(false)
-			== 0x00000000);
-		CHECK(intel_adlp_min_tracker_state_service_value(true)
 			== 0x00010000);
+		CHECK(intel_adlp_min_tracker_state_service_value(true)
+			== 0x00030000);
 	}
 
 	printf("Gen12+ scanout validation tests passed\n");

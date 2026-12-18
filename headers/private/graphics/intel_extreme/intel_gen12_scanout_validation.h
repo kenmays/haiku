@@ -332,19 +332,22 @@ intel_adlp_mbus_dbox_control_value(uint32 pipeIndex, uint32 activePipes,
 // valid only for a single active A or B pipe; dual-pipe operation uses 2x2
 // hashing and no selected joined pipe.
 inline bool
-intel_adlp_mbus_join_control_value(uint32 activePipes, uint32& value)
+intel_adlp_mbus_join_control_value(uint32 activePipes, uint32 pipeSelect,
+	uint32& value)
 {
 	const uint32 adlpPipeMask = (1u << 0) | (1u << 1);
-	if (activePipes == 0 || (activePipes & ~adlpPipeMask) != 0)
+	const uint32 joinPipeSelectNone = 7;
+	if (activePipes == 0 || (activePipes & ~adlpPipeMask) != 0
+		|| (pipeSelect > 1 && pipeSelect != joinPipeSelectNone)
+		|| (pipeSelect != joinPipeSelectNone
+			&& (activePipes & (1u << pipeSelect)) == 0)) {
 		return false;
-
-	const uint32 joinPipeSelectNone = 7u << 26;
-	if (intel_adlp_mbus_is_joined(activePipes)) {
-		uint32 pipe = activePipes == (1u << 0) ? 0 : 1;
-		value = (1u << 31) | (1u << 30) | (pipe << 26);
-	} else {
-		value = joinPipeSelectNone;
 	}
+
+	uint32 control = pipeSelect << 26;
+	if (intel_adlp_mbus_is_joined(activePipes))
+		control |= (1u << 31) | (1u << 30);
+	value = control;
 	return true;
 }
 

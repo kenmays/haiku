@@ -181,6 +181,50 @@ wait_for_tgl_status(uint32 registerAddress, uint32 mask, uint32 timeoutUs)
 }
 
 
+// Read both PCODE memory-latency response words for Alder Lake-P.
+// Caller contract: invoke while holding shared_info->accelerant_lock so this
+// accelerant cannot interleave the two reads with its Tiger Lake-style GT
+// voltage mailbox requests. Other firmware/GT clients are handled by the
+// mailbox busy check and bounded completion wait.
+status_t
+intel_adlp_read_wm_latencies(uint32 numLevels, bool adjustLevel0,
+	uint32* latencies)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL
+		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_ALD)) {
+		return B_NOT_SUPPORTED;
+	}
+	if (latencies == NULL || (numLevels != 6 && numLevels != 8))
+		return B_BAD_VALUE;
+
+	uint32 response[2] = {};
+	for (uint32 selector = 0; selector < 2; selector++) {
+		// Linux i915 allows 500us fast polling followed by a 20ms
+		// completion timeout. This bounded accelerant wait is deliberately
+		// conservative and fails closed if PCODE does not respond.
+		if (!wait_for_tgl_mailbox_idle(20500))
+			return B_TIMED_OUT;
+
+		write32(INTEL_TGL_GT_MAILBOX_DATA_LOW, selector);
+		write32(INTEL_TGL_GT_MAILBOX_DATA_HIGH, 0);
+		write32(INTEL_TGL_GT_MAILBOX_INTERFACE,
+			INTEL_TGL_GT_MAILBOX_READ_MEM_LATENCY);
+
+		if (!wait_for_tgl_mailbox_idle(20500))
+			return B_TIMED_OUT;
+
+		uint32 mailboxStatus = read32(INTEL_TGL_GT_MAILBOX_INTERFACE);
+		if ((mailboxStatus & 0xff) != 0)
+			return B_ERROR;
+
+		response[selector] = read32(INTEL_TGL_GT_MAILBOX_DATA_LOW);
+	}
+
+	return intel_adlp_decode_wm_latencies(response[0], response[1],
+		numLevels, 3, adjustLevel0, latencies) ? B_OK : B_BAD_VALUE;
+}
+
+
 // The GT mailbox is shared with other GT power-controller clients. Never
 // overwrite a command while the interface busy bit is set.
 static bool

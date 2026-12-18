@@ -443,6 +443,27 @@ struct intel_adlp_plane_ddb_entry {
 	uint32 end;
 };
 
+// Convert an MBUS-relative, end-exclusive software allocation into the
+// Display 13 PLANE_BUF_CFG encoding (12-bit start, 12-bit inclusive end).
+// Empty allocations are represented by zero, matching i915's writer.
+inline bool
+intel_adlp_encode_plane_ddb(const intel_adlp_plane_ddb_entry& entry,
+	uint32& registerValue)
+{
+	if (entry.start == 0 && entry.end == 0) {
+		registerValue = 0;
+		return true;
+	}
+	if (entry.end <= entry.start || entry.start > 0x0fff
+		|| entry.end > 0x1000) {
+		return false;
+	}
+
+	registerValue = ((entry.end - 1) << 16) | entry.start;
+	return true;
+}
+
+
 // Allocate caller-provided minimum DDB blocks at the highest watermark level
 // that fits, then distribute remaining blocks in proportion to relative data
 // rate. minimums is row-major [levelCount][planeCount]; cursorMinimums has one

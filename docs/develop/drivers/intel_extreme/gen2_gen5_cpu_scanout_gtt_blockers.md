@@ -943,6 +943,14 @@ retains the ring allocation rather than freeing it during unmap, so a failed
 disable readback does not immediately return the ring's backing memory to the
 allocator.
 
+The primary accelerant's initialization rollback was also audited. Lock
+creation failures now unwind only locks that were successfully initialized.
+If mode-list creation fails after ring setup, the failure path disables the
+ring and destroys both shared locks before dropping the primary accelerant's
+device/shared-info references. This closes a separate error-path leak where
+a failed accelerant initialization could leave an enabled command ring and
+initialized locks behind.
+
 This does not yet implement a complete command-streamer idle protocol. In
 particular, the PRM's Rings Idle mechanism is referenced by the Sync Flush
 programming note, but its complete stop/idle sequencing has not been wired

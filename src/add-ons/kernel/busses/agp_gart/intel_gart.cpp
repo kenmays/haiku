@@ -286,6 +286,10 @@ struct intel_info {
 	bool		aperture_write_combining;
 	area_id		flush_page_area;
 	volatile uint32*	flush_page;
+	bool		flush_page_owned;
+	uint32		flush_page_original_low;
+	uint32		flush_page_original_high;
+	phys_addr_t	flush_page_physical_address;
 
 	phys_addr_t	scratch_page;
 	area_id		scratch_area;
@@ -730,10 +734,32 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 static void
 intel_unmap(intel_info &info)
 {
+	// If this driver allocated the chipset flush page, stop the GMCH from
+	// referencing it before releasing the physical page. Preserve a firmware
+	// configuration if another agent has changed IFPADDR since our setup.
+	if (info.flush_page_owned) {
+		uint32 ifpAddressRegister = 0x70; // I965_IFPADDR
+		uint32 currentLow = get_pci_config(info.bridge,
+			ifpAddressRegister, 4);
+		uint32 currentHigh = get_pci_config(info.bridge,
+			ifpAddressRegister + 4, 4);
+		uint32 programmedLow
+			= (uint32)info.flush_page_physical_address | 1;
+		uint32 programmedHigh
+			= (uint32)(info.flush_page_physical_address >> 32);
+		if (currentLow == programmedLow && currentHigh == programmedHigh) {
+			set_pci_config(info.bridge, ifpAddressRegister + 4, 4,
+				info.flush_page_original_high);
+			set_pci_config(info.bridge, ifpAddressRegister, 4,
+				info.flush_page_original_low);
+		}
+	}
 	if (info.flush_page_area >= B_OK)
 		delete_area(info.flush_page_area);
 	info.flush_page_area = B_ERROR;
 	info.flush_page = NULL;
+	info.flush_page_owned = false;
+	info.flush_page_physical_address = 0;
 	delete_area(info.registers_area);
 	delete_area(info.gtt_area);
 	delete_area(info.scratch_area);
@@ -746,8 +772,11 @@ static status_t
 intel_map(intel_info &info)
 {
 	AreaKeeper flushMapper;
+	AreaKeeper flushPageCreator;
 	info.flush_page_area = B_ERROR;
 	info.flush_page = NULL;
+	info.flush_page_owned = false;
+	info.flush_page_physical_address = 0;
 
 	int fbIndex = 0;
 	int mmioIndex = 1;
@@ -967,6 +996,68 @@ intel_map(intel_info &info)
 	if (apertureMapper.InitCheck() < B_OK) {
 		ERROR("could not map graphics aperture!\n");
 		return info.aperture_area;
+	}
+
+	// Linux allocates a physically owned page when IFPADDR is disabled.
+	// Do the same for Gen4/Gen5 using a locked, uncached Haiku area. The
+	// single-page allocation is owned by the kernel memory manager, so it
+	// cannot collide with firmware-reserved RAM. Program the high dword first
+	// and enable the page only with the final low-dword write.
+	if (info.flush_page == NULL
+			&& (info.type->InGroup(INTEL_GROUP_96x)
+				|| info.type->InGroup(INTEL_GROUP_G4x)
+				|| info.type->InGroup(INTEL_GROUP_ILK))) {
+		const uint32 ifpAddressRegister = 0x70; // I965_IFPADDR
+		uint32 originalLow = get_pci_config(info.bridge,
+			ifpAddressRegister, 4);
+		uint32 originalHigh = get_pci_config(info.bridge,
+			ifpAddressRegister + 4, 4);
+		if ((originalLow & 1) == 0) {
+			void* flushPageAddress = NULL;
+			info.flush_page_area = flushPageCreator.Create(
+				"intel GTT chipset flush page", &flushPageAddress,
+				B_ANY_KERNEL_ADDRESS | B_UNCACHED_MEMORY, B_PAGE_SIZE,
+				B_FULL_LOCK, B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA);
+			if (flushPageCreator.InitCheck() == B_OK) {
+				physical_entry flushPageEntry;
+				if (get_memory_map(flushPageAddress, B_PAGE_SIZE,
+						&flushPageEntry, 1) == B_OK
+					&& (flushPageEntry.address & (B_PAGE_SIZE - 1)) == 0
+					&& flushPageEntry.address < ((phys_addr_t)1 << 36)) {
+					uint32 programmedLow
+						= (uint32)flushPageEntry.address | 1;
+					uint32 programmedHigh
+						= (uint32)(flushPageEntry.address >> 32);
+					set_pci_config(info.bridge, ifpAddressRegister + 4, 4,
+						programmedHigh);
+					set_pci_config(info.bridge, ifpAddressRegister, 4,
+						programmedLow);
+					uint32 readLow = get_pci_config(info.bridge,
+						ifpAddressRegister, 4);
+					uint32 readHigh = get_pci_config(info.bridge,
+						ifpAddressRegister + 4, 4);
+					if (readLow == programmedLow
+							&& readHigh == programmedHigh) {
+						info.flush_page = (volatile uint32*)flushPageAddress;
+						info.flush_page_owned = true;
+						info.flush_page_original_low = originalLow;
+						info.flush_page_original_high = originalHigh;
+						info.flush_page_physical_address
+							= flushPageEntry.address;
+						flushPageCreator.Detach();
+					} else {
+						// Do not leave a partially accepted address programmed.
+						set_pci_config(info.bridge, ifpAddressRegister + 4, 4,
+							originalHigh);
+						set_pci_config(info.bridge, ifpAddressRegister, 4,
+							originalLow);
+						info.flush_page_area = B_ERROR;
+					}
+				}
+			}
+			if (info.flush_page == NULL)
+				info.flush_page_area = B_ERROR;
+		}
 	}
 
 	info.scratch_page = entry.address;

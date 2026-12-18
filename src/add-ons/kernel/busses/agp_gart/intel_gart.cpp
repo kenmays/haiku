@@ -718,10 +718,20 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 		// format. Keep this chipset distinction explicit; generation 3
 		// alone does not select a single PTE layout.
 		physicalAddress |= (physicalAddress >> 28) & 0x00f0;
-	} else if (generation >= 4) {
+	} else if (generation == 4) {
 		// Gen4 GTT PTE bits 2:1 are the mapping type. Leaving them clear
 		// selects non-snooped main memory, as required for CPU access through
 		// the write-combining graphics aperture (965 PRM, section 8.2.1.4).
+		physicalAddress |= (physicalAddress >> 28) & 0x00f0;
+	} else if (info.type->InGroup(INTEL_GROUP_ILK)) {
+		// Iron Lake uses the legacy 32-bit global SNBT PTE path and the
+		// i965-style physical-address extension. Do not infer its mapping
+		// type/cache policy from the 965 PRM: the Iron Lake Volume 1 PRM
+		// directs global SNBT PTE bit definitions to the SNBT Range chapter.
+		// Keep the existing address encoding, but do not qualify this path
+		// for CPU raster until the Iron Lake-specific PTE semantics are
+		// verified. In particular, this branch must not acquire Gen4's
+		// write-combining/display enablement by generation-number fallthrough.
 		physicalAddress |= (physicalAddress >> 28) & 0x00f0;
 	}
 

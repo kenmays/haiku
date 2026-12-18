@@ -576,7 +576,10 @@ enum {
 	INTEL_ALLOCATE_GRAPHICS_MEMORY,
 	INTEL_FREE_GRAPHICS_MEMORY,
 	INTEL_GET_BRIGHTNESS_LEGACY,
-	INTEL_SET_BRIGHTNESS_LEGACY
+	INTEL_SET_BRIGHTNESS_LEGACY,
+	INTEL_PCODE_READ_WM_LATENCIES,
+	INTEL_PCODE_DISPLAY_VOLTAGE_BEFORE,
+	INTEL_PCODE_DISPLAY_VOLTAGE_AFTER
 };
 
 // retrieve the area_id of the kernel/accelerant shared info
@@ -604,6 +607,14 @@ struct intel_free_graphics_memory {
 struct intel_brightness_legacy {
 	uint32 	magic;
 	uint8	lpc;
+};
+
+// Serialized GT PCODE mailbox request. The kernel driver owns mailbox
+// transactions so accelerant clones cannot interleave command/data phases.
+struct intel_pcode_request {
+	uint32	magic;
+	uint32	level;
+	uint32	response[2];
 };
 
 //----------------------------------------------------------

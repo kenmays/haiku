@@ -1177,3 +1177,35 @@ Primary reference:
   Controller PRM, G45 Volume 3: Display Registers, January 2009,
   document 321394-001, sections 2.2.1, 2.2.2, and 2.10.5.2–2.10.5.8.
   https://cdrdv2-public.intel.com/691013/g45_vol_3_register_0_0.pdf
+
+
+Gen4 bounded pipe-off confirmation (2026-12-18)
+------------------------------------------------
+
+The follow-up audit found that the earlier Gen4 DPMS-off change still did
+not confirm the pipe's hardware state. Clearing PIPECONF bit 31 and reading
+back an unrelated display register only posts the MMIO write; it does not
+prove that the pipe has completed its shutdown transition.
+
+The Gen4 path now has a dedicated `Pipe::QuiesceGen4()` operation. It
+disables the primary plane first, posts that write, waits for vblank, clears
+PIPECONF enable, posts the pipe write, and polls PIPECONF's PIPE_STATE bit
+30 for up to 50 ms. A timeout is returned as `B_TIMED_OUT`.
+
+Gen4 DPMS-off walks every known pipe and propagates a quiescence failure.
+The DPMS API updates its saved mode only after the transition succeeds.
+Modesetting checks DPMS-off before freeing the previous framebuffer; on a
+pipe-off timeout it returns without freeing or replacing that allocation.
+If restoring DPMS after installing the new mode fails, the new framebuffer
+is retained because the hardware may have partially resumed and could be
+fetching from it.
+
+The check is deliberately limited to Gen4 965/G35/G45. Other generations
+retain their existing enable/disable path. The 50 ms timeout is a bounded
+software safety limit, not an Intel-specified transition duration; actual
+hardware testing must confirm it is sufficient across supported Gen4
+devices and modes.
+
+This is still source-level hardening, not hardware qualification. The
+complete Haiku build, actual accelerant/Jam tests, and physical Gen4 testing
+remain outstanding.

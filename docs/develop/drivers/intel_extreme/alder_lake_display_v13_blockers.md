@@ -1342,3 +1342,58 @@ assumed to serialize arbitrary MMIO or firmware operations.
 This is a synchronization hardening change only. It does not enable ADL-P live
 DBUF/MBUS programming or qualify hardware timing. Build and runtime regression
 testing remain required.
+
+## 46. Port power and AUX transaction lock-boundary audit (2026-12-18)
+
+The port call graph was inspected in `Ports.cpp` and `Ports.h` after the
+modeset/DPMS and backlight hooks were moved under
+`shared_info.accelerant_lock`.
+
+### Findings
+
+- `set_display_power_mode()` calls `enable_all_pipes()` for both DPMS-on and
+  non-on transitions. The public DPMS hook acquires
+  `accelerant_lock`; `intel_set_display_mode()` already owns that lock
+  before calling the internal helper. The helper must remain lock-neutral.
+- `Port::Power()` delegates to the assigned pipe. Gen4 G45-family ports use
+  the bounded `EnableGen4()` / `QuiesceGen4()` operations; other generations
+  use the ordinary pipe enable path. Do not add a second accelerant lock in
+  `Port::Power()` or the pipe helpers without proving all callers, since
+  modeset/DPMS already own the shared lock.
+- DisplayPort AUX setup powers AUX2 on Gen11+ and waits up to 1000 us for the
+  power-well state before exposing the bus. AUX transfers separately wait for
+  BUSY to clear, issue the request, and use a bounded 10 ms completion wait.
+  A still-BUSY controller is returned as `B_BUSY` without acknowledging or
+  overwriting its control register.
+- `Port::_DpAuxTransfer()` has no per-channel transaction lock in the
+  inspected `Port` object. The short BUSY pre-check is not a mutual-exclusion
+  primitive: two accelerant clients can both observe BUSY clear and race their
+  data/control writes. The five retries and controller BUSY bit do not make
+  that check atomic.
+- `Port::GetEDID()` constructs a temporary `i2c_bus` and invokes the
+  configured DDC callback. Native DPCD access also calls the same AUX
+  transfer implementation. Therefore any serialization fix must cover both
+  I2C-over-AUX and native AUX, and must be keyed to the physical AUX channel,
+  not merely to a single `Port` instance: different ports can potentially
+  share a channel mapping.
+- The accelerant shared lock is a candidate outer serialization boundary for
+  display transactions, but taking it inside the AUX callback is not yet
+  justified. EDID/DDC discovery can be initiated from port setup paths, and
+  nested acquisition while modeset already owns the lock would deadlock.
+  Conversely, relying on the callback caller to hold it is unsafe until every
+  callback entry path is audited, including DDC helpers and accelerant clones.
+
+### Decision
+
+Do not add a speculative lock inside `_DpAuxTransfer()`. Before implementing
+AUX serialization, establish a per-physical-channel lock lifecycle shared by
+all port objects and accelerant clones, or prove a single existing outer lock
+covers every callback entry without recursion. The lock must be sleepable
+because the transfer path uses `snooze()` and bounded waits; a spinlock is
+not suitable. Initialization/teardown must handle clone lifetime and partial
+accelerant initialization.
+
+This audit identifies a real concurrency hardening item but does not establish
+that AUX operations currently race on all hardware. No new DBUF/MBUS register
+programming is enabled. Hardware power-well semantics and Display IP 13 AUX
+requirements remain subject to the relevant PRM/BSpec.

@@ -287,7 +287,7 @@ main()
 
 	// A legal starting address is insufficient if the fetched row crosses
 	// the pitch boundary after applying the byte X offset.
-	plane.offset = (2u << 16) | 2047u;
+	plane.offset = (2u << 16) | 32700u;
 	CHECK(!intel_gen12_scanout_is_valid(plane, enabled, tileMask, 3,
 		formatMask, format32, base, 2048, plane.offset, size, 0, 4,
 		4096, 128 * 1024, (uint64)128 * 1024 * 1082, 128 * 1024));

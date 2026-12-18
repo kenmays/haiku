@@ -896,14 +896,16 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 
 	// Only generations with an implemented and readback-validated linear
 	// primary-plane layout may expose the framebuffer to CPU raster writes.
-	// Gen2-Gen5 still need chipset-specific GTT/cache-policy validation;
-	// Gen8-Gen11 are admitted only through their separate primary-plane validator.
+	// Gen2-Gen3 and Gen5 still need chipset-specific GTT/cache-policy
+	// validation. Gen4 is admitted only with a non-reserved GTT allocation,
+	// a write-combining aperture, and readback-validated linear scanout.
+	// Gen8-Gen11 are admitted only through their separate plane validator.
 	// Do not let an unknown generation fall through merely because it is
 	// newer than Gen6.
 	const uint32 generation = info.device_type.Generation();
 	// Generation numbers alone are not enough: Cherryview is Gen8-class
 	// but does not use the Broadwell display-plane register layout.
-	bool gen4ThroughGen4 = generation == 4
+	bool gen4Display = generation == 4
 		&& (info.device_type.InGroup(INTEL_GROUP_96x)
 			|| info.device_type.InGroup(INTEL_GROUP_G4x));
 	bool gen8ThroughGen11
@@ -916,7 +918,7 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 		&& (info.device_type.InGroup(INTEL_GROUP_TGL)
 			|| info.device_type.InGroup(INTEL_GROUP_ALD));
 	bool supportedScanout
-		= gen4ThroughGen4
+		= gen4Display
 		|| info.device_type.InGroup(INTEL_GROUP_SNB)
 		|| info.device_type.InGroup(INTEL_GROUP_IVB)
 		|| info.device_type.InGroup(INTEL_GROUP_VLV)
@@ -945,7 +947,7 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 		return false;
 
 	uint32 bytesPerPixel = bitsPerPixel / 8;
-	if (gen4ThroughGen4
+	if (gen4Display
 		&& !gen4plus_scanout_is_linear(info, bytesPerPixel, false)) {
 		return false;
 	}

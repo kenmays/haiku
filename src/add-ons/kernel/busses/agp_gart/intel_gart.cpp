@@ -705,19 +705,10 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 	if ((uint64)physicalAddress >= ((uint64)1 << addressBits))
 		return B_BAD_VALUE;
 
-	if (info.type->InGroup(INTEL_GROUP_CHV)) {
-		// Cherryview has its own documented 32-bit, 39-bit-address PTE.
-		// Keep the host-aperture coherency field non-snooped as specified
-		// for CPU-initiated GMADR translations. This is not a display-fetch
-		// coherency qualification; CPU scanout remains independently gated.
-		uint32 encodedPte;
-		if (!intel_encode_chv_gtt_pte_non_snooped(physicalAddress,
-				&encodedPte)) {
-			return B_BAD_VALUE;
-		}
-		physicalAddress = encodedPte & ~1UL;
-	} else if (generation >= 8) {
-		// Other Gen8+ PTE address encoding (including BXT).
+	if (generation >= 8) {
+		// Gen8+ PTE address encoding (including BXT). Cherryview is
+		// rejected before aperture setup until its distinct 64-bit GGTT
+		// table format and update synchronization are implemented.
 		physicalAddress |= (physicalAddress >> 28) & 0x07f0;
 	} else if (generation >= 6) {
 		// SandyBridge, IvyBridge, Haswell
@@ -1163,6 +1154,17 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 		&& (bus != sInfo.display.bus || device != sInfo.display.device
 			|| function != sInfo.display.function))
 		return B_BAD_VALUE;
+
+	// Cherryview's Intel PRM Volume 5 specifies 64-bit GGTT PTEs
+	// (8 bytes per 4 KB page), a platform-specific GGTT size, and
+	// serialized GGTT updates. This legacy GART path uses 32-bit entries
+	// and does not implement the required CHV update synchronization.
+	// Refuse aperture setup before mapping or modifying the live GGTT.
+	if (sInfo.type != NULL && sInfo.type->InGroup(INTEL_GROUP_CHV)) {
+		ERROR("Cherryview GGTT is not supported by this GART implementation; "
+			"refusing unsafe 32-bit PTE updates.\n");
+		return B_NOT_SUPPORTED;
+	}
 
 	sInfo.aperture_size = size;
 

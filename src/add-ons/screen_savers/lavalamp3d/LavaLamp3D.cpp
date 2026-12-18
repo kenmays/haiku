@@ -34,7 +34,7 @@ public:
 			B_WILL_DRAW | B_FRAME_EVENTS,
 			BGL_RGB | BGL_DOUBLE | BGL_DEPTH),
 		fTime(0.0f), fGridLevel(1), fFrameCount(0),
-		fWidth(frame.Width() + 1), fHeight(frame.Height() + 1)
+		fRenderTimeAccum(0), fWidth(frame.Width() + 1), fHeight(frame.Height() + 1)
 	{
 		for (int i = 0; i < 9; ++i) {
 			Blob blob;
@@ -96,13 +96,17 @@ public:
 		bigtime_t start = system_time();
 		_Render();
 		bigtime_t elapsed = system_time() - start;
-		// Adjust mesh density slowly to avoid oscillating quality levels.
+		// Use a rolling interval average so one unusually expensive frame
+		// does not cause the mesh quality to jump unnecessarily.
+		fRenderTimeAccum += elapsed;
 		if (++fFrameCount >= 45) {
-			if (elapsed > 22000 && fGridLevel > 0)
+			bigtime_t average = fRenderTimeAccum / fFrameCount;
+			if (average > 22000 && fGridLevel > 0)
 				--fGridLevel;
-			else if (elapsed < 11000 && fGridLevel < 2)
+			else if (average < 11000 && fGridLevel < 2)
 				++fGridLevel;
 			fFrameCount = 0;
+			fRenderTimeAccum = 0;
 		}
 		SwapBuffers();
 		UnlockGL();
@@ -145,17 +149,21 @@ private:
 	void _Cylinder(float radius, float y0, float y1, float alpha)
 	{
 		glColor4f(0.55f, 0.72f, 1.0f, alpha);
+		glBegin(GL_QUADS);
 		for (int i = 0; i < 64; ++i) {
 			float a0 = 2.0f * kPi * i / 64;
 			float a1 = 2.0f * kPi * (i + 1) / 64;
-			glBegin(GL_QUADS);
-			glNormal3f(std::cos(a0), 0, std::sin(a0));
-			glVertex3f(radius * std::cos(a0), y0, radius * std::sin(a0));
-			glVertex3f(radius * std::cos(a1), y0, radius * std::sin(a1));
-			glVertex3f(radius * std::cos(a1), y1, radius * std::sin(a1));
-			glVertex3f(radius * std::cos(a0), y1, radius * std::sin(a0));
-			glEnd();
+			float c0 = std::cos(a0), s0 = std::sin(a0);
+			float c1 = std::cos(a1), s1 = std::sin(a1);
+			// Counter-clockwise from outside: bottom, top, top-next, bottom-next.
+			glNormal3f(c0, 0, s0);
+			glVertex3f(radius * c0, y0, radius * s0);
+			glVertex3f(radius * c0, y1, radius * s0);
+			glNormal3f(c1, 0, s1);
+			glVertex3f(radius * c1, y1, radius * s1);
+			glVertex3f(radius * c1, y0, radius * s1);
 		}
+		glEnd();
 	}
 
 
@@ -389,6 +397,7 @@ private:
 	float fTime;
 	int fGridLevel;
 	int fFrameCount;
+	bigtime_t fRenderTimeAccum;
 	float fWidth;
 	float fHeight;
 	std::vector<Blob> fBlobs;

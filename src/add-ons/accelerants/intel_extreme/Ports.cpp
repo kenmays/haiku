@@ -2723,9 +2723,11 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 			hardwareTarget.pixel_clock,
 			PortIndex(),
 			&pllSel);
-	} else {
-		// Tiger Lake
-		// See volume 12, page 180, "HDMI Mode Combo PHY Programming"
+	} else if (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL)) {
+		// Tiger Lake display version 12 only. Alder Lake display version 13
+		// has a different display/PHY programming model; do not route it
+		// through Tiger Lake DPLL registers.
+		// See Tiger Lake PRM Vol. 12, page 180, "HDMI Mode Combo PHY Programming".
 		int p, q, k;
 		float dco;
 		uint32 mode = fPipe->TranscoderMode();
@@ -2746,7 +2748,12 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 			chosenPLL = 1;
 		TRACE("Using DPLL %d for port %d. PLL settings: DCO=%f, P,Q,K=%d,%d,%d\n", chosenPLL,
 			PortIndex(), dco, p, q, k);
-		ProgramPLL(chosenPLL, p, q, k, dco);
+		status_t pllStatus = ProgramPLL(chosenPLL, p, q, k, dco);
+		if (pllStatus != B_OK) {
+			ERROR("%s: Tiger Lake DPLL %d failed to lock (status: %" B_PRId32 ")\\n",
+				__func__, chosenPLL, pllStatus);
+			return pllStatus;
+		}
 
 		// Configure DPLL mapping to port then turn on DPLL clock
 		uint32 config = read32(TGL_DPCLKA_CFGCR0);
@@ -2766,6 +2773,11 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 			write32(TGL_DPCLKA_CFGCR0, config);
 		}
 		TRACE("PLL configuration after changes: %" B_PRIx32 "\n", config);
+	} else {
+		// Gen12+ parts other than Tiger Lake need their own display-version
+		// specific DPLL and PHY implementation. Keep the existing firmware
+		// mode intact instead of writing Tiger Lake-only registers.
+		return B_NOT_SUPPORTED;
 	}
 
 	// Program target display mode

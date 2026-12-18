@@ -916,9 +916,47 @@ slice power helper performs a fixed 10 us delay and then checks the
 power-state bit; the Haiku path still needs an ADL-P-qualified wait/timeout
 and failure rollback strategy.
 
-The ADL-P core-init path must also preserve the platform-specific tracker
-state-service default: upstream i915 skips the generic Display 12 tracker
-rewrite for ADL-P because its default differs from later display versions.
-Do not blindly write the generic value 8. BSpec 49213 is the cited authority
-for that distinction in i915's change history. No live slice power or DDB
-programming is enabled by this planner.
+Keep the two DBUF tracker fields separate. BSpec 49213 says the
+initialization field DBUF_TRACKER_STATE_SERVICE (bits 23:19) should be
+rewritten to 0x8 only on Display 12 and DG2; Display 13 and other platforms
+should retain their hardware default. This is not the same field as the
+ADL-P runtime DBUF_MIN_TRACKER_STATE_SERVICE (bits 18:16), which i915 updates
+when the MDCLK:CDCLK ratio or MBUS-join state changes. No live slice power
+or DDB programming is enabled by this planner.
+
+
+## 34. ADL-P runtime DBUF minimum tracker service
+
+Added the pure helper `intel_adlp_min_tracker_state_service_value()` for
+the ADL-P runtime `DBUF_MIN_TRACKER_STATE_SERVICE` field. The field occupies
+bits [18:16] of DBUF_CTL_S on ADL-P and stores the effective clock ratio
+minus one. Upstream i915 derives an MDCLK:CDCLK ratio from display clock
+state, doubles that ratio when MBUS is joined, and updates the field on
+each DBUF slice.
+
+The helper accepts the already-derived ratio rather than guessing clock
+policy. It rejects zero and values that cannot fit the three-bit field
+after the joined-MBUS doubling. For example, ratio 2 encodes as 1 when
+unjoined and 3 when joined; joined ratio 4 encodes as 7. The helper only
+produces the field value and does not program DBUF_CTL.
+
+This is distinct from `DBUF_TRACKER_STATE_SERVICE` in bits [23:19].
+BSpec 49213 says initialization should rewrite that field to 0x8 only on
+Display 12 and DG2; Display 13 should preserve its hardware default. The
+runtime minimum-tracker field remains an explicit modeset-time update.
+Do not conflate the two fields or use the initialization exception to skip
+the runtime ratio update.
+
+The actual MDCLK:CDCLK ratio derivation, clock-change ordering, DBUF-slice
+power ownership, per-slice MMIO read-modify-write, and rollback remain
+unimplemented. ADL-P scanout remains disabled.
+
+References:
+* BSpec 49213 tracker initialization rule, Intel-authored i915 patch:
+  https://www.mail-archive.com/intel-gfx@lists.freedesktop.org/msg352892.html
+* i915 runtime ratio update and joined-MBUS doubling:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/%2B/973fd9493ec21f12e760fbbedeb7b0b2317c02f4/drivers/gpu/drm/i915/display/skl_watermark.c
+* i915 DBUF_CTL field definitions: DBUF_TRACKER_STATE_SERVICE [23:19],
+  DBUF_MIN_TRACKER_STATE_SERVICE [18:16], DBUF_POWER_REQUEST bit 31,
+  DBUF_POWER_STATE bit 30:
+  https://gbmc.googlesource.com/linux/%2B/5e049663f678938dd56812ba870a471060f8ce28/drivers/gpu/drm/i915/i915_reg.h

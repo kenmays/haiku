@@ -33,8 +33,8 @@ public:
 		: BGLView(frame, "LavaLamp3DView", B_FOLLOW_ALL,
 			B_WILL_DRAW | B_FRAME_EVENTS,
 			BGL_RGB | BGL_DOUBLE | BGL_DEPTH),
-		fTime(0.0f), fWidth(frame.Width() + 1),
-		fHeight(frame.Height() + 1), fGridLevel(1), fFrameCount(0)
+		fTime(0.0f), fGridLevel(1), fFrameCount(0),
+		fWidth(frame.Width() + 1), fHeight(frame.Height() + 1)
 	{
 		for (int i = 0; i < 9; ++i) {
 			Blob blob;

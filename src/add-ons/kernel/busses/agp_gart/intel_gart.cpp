@@ -658,14 +658,36 @@ determine_gtt_size(intel_info &info)
 }
 
 
-static void
+static status_t
 set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 {
-	if (info.type->Generation() >= 8) {
+	if ((offset & (B_PAGE_SIZE - 1)) != 0
+		|| (offset >> GTT_PAGE_SHIFT) >= info.gtt_entries
+		|| (physicalAddress & (B_PAGE_SIZE - 1)) != 0) {
+		return B_BAD_VALUE;
+	}
+
+	uint32 generation = info.type->Generation();
+	uint32 addressBits = 32;
+	if (generation >= 8)
+		addressBits = 39;
+	else if (generation >= 6)
+		addressBits = 40;
+	else if (info.type->InGroup(INTEL_GROUP_Gxx)
+			|| info.type->InGroup(INTEL_GROUP_PIN)
+			|| generation >= 4) {
+		addressBits = 36;
+	}
+
+	// Never truncate a physical page address into a narrower legacy PTE.
+	if ((uint64)physicalAddress >= ((uint64)1 << addressBits))
+		return B_BAD_VALUE;
+
+	if (generation >= 8) {
 		// CHV + BXT
 		physicalAddress |= (physicalAddress >> 28) & 0x07f0;
 		// TODO: cache control?
-	} else if (info.type->Generation() >= 6) {
+	} else if (generation >= 6) {
 		// SandyBridge, IvyBridge, Haswell
 		physicalAddress |= (physicalAddress >> 28) & 0x0ff0;
 		physicalAddress |= 0x02; // cache control, l3 cacheable
@@ -677,18 +699,16 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 		// format. Keep this chipset distinction explicit; generation 3
 		// alone does not select a single PTE layout.
 		physicalAddress |= (physicalAddress >> 28) & 0x00f0;
-	} else if (info.type->Generation() >= 4) {
+	} else if (generation >= 4) {
 		// Gen4 GTT PTE bits 2:1 are the mapping type. Leaving them clear
 		// selects non-snooped main memory, as required for CPU access through
 		// the write-combining graphics aperture (965 PRM, section 8.2.1.4).
-		// Ironlake shares this legacy PTE path but still needs its own PRM
-		// confirmation before the CPU scanout path is enabled there.
 		physicalAddress |= (physicalAddress >> 28) & 0x00f0;
 	}
 
-	// TODO: this is not 64-bit safe!
 	write32(info.gtt_base + (offset >> GTT_PAGE_SHIFT),
 		(uint32)physicalAddress | GTT_ENTRY_VALID);
+	return B_OK;
 }
 
 

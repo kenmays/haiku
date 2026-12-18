@@ -17,6 +17,7 @@
 #include "haswell_blt_validation.h"
 #include "haswell_cpu_raster.h"
 #include "intel_linear_scanout_validation.h"
+#include "intel_legacy_scanout_validation.h"
 #include "intel_gen8plus_scanout_validation.h"
 #include "intel_gen12_scanout_validation.h"
 #include "PanelFitter.h"
@@ -458,7 +459,28 @@ gen4plus_scanout_is_linear(const intel_shared_info& info,
 		return false;
 	}
 
-	intel_linear_scanout_plane planes[3];
+	uint32 format;
+	switch (info.current_mode.space) {
+		case B_CMAP8:
+			format = DISPLAY_CONTROL_CMAP8;
+			break;
+		case B_RGB15_LITTLE:
+			format = DISPLAY_CONTROL_RGB15;
+			break;
+		case B_RGB16_LITTLE:
+			format = DISPLAY_CONTROL_RGB16;
+			break;
+		case B_RGB32_LITTLE:
+			format = DISPLAY_CONTROL_RGB32;
+			break;
+		default:
+			return false;
+	}
+
+	uint32 expectedOffset
+		= (uint32)info.current_mode.v_display_start * info.bytes_per_row
+			+ (uint32)info.current_mode.h_display_start * bytesPerPixel;
+	intel_legacy_scanout_plane planes[3];
 	for (uint32 i = 0; i < planeCount; i++) {
 		uint32 offset = planeOffsets[i];
 		planes[i].control = read32(INTEL_DISPLAY_A_CONTROL + offset);
@@ -467,9 +489,13 @@ gen4plus_scanout_is_linear(const intel_shared_info& info,
 		planes[i].linear_offset = read32(INTEL_DISPLAY_A_BASE + offset);
 	}
 
-	return intel_linear_scanout_is_valid(planes, planeCount,
+	return intel_legacy_scanout_is_valid(planes, planeCount,
 		DISPLAY_CONTROL_ENABLED, DISPLAY_CONTROL_TILE_MODE_MASK,
-		info.frame_buffer_offset, info.bytes_per_row, bytesPerPixel,
+		DISPLAY_CONTROL_COLOR_MASK, format, info.frame_buffer_offset,
+		info.bytes_per_row, expectedOffset, bytesPerPixel,
+		info.current_mode.virtual_width, info.current_mode.virtual_height,
+		info.current_mode.h_display_start, info.current_mode.v_display_start,
+		info.current_mode.timing.h_display, info.current_mode.timing.v_display,
 		surfaceSize);
 }
 

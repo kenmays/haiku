@@ -121,6 +121,16 @@ main()
 	// Alder Lake-P Display IP 13 DBUF slice table. Masks are S1..S4
 	// in bits 0..3. Only single-pipe A/B configurations have joined-MBUS
 	// entries; all unsupported join/configuration pairs fail closed.
+	// Match i915's active-pipe -> MBUS topology selection. Joined mode is
+	// selected only for a lone A or B pipe; all other known combinations
+	// are unjoined.
+	CHECK(!intel_adlp_mbus_is_joined(0));
+	CHECK(intel_adlp_mbus_is_joined(1u));
+	CHECK(intel_adlp_mbus_is_joined(2u));
+	for (uint32 activePipes = 3; activePipes <= 0x0f; activePipes++)
+		CHECK(!intel_adlp_mbus_is_joined(activePipes));
+	CHECK(!intel_adlp_mbus_is_joined(1u << 4));
+
 	CHECK(intel_adlp_dbuf_slice_mask(0, 1u, true) == 0x0f);
 	CHECK(intel_adlp_dbuf_slice_mask(1, 2u, true) == 0x0f);
 	CHECK(intel_adlp_dbuf_slice_mask(0, 1u, false) == 0x03);

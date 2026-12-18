@@ -332,12 +332,23 @@ determine_gtt_stolen(intel_info &info)
 	if (info.type->InGroup(INTEL_GROUP_83x)) {
 		// Older chips
 		switch (memoryConfig & STOLEN_MEMORY_MASK) {
-			case i830_LOCAL_MEMORY_ONLY:
-				// The local-memory aperture layout is not implemented. Do not
-				// silently reserve the default 1 MB of stolen system memory:
-				// that would make the GTT/aperture boundary incorrect.
-				ERROR("local graphics memory size is not implemented; refusing GART setup.\n");
-				return 0;
+			case i830_LOCAL_MEMORY_ONLY: {
+				// Linux i915 derives the i830 local-memory reservation from
+				// DRAM Channel Type (0x3010): DDT selects 0/16/32/64 MB per
+				// channel and ND selects one or two channels. A zero/unknown
+				// size remains unsupported rather than guessing a boundary.
+				static const uint8 kLocalMemorySizeMB[] = {0, 16, 32, 64};
+				uint32 channelType = read32(info.registers + 0x3010);
+				uint32 ddt = (channelType & 0x18) >> 3;
+				uint32 channels = ((channelType & 0x20) >> 5) + 1;
+				memorySize = (size_t)kLocalMemorySizeMB[ddt]
+					* channels * (1 << 20);
+				if (memorySize < B_PAGE_SIZE) {
+					ERROR("invalid i830 local graphics memory size.\\n");
+					return 0;
+				}
+				break;
+			}
 			case i830_STOLEN_512K:
 				memorySize >>= 1;
 				break;
@@ -347,6 +358,8 @@ determine_gtt_stolen(intel_info &info)
 			case i830_STOLEN_8M:
 				memorySize *= 8;
 				break;
+			default:
+				return 0;
 		}
 	} else if (info.type->InGroup(INTEL_GROUP_SNB)
 		|| info.type->InGroup(INTEL_GROUP_IVB)

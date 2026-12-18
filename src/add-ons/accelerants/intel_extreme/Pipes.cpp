@@ -182,10 +182,11 @@ wait_for_tgl_status(uint32 registerAddress, uint32 mask, uint32 timeoutUs)
 
 
 // Read both PCODE memory-latency response words for Alder Lake-P.
-// The shared accelerant lock serializes this reader with this accelerant's
-// display-voltage mailbox requests. Busy checks detect an already-active
-// transaction but are not a global lock against unrelated GT clients; do not
-// enable scanout until that assumption is validated for this platform/stack.
+// The kernel ioctl serializes this reader and the driver's other PCODE
+// callers across Intel Extreme device clones. It is not a system-wide
+// sideband lock: firmware and unrelated kernel GT clients can still access
+// PCODE concurrently. Keep Display 13 scanout disabled until that boundary,
+// GT power-state requirements, and hardware behavior are validated.
 status_t
 intel_adlp_read_wm_latencies(uint32* latencies)
 {

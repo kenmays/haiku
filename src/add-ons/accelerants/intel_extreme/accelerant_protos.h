@@ -21,7 +21,7 @@ void spin(bigtime_t delay);
 
 // Tiger Lake display voltage/frequency switching
 status_t intel_tgl_request_display_voltage_before_frequency_change(void);
-void intel_tgl_request_display_voltage_after_frequency_change(uint32 level);
+status_t intel_tgl_request_display_voltage_after_frequency_change(uint32 level);
 
 // general
 status_t intel_init_accelerant(int fd);

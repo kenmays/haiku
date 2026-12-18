@@ -1154,9 +1154,10 @@ Second, the previous DPMS-off helper disabled pipes by iterating connected
 ports. A disconnected or EDID-less port can still have a firmware-enabled
 pipe, so port connectivity is not a sufficient quiescence test before
 releasing the old framebuffer. For Gen4 965/G45, DPMS-off now walks every
-known pipe and calls Pipe::Enable(false) for each active pipe. That method
-disables the primary plane, waits for vblank, and disables the pipe on
-Generation 4. The existing readback flush remains after the disable writes.
+known pipe and calls Pipe::QuiesceGen4(). That operation disables the primary
+plane, waits for vblank, clears the pipe enable bit, and polls the hardware
+PIPE_STATE status until the pipe is confirmed off or a bounded timeout is
+reported.
 
 These changes are limited to the Gen4 965/G45 path. They do not change the
 other generations' port-driven DPMS behavior. The sequence follows the G45
@@ -1167,10 +1168,9 @@ the pipe is completely off.
 
 This is a source-level lifecycle correction. No complete Haiku build,
 actual Jam test-target run, or physical Gen4 modeset test has yet been
-performed. In particular, the PRM sequence's complete pipe-off status
-readback should be audited against Haiku's current Pipe::Enable(false)
-implementation before treating the modeset/teardown lifecycle as hardware
-qualified.
+performed. The subsequent bounded pipe-off and pipe-on checks are documented
+below; neither source-level review nor status-bit polling substitutes for
+physical Gen4 modeset and teardown qualification.
 
 Primary reference:
 * Intel 965G Express Chipset Family and Intel G35 Express Chipset Graphics

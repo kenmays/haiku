@@ -1,0 +1,130 @@
+Tiger Lake (Gen12 Xe-LP) review: Mesa Iris findings
+====================================================
+
+Scope
+-----
+
+Reviewed the Haiku branch `work/intel-2d-gen2-gen12-master` against the
+upstream Mesa Iris Gen12/Tiger Lake implementation and Mesa's published
+Tiger Lake CI configuration. This is a cross-driver review, not a port of
+Iris into Haiku.
+
+Architecture boundary
+---------------------
+
+Mesa Iris is a Gallium OpenGL user-space driver. Its Gen12 path assumes a
+kernel GPU interface that provides GPU virtual memory, buffer-object
+management, command submission, synchronization, and reset/error handling.
+Iris does not implement display discovery, panel power, DDI link training,
+modesetting, or the kernel's scanout ownership.
+
+The current Haiku Intel Extreme work deliberately uses synchronous CPU
+rasterization for 2D and validates a linear primary-plane scanout before
+exposing it to CPU writes. Therefore, importing Iris command-stream setup
+would not resolve a blocker in that 2D path. Iris is useful as a reference
+for a future 3D stack only after Haiku has a compatible kernel GPU execution
+interface and memory-management model.
+
+Useful Iris/Gen12 references
+----------------------------
+
+* Mesa Iris initializes a 256-byte binding-table alignment mode on Icelake
+  through Tiger Lake. This changes the valid pointer bits and requires a
+  three-bit shift in binding-table pointers. Do not copy this workaround
+  into the CPU-only accelerant; it belongs to GPU descriptor allocation.
+* Mesa's Gen12 context initialization includes generation-specific fixed
+  function timer settings and other workarounds. These are GPU render/compute
+  context state, not display-engine initialization.
+* Mesa's Gen12 history includes auxiliary-surface/aux-map handling, 64 KiB
+  surface alignment, Gen12 render/depth/stencil surface-state changes, and
+  cache-flush handling. Haiku's current linear CPU scanout validator
+  intentionally rejects tiled/compressed layouts, so these features should
+  remain out of scope until a GPU rendering backend owns those resources.
+* Mesa's current CI documentation explicitly includes a Tiger Lake Iris job
+  (`-Dgallium-drivers=iris -Dvulkan-drivers=intel -Dtools=drm-shim,intel`).
+  drm-shim can reproduce initialization and many userspace tests, but its
+  documentation explicitly notes that rendering is no-oped unless backed by
+  a simulator. It is not a substitute for physical Tiger Lake testing.
+
+Haiku findings
+--------------
+
+### Fixed in this review: DPLL clock-selector register clobber
+
+In `Ports.cpp`, the Tiger Lake DDI A/B clock-routing code used
+`config &= TGL_DPCLKA_DDIA_CLOCK_SELECT` and
+`config &= TGL_DPCLKA_DDIB_CLOCK_SELECT`. Those expressions retain only
+the selector field and clear unrelated DDI/TC clock-routing bits in the
+shared register. They must clear only the target selector field:
+
+* DDI A: `config &= ~TGL_DPCLKA_DDIA_CLOCK_SELECT`
+* DDI B: `config &= ~TGL_DPCLKA_DDIB_CLOCK_SELECT`
+
+The correction was committed on this branch as
+`92c1b35e98a7d25ebe0e505f067af6048493aa5d`
+(`intel_extreme: preserve Tiger Lake DPLL routing fields`).
+
+### Remaining Tiger Lake blockers / limitations
+
+1. **DisplayPort link-rate coverage is incomplete.**
+   `ComputeDisplayPortDpll()` ignores its requested frequency and always
+   returns the HBR profile (2.7 Gbit/s per lane; 8.1 GHz DCO; P=3, K=2,
+   Q disabled). HBR2/HBR3 and their matching DPLL profiles are not selected.
+   The existing PLL test asserts only the single HBR result. The mode path
+   must select a profile from the negotiated sink/source link rate and
+   validate payload capacity before programming M/N values.
+
+2. **DP AUX link-training completion is not demonstrated by the Tiger Lake
+   mode path.**
+   The TGL branch programs DPLL routing and later calls the generic Gen8
+   link M/N setup. That is not, by itself, proof that clock-recovery and
+   channel-equalization training completed. Keep firmware-configured links
+   intact until a PRM-verified AUX training sequence with bounded retries,
+   lane-count/rate negotiation, and failure rollback is implemented and
+   tested. Do not claim HBR2/HBR3 support before then.
+
+3. **Gen12 hardware cursor remains disabled in this branch.**
+   `cursor.cpp` returns `B_NOT_SUPPORTED` for generation 12 and above,
+   and movement/visibility hooks are no-ops. This is a real Tiger Lake
+   feature gap; the software cursor fallback is intentional. Implement the
+   universal cursor mode, ARGB buffer, address/alignment, DBUF allocation,
+   and update/disable sequencing only after validating the exact Tiger Lake
+   display PRM fields.
+
+4. **The Gen12 software-engine scanout path is deliberately narrow.**
+   It accepts Tiger Lake display version 12, RGB16/RGB32, linear primary
+   planes, and the driver's basic DBUF profile. It rejects compressed/tiled
+   scanout and does not yet cover Alder Lake display version 13. This is
+   consistent with CPU-only rendering; broaden only with separate
+   display-version-specific validation and tests.
+
+5. **Physical validation is still required.**
+   Pure helper tests can validate arithmetic and register snapshots, but
+   cannot establish correct PHY compensation, power-well handshakes, CDCLK,
+   DBUF watermarks, AUX training, vblank behavior, or cursor fetch on real
+   silicon. Use Tiger Lake hardware tests and capture register snapshots
+   before/after each stage.
+
+Recommended order
+-----------------
+
+1. Add HBR/HBR2/HBR3 profile selection and a pure bandwidth/PLL test matrix.
+2. Implement and test the Tiger Lake AUX training state machine, with safe
+   rollback and no unbounded polling.
+3. Implement Gen12 universal hardware cursor support, retaining software
+   fallback for unsupported formats or unsafe buffer layouts.
+4. Expand the physical test matrix across internal eDP, external DP, HDMI,
+   multi-display routing, suspend/resume, and hotplug.
+5. Consider Iris/ANV only as a separate future 3D project after the kernel
+   execution, VM, synchronization, and reset interfaces exist.
+
+External references
+-------------------
+
+* Mesa Iris Gen12 context setup, including the Icelake-to-Tiger-Lake
+  binding-table alignment requirement:
+  https://chromium.googlesource.com/external/gitlab.freedesktop.org/mesa/mesa/+/87afa3193eee4c6dbdef4306a7c6ead6a5a4d825/src/gallium/drivers/iris/iris_state.c
+* Mesa 26.3.0-rc3 Iris state initialization:
+  https://fossies.org/linux/misc/mesa-26.3.0-rc3.tar.xz/mesa-26.3.0-rc3/src/gallium/drivers/iris/iris_state.c
+* Mesa drm-shim CI documentation and Tiger Lake job:
+  https://docs.mesa3d.org/ci/drm-shim.html

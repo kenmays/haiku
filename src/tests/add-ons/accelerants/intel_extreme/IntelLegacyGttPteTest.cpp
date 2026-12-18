@@ -49,6 +49,19 @@ main()
 	CHECK("null output is rejected",
 		!intel_encode_legacy_gtt_address_36bit(0x1000, NULL));
 
+	CHECK("32-bit flush page address accepted",
+		intel_legacy_gtt_flush_page_address_is_valid(0xfffff000ULL, false));
+	CHECK("32-bit flush page address above 4GB rejected",
+		!intel_legacy_gtt_flush_page_address_is_valid(0x100000000ULL, false));
+	CHECK("36-bit Iron Lake flush page address accepted",
+		intel_legacy_gtt_flush_page_address_is_valid(0xfffff000ULL, true));
+	CHECK("36-bit maximum page address accepted",
+		intel_legacy_gtt_flush_page_address_is_valid(0xffffff000ULL, true));
+	CHECK("Iron Lake flush page address above 36 bits rejected",
+		!intel_legacy_gtt_flush_page_address_is_valid(0x1000000000ULL, true));
+	CHECK("unaligned flush page address rejected",
+		!intel_legacy_gtt_flush_page_address_is_valid(0x12345001ULL, true));
+
 	if (sFailures != 0) {
 		printf("%" B_PRId32 " legacy GTT PTE test(s) failed\n", sFailures);
 		return 1;

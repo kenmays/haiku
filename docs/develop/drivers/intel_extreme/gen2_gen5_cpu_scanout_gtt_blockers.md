@@ -1132,3 +1132,48 @@ Primary reference:
   Controller PRM, G45 Volume 3: Display Registers, January 2009,
   document 321394-001, sections 2.10.5.2, 2.10.5.3, and 2.10.5.8.
   https://cdrdv2-public.intel.com/691013/g45_vol_3_register_0_0.pdf
+
+Gen4 modeset ordering and disconnected-pipe quiescence (2026-12-17)
+------------------------------------------------------------------
+
+A review against the official G45 Volume 3 Display Registers PRM, section
+2.2.2, found two related Gen4 lifecycle hazards.
+
+First, the non-Tiger-Lake modeset path called
+set_display_power_mode(sharedInfo.dpms_mode) before writing the new
+DSPxSTRIDE values. For DPMS-on, that function enables the pipes and planes
+and calls set_frame_buffer_base(), so the newly allocated framebuffer could
+be exposed briefly with the previous mode's pitch. The Gen4 path now writes
+both primary-plane stride registers, publishes the new mode/pitch, and
+programs the linear offset plus surface base while the pipes are still off.
+It then restores the saved DPMS state. DSPxSURF remains the final register
+write in the framebuffer programming helper, matching the PRM's arm/update
+rule.
+
+Second, the previous DPMS-off helper disabled pipes by iterating connected
+ports. A disconnected or EDID-less port can still have a firmware-enabled
+pipe, so port connectivity is not a sufficient quiescence test before
+releasing the old framebuffer. For Gen4 965/G45, DPMS-off now walks every
+known pipe and calls Pipe::Enable(false) for each active pipe. That method
+disables the primary plane, waits for vblank, and disables the pipe on
+Generation 4. The existing readback flush remains after the disable writes.
+
+These changes are limited to the Gen4 965/G45 path. They do not change the
+other generations' port-driven DPMS behavior. The sequence follows the G45
+PRM requirements that planes be disabled before a pipe is disabled or its
+timings changed, that pipe-off status be observed before disabling dependent
+resources, and that the DPLL remain enabled until ports are disabled and
+the pipe is completely off.
+
+This is a source-level lifecycle correction. No complete Haiku build,
+actual Jam test-target run, or physical Gen4 modeset test has yet been
+performed. In particular, the PRM sequence's complete pipe-off status
+readback should be audited against Haiku's current Pipe::Enable(false)
+implementation before treating the modeset/teardown lifecycle as hardware
+qualified.
+
+Primary reference:
+* Intel 965G Express Chipset Family and Intel G35 Express Chipset Graphics
+  Controller PRM, G45 Volume 3: Display Registers, January 2009,
+  document 321394-001, sections 2.2.1, 2.2.2, and 2.10.5.2–2.10.5.8.
+  https://cdrdv2-public.intel.com/691013/g45_vol_3_register_0_0.pdf

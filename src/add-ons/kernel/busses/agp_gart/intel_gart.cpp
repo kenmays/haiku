@@ -344,7 +344,7 @@ determine_gtt_stolen(intel_info &info)
 				memorySize = (size_t)kLocalMemorySizeMB[ddt]
 					* channels * (1 << 20);
 				if (memorySize < B_PAGE_SIZE) {
-					ERROR("invalid i830 local graphics memory size.\\n");
+					ERROR("invalid i830 local graphics memory size.\n");
 					return 0;
 				}
 				break;

@@ -41,6 +41,18 @@ intel_ironlake_scanout_trickle_feed_is_valid(
 }
 
 
+// Iron Lake CPU raster is initially enabled only on the desktop model.
+// The uncached aperture attribute and chipset flush-page capability are
+// mandatory; mobile remains disabled until VT-d-aware GTT unbind ordering
+// is implemented.
+inline bool
+intel_ironlake_cpu_aperture_is_valid(bool isDesktop, bool isUncached,
+	bool hasGttFlushPage)
+{
+	return isDesktop && isUncached && hasGttFlushPage;
+}
+
+
 // Validate the complete primary-plane fetch for the pre-Gen8 surface +
 // linear-offset register model. This is deliberately a pure helper so its
 // arithmetic and register assumptions can be tested without MMIO.

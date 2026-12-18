@@ -76,13 +76,15 @@ The October 2015 Volume 2e GGC register entry (PCI configuration offset
 50h-51h) provides the platform register-field authority for the memory
 reservation controls:
 
-* GGMS is bits 9:8. Encodings 0, 1 and 2 select no GSM, 1 MB and 2 MB;
-  encoding 3 is reserved. Volume 5 describes the resulting 8-byte-per-entry
-  table and full 4 GB virtual aperture. Linux i915's CHV-specific helper
-  computes the table allocation as 1 << (20 + GGMS), matching the 1 MB/2 MB
-  encodings and the Volume 5 8 MB maximum table description only when the
-  hardware's supported field encoding is interpreted as documented by the
-  platform revision. Reserved values must be rejected.
+* GGMS is bits 9:8 in the public Volume 2e GGC entry. That entry lists
+  0 as no preallocation, 1 as 1 MB, 2 as 2 MB, and 3 as reserved. However,
+  Linux i915's CHV-specific helper applies 1 << (20 + GGMS), yielding 2, 4,
+  and 8 MB for encodings 1, 2, and 3, while Volume 5 describes an 8 MB GSM
+  table. These sources do not agree on the field interpretation. Do not
+  select a GGTT allocation size by combining these statements; resolve the
+  discrepancy against a matching CHV silicon BSpec/errata revision or
+  validated firmware configuration first. All reserved encodings must be
+  rejected.
 * GMS is bits 7:3. The CHV decode is not the generic SNB 32 MB multiplier:
   values 0x00-0x10 select 0-512 MB in 32 MB increments; values 0x11-0x1d
   select 8 MB plus 4 MB for each increment above 0x11 (through 56 MB).

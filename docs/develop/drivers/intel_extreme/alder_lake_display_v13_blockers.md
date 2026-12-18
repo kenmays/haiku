@@ -796,7 +796,9 @@ skl_compute_transition_wm(), and Display 13 HAS_HW_SAGV_WM behavior. For
 ADL-P, i915 reads SAGV block time with GEN12_PCODE_READ_SAGV_BLOCK_TIME_US;
 this branch does not yet have a validated PCODE command path for that value.
 The helper accepts block time as an explicit input and does not enable SAGV
-or program SAGV WM registers.
+or program SAGV WM registers. The timeout follows i915's generic PCODE read
+budget (500 us fast wait plus 20 ms slow wait), not the 100 us timeout in the
+DG1 Display PRM; that PRM is not ADL-P authority.
 
 The cursor math now covers per-level WM minima and the fixed/tail DDB
 reservation policy. Still outstanding are verified platform cursor dimensions
@@ -819,8 +821,7 @@ References:
 
 Added a kernel-owned PCODE ioctl for GEN12_PCODE_READ_SAGV_BLOCK_TIME_US
 (mailbox command 0x23). The kernel serializes the command with the existing
-PCODE mailbox transactions, writes zero to Data0/Data1, waits up to 100 us
-for mailbox completion, checks the firmware status byte, and returns a
+PCODE mailbox transactions, writes zero to Data0/Data1, uses a bounded 20.5 ms completion budget, checks the firmware status byte, and returns a
 nonzero microsecond value to the accelerant. The accelerant wrapper exposes
 the value to the pure SAGV watermark calculation. A zero, implausibly large,
 or failed response is rejected rather than enabling SAGV with an assumed
@@ -834,5 +835,5 @@ control write or watermark register programming is performed.
 References:
 * i915 Display 12+ SAGV block-time PCODE read:
   https://linux.googlesource.com/linux/kernel/git/torvalds/linux/+/aaed66fadba2d2de8fe0daa0aa3eac827d2076b9/drivers/gpu/drm/i915/display/skl_watermark.c
-* GEN12_PCODE_READ_SAGV_BLOCK_TIME_US command 0x23 and 100 us mailbox protocol:
+* DG1 PRM command 0x23 description (its DG1-specific 100 us timeout is not reused for ADL-P):
   https://kiwitree.net/~lina/intel-gfx-docs/prm/dg1/intel-gfx-prm-osrc-dg1-vol12-displayengine.pdf

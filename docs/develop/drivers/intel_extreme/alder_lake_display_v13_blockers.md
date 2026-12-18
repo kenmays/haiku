@@ -1287,3 +1287,35 @@ whether its caller already holds `accelerant_lock`; it must not silently
 take the same non-recursive lock a second time. The lock provides
 accelerant-clone shared serialization, but it does not establish Intel's
 hardware transition timing or authorize ADL-P MMIO.
+
+## 44. Modeset DPMS restore error propagation audit (2026-12-18)
+
+The complete `intel_set_display_mode()` tail was rechecked after the public DPMS
+hook was serialized in section 43. The initial DPMS-off transition already
+propagates failure before the old framebuffer is released. The Gen4 restore
+path also already propagated failure and retained the new framebuffer because
+a partially resumed pipe may fetch from it.
+
+Two other restore paths did not follow that rule:
+
+- The Tiger Lake path programmed the new plane pitch and shared mode state,
+  then called `set_display_power_mode(sharedInfo.dpms_mode)` without checking
+  its return value.
+- The generic non-Gen4 path likewise ignored the restore result after the
+  replacement framebuffer had been installed.
+
+Both paths now check the returned `status_t` and return the error. They do not
+free or roll back the replacement framebuffer: after a failed resume, hardware
+may have partially resumed and could already be fetching from that surface.
+This preserves the fail-safe framebuffer lifetime rule instead of reporting a
+successful modeset when the display-power transition failed.
+
+The remaining framebuffer-allocation fallback still attempts to restore the
+previous DPMS state after successfully allocating and publishing a fallback
+surface. Its allocation failure remains the primary operation error; a future
+cleanup should log/propagate a failed fallback resume distinctly without
+discarding the fallback surface.
+
+This is a software error-propagation correction, not new hardware support.
+No ADL-P DBUF/MBUS register programming was enabled, and no build or physical
+hardware test is implied by this commit.

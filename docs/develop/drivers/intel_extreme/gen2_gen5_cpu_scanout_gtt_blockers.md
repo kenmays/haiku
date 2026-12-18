@@ -623,3 +623,52 @@ References:
 * Linux i915 historical GGTT implementation, which distinguishes the
   legacy GMCH path (Gen5 and earlier) from Gen6+ GGTT PTE encoders:
   https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/77a1c68a96f4e018860033f3827602014a4f1663/drivers/gpu/drm/i915/i915_gem_gtt.c
+
+
+Gen4/Gen5 source isolation follow-up (2026-12-17)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The GART PTE encoder now has an explicit Iron Lake branch rather than
+allowing Gen5 to fall through the Gen4 condition. This is intentionally a
+source-structure clarification, not a new hardware claim or a change to the
+encoded PTE value: Iron Lake continues to use the existing 36-bit
+physical-address extension, but its global SNBT mapping/cache policy is
+unqualified and must not inherit the 965 PRM's Gen4 mapping-type justification.
+
+The accelerant allowlist was rechecked: only 965/G4x (Gen4) is admitted from
+the Gen4/Gen5 legacy group. Iron Lake remains excluded. The GART mapping also
+keeps write-combining disabled for every Iron Lake device, not merely the
+Iron Lake-M + VT-d case, because Haiku does not currently determine the
+graphics device's IOMMU mapping state. This is conservative and prevents the
+CPU raster path from treating an unknown VT-d configuration as safe.
+
+The official Iron Lake Volume 1 Part 1 PRM states that global SNBT and PPSNBT
+are arrays of 32-bit PTEs, that the tables reside in unsnooped system memory,
+and that the global SNBT must be programmed through SNBTADR. Crucially, it
+explicitly refers the reader to the SNBT Range chapter for the PTE bit
+definition. The available Volume 1 text therefore does not establish the
+global PTE mapping-type/cache policy required to enable CPU writes through
+the aperture. It also distinguishes Main Memory from snooped System Memory
+addresses and warns that batch buffers must not be mapped to snooped PCI
+addresses; neither statement is a substitute for the missing global PTE
+definition.
+
+The Iron Lake CPU display PRM documents the primary-plane
+Trickle_Feed_Enable requirement; Haiku now sets it for Iron Lake plane
+programming. This resolves that specific plane-programming omission, but
+does not replace a live readback validator for the Iron Lake CPU/PCH display
+paths.
+
+No Gen5 CPU raster enablement is made. The outstanding gates remain:
+(1) obtain the SNBT Range PTE definition and prove the aperture's required
+mapping type, (2) validate active Iron Lake CPU/PCH primary-plane state and
+complete fetch bounds, and (3) implement or prove safe VT-d-aware GPU idle
+and GTT teardown ordering.
+
+References:
+* Intel Iron Lake PRM Volume 1 Part 1, section 6.7 (global SNBT description
+  and explicit pointer to SNBT Range for PTE bit definitions):
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/ilk/ilk_ihd_os_vol1_part1r2.pdf
+* Intel Iron Lake PRM Volume 1 Part 1, section 5.1.3 (display engine pipeline
+  and display/cursor register address ranges):
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/ilk/ilk_ihd_os_vol1_part1r2.pdf

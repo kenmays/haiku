@@ -1263,3 +1263,30 @@ both directions: pipe-off must be observed before a modeset can release the
 old framebuffer, and pipe-on must be observed before the plane is exposed.
 The 50 ms limit is a driver safety bound, not a timing guarantee from Intel;
 validate it on physical 965/G35/G45 devices.
+
+
+Gen4 legacy LVDS DPMS wait bound (2026-12-18)
+--------------------------------------------
+
+A DPMS audit found that the pre-PCH LVDS panel power path waited for
+PP_STATUS.PANEL_POWER_ON with an unbounded polling loop. If the panel
+sequencer or status register failed to transition, a DPMS request could
+hang indefinitely.
+
+The legacy LVDS path now uses a bounded 500 ms status wait and returns
+B_TIMED_OUT if the requested panel power state is not observed. The
+accelerant propagates that error instead of reporting DPMS success. PCH
+panel sequencing remains delegated to the PCH power sequencer and retains
+its existing behavior.
+
+The 500 ms value is a driver safety limit, not a replacement for the
+firmware-programmed panel power sequencing delays or an Intel timing
+guarantee. The G45 Volume 3 PRM describes PP_STATUS as a read-only
+indication of panel power sequencing state and explains that panel power
+sequencing may remain active during power-up or power-down. Physical
+LVDS-panel testing is required to validate the timeout across supported
+mobile 965/G45 systems.
+
+Primary reference:
+* Intel G45 Volume 3: Display Registers, section 2.9.1.1, PP_STATUS:
+  https://cdrdv2-public.intel.com/691013/g45_vol_3_register_0_0.pdf

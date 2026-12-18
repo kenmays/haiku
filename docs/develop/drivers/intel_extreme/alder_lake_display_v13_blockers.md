@@ -813,3 +813,25 @@ References:
   https://linux.googlesource.com/linux/kernel/git/torvalds/linux/+/aaed66fadba2d2de8fe0daa0aa3eac827d2076b9/drivers/gpu/drm/i915/display/skl_watermark.c
 * i915 hardware SAGV WM and transition calculations:
   https://linux.googlesource.com/linux/kernel/git/torvalds/linux/+/aaed66fadba2d2de8fe0daa0aa3eac827d2076b9/drivers/gpu/drm/i915/display/skl_watermark.c
+
+30. ADL-P SAGV block-time acquisition
+
+Added a kernel-owned PCODE ioctl for GEN12_PCODE_READ_SAGV_BLOCK_TIME_US
+(mailbox command 0x23). The kernel serializes the command with the existing
+PCODE mailbox transactions, writes zero to Data0/Data1, waits up to 100 us
+for mailbox completion, checks the firmware status byte, and returns a
+nonzero microsecond value to the accelerant. The accelerant wrapper exposes
+the value to the pure SAGV watermark calculation. A zero, implausibly large,
+or failed response is rejected rather than enabling SAGV with an assumed
+latency.
+
+This follows the upstream i915 Display 12+ block-time reader. It does not
+establish global exclusion against firmware or unrelated kernel clients,
+GT power-state/forcewake requirements, or hardware correctness. No SAGV
+control write or watermark register programming is performed.
+
+References:
+* i915 Display 12+ SAGV block-time PCODE read:
+  https://linux.googlesource.com/linux/kernel/git/torvalds/linux/+/aaed66fadba2d2de8fe0daa0aa3eac827d2076b9/drivers/gpu/drm/i915/display/skl_watermark.c
+* GEN12_PCODE_READ_SAGV_BLOCK_TIME_US command 0x23 and 100 us mailbox protocol:
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/dg1/intel-gfx-prm-osrc-dg1-vol12-displayengine.pdf

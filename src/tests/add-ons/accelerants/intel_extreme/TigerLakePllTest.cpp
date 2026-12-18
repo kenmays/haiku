@@ -55,6 +55,9 @@ main()
 	CHECK(!ComputeHdmiDpll(148500, NULL, &q, &k, &dco));
 	CHECK(!ComputeDisplayPortDpll(0, &p, &q, &k, &dco));
 	CHECK(!ComputeDisplayPortDpll(148500, &p, NULL, &k, &dco));
+	CHECK(ComputeDisplayPortDpll(148500, &p, &q, &k, &dco));
+	CHECK(p == 3 && q == 1 && k == 2 && dco == 8100.0f);
+	CHECK(dco / (5.0f * p * q * k) == 270.0f);
 
 	printf("Tiger Lake PLL calculation tests passed\n");
 	return 0;

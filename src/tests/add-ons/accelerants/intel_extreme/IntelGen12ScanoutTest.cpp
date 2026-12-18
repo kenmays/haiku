@@ -598,6 +598,14 @@ main()
 		CHECK(!intel_adlp_cursor_ddb_allocation(0, 8, allocation));
 		CHECK(!intel_adlp_cursor_ddb_allocation(5, 8, allocation));
 
+		intel_adlp_wm_result cursorWm = {};
+		CHECK(intel_adlp_compute_cursor_wm(256, 148500, 10,
+			64, 2200, 14, 16u << 16, cursorWm));
+		CHECK(cursorWm.blocks > 0
+			&& cursorWm.minimumDdbBlocks >= cursorWm.blocks);
+		CHECK(!intel_adlp_compute_cursor_wm(0, 148500, 10,
+			64, 2200, 14, 16u << 16, cursorWm));
+
 		uint32 sagvLatency = 0;
 		CHECK(intel_adlp_sagv_latency(12, 18, sagvLatency));
 		CHECK(sagvLatency == 30);
@@ -608,7 +616,7 @@ main()
 		intel_adlp_wm_result sagvWm = {};
 		uint32 transitionBlocks = 0;
 		uint32 transitionMinimum = 0;
-		CHECK(intel_adlp_compute_sagv_wm(10, 20, 148500000,
+		CHECK(intel_adlp_compute_sagv_wm(10, 20, 148500,
 			4, 64, 2200, 7680, 480u << 16, 14, false,
 			sagvWm, transitionBlocks, transitionMinimum));
 		CHECK(sagvWm.blocks > 0 && sagvWm.minimumDdbBlocks >= sagvWm.blocks);
@@ -619,7 +627,7 @@ main()
 		CHECK(transitionBlocks == sagvWm.blocks + 14);
 		CHECK(transitionMinimum >= transitionBlocks + 1);
 		CHECK(transitionMinimum >= sagvWm.minimumDdbBlocks);
-		CHECK(!intel_adlp_compute_sagv_wm(10, 0, 148500000,
+		CHECK(!intel_adlp_compute_sagv_wm(10, 0, 148500,
 			4, 64, 2200, 7680, 480u << 16, 14, false,
 			sagvWm, transitionBlocks, transitionMinimum));
 	}

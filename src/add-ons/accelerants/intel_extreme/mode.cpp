@@ -414,8 +414,11 @@ intel_set_display_mode(display_mode* mode)
 	// First register dump
 	//dump_registers();
 
-	// TODO: This may not be neccesary
-	set_display_power_mode(B_DPMS_OFF);
+	// Do not release the old framebuffer unless Gen4 has confirmed that
+	// every active pipe reached the hardware pipe-off state.
+	status_t dpmsStatus = set_display_power_mode(B_DPMS_OFF);
+	if (dpmsStatus != B_OK)
+		return dpmsStatus;
 
 	// Tiger Lake requires the power wells for all assigned pipes to be
 	// enabled in PG1 -> PG2 -> PG3 -> PG4 -> PG5 order before pipe MMIO
@@ -633,7 +636,12 @@ intel_set_display_mode(display_mode* mode)
 		// during DPMS-off. Program offset first and surface last while the
 		// pipe is off, then let DPMS-on enable scanout with coherent state.
 		set_frame_buffer_base();
-		set_display_power_mode(sharedInfo.dpms_mode);
+		status_t restoreStatus = set_display_power_mode(sharedInfo.dpms_mode);
+		if (restoreStatus != B_OK) {
+			// Keep the new framebuffer allocated: hardware may have partially
+			// resumed and could already be fetching from this surface.
+			return restoreStatus;
+		}
 	} else {
 		// TODO: This may not be neccesary (see DPMS OFF at top)
 		set_display_power_mode(sharedInfo.dpms_mode);

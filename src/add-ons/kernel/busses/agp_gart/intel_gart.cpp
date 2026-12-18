@@ -981,6 +981,9 @@ intel_map(intel_info &info)
 //	#pragma mark - module interface
 
 
+void intel_flush_tlbs(void* aperture);
+
+
 status_t
 intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 	void** _aperture)
@@ -1017,7 +1020,8 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 		read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
 	}
 
-	asm("wbinvd;");
+	// Flush the initial scratch PTE writes through the chipset path too.
+	intel_flush_tlbs(NULL);
 
 	*_aperture = NULL;
 	return B_OK;

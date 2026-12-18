@@ -585,6 +585,28 @@ intel_adlp_sagv_latency(uint32 level0LatencyUs, uint32 sagvBlockTimeUs,
 }
 
 
+// Compute a cursor watermark with the same method/result policy as any
+// other linear plane. The caller supplies the cursor's platform width and
+// per-line DBUF geometry; ARGB8888 is fixed at four bytes per pixel.
+inline bool
+intel_adlp_compute_cursor_wm(uint32 cursorWidth, uint32 planePixelRate,
+	uint32 latencyUs, uint32 dbufBlockSize, uint32 pipeHtotal,
+	uint32 lineTimeUs, uint32 planeBlocksPerLine16_16,
+	intel_adlp_wm_result& result)
+{
+	if (cursorWidth == 0 || cursorWidth > UINT32_MAX / 4)
+		return false;
+	uint32 selectedResult;
+	uint32 bytesPerLine = cursorWidth * 4;
+	return intel_adlp_select_wm_method(planePixelRate, 4, latencyUs,
+		dbufBlockSize, pipeHtotal, bytesPerLine,
+		planeBlocksPerLine16_16, lineTimeUs, false, 0,
+		selectedResult)
+		&& intel_adlp_compute_wm_result(selectedResult,
+			planeBlocksPerLine16_16, 0, false, result);
+}
+
+
 // i915 reserves the cursor at the end of each pipe's DDB allocation.
 inline bool
 intel_adlp_cursor_ddb_allocation(uint32 activePipeCount,
@@ -646,7 +668,7 @@ intel_adlp_compute_sagv_wm(uint32 level0LatencyUs, uint32 sagvBlockTimeUs,
 
 
 // Calculate and select the two SKL-family watermark methods for the
-// Display IP 13 policy. All rates are pixels/second; latency and line time
+// Display IP 13 policy. All rates are pixels/kHz; latency and line time
 // are microseconds; block size is bytes; planeBlocksPerLine is unsigned
 // 16.16. This deliberately accepts measured/caller-derived geometry and
 // latency rather than embedding unverified ADL-P platform values.

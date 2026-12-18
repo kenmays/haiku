@@ -37,8 +37,8 @@ main()
 			&& encoded == 0x123450a0);
 
 	CHECK("maximum 36-bit page address is accepted",
-		intel_encode_legacy_gtt_address_36bit(0xffffffff0ULL, &encoded)
-			&& encoded == 0xfffffff0);
+		intel_encode_legacy_gtt_address_36bit(0xffffff000ULL, &encoded)
+			&& encoded == 0xfffff0f0);
 
 	CHECK("unaligned address is rejected",
 		!intel_encode_legacy_gtt_address_36bit(0x12345001, &encoded));

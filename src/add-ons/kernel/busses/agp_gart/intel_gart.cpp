@@ -930,7 +930,12 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 
 	if (sInfo.scratch_page != 0) {
 		for (size_t i = sInfo.gtt_stolen_entries; i < sInfo.gtt_entries; i++) {
-			set_gtt_entry(sInfo, i << GTT_PAGE_SHIFT, sInfo.scratch_page);
+			status_t status = set_gtt_entry(sInfo,
+				i << GTT_PAGE_SHIFT, sInfo.scratch_page);
+			if (status != B_OK) {
+				intel_unmap(sInfo);
+				return status;
+			}
 		}
 		read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
 	}
@@ -978,8 +983,7 @@ intel_bind_page(void* aperture, uint32 offset, phys_addr_t physicalAddress)
 {
 	//TRACE("bind_page(offset %lx, physical %lx)\n", offset, physicalAddress);
 
-	set_gtt_entry(sInfo, offset, physicalAddress);
-	return B_OK;
+	return set_gtt_entry(sInfo, offset, physicalAddress);
 }
 
 
@@ -989,7 +993,7 @@ intel_unbind_page(void* aperture, uint32 offset)
 	//TRACE("unbind_page(offset %lx)\n", offset);
 
 	if (sInfo.scratch_page != 0)
-		set_gtt_entry(sInfo, offset, sInfo.scratch_page);
+		return set_gtt_entry(sInfo, offset, sInfo.scratch_page);
 
 	return B_OK;
 }

@@ -209,6 +209,21 @@ main()
 		adlpABWidths, 4096, 3));
 	CHECK(!intel_adlp_compute_ddb_entry(2, 3u, false,
 		adlpABWidths, 4096, 4, adlpA));
+	// Exercise every supported unjoined ADL-P pipe topology with equal
+	// widths. Joined single-pipe A/B topologies consume the full four-slice
+	// range and are checked separately.
+	const uint32 adlpAllWidths[4] = {1920, 1920, 1920, 1920};
+	for (uint32 active = 1; active <= 0x0f; active++) {
+		CHECK(intel_adlp_ddb_allocations_are_valid(active, false,
+			adlpAllWidths, 4096, 4));
+	}
+	CHECK(intel_adlp_ddb_allocations_are_valid(1u, true,
+		adlpAllWidths, 4096, 4));
+	CHECK(intel_adlp_ddb_allocations_are_valid(2u, true,
+		adlpAllWidths, 4096, 4));
+	CHECK(!intel_adlp_ddb_allocations_are_valid(3u, true,
+		adlpAllWidths, 4096, 4));
+
 	CHECK(intel_tgl_required_power_well_for_pipe_mask(0) == 0);
 	CHECK(intel_tgl_basic_dbuf_slice_mask(0) == 0);
 	CHECK(intel_tgl_basic_plane_buffer_config(0) == 0x009f0000);

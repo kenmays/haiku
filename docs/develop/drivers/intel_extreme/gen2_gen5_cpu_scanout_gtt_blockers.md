@@ -57,10 +57,19 @@ through the CPU aperture.
 Gen3 (915/945/G33/Pineview)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-These chipsets use the legacy GTT entry format in the current code. The
-915/945 documentation describes a write-combining graphics aperture and
-GTT-backed system-memory mapping. This is not proof that every GTT PTE cache
-mode or every physical page arrangement is coherent for CPU writes.
+Gen3 is not one GTT PTE format. Linux's maintained Intel AGP/GTT driver
+selects the 32-bit i830-format writer for 915/945, but selects the i965-format
+writer for G33 and Pineview. The latter encodes physical address bits 35:28
+in PTE bits 11:4. Haiku previously applied the 32-bit path to every Gen3
+device; the GART now adds the high-address encoding for G33/Pineview while
+leaving 915/945 on the 32-bit path.
+
+This corrects a real address-translation defect, but does not yet qualify
+Gen3 CPU scanout. The 915/945 documentation describes a write-combining
+graphics aperture and GTT-backed system-memory mapping. That is not proof
+that every GTT PTE cache mode or physical page arrangement is coherent for
+CPU writes. The Gen3 scanout path also still needs chipset-specific plane
+readback validation and a documented chipset flush/invalidation sequence.
 
 Gen3 and Gen4 tiled objects can involve physical-page-dependent swizzling.
 The CPU renderer must therefore require an untiled/linear display surface and
@@ -181,6 +190,10 @@ References
   https://auth.vgamuseum.info/index.php/charts/shaders/item/download/1351_41a3f6868a21e93b722a1dcf3451e514
 * Linux i915 documentation, GTT fences and swizzling:
   https://docs.kernel.org/gpu/i915.html
+* Linux Intel AGP/GTT implementation, including the i830 versus i965
+  PTE writer split for 915/945 versus G33/Pineview and the Gen2 chipset
+  flush sequence:
+  https://github.com/torvalds/linux/blob/master/drivers/char/agp/intel-gtt.c
 
 The Linux documentation is used as an implementation cross-check, not as a
 substitute for the Intel PRMs. Mesa Crocus is relevant to Gen4–Gen7 command

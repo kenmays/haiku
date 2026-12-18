@@ -491,6 +491,24 @@ DDB allocation. This does not establish the exact ADL-P BSpec fields or
 latency values.
 
 
+22. Display 13 Y-tile watermark result correction
+
+A line-by-line comparison of the Display 13 watermark result path found that
+the Y-tile extra-scanline calculation contributes to minimum DDB allocation,
+not to Result Blocks. The earlier helper incorrectly raised Result Blocks to
+the tile-expanded allocation. That is now corrected: Result Blocks is
+ceil(Selected Result) + 1, floored to at least one line; the Y-tile-expanded
+line count is used only to compute the Y-tile minimum DDB allocation. The
+Display 13 helper no longer applies the Gen9-only previous-level monotonic
+adjustment. These changes match the current i915 Display IP 13 implementation.
+
+The PCODE decoder regression expectation was corrected too: when level 0 is
+zero, the 3us read-latency adjustment applies to every valid level; the optional
++1us level-0 DIMM workaround is applied afterwards, making level 0 4us.
+
+Reference:
+https://git.zx2c4.com/wireguard-linux/tree/drivers/gpu/drm/i915/display/skl_watermark.c?id=b08494a8f7416e5f09907318c5460ad6f6e2a548
+
 21. PCODE latency response decoding policy
 
 A pure decoder now covers the data stage after a future, successful PCODE

@@ -50,7 +50,9 @@ enable_all_pipes(bool enable)
 			if (gInfo->ports[i]->GetPipe() == NULL)
 				continue;
 
-			gInfo->ports[i]->Power(enable);
+			status_t status = gInfo->ports[i]->Power(enable);
+			if (status != B_OK)
+				return status;
 		}
 	}
 

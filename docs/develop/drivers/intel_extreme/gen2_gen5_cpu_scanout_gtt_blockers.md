@@ -14,6 +14,11 @@ Gen2/Gen3 remain fail-closed. No Gen5 hardware qualification is claimed.
 A framebuffer aperture mapping alone is not sufficient evidence that CPU
 writes are coherent with display scanout.
 
+The generation-specific notes below preserve the investigation history.
+Statements in older sections that say Iron Lake is entirely disabled or
+excluded predate the guarded desktop-only source change described above and
+must not be read as the current code state. Mobile remains fail-closed.
+
 Relevant Haiku implementation
 ------------------------------
 

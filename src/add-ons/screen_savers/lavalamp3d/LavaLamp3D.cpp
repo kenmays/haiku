@@ -58,6 +58,8 @@ public:
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glEnable(GL_LIGHTING);
+		// Correct normals after the non-uniform scaling used by the vessel caps.
+		glEnable(GL_NORMALIZE);
 		glEnable(GL_LIGHT0);
 		glEnable(GL_LIGHT1);
 		glEnable(GL_COLOR_MATERIAL);
@@ -282,7 +284,10 @@ private:
 		}
 		GLfloat emission[] = {wax[0] * 0.24f, wax[1] * 0.12f,
 			wax[2] * 0.10f, 1.0f};
+		GLfloat waxSpecular[] = {0.72f, 0.48f, 0.30f, 1.0f};
 		glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, emission);
+		glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, waxSpecular);
+		glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 48.0f);
 		glColor4f(wax[0], wax[1], wax[2], 1.0f);
 		glBegin(GL_TRIANGLES);
 		for(int iy=0;iy<ny;iy++) for(int iz=0;iz<nz;iz++)
@@ -302,7 +307,10 @@ private:
 			}
 		glEnd();
 		GLfloat noEmission[]={0,0,0,1};
-		glMaterialfv(GL_FRONT_AND_BACK,GL_EMISSION,noEmission);
+		glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, noEmission);
+		GLfloat defaultSpecular[] = {0.0f, 0.0f, 0.0f, 1.0f};
+		glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, defaultSpecular);
+		glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 0.0f);
 	}
 
 	void _Render()
@@ -338,6 +346,9 @@ private:
 
 		// Dark metallic pedestal and cap.
 		glColor4f(0.10f, 0.12f, 0.20f, 1.0f);
+		GLfloat metalSpecular[] = {0.82f, 0.88f, 1.0f, 1.0f};
+		glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, metalSpecular);
+		glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 76.0f);
 		glPushMatrix();
 		glTranslatef(0, -1.12f, 0);
 		glScalef(0.60f, 0.12f, 0.60f);
@@ -351,6 +362,9 @@ private:
 
 		// Smooth implicit wax surface: blobs merge and separate naturally.
 		_DrawMetaballs();
+		GLfloat noSpecular[] = {0.0f, 0.0f, 0.0f, 1.0f};
+		glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, noSpecular);
+		glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 0.0f);
 
 		// Transparent glass: keep the wax visible and avoid writing a solid
 		// transparent shell into the depth buffer.

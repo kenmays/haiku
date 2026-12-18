@@ -570,6 +570,14 @@ intel_adlp_sagv_ddb_allocations_are_valid(uint32 planeCount,
 	}
 
 	uint32 cursorSize = cursorEntry.end - cursorEntry.start;
+	// Validate the complete allocation set before returning a policy result;
+	// callers must not be able to hide malformed plane ranges behind a
+	// cursor watermark that merely makes SAGV ineligible.
+	for (uint32 i = 0; i < planeCount; i++) {
+		if (planeEntries[i].end <= planeEntries[i].start)
+			return false;
+	}
+
 	if (cursorSagvMinimum == 0 || cursorSagvMinimum > cursorSize)
 		return true;
 
@@ -577,8 +585,6 @@ intel_adlp_sagv_ddb_allocations_are_valid(uint32 planeCount,
 		&& cursorTransitionMinimum <= cursorSize;
 	bool anyTransition = cursorTransitionMinimum != 0;
 	for (uint32 i = 0; i < planeCount; i++) {
-		if (planeEntries[i].end <= planeEntries[i].start)
-			return false;
 		uint32 size = planeEntries[i].end - planeEntries[i].start;
 		if (planeSagvMinimums[i] == 0
 			|| planeSagvMinimums[i] > size) {

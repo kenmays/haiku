@@ -34,10 +34,11 @@ enable_all_pipes(bool enable)
 		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x);
 	if (!enable && gen4) {
 		for (uint32 i = 0; i < gInfo->pipe_count; i++) {
-			if (gInfo->pipes[i] != NULL && gInfo->pipes[i]->IsEnabled())
-				status_t status = gInfo->pipes[i]->QuiesceGen4();
-				if (status != B_OK)
-					return status;
+			if (gInfo->pipes[i] == NULL)
+				continue;
+			status_t status = gInfo->pipes[i]->QuiesceGen4();
+			if (status != B_OK)
+				return status;
 		}
 	} else {
 		// Go over each connected port and enable its assigned pipe/plane.

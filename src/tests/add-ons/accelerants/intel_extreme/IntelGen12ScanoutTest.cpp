@@ -153,6 +153,28 @@ main()
 		CHECK(!intel_adlp_mbus_join_control_value(1u << 2, value));
 	}
 
+
+	// DBUF slices needed by the new DDB layout are enabled before the DDB
+	// update; obsolete slices are disabled only after the update.
+	{
+		intel_adlp_dbuf_transition transition = {};
+		CHECK(intel_adlp_compute_dbuf_transition(0x3, 0x6, 0x0f,
+			transition));
+		CHECK(transition.preDdbSlices == 0x7);
+		CHECK(transition.postDdbSlices == 0x6);
+		CHECK(transition.enableBeforeDdb == 0x4);
+		CHECK(transition.disableAfterDdb == 0x1);
+		CHECK(intel_adlp_compute_dbuf_transition(0x6, 0x6, 0x0f,
+			transition));
+		CHECK(transition.preDdbSlices == 0x6
+			&& transition.enableBeforeDdb == 0
+			&& transition.disableAfterDdb == 0);
+		CHECK(!intel_adlp_compute_dbuf_transition(0x10, 0x1, 0x0f,
+			transition));
+		CHECK(!intel_adlp_compute_dbuf_transition(0x1, 0x10, 0x0f,
+			transition));
+	}
+
 	// Alder Lake-P Display IP 13 DBUF slice table. Masks are S1..S4
 	// in bits 0..3. Only single-pipe A/B configurations have joined-MBUS
 	// entries; all unsupported join/configuration pairs fail closed.

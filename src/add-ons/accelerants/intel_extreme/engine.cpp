@@ -924,17 +924,17 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 
 	// Only generations with an implemented and readback-validated linear
 	// primary-plane layout may expose the framebuffer to CPU raster writes.
-	// Gen2-Gen3 still need chipset-specific GTT validation. Iron Lake has
-	// a distinct CPU primary-plane validator and a guarded desktop-only path;
-	// mobile remains excluded pending VT-d-aware GTT unbind/idle handling.
+	// Gen2-Gen3 still need chipset-specific GTT validation. Iron Lake has a
+	// distinct primary-plane check but remains excluded pending authoritative
+	// global SNBT PTE semantics; mobile also needs VT-d-aware unbind ordering.
 	// The desktop path is source-enabled but not hardware-qualified; its
 	// global SNBT PTE policy still needs confirmation from Intel's SNBT Range
 	// chapter or equivalent authoritative documentation.
 	// Gen4 is admitted only with a non-reserved GTT allocation, a
 	// write-combining aperture, and readback-validated linear scanout.
-	// Iron Lake desktop is admitted only with an explicitly uncached CPU
-	// aperture and the chipset flush page; mobile Iron Lake remains disabled
-	// because its VT-d-dependent GTT unbind/idle workaround is not implemented.
+	// Iron Lake remains disabled until the global SNBT PTE policy is backed
+	// by Intel documentation. Its mobile variants additionally require
+	// VT-d-dependent GTT unbind/idle handling.
 	// Gen8-Gen11 are admitted only through their separate plane validator.
 	// Do not let an unknown generation fall through merely because it is
 	// newer than Gen6.

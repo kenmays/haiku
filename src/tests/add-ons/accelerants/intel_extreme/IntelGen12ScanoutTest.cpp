@@ -725,6 +725,17 @@ main()
 		CHECK(!intel_adlp_sagv_ddb_allocations_are_valid(2, malformed,
 			sagvMinimums, transitionMinimums, cursor, 21, 18,
 			sagv, transition));
+		const intel_adlp_plane_ddb_entry overlapping[] = {
+			{100, 220}, {200, 280}
+		};
+		CHECK(!intel_adlp_sagv_ddb_allocations_are_valid(2, overlapping,
+			sagvMinimums, transitionMinimums, cursor, 12, 18,
+			sagv, transition));
+		const intel_adlp_plane_ddb_entry cursorOverlap = {270, 300};
+		CHECK(!intel_adlp_sagv_ddb_allocations_are_valid(2, planes,
+			sagvMinimums, transitionMinimums, cursorOverlap, 12, 18,
+			sagv, transition));
+
 	}
 
 	// Display 13 WM result calculation. The selected 16.16 result is an

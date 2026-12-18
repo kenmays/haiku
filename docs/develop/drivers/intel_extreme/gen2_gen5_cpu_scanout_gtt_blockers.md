@@ -25,8 +25,9 @@ Relevant Haiku implementation
   * The driver maps the GART aperture and publishes its base and size.
   * The shared framebuffer address is derived from this aperture.
 * `src/add-ons/kernel/busses/agp_gart/intel_gart.cpp`
-  * The aperture is mapped with `B_WRITE_COMBINING_MEMORY`, falling back
-    to a default mapping if that mapping fails.
+  * The aperture is mapped write-combined only on generations where the
+    legacy GTT path is qualified for it; Gen2 is deliberately mapped without
+    WC, and failed WC mappings are reported as non-WC to the accelerant.
   * GTT entries are programmed in `set_gtt_entry()`.
   * Gen4 leaves GTT PTE mapping-type bits clear, which the 965 PRM defines
     as non-snooped main memory. Gen5 shares the same writer but still needs

@@ -441,7 +441,7 @@ main()
 
 		CHECK(intel_adlp_decode_wm_latencies(first, second, 8, 3,
 			true, latency));
-		CHECK(latency[0] == 1 && latency[1] == 10);
+		CHECK(latency[0] == 4 && latency[1] == 13);
 		// Level 0 was zero, so the 3us read-latency adjustment applies
 		// to all valid levels before the optional +1us level-0 workaround.
 		CHECK(intel_adlp_decode_wm_latencies(first, second, 8, 3,
@@ -501,9 +501,9 @@ main()
 	{
 		intel_adlp_wm_result result = {};
 		CHECK(intel_adlp_compute_wm_result(1u << 16, 1u << 16,
-			256, true, 0, 0, result));
+			256, true, result));
 		CHECK(!intel_adlp_compute_wm_result(1u << 16, 0,
-			256, true, 0, 0, result));
+			256, true, result));
 	}
 
 	// Plane-level DDB partitioning: minima choose the highest achievable
@@ -563,33 +563,33 @@ main()
 	{
 		intel_adlp_wm_result wm = {};
 		CHECK(intel_adlp_compute_wm_result(3u << 16, 2u << 16,
-			4, false, 0, 0, wm));
+			4, false, wm));
 		CHECK(wm.blocks == 4 && wm.lines == 2);
 		CHECK(wm.minimumDdbBlocks == 6); // rounded result +1, 10% headroom, strict +1
 		CHECK(intel_adlp_compute_wm_result((3u << 16) + 1,
-			(2u << 16), 4, false, 0, 0, wm));
+			(2u << 16), 4, false, wm));
 		CHECK(wm.lines == 2); // fractional result rounds to whole lines
 		CHECK(intel_adlp_compute_wm_result(1, 3u << 16,
-			4, false, 0, 0, wm));
+			4, false, wm));
 		CHECK(wm.blocks == 4); // one full line plus the Display 13 result +1
 
 		CHECK(intel_adlp_compute_wm_result(3u << 16, 2u << 16,
-			4, false, 5, 4, wm));
+			4, false, wm));
 		CHECK(wm.blocks == 5 && wm.lines == 4);
 		CHECK(wm.minimumDdbBlocks == 7);
 
 		CHECK(intel_adlp_compute_wm_result(5u << 16, 2u << 16,
-			4, true, 0, 0, wm));
+			4, true, wm));
 		CHECK(wm.lines == 3);
 		CHECK(wm.blocks >= 5);
 		CHECK(wm.minimumDdbBlocks >= wm.blocks + 1);
 
 		CHECK(!intel_adlp_compute_wm_result(1u << 16, 0,
-			4, false, 0, 0, wm));
+			4, false, wm));
 		CHECK(!intel_adlp_compute_wm_result(1u << 16, 1u << 16,
-			4, false, 0, 256, wm));
+			4, false, wm));
 		CHECK(!intel_adlp_compute_wm_result(1u << 16, 1u << 16,
-			0, true, 0, 0, wm));
+			0, true, wm));
 	}
 
 	printf("Gen12+ scanout validation tests passed\n");

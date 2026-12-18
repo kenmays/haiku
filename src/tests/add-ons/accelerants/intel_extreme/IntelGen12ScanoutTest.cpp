@@ -425,6 +425,48 @@ main()
 		formatMask, format32, base, 2048, plane.offset, size, 0, 4,
 		4096, 128 * 1024, (uint64)128 * 1024 * 1082, 128 * 1024));
 
+
+	// Plane-level DDB partitioning: minima choose the highest achievable
+	// watermark level; leftover blocks are distributed by relative data rate.
+	{
+		const uint32 minima[] = {
+			20, 10, 5,  // level 0
+			40, 20, 10, // level 1
+			60, 30, 20  // level 2
+		};
+		const uint32 rates[] = {3, 2, 1};
+		const uint32 cursorMinima[] = {8, 12, 16};
+		intel_adlp_plane_ddb_entry planes[3] = {};
+		intel_adlp_plane_ddb_entry cursor = {};
+		uint32 level = 99;
+		CHECK(intel_adlp_allocate_plane_ddb(100, 300, 16, 3,
+			minima, rates, 3, cursorMinima, level, planes, cursor));
+		CHECK(level == 2);
+		CHECK(cursor.start == 284 && cursor.end == 300);
+		CHECK(planes[0].start == 100 && planes[0].end > planes[0].start);
+		CHECK(planes[0].end == planes[1].start);
+		CHECK(planes[1].end == planes[2].start);
+		CHECK(planes[2].end == cursor.start);
+		CHECK(planes[0].end - planes[0].start >= 60);
+		CHECK(planes[1].end - planes[1].start >= 30);
+		CHECK(planes[2].end - planes[2].start >= 20);
+
+		// Cursor minimum may reject a level even when plane minima fit.
+		const uint32 tightCursor[] = {8, 12, 17};
+		level = 99;
+		CHECK(intel_adlp_allocate_plane_ddb(100, 300, 16, 3,
+			minima, rates, 3, tightCursor, level, planes, cursor));
+		CHECK(level == 1);
+
+		const uint32 impossibleCursor[] = {17, 17, 17};
+		CHECK(!intel_adlp_allocate_plane_ddb(100, 300, 16, 3,
+			minima, rates, 3, impossibleCursor, level, planes, cursor));
+		CHECK(!intel_adlp_allocate_plane_ddb(100, 300, 201, 3,
+			minima, rates, 3, cursorMinima, level, planes, cursor));
+		CHECK(!intel_adlp_allocate_plane_ddb(100, 300, 16, 3,
+			minima, rates, 0, cursorMinima, level, planes, cursor));
+	}
+
 	printf("Gen12+ scanout validation tests passed\n");
 	return 0;
 }

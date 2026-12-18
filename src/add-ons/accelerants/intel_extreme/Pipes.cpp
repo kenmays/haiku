@@ -220,9 +220,12 @@ intel_tgl_request_display_voltage_before_frequency_change(void)
 		if ((read32(INTEL_TGL_GT_MAILBOX_DATA_LOW) & 1) != 0)
 			return B_OK;
 
-		// PCU firmware may need at least 500 us before retrying.
-		spin(500);
-		elapsed += 500;
+		// PCU firmware may need at least 500 us before retrying. Do not
+		// exceed the PRM's 3 ms total retry window.
+		uint32 retryDelay = elapsed + 500 > 3000
+			? 3000 - elapsed : 500;
+		spin(retryDelay);
+		elapsed += retryDelay;
 	}
 	return B_TIMED_OUT;
 }

@@ -242,6 +242,23 @@ the inspected public Volume 1 Parts 1, 2, and 3 do not provide that global
 PTE layout. The Part 2 PPGTT entry table is project-specific to DevCTG and
 must not be copied into the Iron Lake global SNBT writer.
 
+The direct Intel PRM copy, document IHD_OS_V1Pt1_3_10 (March 2010),
+section 6.7, page 107, independently confirms the limitation: it describes
+the global SNBT and says it must be programmed through SNBTADR, then
+explicitly sends the reader to the separate SNBT Range chapter for PTE bit
+definitions. The earlier February 2010 PRM copy, section 7.7, page 119,
+contains the same cross-reference. These are authoritative confirmation that
+the inspected core volume does not define the PTE fields; they are not a
+license to infer the missing fields from the 965 PRM or a Linux implementation.
+References:
+
+* Intel, *Intel HD Graphics Open Source PRM*, Volume 1 Part 1, March 2010,
+  IHD_OS_V1Pt1_3_10, section 6.7, p. 107:
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/ilk/ilk_ihd_os_vol1_part1r2.pdf
+* Intel, *Intel HD Graphics Open Source PRM*, Volume 1 Part 1, February 2010,
+  IHD-OS022910-R1V1PT1, section 7.7, p. 119:
+  https://www.x.org/docs/intel/HD/IHD_OS_Vol_1_Part1_BJS.pdf
+
 Volume 1 Part 2 section 3.3.1 also states that CPU accesses to graphics
 memory are not snooped after GTT translation and warns that cacheable GTT
 pages are not coherent with CPU cache state. The 965 mapping-type encoding

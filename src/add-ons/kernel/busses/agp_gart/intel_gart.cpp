@@ -705,10 +705,20 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 	if ((uint64)physicalAddress >= ((uint64)1 << addressBits))
 		return B_BAD_VALUE;
 
-	if (generation >= 8) {
-		// CHV + BXT
+	if (info.type->InGroup(INTEL_GROUP_CHV)) {
+		// Cherryview has its own documented 32-bit, 39-bit-address PTE.
+		// Keep the host-aperture coherency field non-snooped as specified
+		// for CPU-initiated GMADR translations. This is not a display-fetch
+		// coherency qualification; CPU scanout remains independently gated.
+		uint32 encodedPte;
+		if (!intel_encode_chv_gtt_pte_non_snooped(physicalAddress,
+				&encodedPte)) {
+			return B_BAD_VALUE;
+		}
+		physicalAddress = encodedPte & ~1UL;
+	} else if (generation >= 8) {
+		// Other Gen8+ PTE address encoding (including BXT).
 		physicalAddress |= (physicalAddress >> 28) & 0x07f0;
-		// TODO: cache control?
 	} else if (generation >= 6) {
 		// SandyBridge, IvyBridge, Haswell
 		physicalAddress |= (physicalAddress >> 28) & 0x0ff0;

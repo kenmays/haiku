@@ -37,10 +37,9 @@ Fail-closed initialization
 The kernel driver recognizes the listed devices, but `intel_extreme_init()`
 returns `B_NOT_SUPPORTED` before mapping the GART aperture, allocating
 shared display state, or touching display registers. This is intentional:
-Panther Lake uses Xe3 graphics and a newer display IP (display version 30.02),
-not the Tiger Lake display version 12 programming model used by the current
-Haiku accelerant. Wildcat Lake has related but distinct graphics/media IP
-versions and also requires its documented display setup.
+Panther Lake uses Xe3 graphics and display IP version 30.00; Wildcat Lake uses
+display IP version 30.02. Neither is compatible with the Tiger Lake display
+version 12 programming model used by the current Haiku accelerant.
 
 Linux's Xe driver and shared Intel display code are useful implementation
 references, but are not evidence that Haiku's Gen12 register paths are valid
@@ -52,14 +51,14 @@ compatible.
 Display IP findings from Intel's Xe3 enablement
 ------------------------------------------------
 
-Panther Lake's display IP is version 30.02 (Xe3-LPD). Intel's upstream
-display enablement adds 30.02 as a distinct display version and reuses some
-Xe2-LPD base definitions only where explicitly reviewed. It still has
-version-specific differences that must not be skipped:
+Panther Lake uses display IP 30.00; Wildcat Lake uses display IP 30.02.
+Intel's upstream display enablement adds 30.02 as a distinct display version
+and reuses Xe2-LPD base definitions only where explicitly reviewed. It still
+has version-specific differences that must not be skipped:
 
 * Display-version 30.02 has its own display workarounds.
 * DMC firmware selection is extended for 30.02.
-* Display bandwidth parameters are different from the earlier 30.00 profile.
+* Display bandwidth parameters are different from the 30.00 profile.
 * The maximum CDCLK is lower for 30.02 than for 30.00.
 
 These are concrete examples of why simply routing Xe3 through the Haiku

@@ -294,6 +294,7 @@ struct intel_info {
 
 	phys_addr_t	scratch_page;
 	area_id		scratch_area;
+	bool		scratch_page_owned;
 };
 
 static intel_info sInfo;
@@ -797,7 +798,11 @@ intel_unmap(intel_info &info)
 	info.flush_page_physical_address = 0;
 	delete_area(info.registers_area);
 	delete_area(info.gtt_area);
-	delete_area(info.scratch_area);
+	// Do not free the scratch page: the global GTT remains enabled and its
+	// unused entries still contain valid PTEs to this physical page. Releasing
+	// it here would leave hardware translations pointing at reusable RAM.
+	// Keep the locked area for the lifetime of the GART module and reuse it
+	// if the aperture is initialized again.
 	delete_area(info.aperture_area);
 	info.aperture_size = 0;
 }
@@ -884,19 +889,27 @@ intel_map(intel_info &info)
 		}
 	}
 
-	void* scratchAddress;
-	AreaKeeper scratchCreator;
-	info.scratch_area = scratchCreator.Create("intel GMCH scratch",
-		&scratchAddress, B_ANY_KERNEL_ADDRESS, B_PAGE_SIZE, B_FULL_LOCK,
-		B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA);
-	if (scratchCreator.InitCheck() < B_OK) {
-		ERROR("could not create scratch page!\n");
-		return info.scratch_area;
-	}
-
 	physical_entry entry;
-	if (get_memory_map(scratchAddress, B_PAGE_SIZE, &entry, 1) != B_OK)
-		return B_ERROR;
+	AreaKeeper scratchCreator;
+	bool reuseScratchPage = info.scratch_page_owned;
+	if (reuseScratchPage) {
+		// The global GTT remains enabled after the aperture mapping is torn
+		// down. Its unused entries still reference this page, so keep the
+		// backing area alive and reuse it on the next aperture initialization.
+		entry.address = info.scratch_page;
+	} else {
+		void* scratchAddress;
+		info.scratch_area = scratchCreator.Create("intel GMCH scratch",
+			&scratchAddress, B_ANY_KERNEL_ADDRESS, B_PAGE_SIZE, B_FULL_LOCK,
+			B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA);
+		if (scratchCreator.InitCheck() < B_OK) {
+			ERROR("could not create scratch page!\n");
+			return info.scratch_area;
+		}
+
+		if (get_memory_map(scratchAddress, B_PAGE_SIZE, &entry, 1) != B_OK)
+			return B_ERROR;
+	}
 
 	// TODO: Review these
 	if (info.type->InFamily(INTEL_FAMILY_8xx)) {
@@ -1107,10 +1120,12 @@ intel_map(intel_info &info)
 	}
 
 	info.scratch_page = entry.address;
+	info.scratch_page_owned = true;
 
 	gttMapper.Detach();
 	mmioMapper.Detach();
-	scratchCreator.Detach();
+	if (!reuseScratchPage)
+		scratchCreator.Detach();
 	apertureMapper.Detach();
 	if (info.flush_page != NULL)
 		flushMapper.Detach();

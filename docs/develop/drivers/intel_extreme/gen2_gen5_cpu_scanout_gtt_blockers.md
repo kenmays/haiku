@@ -751,3 +751,47 @@ Do not destroy the ring buffer or release GTT-backed resources on the
 assumption that clearing the accelerant locks idles the hardware. A lock
 prevents concurrent software operations; it is not a hardware completion
 fence.
+
+
+Iron Lake PRM follow-up and legacy PTE encoder tests (2026-12-17)
+-----------------------------------------------------------------
+
+The actual Intel OpenSource HD Graphics PRM, Volume 1 Part 1,
+IHD_OS_V1Pt1_3_10 (March 2010), was re-opened and checked at section 6.7,
+printed page 107 (PDF page 106). It establishes the following for Iron Lake:
+
+* SNBT and PPSNBT are memory-resident arrays of 32-bit PTEs.
+* The translation tables reside in unsnooped system memory.
+* The global SNBT is programmed through the SNBTADR range; PPSNBT is
+  programmed directly in memory.
+* The section explicitly defers the PTE bit definition to a separate
+  "SNBT Range" chapter.
+
+The available Volume 1 Part 1 PDF ends without supplying that referenced
+chapter. Searches of the available public PRM mirrors did not locate the
+actual SNBT Range chapter or a primary Intel document defining the global
+SNBT PTE cache/mapping policy. Do not substitute a PPGTT PTE definition,
+the 965 PRM's mapping type, or memory-object cache-control fields for the
+missing global SNBT entry definition.
+
+A small shared helper now isolates the 36-bit physical-address extension
+encoding used by the i965-style 32-bit GTT PTE path:
+`headers/private/graphics/intel_extreme/intel_legacy_gtt_pte.h`.
+The Gen3 G33/Pineview, Gen4, and Iron Lake address-extension branches use
+this checked helper. It validates page alignment and the 36-bit address
+limit, and it encodes physical address bits 35:32 into PTE bits 7:4. It
+intentionally does not set any cacheability or snoop policy bits; those
+remain chipset-specific and are not newly asserted for Iron Lake.
+
+A standalone test target,
+`IntelLegacyGttPteTest`, covers zero and ordinary 32-bit addresses,
+36-bit extension encoding, the maximum page-aligned 36-bit address,
+unaligned addresses, out-of-range addresses, and a null output pointer.
+The test target is registered in the Intel Extreme test Jamfile. A local
+g++ C++17 `-Wall -Wextra -Werror` smoke harness for the helper logic passed
+after correcting the maximum-address test vector. This is not a Haiku Jam
+build, a full kernel build, or a hardware test.
+
+The Iron Lake CPU-raster exclusion remains in place. This refactor makes
+address encoding explicit and testable; it does not resolve the missing
+SNBT cache-policy authority, primary-plane validator, or VT-d-aware teardown.

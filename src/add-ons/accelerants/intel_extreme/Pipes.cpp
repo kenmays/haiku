@@ -1282,7 +1282,7 @@ Pipe::EnableGen4()
 		spin(1);
 	}
 
-	ERROR("%s: pipe %u did not reach pipe-on state\\n", __func__,
+	ERROR("%s: pipe %u did not reach pipe-on state\n", __func__,
 		(uint32)fPipeIndex);
 	return B_TIMED_OUT;
 }

@@ -1,0 +1,278 @@
+/*
+ * 3D Lava Lamp screen saver for Haiku.
+ * Copyright 2026.
+ * Distributed under the terms of the MIT License.
+ */
+
+#include <ScreenSaver.h>
+#include <GLView.h>
+#include <GL/gl.h>
+#include <cmath>
+#include <vector>
+
+#include <LayoutBuilder.h>
+#include <StringView.h>
+
+namespace {
+
+const float kPi = 3.14159265358979323846f;
+
+struct Blob {
+	float x, y, z;
+	float phase;
+	float radius;
+	float speed;
+};
+
+class LavaLampView : public BGLView {
+public:
+	LavaLampView(BRect frame)
+		: BGLView(frame, "LavaLamp3DView", B_FOLLOW_ALL,
+			B_WILL_DRAW | B_FRAME_EVENTS,
+			BGL_RGB | BGL_DOUBLE | BGL_DEPTH),
+		fTime(0.0f), fWidth(frame.Width() + 1),
+		fHeight(frame.Height() + 1)
+	{
+		for (int i = 0; i < 9; ++i) {
+			Blob blob;
+			blob.x = 0.18f * std::sin(i * 2.1f);
+			blob.y = -0.82f + i * 0.20f;
+			blob.z = 0.12f * std::cos(i * 1.7f);
+			blob.phase = i * 0.83f;
+			blob.radius = 0.13f + 0.045f * (i % 3);
+			blob.speed = 0.22f + 0.035f * (i % 4);
+			fBlobs.push_back(blob);
+		}
+	}
+
+	void AttachedToWindow() override
+	{
+		BGLView::AttachedToWindow();
+		LockGL();
+		glClearColor(0.008f, 0.006f, 0.025f, 1.0f);
+		glEnable(GL_DEPTH_TEST);
+		glDepthFunc(GL_LEQUAL);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glEnable(GL_LIGHTING);
+		glEnable(GL_LIGHT0);
+		glEnable(GL_LIGHT1);
+		glEnable(GL_COLOR_MATERIAL);
+		glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
+		glShadeModel(GL_SMOOTH);
+		glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
+		_SetProjection();
+		UnlockGL();
+	}
+
+	void FrameResized(float width, float height) override
+	{
+		BGLView::FrameResized(width, height);
+		fWidth = width + 1;
+		fHeight = height + 1;
+		if (Window() != NULL && LockGL()) {
+			_SetProjection();
+			UnlockGL();
+		}
+	}
+
+	void Advance()
+	{
+		fTime += 0.016f;
+		for (size_t i = 0; i < fBlobs.size(); ++i) {
+			Blob& b = fBlobs[i];
+			b.y = -0.78f + std::fmod(fTime * b.speed + b.phase, 1.56f);
+			b.x = 0.16f * std::sin(fTime * 0.72f + b.phase);
+			b.z = 0.12f * std::cos(fTime * 0.55f + b.phase * 1.4f);
+		}
+		if (!LockGL())
+			return;
+		_Render();
+		SwapBuffers();
+		UnlockGL();
+	}
+
+private:
+	void _SetProjection()
+	{
+		glViewport(0, 0, (GLsizei)fWidth, (GLsizei)fHeight);
+		glMatrixMode(GL_PROJECTION);
+		glLoadIdentity();
+		float aspect = fHeight > 0 ? fWidth / fHeight : 1.0f;
+		float halfHeight = 1.28f;
+		glFrustum(-halfHeight * aspect * 0.5f, halfHeight * aspect * 0.5f,
+			-halfHeight * 0.5f, halfHeight * 0.5f, 1.0, 30.0);
+		glMatrixMode(GL_MODELVIEW);
+	}
+
+	void _Sphere(float radius, int slices, int stacks)
+	{
+		for (int j = 0; j < stacks; ++j) {
+			float a0 = -0.5f * kPi + kPi * j / stacks;
+			float a1 = -0.5f * kPi + kPi * (j + 1) / stacks;
+			glBegin(GL_QUAD_STRIP);
+			for (int i = 0; i <= slices; ++i) {
+				float a = 2.0f * kPi * i / slices;
+				for (int k = 0; k < 2; ++k) {
+					float v = k == 0 ? a0 : a1;
+					float nx = std::cos(v) * std::cos(a);
+					float ny = std::sin(v);
+					float nz = std::cos(v) * std::sin(a);
+					glNormal3f(nx, ny, nz);
+					glVertex3f(radius * nx, radius * ny, radius * nz);
+				}
+			}
+			glEnd();
+		}
+	}
+
+	void _Cylinder(float radius, float y0, float y1, float alpha)
+	{
+		glColor4f(0.55f, 0.72f, 1.0f, alpha);
+		for (int i = 0; i < 64; ++i) {
+			float a0 = 2.0f * kPi * i / 64;
+			float a1 = 2.0f * kPi * (i + 1) / 64;
+			glBegin(GL_QUADS);
+			glNormal3f(std::cos(a0), 0, std::sin(a0));
+			glVertex3f(radius * std::cos(a0), y0, radius * std::sin(a0));
+			glVertex3f(radius * std::cos(a1), y0, radius * std::sin(a1));
+			glVertex3f(radius * std::cos(a1), y1, radius * std::sin(a1));
+			glVertex3f(radius * std::cos(a0), y1, radius * std::sin(a0));
+			glEnd();
+		}
+	}
+
+	void _Render()
+	{
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glLoadIdentity();
+		gluLookAt(0.0, 0.0, 5.4, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0);
+		glRotatef(3.0f * std::sin(fTime * 0.18f), 0, 1, 0);
+
+		GLfloat light0[] = {-2.0f, 3.0f, 4.0f, 1.0f};
+		GLfloat light1[] = {2.0f, -1.0f, 2.0f, 1.0f};
+		GLfloat warm[] = {1.0f, 0.35f, 0.12f, 1.0f};
+		GLfloat cool[] = {0.18f, 0.28f, 1.0f, 1.0f};
+		glLightfv(GL_LIGHT0, GL_POSITION, light0);
+		glLightfv(GL_LIGHT0, GL_DIFFUSE, warm);
+		glLightfv(GL_LIGHT1, GL_POSITION, light1);
+		glLightfv(GL_LIGHT1, GL_DIFFUSE, cool);
+
+		// Soft atmospheric halo behind the vessel.
+		glDisable(GL_LIGHTING);
+		glDepthMask(GL_FALSE);
+		glBegin(GL_TRIANGLE_FAN);
+		glColor4f(0.32f, 0.035f, 0.12f, 0.18f);
+		glVertex3f(0.0f, 0.0f, -1.4f);
+		for (int i = 0; i <= 64; ++i) {
+			float a = 2.0f * kPi * i / 64;
+			glColor4f(0.05f, 0.025f, 0.16f, 0.0f);
+			glVertex3f(1.8f * std::cos(a), 1.8f * std::sin(a), -1.4f);
+		}
+		glEnd();
+		glDepthMask(GL_TRUE);
+		glEnable(GL_LIGHTING);
+
+		// Dark metallic pedestal and cap.
+		glColor4f(0.10f, 0.12f, 0.20f, 1.0f);
+		glPushMatrix();
+		glTranslatef(0, -1.12f, 0);
+		glScalef(0.60f, 0.12f, 0.60f);
+		_Sphere(1.0f, 40, 20);
+		glPopMatrix();
+		glPushMatrix();
+		glTranslatef(0, 1.12f, 0);
+		glScalef(0.57f, 0.10f, 0.57f);
+		_Sphere(1.0f, 40, 20);
+		glPopMatrix();
+
+		// Animated molten wax: overlapping, softly shaded 3D volumes.
+		for (size_t i = 0; i < fBlobs.size(); ++i) {
+			const Blob& b = fBlobs[i];
+			float pulse = 1.0f + 0.12f * std::sin(fTime * 1.4f + b.phase);
+			glPushMatrix();
+			glTranslatef(b.x, b.y, b.z);
+			glRotatef(18.0f * std::sin(fTime * 0.6f + b.phase), 0, 0, 1);
+			glScalef(0.82f * pulse, 1.28f / pulse, 0.78f);
+			GLfloat emission[] = {0.42f, 0.045f, 0.008f, 1.0f};
+			glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, emission);
+			glColor4f(1.0f, 0.20f + 0.08f * std::sin(b.phase), 0.025f, 1.0f);
+			_Sphere(b.radius * 2.6f, 36, 24);
+			GLfloat noEmission[] = {0, 0, 0, 1};
+			glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, noEmission);
+			glPopMatrix();
+		}
+
+		// Transparent outer glass and bright specular edge streaks.
+		glDisable(GL_LIGHTING);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glColor4f(0.52f, 0.72f, 1.0f, 0.10f);
+		_Cylinder(0.56f, -1.02f, 1.02f, 0.10f);
+		glLineWidth(2.0f);
+		glColor4f(0.75f, 0.86f, 1.0f, 0.42f);
+		glBegin(GL_LINE_STRIP);
+		for (int i = 0; i <= 48; ++i) {
+			float a = -0.72f + 0.22f * i / 48;
+			glVertex3f(0.565f * std::cos(a), -0.90f + 1.80f * i / 48,
+				0.565f * std::sin(a));
+		}
+		glEnd();
+		glBegin(GL_LINE_STRIP);
+		for (int i = 0; i <= 48; ++i) {
+			float a = 2.30f + 0.18f * i / 48;
+			glVertex3f(0.565f * std::cos(a), -0.90f + 1.80f * i / 48,
+				0.565f * std::sin(a));
+		}
+		glEnd();
+		glEnable(GL_LIGHTING);
+	}
+
+	float fTime;
+	float fWidth;
+	float fHeight;
+	std::vector<Blob> fBlobs;
+};
+
+class LavaLampSaver : public BScreenSaver {
+public:
+	LavaLampSaver(BMessage* archive, image_id image)
+		: BScreenSaver(archive, image), fView(NULL) {}
+
+	void StartConfig(BView* view) override
+	{
+		BStringView* title = new BStringView("title",
+			"3D Lava Lamp — molten wax, glass and cinematic lighting");
+		BLayoutBuilder::Group<>(view, B_VERTICAL, B_USE_DEFAULT_SPACING)
+			.SetInsets(B_USE_DEFAULT_SPACING)
+			.Add(title)
+			.AddGlue();
+	}
+
+	status_t StartSaver(BView* view, bool preview) override
+	{
+		fView = new LavaLampView(view->Bounds());
+		view->AddChild(fView);
+		SetTickSize(16000);
+		return B_OK;
+	}
+
+	void StopSaver() override { fView = NULL; }
+
+	void Draw(BView*, int32) override
+	{
+		if (fView != NULL)
+			fView->Advance();
+	}
+
+private:
+	LavaLampView* fView;
+};
+
+} // namespace
+
+extern "C" _EXPORT BScreenSaver*
+instantiate_screen_saver(BMessage* archive, image_id image)
+{
+	return new LavaLampSaver(archive, image);
+}

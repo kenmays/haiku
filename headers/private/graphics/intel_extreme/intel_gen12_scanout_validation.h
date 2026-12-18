@@ -237,6 +237,31 @@ intel_tgl_required_power_well_for_pipe_mask(uint32 pipeMask)
 // The allocation table is transcribed from upstream i915 skl_watermark.c,
 // whose source comment identifies BSpec 49255 as its authority. This is a
 // pure policy helper: it does not power slices or program MBUS/DBUF registers. Unknown combinations fail closed.
+// DBUF_CTL power handshake fields. POWER_REQUEST is software-owned;
+// POWER_STATE is hardware status. Never infer an active request from STATE
+// alone: firmware handoff can leave STATE=1 while REQUEST=0.
+static const uint32 INTEL_ADLP_DBUF_POWER_REQUEST = 1u << 31;
+static const uint32 INTEL_ADLP_DBUF_POWER_STATE = 1u << 30;
+
+
+inline uint32
+intel_adlp_dbuf_power_request_value(uint32 currentValue, bool enable)
+{
+	return enable ? currentValue | INTEL_ADLP_DBUF_POWER_REQUEST
+		: currentValue & ~INTEL_ADLP_DBUF_POWER_REQUEST;
+}
+
+
+// Accept a power transition only when both the request and hardware state
+// agree with the target. A stale POWER_STATE with no request is rejected.
+inline bool
+intel_adlp_dbuf_power_state_matches(uint32 registerValue, bool enabled)
+{
+	return ((registerValue & INTEL_ADLP_DBUF_POWER_REQUEST) != 0) == enabled
+		&& ((registerValue & INTEL_ADLP_DBUF_POWER_STATE) != 0) == enabled;
+}
+
+
 // The ADL-P platform DBUF topology exposes four slices. This is the
 // platform capability mask used by the i915 ADL-P display-info data; it is
 // not a per-device fuse read. Keep it separate from allocation policy so a

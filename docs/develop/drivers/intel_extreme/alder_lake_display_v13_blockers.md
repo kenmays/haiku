@@ -1115,3 +1115,31 @@ References:
   https://code.googlesource.com/linux/torvalds/linux/+/9f7853d7609d59172eecfc5e7ccf503bc1b690bd/drivers/gpu/drm/i915/display/intel_display_power.c
 * QEMU firmware handoff stale-state quirk:
   https://github.com/qemu/qemu/blob/master/hw/vfio/igd.c
+
+
+## 40. DBUF power-transition failure recovery policy
+
+Added the pure helper `intel_adlp_compute_dbuf_recovery()` to make the
+failure boundary explicit for the two DBUF power phases.
+
+* If a newly required slice fails to power on, DDB has not yet changed.
+  Recovery re-requests the old slice mask, retains the old DDB allocation,
+  and forbids proceeding to DDB programming. The existing allocation is
+  not replaced with a partially powered topology.
+* If an obsolete slice fails to power down after DDB has moved, recovery
+  re-requests the new allocation mask plus the failed-to-disable slices.
+  The new DDB allocation remains authoritative; excess powered DBUF is
+  retained rather than risking shutdown of a slice with uncertain state.
+
+The helper rejects failures outside the relevant transition delta, mixed
+pre- and post-DDB failure reports, unsupported masks, and empty failure
+reports. Tests cover both recovery directions and invalid inputs.
+
+This is deliberately a policy planner, not a hardware transaction engine.
+The caller must still serialize transitions, perform MMIO read-modify-write
+and posting reads, poll request/state with an ADL-P-qualified timeout, and
+verify rollback or retained-power state. If an enable rollback itself cannot
+be verified, the caller must keep scanout fail-closed and must not attempt
+DDB reallocation. If a post-DDB power-down fails, it must leave the affected
+slice requested and powered until a later safe retry. No live ADL-P register
+programming or scanout admission is enabled by this change.

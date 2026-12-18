@@ -14,6 +14,12 @@ extern module_info* modules[];
 static agp_gart_module_info* sGART;
 static pci_module_info sPCI;
 static void* sApertureBase;
+static int32 sBindPageCalls;
+static int32 sUnbindPageCalls;
+static int32 sFailBindPageCall;
+static int32 sFailUnbindPageCall1;
+static int32 sFailUnbindPageCall2;
+static int32 sFailUnbindPageCall3;
 
 
 //	#pragma mark - Kernel & PCI emulation
@@ -64,6 +70,8 @@ void
 gart_delete_aperture(void *aperture)
 {
 	dprintf("  gart_delete_aperture(%p)\n", aperture);
+	free(sApertureBase);
+	sApertureBase = NULL;
 }
 
 
@@ -94,6 +102,9 @@ gart_bind_page(void *aperture, uint32 offset, addr_t physicalAddress)
 {
 	dprintf("  gart_bind_page(%p, offset %lx, physical %lx)\n", aperture,
 		offset, physicalAddress);
+	sBindPageCalls++;
+	if (sBindPageCalls == sFailBindPageCall)
+		return B_ERROR;
 	return B_OK;
 }
 
@@ -102,6 +113,11 @@ static status_t
 gart_unbind_page(void *aperture, uint32 offset)
 {
 	dprintf("  gart_unbind_page(%p, offset %lx)\n", aperture, offset);
+	sUnbindPageCalls++;
+	if (sUnbindPageCalls == sFailUnbindPageCall1
+		|| sUnbindPageCalls == sFailUnbindPageCall2
+		|| sUnbindPageCalls == sFailUnbindPageCall3)
+		return B_ERROR;
 	return B_OK;
 }
 
@@ -200,7 +216,7 @@ test_gart()
 
 	void *buffer = memalign(3 * B_PAGE_SIZE, B_PAGE_SIZE);
 	status_t status = sGART->bind_aperture(aperture, -1, (addr_t)buffer,
-		3 * B_PAGE_SIZE, 0, false, 0, &base[3]);
+		3 * B_PAGE_SIZE, 0, 0, &base[3]);
 	if (status < B_OK)
 		printf("binding memory failed: %s\n", strerror(status));
 
@@ -212,7 +228,7 @@ test_gart()
 	area_id area = create_area("test", &address, B_ANY_ADDRESS, 2 * B_PAGE_SIZE,
 		B_NO_LOCK, B_READ_AREA | B_WRITE_AREA);
 	printf("Area %ld, address %p\n", area, address);
-	status = sGART->bind_aperture(aperture, area, 0, 0, 0, false, 0, &base[4]);
+	status = sGART->bind_aperture(aperture, area, 0, 0, 0, 0, &base[4]);
 	if (status < B_OK)
 		printf("binding area failed: %s\n", strerror(status));
 
@@ -223,7 +239,44 @@ test_gart()
 	free(buffer);
 	delete_area(area);
 
-	sGART->unmap_aperture(aperture);
+	// Exercise partial-bind rollback, failed cleanup, and retryable aperture
+	// teardown. The second page bind fails; rollback and the first cleanup
+	// attempt also fail, so unmap must retain the aperture and its allocation.
+	void* failureBuffer = memalign(2 * B_PAGE_SIZE, 2 * B_PAGE_SIZE);
+	if (failureBuffer == NULL) {
+		printf("Could not allocate GART failure-test buffer.\n");
+		return;
+	}
+
+	sFailBindPageCall = sBindPageCalls + 2;
+	sFailUnbindPageCall1 = sUnbindPageCalls + 1;
+	sFailUnbindPageCall2 = sUnbindPageCalls + 2;
+	sFailUnbindPageCall3 = sUnbindPageCalls + 3;
+	addr_t failureBase = 0;
+	status = sGART->bind_aperture(aperture, -1, (addr_t)failureBuffer,
+		2 * B_PAGE_SIZE, 0, 0, &failureBase);
+	printf("Injected partial bind failure: %s\n",
+		status < B_OK ? "observed" : "NOT OBSERVED");
+	if (status >= B_OK)
+		debugger("GART partial-bind failure injection did not fail!\n");
+
+	status = sGART->unmap_aperture(aperture);
+	printf("Injected teardown failure: %s\n",
+		status < B_OK ? "observed; aperture retained" : "NOT OBSERVED");
+	if (status >= B_OK)
+		debugger("GART failed teardown did not retain aperture!\n");
+
+	sFailBindPageCall = 0;
+	sFailUnbindPageCall1 = 0;
+	sFailUnbindPageCall2 = 0;
+	sFailUnbindPageCall3 = 0;
+	status = sGART->unmap_aperture(aperture);
+	printf("Retry aperture teardown: %s\n",
+		status == B_OK ? "succeeded" : "FAILED");
+	if (status != B_OK)
+		debugger("GART aperture cleanup retry failed!\n");
+
+	free(failureBuffer);
 }
 
 

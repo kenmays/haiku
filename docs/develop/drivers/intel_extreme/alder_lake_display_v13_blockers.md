@@ -1319,3 +1319,26 @@ discarding the fallback surface.
 This is a software error-propagation correction, not new hardware support.
 No ADL-P DBUF/MBUS register programming was enabled, and no build or physical
 hardware test is implied by this commit.
+
+## 45. Backlight hook serialization audit (2026-12-18)
+
+The public brightness hooks access PWM and, on older systems, legacy brightness
+state while the DPMS path can change panel power. Neither hook previously used
+the shared accelerant serialization lock.
+
+Both `intel_set_brightness()` and `intel_get_brightness()` now acquire
+`shared_info.accelerant_lock` after validating their arguments. This keeps
+PWM register reads/writes coherent with the modeset and DPMS paths and follows
+the public-hook lock-boundary rule from section 43. The lock is not acquired
+inside lower-level panel helpers, so modeset can continue to call those helpers
+while already owning the lock without recursive acquisition.
+
+The audit does not establish a separate lock hierarchy for kernel PCODE,
+firmware sideband access, or every port AUX transaction. Those remain distinct
+serialization domains and must be audited before adding an ADL-P DBUF
+transaction. In particular, the PCODE kernel ioctl's internal lock must not be
+assumed to serialize arbitrary MMIO or firmware operations.
+
+This is a synchronization hardening change only. It does not enable ADL-P live
+DBUF/MBUS programming or qualify hardware timing. Build and runtime regression
+testing remain required.

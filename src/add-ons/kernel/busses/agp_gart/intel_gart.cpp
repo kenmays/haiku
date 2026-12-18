@@ -285,6 +285,7 @@ struct intel_info {
 	size_t		aperture_size;
 	size_t		aperture_stolen_size;
 	bool		aperture_write_combining;
+	bool		aperture_uncached;
 	area_id		flush_page_area;
 	volatile uint32*	flush_page;
 	bool		flush_page_owned;
@@ -1018,18 +1019,21 @@ intel_map(intel_info &info)
 
 	AreaKeeper apertureMapper;
 	// The legacy 8xx GTT path does not provide a qualified WC aperture
-	// mapping. Linux explicitly reports WC as unsupported for Gen2. Iron Lake
-	// also has a documented VT-d interaction: WC mappings are unsafe when the
-	// graphics device is IOMMU-mapped. Haiku cannot currently query that state,
-	// so conservatively keep WC disabled for all Gen5 rather than assume the
-	// affected configuration is absent. CPU raster is separately fail-closed.
-	bool allowWriteCombining = info.type->Generation() > 2
-		&& !info.type->InGroup(INTEL_GROUP_ILK);
+	// mapping. Linux explicitly reports WC as unsupported for Gen2. For
+	// Iron Lake, use an explicitly uncached CPU mapping instead of WC. This
+	// avoids relying on CPU cache eviction for writes through a GTT path that
+	// does not snoop CPU caches. Mobile Iron Lake remains excluded from CPU
+	// raster until its VT-d-dependent GTT unbind/idle workaround is available.
+	bool ironLake = info.type->InGroup(INTEL_GROUP_ILK);
+	bool allowWriteCombining = info.type->Generation() > 2 && !ironLake;
+	bool allowUncached = ironLake;
 	info.aperture_write_combining = allowWriteCombining;
+	info.aperture_uncached = allowUncached;
 	info.aperture_area = apertureMapper.Map("intel graphics aperture",
 		info.aperture_physical_base, info.aperture_size,
 		B_ANY_KERNEL_BLOCK_ADDRESS
-			| (allowWriteCombining ? B_WRITE_COMBINING_MEMORY : 0),
+			| (allowWriteCombining ? B_WRITE_COMBINING_MEMORY : 0)
+			| (allowUncached ? B_UNCACHED_MEMORY : 0),
 		B_READ_AREA | B_WRITE_AREA, (void**)&info.aperture_base);
 	if (apertureMapper.InitCheck() < B_OK && allowWriteCombining) {
 		// The fallback mapping is not equivalent for CPU framebuffer writes.
@@ -1205,6 +1209,8 @@ intel_get_aperture_info(void* aperture, aperture_info* info)
 	info->reserved_size = sInfo.aperture_stolen_size;
 	info->flags = sInfo.aperture_write_combining
 		? B_APERTURE_INFO_WRITE_COMBINING : 0;
+	if (sInfo.aperture_uncached)
+		info->flags |= B_APERTURE_INFO_UNCACHED;
 	if (sInfo.flush_page != NULL)
 		info->flags |= B_APERTURE_INFO_GTT_FLUSH_PAGE;
 

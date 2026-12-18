@@ -225,6 +225,40 @@ main()
 	CHECK("32-bit invert complements full dwords",
 		pixels32[0] == 0xedcba987 && pixels32[3] == 0xedcba987);
 
+	// Exercise overlap handling for the wider pixel formats as well. The
+	// copy helper must preserve complete pixel words, not just byte patterns.
+	uint16 overlap16[4] = {0x1111, 0x2222, 0x3333, 0x4444};
+	surface = make_surface(16, 4, 1, 8);
+	CHECK("16-bit overlapping copy",
+		haswell_cpu_blit_rect(surface, (uint8*)overlap16, 2,
+			0, 0, 1, 0, 2, 0));
+	CHECK("16-bit overlapping copy preserves pixel words",
+		overlap16[0] == 0x1111 && overlap16[1] == 0x1111
+			&& overlap16[2] == 0x2222 && overlap16[3] == 0x3333);
+
+	uint32 overlap32[4] = {
+		0x10203040, 0x50607080, 0x90a0b0c0, 0xd0e0f001
+	};
+	surface = make_surface(32, 4, 1, 16);
+	CHECK("32-bit overlapping copy",
+		haswell_cpu_blit_rect(surface, (uint8*)overlap32, 4,
+			0, 0, 1, 0, 2, 0));
+	CHECK("32-bit overlapping copy preserves pixel words",
+		overlap32[0] == 0x10203040
+			&& overlap32[1] == 0x10203040
+			&& overlap32[2] == 0x50607080
+			&& overlap32[3] == 0x90a0b0c0);
+
+	// Coordinates and inclusive dimensions are independently bounded. A
+	// maximal 16-bit origin plus extent must not wrap into the surface.
+	surface = make_surface(32, 4, 1, 16);
+	CHECK("reject source copy extent beyond framebuffer",
+		!haswell_cpu_blit_rect(surface, (uint8*)overlap32, 4,
+			0xffff, 0, 0, 0, 1, 0));
+	CHECK("reject destination copy extent beyond framebuffer",
+		!haswell_cpu_blit_rect(surface, (uint8*)overlap32, 4,
+			0, 0, 0xffff, 0, 1, 0));
+
 	uint8 before[sizeof(pixels32)];
 	memcpy(before, pixels32, sizeof(pixels32));
 	CHECK("reject out-of-bounds CPU fill",

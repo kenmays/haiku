@@ -287,6 +287,11 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 	// Compute the DCO divider integer and fractional parts
 	uint32 dco_int = (uint32)floorf(dco / ref);
 	uint32 dco_frac = (uint32)ceilf((dco / ref - dco_int) * (1 << 15));
+	// Rounding the fractional field upward can carry into the integer field.
+	if (dco_frac >= (1u << 15)) {
+		dco_int++;
+		dco_frac = 0;
+	}
 
 	int32 dco_reg = dco_int | (dco_frac << TGL_DPLL_DCO_FRACTION_SHIFT);
 

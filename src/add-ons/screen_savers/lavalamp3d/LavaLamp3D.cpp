@@ -9,6 +9,7 @@
 #include <GL/gl.h>
 #include <GL/glu.h>
 #include <cmath>
+#include <algorithm>
 #include <vector>
 
 #include <LayoutBuilder.h>
@@ -82,8 +83,11 @@ public:
 		fTime += 0.016f;
 		for (size_t i = 0; i < fBlobs.size(); ++i) {
 			Blob& b = fBlobs[i];
-			b.y = -0.78f + std::fmod(fTime * b.speed + b.phase, 1.56f);
-			b.x = 0.16f * std::sin(fTime * 0.72f + b.phase);
+			// Oscillate continuously instead of wrapping abruptly at the ends.
+			float cycle = fTime * b.speed * 0.72f + b.phase;
+			b.y = -0.04f + 0.72f * std::sin(cycle);
+			b.x = 0.16f * std::sin(fTime * 0.72f + b.phase
+				+ 0.22f * std::sin(cycle * 0.7f));
 			b.z = 0.12f * std::cos(fTime * 0.55f + b.phase * 1.4f);
 		}
 		if (!LockGL())
@@ -167,9 +171,9 @@ private:
 			float rx=b.radius*1.25f, ry=b.radius*1.85f, rz=b.radius*1.25f;
 			float dx=(p.x-b.x)/rx, dy=(p.y-b.y)/ry, dz=(p.z-b.z)/rz;
 			float d=std::exp(-2.0f*(dx*dx+dy*dy+dz*dz));
-			n.x += 4.0f*d*(p.x-b.x)/(rx*rx);
-			n.y += 4.0f*d*(p.y-b.y)/(ry*ry);
-			n.z += 4.0f*d*(p.z-b.z)/(rz*rz);
+			n.x -= 4.0f*d*(p.x-b.x)/(rx*rx);
+			n.y -= 4.0f*d*(p.y-b.y)/(ry*ry);
+			n.z -= 4.0f*d*(p.z-b.z)/(rz*rz);
 		}
 		float len=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
 		if (len>0.00001f) { n.x/=len; n.y/=len; n.z/=len; }
@@ -178,7 +182,10 @@ private:
 
 	Point _Edge(const Point& a,const Point& b,float va,float vb) const
 	{
-		float t=(0.62f-va)/(vb-va);
+		float denominator = vb - va;
+		float t = std::fabs(denominator) > 0.000001f
+			? (0.62f - va) / denominator : 0.5f;
+		t = std::max(0.0f, std::min(1.0f, t));
 		return {a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t};
 	}
 
@@ -308,8 +315,10 @@ private:
 		// Smooth implicit wax surface: blobs merge and separate naturally.
 		_DrawMetaballs();
 
-		// Transparent outer glass and bright specular edge streaks.
+		// Transparent glass: keep the wax visible and avoid writing a solid
+		// transparent shell into the depth buffer.
 		glDisable(GL_LIGHTING);
+		glDepthMask(GL_FALSE);
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glColor4f(0.52f, 0.72f, 1.0f, 0.10f);
@@ -330,6 +339,21 @@ private:
 				0.565f * std::sin(a));
 		}
 		glEnd();
+		// Fine vertical Fresnel-style reflections: strongest at the silhouette,
+		// fading toward the center. This is a fixed-function approximation.
+		glLineWidth(1.0f);
+		for (int i = 0; i < 3; ++i) {
+			float a = -0.92f + i * 0.10f;
+			float alpha = 0.12f - i * 0.025f;
+			glBegin(GL_LINE_STRIP);
+			for (int j = 0; j <= 40; ++j) {
+				float y = -0.94f + 1.88f * j / 40.0f;
+				glColor4f(0.70f, 0.84f, 1.0f, alpha);
+				glVertex3f(0.565f * std::cos(a), y, 0.565f * std::sin(a));
+			}
+			glEnd();
+		}
+		glDepthMask(GL_TRUE);
 		glEnable(GL_LIGHTING);
 	}
 
@@ -380,46 +404,3 @@ extern "C" _EXPORT BScreenSaver*
 instantiate_screen_saver(BMessage* archive, image_id image)
 {
 	return new LavaLampSaver(archive, image);
-}	Point _Normal(const Point& p) const
-	{
-		Point n = {0.0f, 0.0f, 0.0f};
-		for (size_t i = 0; i < fBlobs.size(); ++i) {
-			const Blob& b = fBlobs[i];
-			float rx = b.radius * 1.25f;
-			float ry = b.radius * 1.85f;
-			float rz = b.radius * 1.25f;
-			float dx = (p.x - b.x) / rx;
-			float dy = (p.y - b.y) / ry;
-			float dz = (p.z - b.z) / rz;
-			float density = std::exp(-2.0f * (dx*dx + dy*dy + dz*dz));
-			n.x -= 4.0f * density * (p.x - b.x) / (rx * rx);
-			n.y -= 4.0f * density * (p.y - b.y) / (ry * ry);
-			n.z -= 4.0f * density * (p.z - b.z) / (rz * rz);
-		}
-		float length = std::sqrt(n.x*n.x + n.y*n.y + n.z*n.z);
-		if (length > 0.00001f) {
-			n.x /= length; n.y /= length; n.z /= length;
-		}
-		return n;
-	}
-	void _EmitTriangle(const Point& a, const Point& b, const Point& c)
-	{
-		Point center = {(a.x+b.x+c.x)/3.0f, (a.y+b.y+c.y)/3.0f,
-			(a.z+b.z+c.z)/3.0f};
-		Point faceNormal = _Normal(center);
-		Point ab = {b.x-a.x, b.y-a.y, b.z-a.z};
-		Point ac = {c.x-a.x, c.y-a.y, c.z-a.z};
-		float facing = (ab.y*ac.z-ab.z*ac.y)*faceNormal.x
-			+ (ab.z*ac.x-ab.x*ac.z)*faceNormal.y
-			+ (ab.x*ac.y-ab.y*ac.x)*faceNormal.z;
-		const Point& v1 = a;
-		const Point& v2 = facing < 0.0f ? c : b;
-		const Point& v3 = facing < 0.0f ? b : c;
-		Point n1 = _Normal(v1);
-		Point n2 = _Normal(v2);
-		Point n3 = _Normal(v3);
-		glNormal3f(n1.x,n1.y,n1.z); glVertex3f(v1.x,v1.y,v1.z);
-		glNormal3f(n2.x,n2.y,n2.z); glVertex3f(v2.x,v2.y,v2.z);
-		glNormal3f(n3.x,n3.y,n3.z); glVertex3f(v3.x,v3.y,v3.z);
-	}
-

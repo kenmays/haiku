@@ -491,54 +491,6 @@ DDB allocation. This does not establish the exact ADL-P BSpec fields or
 latency values.
 
 
-22. Display 13 Y-tile watermark result correction
-
-A line-by-line comparison of the Display 13 watermark result path found that
-the Y-tile extra-scanline calculation contributes to minimum DDB allocation,
-not to Result Blocks. The earlier helper incorrectly raised Result Blocks to
-the tile-expanded allocation. That is now corrected: Result Blocks is
-ceil(Selected Result) + 1, floored to at least one line; the Y-tile-expanded
-line count is used only to compute the Y-tile minimum DDB allocation. The
-Display 13 helper no longer applies the Gen9-only previous-level monotonic
-adjustment. These changes match the current i915 Display IP 13 implementation.
-
-The PCODE decoder regression expectation was corrected too: when level 0 is
-zero, the 3us read-latency adjustment applies to every valid level; the optional
-+1us level-0 DIMM workaround is applied afterwards, making level 0 4us.
-
-Reference:
-https://git.zx2c4.com/wireguard-linux/tree/drivers/gpu/drm/i915/display/skl_watermark.c?id=b08494a8f7416e5f09907318c5460ad6f6e2a548
-
-21. PCODE latency response decoding policy
-
-A pure decoder now covers the data stage after a future, successful PCODE
-transport. It extracts four byte-wide latency values from each of the two
-GEN9_PCODE_READ_MEM_LATENCY responses, accepts only the hardware-selected
-six- or eight-level count, clears unused levels, truncates all levels above
-the first zero intermediate latency, applies the Display 12+ 3us memory-read
-latency adjustment when level 0 is zero, and optionally applies the +1us
-level-0 DIMM workaround. The workaround flag and number of levels are
-explicit caller inputs because they depend on platform memory information and
-HAS_HW_SAGV_WM capability not currently derived by this Haiku path.
-
-The decoder does not issue PCODE commands, assume that a response is valid,
-or enable scanout. The caller must only pass responses after both mailbox
-reads have succeeded. Any mailbox failure must abort latency initialization
-and leave Display 13 watermark programming unavailable.
-
-Tests cover byte extraction, six/eight-level output, zero-level truncation,
-the 3us adjustment, optional level-0 increment, null output and invalid
-level/adjustment arguments. Values are synthetic.
-
-Upstream references:
-* i915 latency adjustment and two-response extraction:
-  https://git.zx2c4.com/wireguard-linux/tree/drivers/gpu/drm/i915/display/skl_watermark.c?id=b08494a8f7416e5f09907318c5460ad6f6e2a548
-* PCODE command 0x6 and byte fields [7:0], [15:8], [23:16], [31:24]:
-  https://kernel.googlesource.com/pub/scm/linux/kernel/git/will/linux/+/for-next/perf/include/drm/intel/intel_pcode_regs.h
-* i915 mailbox lock, pre-existing-ready rejection, bounded completion poll
-  (500us fast + 20ms slow for reads), and firmware status handling:
-  https://codebrowser.dev/linux/linux/drivers/gpu/drm/i915/intel_pcode.c.html
-
 20. Watermark Result Blocks correction and PCODE transport blocker
 
 A deeper comparison with the complete upstream skl_compute_plane_wm() body
@@ -567,13 +519,25 @@ evidence:
   intel_pcode_regs.h and intel_pcode.c. These are corroborating software
   references, not an Intel ADL-P Display PRM.
 
-No matching PCODE mailbox transport or command implementation was found in
-the Haiku intel_extreme source search performed for this pass. Therefore
-there is no safe basis to add only the mailbox register pokes: the required
-serialization, power-management, readiness, timeout and error semantics
-must first be implemented and reviewed against Haiku's MMIO/locking model.
-The current code does not read the ADL-P latency table, and this remains a
-hard blocker for hardware-qualified Display 13 watermark programming.
+Haiku already had a Tiger Lake GT mailbox transaction for display-voltage
+requests in Pipes.cpp, using the same mailbox interface and data registers.
+This branch now adds the Alder Lake-P command 0x6 read path: it waits for an
+idle mailbox, writes selector 0 or 1, submits the ready/command word, waits
+for completion with a bounded 20.5ms deadline (initial fast polling followed
+by yielding waits), checks the firmware status byte, and only then consumes
+the response. The two responses are decoded only after both transactions
+succeed. The reader requires the caller to hold shared_info->accelerant_lock,
+which serializes it against this accelerant's display-voltage mailbox calls.
+The busy check also avoids overwriting a mailbox transaction owned by another
+GT client.
+
+This is a source-level transport implementation, not a complete equivalent
+of i915's PCODE infrastructure: Haiku has no dedicated sideband lock or
+runtime-PM reference for this path, and no actual ADL-P hardware test has been
+run. The reader is not yet wired into a Display 13 scanout transaction. It
+must remain gated until its lock/power assumptions and mailbox response
+semantics are validated on Alder Lake-P. No watermark register programming
+or scanout admission is enabled by this change.
 
 References:
 * Linux i915 PCODE transport (mailbox lock, readiness, bounded wait, status):
@@ -643,3 +607,72 @@ Sources:
   https://www.x.org/docs/intel/ACM/intel-gfx-prm-osrc-acm-vol12-displayengine.pdf
 * i915 fixed-point helper div_round_up_fixed16():
   https://git.ti.com/cgit/ti-linux-kernel/ti-linux-kernel-next/tree/drivers/gpu/drm/i915/i915_drv.h?id=494ad1e42d12e769881629cd5f26faf1cb0fd5a4
+21. PCODE latency response decoding policy
+
+The pure decoder is now used by the bounded PCODE reader after both mailbox
+transactions return successfully. It extracts four byte-wide latency values from each of the two
+GEN9_PCODE_READ_MEM_LATENCY responses, accepts only the hardware-selected
+six- or eight-level count, clears unused levels, truncates all levels above
+the first zero intermediate latency, applies the Display 12+ 3us memory-read
+latency adjustment when level 0 is zero, and optionally applies the +1us
+level-0 DIMM workaround. The workaround flag and number of levels are
+explicit caller inputs because they depend on platform memory information and
+HAS_HW_SAGV_WM capability not currently derived by this Haiku path.
+
+The decoder itself performs no MMIO and cannot validate the mailbox transport.
+The reader aborts on either transaction timeout or nonzero firmware status;
+partial responses are never passed to the decoder. The reader is not yet
+connected to the Display 13 scanout path.
+
+Tests cover byte extraction, six/eight-level output, zero-level truncation,
+the 3us adjustment, optional level-0 increment, null output and invalid
+level/adjustment arguments. Values are synthetic.
+
+Upstream references:
+* i915 latency adjustment and two-response extraction:
+  https://git.zx2c4.com/wireguard-linux/tree/drivers/gpu/drm/i915/display/skl_watermark.c?id=b08494a8f7416e5f09907318c5460ad6f6e2a548
+* PCODE command 0x6 and byte fields [7:0], [15:8], [23:16], [31:24]:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/will/linux/+/for-next/perf/include/drm/intel/intel_pcode_regs.h
+* i915 mailbox lock, pre-existing-ready rejection, bounded completion poll
+  (500us fast + 20ms slow for reads), and firmware status handling:
+  https://codebrowser.dev/linux/linux/drivers/gpu/drm/i915/intel_pcode.c.html
+
+22. Display 13 Y-tile watermark result correction
+
+A line-by-line comparison of the Display 13 watermark result path found that
+the Y-tile extra-scanline calculation contributes to minimum DDB allocation,
+not to Result Blocks. The earlier helper incorrectly raised Result Blocks to
+the tile-expanded allocation. That is now corrected: Result Blocks is
+ceil(Selected Result) + 1, floored to at least one line; the Y-tile-expanded
+line count is used only to compute the Y-tile minimum DDB allocation. The
+Display 13 helper no longer applies the Gen9-only previous-level monotonic
+adjustment. These changes match the current i915 Display IP 13 implementation.
+
+The PCODE decoder regression expectation was corrected too: when level 0 is
+zero, the 3us read-latency adjustment applies to every valid level; the optional
++1us level-0 DIMM workaround is applied afterwards, making level 0 4us.
+
+Reference:
+https://git.zx2c4.com/wireguard-linux/tree/drivers/gpu/drm/i915/display/skl_watermark.c?id=b08494a8f7416e5f09907318c5460ad6f6e2a548
+
+23. Bounded ADL-P PCODE mailbox reader
+
+A callable intel_adlp_read_wm_latencies() path is now present in Pipes.cpp.
+It is restricted to INTEL_GROUP_ALD, accepts only six or eight requested
+levels, issues PCODE command 0x6 twice with Data0 selectors 0 and 1, checks
+busy/ready state and the low-byte firmware status, and returns decoded values
+only when both transactions succeed. The command and the existing display
+voltage request share the GT mailbox registers. Callers must hold the shared
+accelerant lock; this is currently a contract rather than an internal lock
+acquisition, because the mode-set path already holds that lock. The wait is
+bounded and yields after its initial 500us polling period.
+
+The reader is deliberately not invoked during normal initialization or
+scanout: the ADL-P path is still not admitted, the six/eight-level capability
+and DIMM workaround inputs are not yet derived from platform state, and the
+mailbox reader has not been tested on hardware. Haiku also lacks an i915-like
+runtime-power reference and dedicated sideband mutex in this code path. The
+remaining work is to validate these assumptions, derive the actual platform
+inputs, integrate latency acquisition into a complete atomic modeset and
+watermark calculation, and exercise it on Alder Lake-P hardware.
+

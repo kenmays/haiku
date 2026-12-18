@@ -24,6 +24,7 @@
 
 void program_pipe_color_modes(uint32 colorMode);
 status_t initialize_tgl_display_core_early();
+status_t intel_adlp_read_sagv_block_time(uint32* blockTimeUs);
 void disable_gen12_cursor();
 status_t enable_tgl_power_wells_for_assigned_pipes();
 status_t program_tgl_basic_display_buffers();

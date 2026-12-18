@@ -943,7 +943,10 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	// newer than Gen6.
 	const uint32 generation = info.device_type.Generation();
 	// Generation numbers alone are not enough: Cherryview is Gen8-class
-	// but does not use the Broadwell display-plane register layout.
+	// but uses a VLV-derived three-pipe display block, not Broadwell's
+	// primary-plane layout. Its GGTT also uses 64-bit entries and is
+	// explicitly rejected by the current GART manager. Keep CHV out of the
+	// Broadwell Gen8 validator until both paths have CHV-specific support.
 	bool gen4Display = generation == 4
 		&& (info.device_type.InGroup(INTEL_GROUP_96x)
 			|| info.device_type.InGroup(INTEL_GROUP_G4x));

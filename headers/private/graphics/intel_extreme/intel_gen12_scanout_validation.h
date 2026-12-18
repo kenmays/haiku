@@ -624,6 +624,18 @@ intel_adlp_sagv_ddb_allocations_are_valid(uint32 planeCount,
 	for (uint32 i = 0; i < planeCount; i++) {
 		if (planeEntries[i].end <= planeEntries[i].start)
 			return false;
+		if (planeEntries[i].start < cursorEntry.end
+			&& cursorEntry.start < planeEntries[i].end) {
+			return false;
+		}
+		for (uint32 j = i + 1; j < planeCount; j++) {
+			if (planeEntries[j].end <= planeEntries[j].start)
+				return false;
+			if (planeEntries[i].start < planeEntries[j].end
+				&& planeEntries[j].start < planeEntries[i].end) {
+				return false;
+			}
+		}
 	}
 
 	if (cursorSagvMinimum == 0 || cursorSagvMinimum > cursorSize)

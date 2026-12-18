@@ -2824,7 +2824,10 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 			&& ComputeHdmiDpll(hardwareTarget.pixel_clock, &p, &q, &k, &dco)) {
 			TRACE("PLL settings: DCO=%f, P,Q,K=%d,%d,%d\n", dco, p, q, k);
 		} else if ((mode == PIPE_DDI_MODE_DP_SST || mode == PIPE_DDI_MODE_DP_MST)
-			&& ComputeDisplayPortDpll(hardwareTarget.pixel_clock, &p, &q, &k, &dco)) {
+			// Until DPCD capability negotiation and link training select a rate,
+			// retain the existing conservative HBR firmware-compatible profile.
+			&& ComputeDisplayPortDpll(2700000,
+				gInfo->shared_info->pll_info.reference_frequency, &p, &q, &k, &dco)) {
 			TRACE("PLL settings: DCO=%f, P,Q,K=%d,%d,%d\n", dco, p, q, k);
 		} else {
 			ERROR("%s: Could not find a matching PLL setting\n", __func__);

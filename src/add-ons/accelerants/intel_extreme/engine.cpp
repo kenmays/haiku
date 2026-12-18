@@ -916,6 +916,10 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	bool gen4Display = generation == 4
 		&& (info.device_type.InGroup(INTEL_GROUP_96x)
 			|| info.device_type.InGroup(INTEL_GROUP_G4x));
+	// Gen4 CPU scanout also depends on the chipset flush-page operation
+	// after GTT PTE updates. A GTT readback alone is not equivalent.
+	if (gen4Display && !info.graphics_memory_gtt_flush_page)
+		return false;
 	bool gen8ThroughGen11
 		= (generation == 8
 			&& info.device_type.InGroup(INTEL_GROUP_BDW))

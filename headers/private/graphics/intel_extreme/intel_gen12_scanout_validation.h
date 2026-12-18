@@ -355,15 +355,14 @@ intel_adlp_mbus_join_control_value(uint32 activePipes, uint32 pipeSelect,
 // Encode ADL-P's runtime DBUF minimum tracker-state-service ratio. This is
 // distinct from DBUF_TRACKER_STATE_SERVICE (bits 23:19), whose initialization
 // default must be preserved on Display 13. The runtime field is
-// DBUF_MIN_TRACKER_STATE_SERVICE (bits 18:16): i915 programs ratio - 1,
-// doubling the MDCLK:CDCLK ratio when MBUS is joined. ADL-P uses ratio 1;
-// this helper encodes only its joined/unjoined values and performs no MMIO.
+// DBUF_MIN_TRACKER_STATE_SERVICE (bits 18:16) is a three-bit field.
+// ADL-P's upstream policy uses field value 3 when MBUS is joined and 1
+// when it is unjoined. Keep this platform-specific policy explicit; this
+// helper encodes the field only and performs no MMIO.
 inline uint32
 intel_adlp_min_tracker_state_service_value(bool joinedMbus)
 {
-	// i915's MDCLK:CDCLK ratio is fixed at 1 before Display 20.
-	// MBUS joining doubles it, so ADL-P encodes 0 (unjoined) or 1 (joined).
-	return joinedMbus ? (1u << 16) : 0;
+	return (joinedMbus ? 3u : 1u) << 16;
 }
 
 

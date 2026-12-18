@@ -865,3 +865,25 @@ power/MBUS/DBUF sequencing, and complete live modeset integration.
 Reference: upstream i915 `skl_crtc_allocate_plane_ddb()` and
 `skl_check_wm_level()` in
 `drivers/gpu/drm/i915/display/skl_watermark.c` (Display 12/13 path).
+
+
+## 32. ADL-P MBUS DBOX credit policy
+
+Added the pure helper `intel_adlp_mbus_dbox_control_value()` for the
+Display 13 per-pipe DBOX control value. It accepts only active A/B pipe
+topologies and emits the Display 12+ back-to-back transaction controls
+(MAX=16, DELAY=1, regulation enabled), bandwidth credit 2, B-credit 8,
+and ADL-P A-credit 4 (unjoined) or 6 (joined).
+
+The A-credit choice is the ADL-P-specific
+`Wa_22010947358` documented in upstream i915. This is intentionally not
+the generic Tiger Lake B-credit 12 profile. The helper uses the upstream
+register field positions: B2B MAX [24:20], DELAY [19:17], regulation [16],
+BW [15:14], B [12:8], and A [3:0].
+
+Tests cover single-pipe A and B joined configurations, dual-pipe unjoined
+configuration, and invalid pipe masks. This is an encoding helper only:
+there is no MMIO write, no MBUS_CTL join transition, and no DBUF slice power
+sequencing. i915 performs joined-MBUS transitions in ordered pre/post DDB
+phases; this driver must not copy those writes until the required DBUF/pipe
+quiesce and rollback behavior is established from Intel platform authority.

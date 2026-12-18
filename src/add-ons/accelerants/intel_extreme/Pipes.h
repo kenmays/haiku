@@ -41,6 +41,7 @@ public:
 
 		bool						IsEnabled();
 		void						Enable(bool enable);
+		status_t					QuiesceGen4();
 		void						Disable();
 
 		void						Configure(display_mode* mode);

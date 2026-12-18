@@ -37,6 +37,101 @@
 #define CALLED(x...) TRACE("CALLED %s\n", __PRETTY_FUNCTION__)
 
 
+static status_t
+wait_for_pcode_mailbox_idle(intel_info& info, uint32 timeoutUs)
+{
+	uint32 elapsed = 0;
+	while (elapsed < timeoutUs) {
+		if ((read32(info, INTEL_TGL_GT_MAILBOX_INTERFACE)
+				& INTEL_TGL_GT_MAILBOX_BUSY) == 0) {
+			return B_OK;
+		}
+		snooze(10);
+		elapsed += 10;
+	}
+	return B_TIMED_OUT;
+}
+
+
+static status_t
+read_adlp_wm_latency_responses(intel_info& info, uint32* responses)
+{
+	if (!info.device_type.InGroup(INTEL_GROUP_ALD))
+		return B_NOT_SUPPORTED;
+
+	for (uint32 selector = 0; selector < 2; selector++) {
+		status_t status = wait_for_pcode_mailbox_idle(info, 20500);
+		if (status != B_OK)
+			return status;
+
+		write32(info, INTEL_TGL_GT_MAILBOX_DATA_LOW, selector);
+		write32(info, INTEL_TGL_GT_MAILBOX_DATA_HIGH, 0);
+		write32(info, INTEL_TGL_GT_MAILBOX_INTERFACE,
+			INTEL_TGL_GT_MAILBOX_READ_MEM_LATENCY);
+
+		status = wait_for_pcode_mailbox_idle(info, 20500);
+		if (status != B_OK)
+			return status;
+
+		uint32 mailboxStatus
+			= read32(info, INTEL_TGL_GT_MAILBOX_INTERFACE);
+		if ((mailboxStatus & 0xff) != 0)
+			return B_ERROR;
+
+		responses[selector]
+			= read32(info, INTEL_TGL_GT_MAILBOX_DATA_LOW);
+	}
+
+	return B_OK;
+}
+
+
+static status_t
+request_tgl_display_voltage(intel_info& info, bool beforeChange, uint32 level)
+{
+	if (!info.device_type.InGroup(INTEL_GROUP_TGL))
+		return B_NOT_SUPPORTED;
+	if (!beforeChange && level > 3)
+		return B_BAD_VALUE;
+
+	if (beforeChange) {
+		uint32 elapsed = 0;
+		while (elapsed < 3000) {
+			status_t status = wait_for_pcode_mailbox_idle(info, 150);
+			if (status != B_OK)
+				return status;
+
+			write32(info, INTEL_TGL_GT_MAILBOX_DATA_LOW, 3);
+			write32(info, INTEL_TGL_GT_MAILBOX_DATA_HIGH, 0);
+			write32(info, INTEL_TGL_GT_MAILBOX_INTERFACE,
+				INTEL_TGL_GT_MAILBOX_DISPLAY_VOLTAGE);
+
+			status = wait_for_pcode_mailbox_idle(info, 150);
+			if (status != B_OK)
+				return status;
+			elapsed += 150;
+			if ((read32(info, INTEL_TGL_GT_MAILBOX_DATA_LOW) & 1) != 0)
+				return B_OK;
+
+			uint32 delay = elapsed + 500 > 3000
+				? 3000 - elapsed : 500;
+			snooze(delay);
+			elapsed += delay;
+		}
+		return B_TIMED_OUT;
+	}
+
+	status_t status = wait_for_pcode_mailbox_idle(info, 150);
+	if (status != B_OK)
+		return status;
+	write32(info, INTEL_TGL_GT_MAILBOX_DATA_LOW, level);
+	write32(info, INTEL_TGL_GT_MAILBOX_DATA_HIGH, 0);
+	write32(info, INTEL_TGL_GT_MAILBOX_INTERFACE,
+		INTEL_TGL_GT_MAILBOX_DISPLAY_VOLTAGE);
+	return B_OK;
+}
+
+
 /* device hooks prototypes */
 
 static status_t device_open(const char* name, uint32 flags, void** _cookie);
@@ -281,6 +376,48 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 			return B_OK;
 
 		// needed to share data between kernel and accelerant
+		case INTEL_PCODE_READ_WM_LATENCIES:
+		case INTEL_PCODE_DISPLAY_VOLTAGE_BEFORE:
+		case INTEL_PCODE_DISPLAY_VOLTAGE_AFTER:
+		{
+			if (bufferLength < sizeof(intel_pcode_request))
+				return B_BAD_VALUE;
+
+			intel_pcode_request request;
+			if (user_memcpy(&request, buffer, sizeof(request)) < B_OK)
+				return B_BAD_ADDRESS;
+			if (request.magic != INTEL_PRIVATE_DATA_MAGIC)
+				return B_BAD_VALUE;
+
+			// This kernel mutex is shared by all Intel Extreme device
+			// instances. Keep the complete mailbox transaction, including
+			// both latency selectors, inside this critical section.
+			mutex_lock(&gLock);
+			status_t status;
+			switch (op) {
+				case INTEL_PCODE_READ_WM_LATENCIES:
+					status = read_adlp_wm_latency_responses(*info,
+						request.response);
+					break;
+				case INTEL_PCODE_DISPLAY_VOLTAGE_BEFORE:
+					status = request_tgl_display_voltage(*info, true, 3);
+					break;
+				default:
+					status = request_tgl_display_voltage(*info, false,
+						request.level);
+					break;
+			}
+			mutex_unlock(&gLock);
+
+			if (status != B_OK)
+				return status;
+			if (op == INTEL_PCODE_READ_WM_LATENCIES
+				&& user_memcpy(buffer, &request, sizeof(request)) < B_OK) {
+				return B_BAD_ADDRESS;
+			}
+			return B_OK;
+		}
+
 		case INTEL_GET_PRIVATE_DATA:
 		{
 			intel_get_private_data data;

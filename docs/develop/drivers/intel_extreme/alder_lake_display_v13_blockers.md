@@ -1143,3 +1143,54 @@ be verified, the caller must keep scanout fail-closed and must not attempt
 DDB reallocation. If a post-DDB power-down fails, it must leave the affected
 slice requested and powered until a later safe retry. No live ADL-P register
 programming or scanout admission is enabled by this change.
+
+
+## 41. ADL-P DBUF timeout authority and polling policy
+
+The public Intel PRM search performed for this review found a Tiger Lake
+Display Engine Volume 12 document, but did not find an Alder Lake-P
+(Display IP 13) Display Engine PRM. The public PRM index reviewed for this
+work likewise lists no published ADL-P Display Volume 12. This is a
+documentation-availability finding, not proof that no confidential or
+customer-only BSpec material exists.
+
+The Tiger Lake Display 12 PRM initialization and un-initialization sequences
+specify polling DBUF_POWER_STATE after setting or clearing DBUF_POWER_REQUEST,
+with a 10 us timeout. That is authoritative for the Tiger Lake document's
+platform scope only. It must not be copied into ADL-P Display 13 as a
+platform-qualified timeout without an ADL-P BSpec/PRM source or direct
+hardware qualification.
+
+The reviewed i915 implementation is corroborating implementation evidence,
+not the Intel hardware specification. Its helper performs a request
+read-modify-write, a posting read, a fixed 10 us delay, and one state read;
+it does not implement a repeated state-poll loop in that helper. It logs a
+warning on mismatch and the caller updates its software enabled-slice mask
+after iterating the slices. Haiku must not copy the software-state update on
+a failed transition: the recovery planner added in section 40 requires the
+caller to retain the old state on pre-DDB failure and retain the new DDB
+state plus powered slices on post-DDB shutdown failure.
+
+Implementation decision:
+
+* Do not encode 10 us as an ADL-P timeout constant.
+* Keep timeout duration an explicit parameter of any future hardware
+  transition routine until an ADL-P authority or hardware measurement
+  establishes its value.
+* Use a bounded monotonic-time polling loop, with a posting read after the
+  request write, and verify both request readback and POWER_STATE where the
+  register semantics permit. The poll interval and timeout remain
+  unqualified; they must be sourced or measured before enabling the path.
+* Serialize the complete slice-mask transition and software-state commit
+  under one display power/transition lock. Do not publish the new software
+  mask until every required slice has reached the requested state.
+* On timeout, return an error to the caller and run the phase-specific
+  recovery in section 40. If recovery cannot be verified, keep scanout
+  disabled and preserve resources rather than proceeding with an uncertain
+  DDB/DBUF configuration.
+
+Sources reviewed: Intel Tiger Lake Display Engine PRM, Volume 12,
+Revision 1.0, initialization and un-initialization sequences; Linux i915
+`gen9_dbuf_slice_set()` and `gen9_dbuf_slices_update()`; public Intel PRM
+index. The Tiger Lake PRM and i915 source are cited here only for the
+specific distinctions above, not as ADL-P timing authority.

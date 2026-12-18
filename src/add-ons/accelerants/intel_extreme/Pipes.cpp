@@ -210,11 +210,10 @@ wait_for_adlp_pcode_mailbox_idle(uint32 timeoutUs)
 
 
 // Read both PCODE memory-latency response words for Alder Lake-P.
-// Caller contract: invoke while holding shared_info->accelerant_lock so this
-// accelerant cannot interleave the two reads with its GT voltage requests.
-// Busy checks detect an already-active transaction but are not a global lock
-// against unrelated GT clients; do not enable scanout until that assumption is
-// validated for this platform and driver stack.
+// The shared accelerant lock serializes this reader with this accelerant's
+// display-voltage mailbox requests. Busy checks detect an already-active
+// transaction but are not a global lock against unrelated GT clients; do not
+// enable scanout until that assumption is validated for this platform/stack.
 status_t
 intel_adlp_read_wm_latencies(uint32* latencies)
 {
@@ -224,6 +223,8 @@ intel_adlp_read_wm_latencies(uint32* latencies)
 	}
 	if (latencies == NULL)
 		return B_BAD_VALUE;
+
+	Autolock mailboxLocker(gInfo->shared_info->accelerant_lock);
 
 	uint32 response[2] = {};
 	for (uint32 selector = 0; selector < 2; selector++) {
@@ -275,6 +276,8 @@ intel_tgl_request_display_voltage_before_frequency_change(void)
 	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL))
 		return B_OK;
 
+	Autolock mailboxLocker(gInfo->shared_info->accelerant_lock);
+
 	// Intel Tiger Lake PRM Vol. 12, page 195. Request maximum voltage,
 	// then retry until PCU acknowledges bit 0 in Data Low. A timeout means
 	// the caller must not change any display clock.
@@ -310,6 +313,8 @@ intel_tgl_request_display_voltage_after_frequency_change(uint32 level)
 		return B_OK;
 	if (level > 3)
 		return B_BAD_VALUE;
+
+	Autolock mailboxLocker(gInfo->shared_info->accelerant_lock);
 
 	// Per the PRM, the after-change request is asynchronous. Wait only for
 	// a prior mailbox transaction to finish; do not wait for voltage settling.

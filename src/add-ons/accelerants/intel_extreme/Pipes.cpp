@@ -212,7 +212,9 @@ wait_for_adlp_pcode_mailbox_idle(uint32 timeoutUs)
 // Read both PCODE memory-latency response words for Alder Lake-P.
 // Caller contract: invoke while holding shared_info->accelerant_lock so this
 // accelerant cannot interleave the two reads with its GT voltage requests.
-// Firmware/other GT clients are handled by mailbox busy and completion checks.
+// Busy checks detect an already-active transaction but are not a global lock
+// against unrelated GT clients; do not enable scanout until that assumption is
+// validated for this platform and driver stack.
 status_t
 intel_adlp_read_wm_latencies(uint32* latencies)
 {

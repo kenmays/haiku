@@ -1419,3 +1419,17 @@ Required implementation shape once lifecycle is established:
 - Add tests for same-channel exclusion, independent-channel concurrency, multi-chunk non-interleaving, DEFER retry retention, initialization unwind, and clone sharing.
 
 No AUX lock was added in this audit. The codebase's shared-lock lifecycle and clone contract must be verified before a source change; this document records the safe acquisition boundary and avoids introducing an unreviewed deadlock or shared-lock lifetime bug.
+
+## 47. Shared AUX transaction serialization implementation (2026-12-18)
+
+The previously identified AUX race is now addressed in the accelerant source:
+
+- `intel_shared_info` carries one sleepable `struct lock` per AUX channel. The locks live in the kernel-created cloneable shared-info area, so all accelerant clones serialize against the same physical channel rather than owning unrelated per-process locks.
+- The primary accelerant initializes all channel locks immediately after mapping shared info and before `initialize_tgl_display_core_early()`. This ordering is required because early display setup may probe DPCD/EDID before the ordinary accelerant and engine locks are initialized.
+- Partial lock initialization is rolled back. Early-display initialization failure, later shared-lock initialization failure, mode-list creation failure, and primary accelerant teardown all release the AUX locks.
+- I2C-over-AUX holds its channel lock across the complete callback operation: address phase, payload chunks, MOT sequencing, and DEFER retries. Native DPCD read/write holds the same lock across all 16-byte chunks.
+- The low-level AUX MMIO helper remains lock-neutral. This avoids recursive acquisition when a logical operation issues multiple low-level commands and keeps the lock boundary at the protocol transaction, not the individual register write.
+
+The implementation intentionally uses the existing sleepable accelerant lock primitive rather than a spinlock because AUX paths include bounded waits and `snooze()`. The channel is derived from the VBT AUX mapping and indexes the shared lock array.
+
+Validation status: source changes were reviewed against the current call graph and initialization/cleanup paths, but no Haiku build, automated concurrency test, or physical AUX/EDID hardware test was run in this continuation. The existing AUX2 power-well setup is a separate shared-register power sequencing path and remains subject to its own serialization audit.

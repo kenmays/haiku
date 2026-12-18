@@ -191,19 +191,53 @@ ComputeHdmiDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco)
  * and completing the corresponding DisplayPort link-training sequence.
  */
 bool
-ComputeDisplayPortDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco)
+ComputeDisplayPortDpll(uint32 linkRateKHz, uint32 referenceFrequencyKHz,
+	int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco)
 {
-	if (freq <= 0 || Pdiv == NULL || Qdiv == NULL || Kdiv == NULL
-			|| bestdco == NULL) {
+	if (Pdiv == NULL || Qdiv == NULL || Kdiv == NULL || bestdco == NULL)
 		return false;
+
+	// Tiger Lake PRM Vol. 12, "DisplayPort Mode PLL Values", pp. 177-178.
+	// The 38.4 MHz reference is internally divided by two, so the table's
+	// 19.2 MHz profile also applies. Reject unknown reference configurations
+	// rather than programming a PLL from an assumed clock.
+	if (referenceFrequencyKHz == 38400)
+		referenceFrequencyKHz = 19200;
+	if (referenceFrequencyKHz != 19200 && referenceFrequencyKHz != 24000)
+		return false;
+
+	// The PRM lists DCO/divider settings for each supported DP link rate.
+	// DCO is in MHz; Qdiv=1 with Kdiv=2 means Q division is disabled.
+	struct dp_pll_profile {
+		uint32 linkRateKHz;
+		int p;
+		int q;
+		int k;
+		float dcoMHz;
+	};
+	static const dp_pll_profile profiles[] = {
+		{ 1620000, 5, 1, 2, 8100.0f },
+		{ 2160000, 2, 2, 2, 8640.0f },
+		{ 2700000, 3, 1, 2, 8100.0f },
+		{ 3240000, 5, 1, 1, 9720.0f },
+		{ 4320000, 2, 1, 2, 8640.0f },
+		{ 5400000, 3, 1, 1, 8100.0f },
+		{ 6480000, 3, 1, 1, 9720.0f },
+		{ 8100000, 2, 1, 1, 8100.0f }
+	};
+
+	for (size_t i = 0; i < B_COUNT_OF(profiles); i++) {
+		if (profiles[i].linkRateKHz != linkRateKHz)
+			continue;
+
+		*Pdiv = profiles[i].p;
+		*Qdiv = profiles[i].q;
+		*Kdiv = profiles[i].k;
+		*bestdco = profiles[i].dcoMHz;
+		return true;
 	}
 
-	*Pdiv = 3;
-	*Qdiv = 1;
-	*Kdiv = 2;
-	*bestdco = 8100;
-
-	return true;
+	return false;
 }
 
 

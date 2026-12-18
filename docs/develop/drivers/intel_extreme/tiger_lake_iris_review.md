@@ -74,12 +74,16 @@ The correction was committed on this branch as
    must select a profile from the negotiated sink/source link rate and
    validate payload capacity before programming M/N values.
 
-2. **DP AUX link-training completion is not demonstrated by the Tiger Lake
-   mode path.**
-   The TGL branch programs DPLL routing and later calls the generic Gen8
-   link M/N setup. That is not, by itself, proof that clock-recovery and
-   channel-equalization training completed. Keep firmware-configured links
-   intact until a PRM-verified AUX training sequence with bounded retries,
+2. **DP AUX transactions exist, but link training is incomplete.**
+   `Ports.cpp` already implements AUX I2C/native transactions and the Gen11+
+   AUX power-well request. That plumbing is not a DisplayPort link-training
+   state machine: the Tiger Lake mode path still programs DPLL routing and
+   generic link M/N values without demonstrating clock-recovery and
+   channel-equalization completion. Two AUX failure paths were hardened in
+   this review: AUX setup now returns `B_TIMED_OUT` if the power well does
+   not acknowledge, and a controller that remains BUSY after the bounded
+   wait is no longer overwritten or retried against. Keep firmware-configured
+   links intact until a PRM-verified training sequence with bounded retries,
    lane-count/rate negotiation, and failure rollback is implemented and
    tested. Do not claim HBR2/HBR3 support before then.
 

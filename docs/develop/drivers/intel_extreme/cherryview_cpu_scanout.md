@@ -69,6 +69,50 @@ corrupt adjacent PTEs or fail to map the full aperture.
 This is an intentional fail-closed boundary, not Cherryview support. The
 generic Gen8+ PTE writer remains for its existing non-CHV targets.
 
+Cherryview GGTT sizing and stolen-memory decode
+------------------------------------------------
+
+The October 2015 Volume 2e GGC register entry (PCI configuration offset
+50h-51h) provides the platform register-field authority for the memory
+reservation controls:
+
+* GGMS is bits 9:8. Encodings 0, 1 and 2 select no GSM, 1 MB and 2 MB;
+  encoding 3 is reserved. Volume 5 describes the resulting 8-byte-per-entry
+  table and full 4 GB virtual aperture. Linux i915's CHV-specific helper
+  computes the table allocation as 1 << (20 + GGMS), matching the 1 MB/2 MB
+  encodings and the Volume 5 8 MB maximum table description only when the
+  hardware's supported field encoding is interpreted as documented by the
+  platform revision. Reserved values must be rejected.
+* GMS is bits 7:3. The CHV decode is not the generic SNB 32 MB multiplier:
+  values 0x00-0x10 select 0-512 MB in 32 MB increments; values 0x11-0x1d
+  select 8 MB plus 4 MB for each increment above 0x11 (through 56 MB).
+  Values above 0x1d are reserved/unsupported. The Linux i915 CHV stolen-size
+  implementation and its original bring-up review corroborate this
+  platform-specific decode.
+* The GGC register alone does not supply the physical base of stolen memory.
+  The display function's stolen-memory base register and the platform's
+  top-of-low-memory rules must also be validated before computing a usable
+  range. The GGTT allocation and required guard/popup reservation must be
+  subtracted from the total stolen region; subtracting only the legacy 4 KB
+  popup, as the current generic helper does, is not sufficient for CHV.
+
+For the Gen8-style GTTMMADR resource, Linux i915 documents a 16 MB BAR with
+the GGTT page-table window at the 8 MB midpoint. Its CHV table size is
+derived from GGMS and its aperture size is (table bytes / 8) * 4096, i.e.
+the full 4 GB 32-bit virtual aperture for the 8 MB table. This is materially
+different from the current Haiku legacy GTTMMADR +2 MB mapping and 32-bit
+entry-count arithmetic. A CHV implementation must validate the enumerated
+BAR length and mapping attributes before touching the page table.
+
+These register values and sizing rules close part of the research gap; they
+do not close the concurrency/lifetime gap. Linux i915 serializes every CHV
+GGTT update against aperture access, not merely against another GGTT update.
+A mutex used only by bind/unbind calls would therefore be insufficient:
+Haiku's CPU raster path would also need to participate in the same exclusion
+protocol for every aperture access, or the kernel would need an equivalent
+system-wide mechanism. Until that contract exists, PTE updates can race CPU
+framebuffer reads/writes and must remain disabled.
+
 Display-engine findings and remaining blockers
 ----------------------------------------------
 

@@ -85,10 +85,16 @@ platform deltas without enabling hardware programming:
   derating 10 (Intel Bspec 68859).
 * C10 PHY topology: Panther Lake uses C10 on port A; Wildcat Lake uses C10
   on ports A and B.
+* Wildcat Lake has one scaler per pipe and does not support pipe joining
+  (Intel Bspec 74286; upstream i915 fixes from October 2026). Modes requiring
+  pipe joining must therefore be rejected rather than exposed as usable modes.
 
 These validators are not yet connected to active mode-setting code. That is
-intentional while Xe3 initialization remains disabled. The upstream Wildcat
-Lake enablement also extends the DMC load path for display 30.02 to use the
+intentional while Xe3 initialization remains disabled. The October 2026 upstream WCL corrections are important follow-up constraints:
+initial 30.02 enablement alone was insufficient to describe the platform's
+scaler and pipe-joiner topology. Haiku records these as pure validation rules
+but does not yet have an active Xe3 modeset path. The upstream Wildcat Lake
+enablement also extends the DMC load path for display 30.02 to use the
 Xe3-LPD DMC firmware path; Haiku still needs a verified firmware loading and
 version/size policy before display power management can be enabled.
 
@@ -131,3 +137,7 @@ References
   https://lore-kernel.gnuweeb.org/intel-gfx/20250613102256.3508267-2-dnyaneshwar.bhadane%40intel.com/
 * Intel DMC firmware path update for display 30.02:
   https://lore-kernel.gnuweeb.org/intel-gfx/20250612203448.2948795-8-dnyaneshwar.bhadane%40intel.com/
+* Intel-authored WCL scaler and pipe-joiner corrections (Bspec 74286),
+  October 2026:
+  https://patch.msgid.link/20261028070404.1913843-2-vidya.srinivas@intel.com
+  https://patch.msgid.link/20261028070404.1913843-3-vidya.srinivas@intel.com

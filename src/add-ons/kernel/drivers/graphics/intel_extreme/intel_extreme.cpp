@@ -607,7 +607,7 @@ intel_extreme_init(intel_info &info)
 	// touch display registers, or expose modes until Xe3 display support is
 	// implemented against the matching Intel display programming reference.
 	if (info.device_type.InGroup(INTEL_GROUP_XE3)) {
-		ERROR("Xe3 detected; display initialization is not supported yet\\n");
+		ERROR("Xe3 detected; display initialization is not supported yet\n");
 		return B_NOT_SUPPORTED;
 	}
 	info.aperture = gGART->map_aperture(info.pci->bus, info.pci->device,

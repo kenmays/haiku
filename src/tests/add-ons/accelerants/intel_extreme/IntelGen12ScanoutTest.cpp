@@ -211,7 +211,7 @@ main()
 		CHECK(!intel_adlp_mbus_is_joined(activePipes));
 	CHECK(!intel_adlp_mbus_is_joined(1u << 4));
 
-intel_adlp_dbuf_transition adlpTransition;
+	intel_adlp_dbuf_transition adlpTransition;
 	CHECK(intel_adlp_supported_dbuf_slice_mask() == 0x0f);
 	CHECK(intel_adlp_compute_dbuf_transition(0x03, 0x0c,
 		intel_adlp_supported_dbuf_slice_mask(), adlpTransition));

@@ -795,3 +795,21 @@ build, a full kernel build, or a hardware test.
 The Iron Lake CPU-raster exclusion remains in place. This refactor makes
 address encoding explicit and testable; it does not resolve the missing
 SNBT cache-policy authority, primary-plane validator, or VT-d-aware teardown.
+
+
+Intel-hosted Iron Lake PRM inventory (2026-12-17)
+-------------------------------------------------
+
+Intel's official Graphics for Linux PRM index lists the complete Iron Lake
+manual set, including Volume 1 Part 3, "Graphics Core - Memory Interface and
+Commands Render Engine", as a separate 1.21 MB attachment, plus Volume 3
+Part 2 (CPU display registers) and Volume 3 Part 3 (PCH display registers).
+The public Volume 1 Part 1 PDF alone is therefore not the full memory-interface
+manual set. The next authoritative lookup is Volume 1 Part 3 for the referenced
+SNBT Range definition, and Volumes 3 Parts 2 and 3 for CPU/PCH plane state.
+Official index:
+https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-core-processor-2010.html
+
+This corrects the scope of the earlier search: the referenced SNBT Range
+definition may be in Volume 1 Part 3, not in Volume 1 Part 1. Do not mark the
+definition unavailable until Volume 1 Part 3 has been inspected.

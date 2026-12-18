@@ -617,7 +617,12 @@ intel_set_display_mode(display_mode* mode)
 			}
 		}
 
-		set_display_power_mode(sharedInfo.dpms_mode);
+		status_t restoreStatus = set_display_power_mode(sharedInfo.dpms_mode);
+		if (restoreStatus != B_OK) {
+			// The new framebuffer and plane state are already published. Keep
+			// the allocation alive because scanout may have partially resumed.
+			return restoreStatus;
+		}
 	} else if (sharedInfo.device_type.InGroup(INTEL_GROUP_96x)
 		|| sharedInfo.device_type.InGroup(INTEL_GROUP_G4x)) {
 		// Gen4's DSPxSTRIDE and DSPxSURF are double-buffered together.
@@ -644,7 +649,12 @@ intel_set_display_mode(display_mode* mode)
 		}
 	} else {
 		// TODO: This may not be neccesary (see DPMS OFF at top)
-		set_display_power_mode(sharedInfo.dpms_mode);
+		status_t restoreStatus = set_display_power_mode(sharedInfo.dpms_mode);
+		if (restoreStatus != B_OK) {
+			// The replacement framebuffer is live in shared state. Do not free
+			// it: a partially resumed pipe may already be fetching from it.
+			return restoreStatus;
+		}
 
 		// Changing bytes per row seems to be ignored if the plane/pipe is
 		// turned off. Program every active pipe; all active pipes currently

@@ -664,7 +664,7 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 		physicalAddress |= (physicalAddress >> 28) & 0x07f0;
 		// TODO: cache control?
 	} else if (info.type->Generation() >= 6) {
-		// SandyBridge, IronLake, IvyBridge, Haswell
+		// SandyBridge, IvyBridge, Haswell
 		physicalAddress |= (physicalAddress >> 28) & 0x0ff0;
 		physicalAddress |= 0x02; // cache control, l3 cacheable
 	} else if (info.type->Generation() >= 4) {

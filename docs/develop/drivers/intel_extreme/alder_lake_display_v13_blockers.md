@@ -693,12 +693,14 @@ bounded and yields after its initial 500us polling period.
 
 The reader is deliberately not invoked during normal initialization or
 scanout: the ADL-P path is still not admitted and the mailbox reader has not been
-tested on hardware. Haiku also lacks an i915-like
-runtime-power reference and dedicated sideband mutex in this code path; the
-accelerant lock only serializes this driver's own mailbox callers. The
-remaining work is to validate these assumptions, derive the actual platform
-inputs, integrate latency acquisition into a complete atomic modeset and
-watermark calculation, and exercise it on Alder Lake-P hardware.
+tested on hardware. At this stage the accelerant calls the kernel-owned ioctl;
+the driver's global gLock serializes Intel Extreme ioctl callers across clones,
+but it is not a system-wide sideband lock and cannot exclude firmware or
+unrelated kernel GT clients. No proven GT runtime-power reference is acquired
+by this path. The remaining work is to validate those platform assumptions,
+derive the actual plane/cursor/SAGV inputs, integrate latency acquisition into
+a complete modeset and watermark calculation, and exercise it on Alder Lake-P
+hardware.
 
 26. Kernel-owned PCODE transaction serialization
 

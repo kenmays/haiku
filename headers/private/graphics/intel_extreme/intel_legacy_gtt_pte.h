@@ -28,6 +28,24 @@ intel_encode_legacy_gtt_address_36bit(uint64 address, uint32* _encoded)
 	return true;
 }
 
+// Encode a Gen4 global-GTT PTE for ordinary main memory. Intel 965/G35
+// PRM Volume 1, section 8.2.1, defines mapping type 00 as non-snooped Main
+// Memory; mapping type 11 is cacheable System Memory and must not be targeted
+// through the processor graphics-memory aperture.
+static inline bool
+intel_encode_gen4_gtt_pte(uint64 address, uint32* _pte)
+{
+	uint32 encodedAddress;
+	if (_pte == NULL
+		|| !intel_encode_legacy_gtt_address_36bit(address, &encodedAddress)) {
+		return false;
+	}
+
+	// Bits 2:1 remain zero (mapping type 00); bit 0 marks the PTE valid.
+	*_pte = encodedAddress | 1;
+	return true;
+}
+
 // Validate a firmware-provided chipset flush-page address before mapping it.
 // The 915/945 IFPADDR is 32-bit; i965/G4x/Iron Lake use a 36-bit address.
 static inline bool

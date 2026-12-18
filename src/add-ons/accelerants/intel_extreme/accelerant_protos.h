@@ -19,6 +19,10 @@ extern "C" {
 
 void spin(bigtime_t delay);
 
+// Tiger Lake display voltage/frequency switching
+status_t intel_tgl_request_display_voltage_before_frequency_change(void);
+void intel_tgl_request_display_voltage_after_frequency_change(uint32 level);
+
 // general
 status_t intel_init_accelerant(int fd);
 ssize_t intel_accelerant_clone_info_size(void);

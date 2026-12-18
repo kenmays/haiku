@@ -914,6 +914,9 @@ Port::_DpAuxTransfer(uint8* transmitBuffer, uint8 transmitSize,
 		status = wait_for_clear_status(channelControl, INTEL_DP_AUX_CTL_BUSY, 10000);
 		if ((status & INTEL_DP_AUX_CTL_BUSY) != 0) {
 			ERROR("%s: %s AUX channel stayed busy for 10000us!\n", __func__, PortName());
+			// The controller still owns the channel. Do not acknowledge status
+			// or overwrite its control register while BUSY remains asserted.
+			return B_BUSY;
 		}
 
 		write32(channelControl, status | INTEL_DP_AUX_CTL_DONE | INTEL_DP_AUX_CTL_TIMEOUT_ERROR

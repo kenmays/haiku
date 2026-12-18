@@ -586,6 +586,43 @@ main()
 	}
 
 
+	// ADL-P cursor reservation and hardware SAGV watermark calculations.
+	{
+		uint32 allocation = 0;
+		CHECK(intel_adlp_cursor_ddb_allocation(1, 0, allocation));
+		CHECK(allocation == 32);
+		CHECK(intel_adlp_cursor_ddb_allocation(2, 0, allocation));
+		CHECK(allocation == 8);
+		CHECK(intel_adlp_cursor_ddb_allocation(4, 19, allocation));
+		CHECK(allocation == 19);
+		CHECK(!intel_adlp_cursor_ddb_allocation(0, 8, allocation));
+		CHECK(!intel_adlp_cursor_ddb_allocation(5, 8, allocation));
+
+		uint32 sagvLatency = 0;
+		CHECK(intel_adlp_sagv_latency(12, 18, sagvLatency));
+		CHECK(sagvLatency == 30);
+		CHECK(!intel_adlp_sagv_latency(0, 18, sagvLatency));
+		CHECK(!intel_adlp_sagv_latency(12, 0, sagvLatency));
+		CHECK(!intel_adlp_sagv_latency(UINT32_MAX, 1, sagvLatency));
+
+		intel_adlp_wm_result sagvWm = {};
+		uint32 transitionBlocks = 0;
+		uint32 transitionMinimum = 0;
+		CHECK(intel_adlp_compute_sagv_wm(10, 20, 148500000,
+			4, 64, 2200, 7680, 480u << 16, 14, false,
+			sagvWm, transitionBlocks, transitionMinimum));
+		CHECK(sagvWm.blocks > 0 && sagvWm.minimumDdbBlocks >= sagvWm.blocks);
+		CHECK(transitionBlocks == 0 && transitionMinimum == 0);
+		CHECK(intel_adlp_compute_sagv_wm(10, 20, 148500000,
+			4, 64, 2200, 7680, 480u << 16, 14, true,
+			sagvWm, transitionBlocks, transitionMinimum));
+		CHECK(transitionBlocks == sagvWm.blocks + 14);
+		CHECK(transitionMinimum >= transitionBlocks + 1);
+		CHECK(transitionMinimum >= sagvWm.minimumDdbBlocks);
+		CHECK(!intel_adlp_compute_sagv_wm(10, 0, 148500000,
+			4, 64, 2200, 7680, 480u << 16, 14, false,
+			sagvWm, transitionBlocks, transitionMinimum));
+	}
 	// Display 13 WM result calculation. The selected 16.16 result is an
 	// input from the latency/method stage; this tests block/line/minimum math.
 	{

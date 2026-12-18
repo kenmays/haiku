@@ -477,6 +477,35 @@ main()
 		CHECK(planes[2].end - planes[2].start == 20);
 	}
 
+
+	// Display 13 WM result calculation. The selected 16.16 result is an
+	// input from the latency/method stage; this tests block/line/minimum math.
+	{
+		intel_adlp_wm_result wm = {};
+		CHECK(intel_adlp_compute_wm_result(3u << 16, 2u << 16,
+			4, false, 0, 0, wm));
+		CHECK(wm.blocks == 3 && wm.lines == 2);
+		CHECK(wm.minimumDdbBlocks == 5); // 3 + ceil(3/10) + strict +1
+
+		CHECK(intel_adlp_compute_wm_result(3u << 16, 2u << 16,
+			4, false, 5, 4, wm));
+		CHECK(wm.blocks == 5 && wm.lines == 4);
+		CHECK(wm.minimumDdbBlocks == 7);
+
+		CHECK(intel_adlp_compute_wm_result(5u << 16, 2u << 16,
+			4, true, 0, 0, wm));
+		CHECK(wm.lines == 3);
+		CHECK(wm.blocks >= 5);
+		CHECK(wm.minimumDdbBlocks >= wm.blocks + 1);
+
+		CHECK(!intel_adlp_compute_wm_result(1u << 16, 0,
+			4, false, 0, 0, wm));
+		CHECK(!intel_adlp_compute_wm_result(1u << 16, 1u << 16,
+			4, false, 0, 256, wm));
+		CHECK(!intel_adlp_compute_wm_result(1u << 16, 1u << 16,
+			0, true, 0, 0, wm));
+	}
+
 	printf("Gen12+ scanout validation tests passed\n");
 	return 0;
 }

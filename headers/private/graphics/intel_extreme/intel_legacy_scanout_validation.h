@@ -51,15 +51,16 @@ intel_gen4_cpu_aperture_is_valid(bool isWriteCombining, bool hasGttFlushPage)
 }
 
 
-// Iron Lake CPU raster is initially enabled only on the desktop model.
-// The uncached aperture attribute and chipset flush-page capability are
-// mandatory; mobile remains disabled until VT-d-aware GTT unbind ordering
-// is implemented.
+// Iron Lake CPU raster remains fail-closed until Intel's global SNBT PTE
+// definition is available and the PTE policy is qualified. An uncached CPU
+// aperture and chipset flush page alone do not establish safe translation.
+// Mobile additionally requires VT-d-aware GPU-idle-before-unbind ordering.
 inline bool
 intel_ironlake_cpu_aperture_is_valid(bool isDesktop, bool isUncached,
-	bool hasGttFlushPage)
+	bool hasGttFlushPage, bool hasAuthoritativePtePolicy)
 {
-	return isDesktop && isUncached && hasGttFlushPage;
+	return isDesktop && isUncached && hasGttFlushPage
+		&& hasAuthoritativePtePolicy;
 }
 
 

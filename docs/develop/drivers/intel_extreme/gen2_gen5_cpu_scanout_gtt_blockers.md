@@ -1384,3 +1384,42 @@ primitive itself must be invented is too broad. The remaining blockers are
 validation of the driver's legal calling context and linkage, an Intel-backed
 GMCH flush operation for each supported Gen2 chipset, and an error-propagating
 GART lifetime contract. Gen2 CPU raster remains disabled.
+
+
+GART manager failure-path hardening (2026-12-18)
+------------------------------------------------
+
+The shared AGP/GART manager was audited because its allocation lifetime is
+common to the Intel generations. Two unsafe failure paths were found and
+hardened in `src/add-ons/kernel/bus_managers/agp_gart/agp_gart.cpp`.
+
+* `Aperture::DeleteMemory()` previously ignored `UnbindMemory()` errors and
+  freed the allocation anyway. It now returns a status and retains the
+  allocation, page backing, and aperture bookkeeping when unbind fails.
+  `free_memory()` and `unbind_aperture()` propagate that failure rather
+  than reporting successful release.
+* `Aperture::BindMemory()` previously returned immediately if a later page
+  bind failed, leaving earlier PTE writes installed. It now attempts to
+  unbind every page installed earlier in that batch and flushes the GART
+  after rollback. The same rollback is attempted if a later
+  `get_memory_map()` operation fails. If rollback itself fails, the memory
+  object is marked bound so cleanup retries unbind and will not free
+  manager-owned backing pages while a translation may remain.
+* The aperture destructor now stops teardown if an outstanding mapping cannot
+  be removed. It intentionally retains the module reference and backing
+  allocations instead of deleting the GART provider while hardware may still
+  reference those pages.
+
+This is defensive lifetime hardening, not a complete GART recovery protocol.
+The GART module callback `flush_tlbs()` still returns void, so the manager
+cannot distinguish a successful hardware flush from a timeout or failed
+flush. The externally supplied-area bind path also does not yet establish an
+explicit page pin/reference that the manager can retain if rollback fails;
+callers must continue to honor the bind/unbind lifetime contract. A future
+interface revision should add a status-returning flush operation and a
+well-defined page/area ownership contract, with all GART providers and callers
+updated together.
+
+Gen2 CPU raster remains disabled. These manager changes reduce the chance of
+releasing pages after a known PTE/unbind error; they do not supply the missing
+Intel Gen2 GMCH flush semantics or qualify scanout coherency.

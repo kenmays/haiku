@@ -19,8 +19,8 @@ Gen12. The current Gen12 accelerant paths are not reused for Xe3.
 Recognized Panther Lake PCI IDs:
 
 * 8086:B080, B081, B082, B083
-* 8086:B084, B085, B086, B087
-* 8086:B090, B0A0
+* 8086:B084, B085, B086, B087, B08F
+* 8086:B090, B0A0, B0B0
 
 Recognized Wildcat Lake PCI IDs:
 
@@ -67,20 +67,47 @@ Tiger Lake/Gen12 setup is unsafe. The Linux display patches provide a useful
 porting map, but each register sequence and numeric parameter still needs
 Intel PRM/Bspec confirmation and a Haiku-specific test.
 
+Xe3 platform-specific display profile
+--------------------------------------
+
+The driver now distinguishes the two currently identified Xe3 display
+profiles:
+
+* Panther Lake: display IP 30.00.
+* Wildcat Lake: display IP 30.02.
+
+A pure validation header and test target capture the reviewed upstream
+platform deltas without enabling hardware programming:
+
+* Maximum CDCLK: 691.2 MHz for display 30.00 and 480 MHz for display 30.02
+  (Intel Bspec 68861).
+* Wildcat Lake display 30.02 system-agent bandwidth profile:
+  deburst 32, programmable bandwidth limit 22 GB/s, 256 display RTIDs,
+  derating 10 (Intel Bspec 68859).
+* C10 PHY topology: Panther Lake uses C10 on port A; Wildcat Lake uses C10
+  on ports A and B.
+
+These validators are not yet connected to active mode-setting code. That is
+intentional while Xe3 initialization remains disabled. The upstream Wildcat
+Lake enablement also extends the DMC load path for display 30.02 to use the
+Xe3-LPD DMC firmware path; Haiku still needs a verified firmware loading and
+version/size policy before display power management can be enabled.
+
 Remaining implementation work
 -----------------------------
 
-1. Port and review the Xe3 display version 30.02 register definitions and
+1. Integrate the new Xe3 platform profile validators into a separately reviewed display-version dispatch layer.
+2. Port and review the Xe3 display version 30.00/30.02 register definitions and
    initialization sequence from Intel's Xe3 display programming reference.
-2. Add Xe3-specific display version, fuse, pipe/transcoder/plane, DBUF,
+3. Add Xe3-specific display version, fuse, pipe/transcoder/plane, DBUF,
    CDCLK, power-well, interrupt, AUX/PHY, and DMC handling. Do not infer these
    from Tiger Lake or Alder Lake register layouts.
-3. Implement validated linear scanout for the CPU-only 2D policy, with
+4. Implement validated linear scanout for the CPU-only 2D policy, with
    generation-specific stride, alignment, fetch extent, cacheability and
    flush requirements. Keep GPU command submission disabled.
-4. Add Xe3-specific cursor and backlight support only after the matching
+5. Add Xe3-specific cursor and backlight support only after the matching
    display PRM requirements are implemented and tested.
-5. Add pure validation tests, compile the Haiku driver/accelerant, and qualify
+6. Add/extend pure validation tests, compile the Haiku driver/accelerant, and qualify
    Panther Lake and Wildcat Lake hardware. Until then these devices must remain
    unavailable to the accelerant.
 

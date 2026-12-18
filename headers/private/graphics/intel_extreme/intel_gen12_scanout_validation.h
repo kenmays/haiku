@@ -524,6 +524,84 @@ intel_adlp_allocate_plane_ddb(uint32 pipeStart, uint32 pipeEnd,
 	return true;
 }
 
+
+
+// Display 13 watermark result after latency/method selection. All fixed-point
+// inputs are unsigned 16.16 DDB blocks. Latency tables and method selection
+// are deliberately outside this helper and must be platform-qualified.
+struct intel_adlp_wm_result {
+	uint32 blocks;
+	uint32 lines;
+	uint32 minimumDdbBlocks;
+};
+
+inline bool
+intel_adlp_compute_wm_result(uint32 selectedResult16_16,
+	uint32 planeBlocksPerLine16_16, uint32 yMinScanlines,
+	bool yTiled, uint32 previousBlocks, uint32 previousLines,
+	intel_adlp_wm_result& result)
+{
+	if (selectedResult16_16 == 0 || planeBlocksPerLine16_16 == 0
+		|| (yTiled && yMinScanlines == 0)) {
+		return false;
+	}
+
+	uint64 blocks64 = ((uint64)selectedResult16_16 + 0xffff) >> 16;
+	uint64 linesNumerator = (uint64)selectedResult16_16 << 16;
+	uint64 lines64 = (linesNumerator + planeBlocksPerLine16_16 - 1)
+		/ planeBlocksPerLine16_16;
+	if (blocks64 > UINT32_MAX || lines64 > UINT32_MAX)
+		return false;
+
+	uint32 blocks = (uint32)blocks64;
+	uint32 lines = (uint32)lines64;
+	if (yTiled) {
+		uint32 remainder = lines % yMinScanlines;
+		uint32 extraLines = remainder == 0 ? yMinScanlines
+			: yMinScanlines * 2 - remainder;
+		uint64 tiledLines = (uint64)lines + extraLines;
+		uint64 tiledBlocks = (tiledLines * planeBlocksPerLine16_16
+			+ 0xffff) >> 16;
+		if (tiledBlocks > UINT32_MAX)
+			return false;
+		blocks = blocks > tiledBlocks ? blocks : (uint32)tiledBlocks;
+	}
+
+	if (blocks < previousBlocks)
+		blocks = previousBlocks;
+	if (lines < previousLines)
+		lines = previousLines;
+
+	// Display IP 13 supports 8-bit watermark line counts (0..255).
+	if (lines > 255)
+		return false;
+
+	uint64 minimum = blocks;
+	if (yTiled) {
+		uint32 remainder = lines % yMinScanlines;
+		uint32 extraLines = remainder == 0 ? yMinScanlines
+			: yMinScanlines * 2 - remainder;
+		uint64 tiledLines = (uint64)lines + extraLines;
+		uint64 tiledMinimum = (tiledLines * planeBlocksPerLine16_16
+			+ 0xffff) >> 16;
+		if (tiledMinimum > minimum)
+			minimum = tiledMinimum;
+	} else {
+		minimum = (uint64)blocks + (blocks + 9) / 10;
+	}
+
+	// BSpec's allocation comparison is strict: minimum DDB allocation must
+	// exceed Result Blocks, so reserve one additional block.
+	minimum++;
+	if (minimum > UINT32_MAX)
+		return false;
+
+	result.blocks = blocks;
+	result.lines = lines;
+	result.minimumDdbBlocks = (uint32)minimum;
+	return true;
+}
+
 // Intel's pre-OS basic profile reserves a non-overlapping 160-block
 // range for each primary plane. PLANE_BUF_CFG stores inclusive end/start.
 inline uint32

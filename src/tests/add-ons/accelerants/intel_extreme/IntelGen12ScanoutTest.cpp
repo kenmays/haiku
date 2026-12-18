@@ -486,6 +486,9 @@ main()
 			4, false, 0, 0, wm));
 		CHECK(wm.blocks == 3 && wm.lines == 2);
 		CHECK(wm.minimumDdbBlocks == 5); // 3 + ceil(3/10) + strict +1
+		CHECK(intel_adlp_compute_wm_result(1, 3u << 16,
+			4, false, 0, 0, wm));
+		CHECK(wm.blocks == 3); // one full line even for a sub-block result
 
 		CHECK(intel_adlp_compute_wm_result(3u << 16, 2u << 16,
 			4, false, 5, 4, wm));

@@ -86,6 +86,24 @@ its own readback checks for the active primary plane, surface, stride,
 linear offset, format, and tiled state, and must verify that the display path
 is enabled before allowing writes.
 
+The exact current Haiku GTT implementation adds another important
+qualification:
+
+* Gen2/Gen3 entries are currently written as the physical page address plus
+  the valid bit; no explicit cache-control field is programmed.
+* Gen4 entries add the address-extension bits but leave cache control as a
+  TODO.
+* Gen6+ entries explicitly set the current `0x02` cache-control value, which
+  the source comments identify as L3-cacheable.
+* The aperture mapper first requests write-combining CPU memory. If that
+  fails, it retries with the default mapping and still succeeds if the
+  fallback mapping works.
+
+These are not interchangeable cache modes. In particular, the Gen4 TODO
+must be resolved against the 965 PRM's GTT PTE definition, and Gen2/Gen3
+must be checked against their respective chipset manuals. The CPU renderer
+must not infer a safe policy from the current fallback behavior.
+
 Memory/cache-coherency blocker
 ------------------------------
 

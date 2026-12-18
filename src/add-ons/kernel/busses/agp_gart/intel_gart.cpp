@@ -1056,11 +1056,22 @@ intel_map(intel_info &info)
 						flushPageCreator.Detach();
 					} else {
 						// Do not leave a partially accepted address programmed.
+						// If the chipset refuses the restore, retain the backing
+						// page: freeing it could leave IFPADDR pointing at reused RAM.
 						set_pci_config(info.bridge, ifpAddressRegister + 4, 4,
 							originalHigh);
 						set_pci_config(info.bridge, ifpAddressRegister, 4,
 							originalLow);
-						info.flush_page_area = B_ERROR;
+						if (get_pci_config(info.bridge, ifpAddressRegister, 4)
+								!= originalLow
+							|| get_pci_config(info.bridge,
+								ifpAddressRegister + 4, 4) != originalHigh) {
+							ERROR("could not restore IFPADDR after failed setup; "
+								"retaining flush page.\\n");
+							flushPageCreator.Detach();
+						} else {
+							info.flush_page_area = B_ERROR;
+						}
 					}
 				}
 			}

@@ -1209,3 +1209,35 @@ devices and modes.
 This is still source-level hardening, not hardware qualification. The
 complete Haiku build, actual accelerant/Jam tests, and physical Gen4 testing
 remain outstanding.
+
+
+Gen4 GTT flush-register applicability check (2026-12-18)
+-------------------------------------------------------
+
+The 965/G35 Volume 1 PRM, section 8.2.1.1, gives a four-step sequence for
+changing the GGTT directly in memory or changing its base: flush the graphics
+pipeline, write GFX_FLSH_CNTL, update the GGTT/base, then write
+GFX_FLSH_CNTL again. Section 8.6.9 defines GFX_FLSH_CNTL at MMIO 0x2170 as
+write-only; a CPU dword/qword write flushes the GWB. Reading this register is
+undefined.
+
+This register is not automatically required for the current Haiku Gen4
+writer. The GART maps the documented GTTADR alias within GTTMMADR and writes
+PTEs through that alias. The same PRM explicitly says that writes through
+GTTADR are snooped by the device and invalidate internal TLBs as required.
+The GFX_FLSH_CNTL sequence is for direct-memory GTT updates made without
+using GTTADR. The Gen4 code must continue to use the alias path; a future
+change to direct physical GGTT writes would need to implement the complete
+PRM flush sequence rather than assuming the IFPADDR flush page is equivalent.
+
+The current post-PTE sequence (GTT readback, ordered CPU stores, then the
+chipset IFPADDR flush-page write) is the separate chipset-flush mechanism
+corroborated by the Linux i9xx/i965 GTT implementation. This review does not
+justify adding an unnecessary GFX_FLSH_CNTL write to the GTTADR path.
+
+Primary reference:
+* Intel 965/G35 Graphics PRM, Volume 1, sections 8.2.1.1 and 8.6.9,
+  printed pages 203–205 and 234:
+  https://cdrdv2-public.intel.com/690868/965-g35-vol-1-graphics-core-0.pdf
+* Intel G45 Volume 1a Graphics Core PRM, section 8.2.1 and register map:
+  https://cdrdv2-public.intel.com/691004/g45_vol_1a_core_updated.pdf

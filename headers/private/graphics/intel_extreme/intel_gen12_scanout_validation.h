@@ -613,6 +613,11 @@ intel_adlp_compute_wm_result(uint32 selectedResult16_16,
 	if (blocks64 > UINT32_MAX || lines64 > UINT32_MAX)
 		return false;
 
+	// Display IP 13 is below Display 30: Result Blocks is the rounded-up
+	// Selected Result plus one additional block.
+	if (blocks64 == UINT32_MAX)
+		return false;
+	blocks64++;
 	uint32 blocks = (uint32)blocks64;
 	uint32 lines = (uint32)lines64;
 	// Display 13 uses line-based watermarks at every level. At least one

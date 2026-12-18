@@ -94,7 +94,19 @@ The correction was committed on this branch as
    negotiation, and failure rollback is implemented and tested. Do not claim
    HBR2/HBR3 support before then.
 
-3. **Gen12 hardware cursor remains disabled in this branch.**
+3. **DP PHY/PLL topology and ownership are not yet correct for every port.**
+   Tiger Lake PRM Vol. 12 distinguishes combo-PHY DisplayPort, which uses
+   DPLL programming, from DP alternate/static/fixed/legacy/native connections
+   using a PLL in the PHY; Thunderbolt uses a DPLL. The PRM identifies DPLL0,
+   DPLL1, and DPLL4 as display combo-PHY PLLs, DPLL2 as the Thunderbolt PLL,
+   and DPLL3 as unavailable to display. The current mode path sends every DP
+   SST/MST mode through `ProgramPLL()`, chooses DPLL0 for most ports and DPLL1
+   for port G, and has no complete shared-PLL allocation model. It must first
+   classify the actual PHY/connector from platform/VBT/FIA information, then
+   choose the correct PHY PLL or a free compatible DPLL. Do not treat the
+   eight DPLL profiles as proof that all physical DP ports can use them.
+
+4. **Gen12 hardware cursor remains disabled in this branch.**
    `cursor.cpp` returns `B_NOT_SUPPORTED` for generation 12 and above,
    and movement/visibility hooks are no-ops. This is a real Tiger Lake
    feature gap; the software cursor fallback is intentional. Implement the

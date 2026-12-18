@@ -121,7 +121,7 @@ public:
 
 	status_t InitCheck() const { return fLock.sem >= B_OK ? B_OK : fLock.sem; }
 
-	void DeleteMemory(aperture_memory *memory);
+	status_t DeleteMemory(aperture_memory *memory);
 	aperture_memory *CreateMemory(size_t size, size_t alignment, uint32 flags);
 
 	status_t AllocateMemory(aperture_memory *memory, uint32 flags);
@@ -431,7 +431,13 @@ Aperture::Aperture(agp_gart_bus_module_info *module, void *aperture)
 Aperture::~Aperture()
 {
 	while (fFirstMemory != NULL) {
-		DeleteMemory(fFirstMemory);
+		if (DeleteMemory(fFirstMemory) != B_OK) {
+			// A failed GTT unbind means hardware may still reference the
+			// allocation. Keep the module loaded and intentionally leak the
+			// aperture state/backing pages rather than tear down its owner.
+			ERROR("Aperture::~Aperture(): retaining aperture after failed unbind\\n");
+			return;
+		}
 	}
 
 	fModule->delete_aperture(fPrivateAperture);

@@ -19,12 +19,14 @@ main()
 	// Xe3 platforms share graphics generation but have distinct display IP.
 	DeviceType pantherLake(INTEL_MODEL_XE3);
 	DeviceType wildcatLake(INTEL_MODEL_XE3_WCL);
+	DeviceType tigerLake(INTEL_MODEL_TGLM);
 	CHECK(pantherLake.IsXe3());
 	CHECK(wildcatLake.IsXe3());
 	CHECK(pantherLake.Generation() == 15);
 	CHECK(wildcatLake.Generation() == 15);
 	CHECK(pantherLake.DisplayIPVersion() == 3000);
 	CHECK(wildcatLake.DisplayIPVersion() == 3002);
+	CHECK(tigerLake.DisplayIPVersion() == 0);
 	CHECK(pantherLake.InGroup(INTEL_GROUP_XE3));
 	CHECK(wildcatLake.InGroup(INTEL_GROUP_XE3_WCL));
 	CHECK(!pantherLake.InGroup(INTEL_GROUP_XE3_WCL));

@@ -231,7 +231,9 @@ uint32
 intel_dpms_mode(void)
 {
 	CALLED();
-	return gInfo->shared_info->dpms_mode;
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+	return sharedInfo.dpms_mode;
 }
 
 
@@ -239,9 +241,17 @@ status_t
 intel_set_dpms_mode(uint32 mode)
 {
 	CALLED();
+
+	// Serialize the public DPMS hook with modesets and viewport updates.
+	// intel_set_display_mode() already owns accelerant_lock when it calls
+	// set_display_power_mode() directly, so locking belongs here at the
+	// public hook boundary rather than inside the shared implementation.
+	intel_shared_info& sharedInfo = *gInfo->shared_info;
+	Autolock locker(sharedInfo.accelerant_lock);
+
 	status_t status = set_display_power_mode(mode);
 	if (status == B_OK)
-		gInfo->shared_info->dpms_mode = mode;
+		sharedInfo.dpms_mode = mode;
 	return status;
 }
 

@@ -28,7 +28,7 @@ intel_legacy_scanout_is_valid(const intel_legacy_scanout_plane* planes,
 	uint32 displayY, uint32 displayWidth, uint32 displayHeight,
 	uint64 surfaceSize)
 {
-	if (planes == NULL || planeCount == 0 || bytesPerPixel == 0
+	if (planes == 0 || planeCount == 0 || bytesPerPixel == 0
 		|| expectedStride == 0 || virtualWidth == 0 || virtualHeight == 0
 		|| displayWidth == 0 || displayHeight == 0 || surfaceSize == 0
 		|| displayX > virtualWidth || displayWidth > virtualWidth - displayX

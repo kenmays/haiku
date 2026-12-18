@@ -1029,13 +1029,13 @@ Engine PRM documents DBUF request/state sequencing and a 10 us timeout, but
 Tiger Lake is Display 12 and is not sufficient authority to copy power
 well, slice, or timing details to Alder Lake-P Display 13. The reviewed
 public Intel Alder Lake-P documentation landing page did not expose an
-ADL-P Display Engine PRM or the relevant BSpec pages. Therefore the exact
-ADL-P DBUF slice power request timeout/settle behavior, the DBUF_CTL address-to-Display-13-slice naming translation is now
-verified against the upstream register definition: Display 13 BSpec uses
-zero-based S0..S3 names while the physical offsets remain 0x45008,
-0x44fe8, 0x44300, and 0x44304. The remaining hardware-authority gaps are
-ADL-P DBUF power request timeout/settle behavior, DBOX vblank behavior,
-MBUS transition timing, and rollback/recovery rules.
+ADL-P Display Engine PRM or the relevant BSpec pages. The DBUF_CTL address
+to Display 13 slice-name translation is separately resolved at source level:
+the Display 13 naming uses zero-based S0..S3 while the physical offsets
+remain 0x45008, 0x44fe8, 0x44300, and 0x44304. The remaining
+hardware-authority gaps are ADL-P DBUF power request timeout/settle
+behavior, DBOX vblank behavior, MBUS transition timing, and
+rollback/recovery rules.
 
 No live ADL-P MMIO sequence is enabled. Do not relax scanout admission
 until the ADL-P PRM/BSpec pages or an equivalent Intel-authorized hardware

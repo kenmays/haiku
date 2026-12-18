@@ -1241,3 +1241,25 @@ Primary reference:
   https://cdrdv2-public.intel.com/690868/965-g35-vol-1-graphics-core-0.pdf
 * Intel G45 Volume 1a Graphics Core PRM, section 8.2.1 and register map:
   https://cdrdv2-public.intel.com/691004/g45_vol_1a_core_updated.pdf
+
+
+Gen4 pipe-on confirmation (2026-12-18)
+--------------------------------------
+
+The pipe lifecycle audit also found that Gen4 DPMS-on previously called the
+void `Pipe::Enable(true)` path and reported success without checking the
+hardware's PIPE_STATE status. A failed pipe transition could therefore be
+reported as a successful DPMS restore even though the primary plane might
+not be scanning out.
+
+Gen4 now uses `Pipe::EnableGen4()` from `Port::Power()`. It sets the pipe
+enable bit, polls PIPE_STATE for up to 50 ms, and only then waits for vblank
+and enables the plane. Timeout returns `B_TIMED_OUT`; the plane remains
+disabled. The DPMS pipe loop now propagates Port::Power() errors. The
+existing non-Gen4 Pipe::Enable() behavior is unchanged.
+
+Together with `QuiesceGen4()`, this makes Gen4 DPMS transitions checked in
+both directions: pipe-off must be observed before a modeset can release the
+old framebuffer, and pipe-on must be observed before the plane is exposed.
+The 50 ms limit is a driver safety bound, not a timing guarantee from Intel;
+validate it on physical 965/G35/G45 devices.

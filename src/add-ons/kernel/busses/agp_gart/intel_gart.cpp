@@ -284,6 +284,8 @@ struct intel_info {
 	size_t		aperture_size;
 	size_t		aperture_stolen_size;
 	bool		aperture_write_combining;
+	area_id		flush_page_area;
+	volatile uint32*	flush_page;
 
 	phys_addr_t	scratch_page;
 	area_id		scratch_area;
@@ -715,6 +717,10 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 static void
 intel_unmap(intel_info &info)
 {
+	if (info.flush_page_area >= B_OK)
+		delete_area(info.flush_page_area);
+	info.flush_page_area = B_ERROR;
+	info.flush_page = NULL;
 	delete_area(info.registers_area);
 	delete_area(info.gtt_area);
 	delete_area(info.scratch_area);
@@ -755,6 +761,45 @@ intel_map(intel_info &info)
 	set_pci_config(info.display, PCI_command, 2,
 		get_pci_config(info.display, PCI_command, 2)
 			| PCI_command_io | PCI_command_memory | PCI_command_master);
+
+	// Reuse a firmware-configured chipset flush page when one is present.
+	// Do not allocate or rewrite IFPADDR here: Haiku's PCI resource manager
+	// does not expose the reservation workflow used by Linux i915.
+	info.flush_page_area = B_ERROR;
+	info.flush_page = NULL;
+	if (info.type->Generation() >= 3
+			&& info.type->Generation() <= 5) {
+		uint32 ifpAddressRegister = 0x60; // I915_IFPADDR (915/945)
+		bool ifpAddress64Bit = false;
+		if (info.type->IsModel(INTEL_MODEL_G33)
+				|| info.type->InGroup(INTEL_GROUP_PIN)
+				|| info.type->Generation() >= 4) {
+			ifpAddressRegister = 0x70; // I965_IFPADDR (G33/965/G4x/Ironlake)
+			ifpAddress64Bit = true;
+		}
+		uint32 low = get_pci_config(info.bridge, ifpAddressRegister, 4);
+		uint64 flushAddress = low & ~1U;
+		if ((low & 1) != 0) {
+			if (ifpAddress64Bit) {
+				flushAddress |= (uint64)get_pci_config(info.bridge,
+					ifpAddressRegister + 4, 4) << 32;
+			}
+			if ((flushAddress & (B_PAGE_SIZE - 1)) == 0) {
+				AreaKeeper flushMapper;
+				info.flush_page_area = flushMapper.Map(
+					"intel GTT chipset flush page", flushAddress,
+					B_PAGE_SIZE, B_ANY_KERNEL_ADDRESS | B_UNCACHED_MEMORY,
+					B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA,
+					(void**)&info.flush_page);
+				if (flushMapper.InitCheck() == B_OK)
+					flushMapper.Detach();
+				else {
+					info.flush_page_area = B_ERROR;
+					info.flush_page = NULL;
+				}
+			}
+		}
+	}
 
 	void* scratchAddress;
 	AreaKeeper scratchCreator;
@@ -977,6 +1022,8 @@ intel_get_aperture_info(void* aperture, aperture_info* info)
 	info->reserved_size = sInfo.aperture_stolen_size;
 	info->flags = sInfo.aperture_write_combining
 		? B_APERTURE_INFO_WRITE_COMBINING : 0;
+	if (sInfo.flush_page != NULL)
+		info->flags |= B_APERTURE_INFO_GTT_FLUSH_PAGE;
 
 	return B_OK;
 }
@@ -1014,7 +1061,15 @@ void
 intel_flush_tlbs(void* aperture)
 {
 	read32(sInfo.gtt_base + sInfo.gtt_entries - 1);
-	asm("wbinvd;");
+	if (sInfo.flush_page != NULL) {
+		// Order the GTT PTE writes before the chipset flush-page access.
+		asm volatile("sfence" ::: "memory");
+		write32(sInfo.flush_page, 1);
+	} else {
+		// Legacy fallback is retained for non-CPU-rendering GART users.
+		// CPU scanout is not qualified without the chipset flush page.
+		asm("wbinvd;");
+	}
 }
 
 

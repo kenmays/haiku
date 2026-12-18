@@ -53,6 +53,19 @@ Relevant Haiku implementation
   * Describes the GART as a shared CPU/GPU address translation mechanism,
     not a guarantee of cache coherence.
 
+GART rollback regression coverage
+----------------------------------
+
+The GART test harness now injects both a second-page bind failure and a
+second-page get_memory_map() failure after the first page has been installed.
+For each path it also injects failures in rollback, DeleteMemory cleanup, and
+the first aperture teardown attempt, then verifies that teardown can be
+retried after fault injection is disabled. The test keeps caller-owned backing
+buffers alive until the retry completes. The harness also validates its
+aperture allocation and uses page-aligned test buffers with an aperture-sized
+backing allocation. These are source-level regression cases; they have not
+yet been compiled or executed in a Haiku test environment.
+
 Hardware distinctions
 ---------------------
 

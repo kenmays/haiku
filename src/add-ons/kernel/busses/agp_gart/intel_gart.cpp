@@ -789,6 +789,26 @@ intel_map(intel_info &info)
 		ERROR("could not determine a safe stolen-memory boundary; refusing GART setup.\n");
 		return B_NOT_SUPPORTED;
 	}
+	if (gttSize == 0) {
+		ERROR("GTT size is not configured; refusing GART setup.\n");
+		return B_NOT_SUPPORTED;
+	}
+
+	// The GTT window must fit inside the PCI resource that exposes it.
+	// Gen3 uses BAR3; 965 and G4x/Ironlake use offsets within GTTMMADR.
+	if (info.type->Generation() == 3) {
+		if (info.display.u.h0.base_register_sizes[3] < gttSize) {
+			ERROR("Gen3 GTT BAR3 is smaller than the configured GTT.\n");
+			return B_BAD_DATA;
+		}
+	} else {
+		size_t gttOffset = info.type->InGroup(INTEL_GROUP_96x)
+			? (512UL << 10) : (2UL << 20);
+		if (gttOffset > barSize || gttSize > barSize - gttOffset) {
+			ERROR("GTT window exceeds the GTTMMADR PCI resource.\n");
+			return B_BAD_DATA;
+		}
+	}
 
 	info.gtt_entries = gttSize / 4096;
 	info.gtt_stolen_entries = stolenSize / 4096;

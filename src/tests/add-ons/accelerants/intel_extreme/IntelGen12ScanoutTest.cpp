@@ -21,6 +21,9 @@ main()
 	CHECK(!intel_tgl_scaling_is_supported(901, 800, 800, 800));
 	CHECK(!intel_tgl_scaling_is_supported(17, 17, 16, 16));
 	CHECK(!intel_tgl_scaling_is_supported(0, 800, 800, 800));
+	CHECK(intel_tgl_scaling_is_supported(0xffffffff, 0xffffffff,
+		0xffffffff, 0xffffffff));
+	CHECK(!intel_tgl_scaling_is_supported(0xffffffff, 0xffffffff, 1, 1));
 
 	// The active Tiger Lake DP path is fixed to a 2.7-Gbit/s link.
 	CHECK(intel_tgl_dp_link_bandwidth_is_sufficient(148500, 24, 4, 270000));

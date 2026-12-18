@@ -68,7 +68,7 @@ main()
 	planes[0].linear_offset = kOffset;
 	CHECK("pitch overrun rejected", !intel_legacy_scanout_is_valid(planes,
 		2, kEnabled, kTileMask, kFormatMask, kRGB32, kSurface, kStride,
-		kOffset, 4, kWidth, kHeight, 900, kY, 200, kDisplayHeight,
+		kOffset, 4, 2048, kHeight, 900, kY, 200, kDisplayHeight,
 		kSurfaceSize));
 	CHECK("last fetched row outside allocation rejected",
 		!intel_legacy_scanout_is_valid(planes, 2, kEnabled, kTileMask,

@@ -1,0 +1,27 @@
+SubDir HAIKU_TOP src add-ons screen_savers lavalamp3d ;
+UseBuildFeatureHeaders glu ;
+UseBuildFeatureHeaders mesa ;
+
+UsePrivateHeaders screen_saver ;
+
+local sources = LavaLamp3D.cpp ;
+
+Includes [ FGristFiles $(sources) ] :
+	[ BuildFeatureAttribute glu : headers ]
+	[ BuildFeatureAttribute mesa : headers ]
+	;
+
+AddResources LavaLamp3D : LavaLamp3D.rdef ;
+
+ScreenSaver LavaLamp3D :
+	$(sources) :
+	be screensaver localestub [ TargetLibsupc++ ]
+	[ BuildFeatureAttribute glu : library ]
+	[ BuildFeatureAttribute mesa : library ]
+	;
+
+DoCatalogs LavaLamp3D :
+	x-vnd.Haiku-LavaLamp3DScreensaver
+	:
+	$(sources)
+	;

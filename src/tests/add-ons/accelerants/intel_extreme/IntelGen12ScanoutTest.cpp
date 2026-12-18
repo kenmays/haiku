@@ -621,7 +621,7 @@ main()
 			sagvWm, transitionBlocks, transitionMinimum));
 		CHECK(sagvWm.blocks > 0 && sagvWm.minimumDdbBlocks >= sagvWm.blocks);
 		CHECK(transitionBlocks == 0 && transitionMinimum == 0);
-		CHECK(intel_adlp_compute_sagv_wm(10, 20, 148500000,
+		CHECK(intel_adlp_compute_sagv_wm(10, 20, 148500,
 			4, 64, 2200, 7680, 480u << 16, 14, true,
 			sagvWm, transitionBlocks, transitionMinimum));
 		CHECK(transitionBlocks == sagvWm.blocks + 14);

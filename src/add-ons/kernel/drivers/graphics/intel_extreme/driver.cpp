@@ -217,6 +217,18 @@ const struct supported_device {
 
 	{0x46a6, INTEL_MODEL_ALDM,  "Alder Lake-P GT2"},
 	{0x46d1, INTEL_MODEL_ALDM,  "Alder Lake-N"},
+	{0xb080, INTEL_MODEL_XE3, "Panther Lake Xe3"},
+	{0xb081, INTEL_MODEL_XE3, "Panther Lake Xe3"},
+	{0xb082, INTEL_MODEL_XE3, "Panther Lake Xe3"},
+	{0xb083, INTEL_MODEL_XE3, "Panther Lake Xe3"},
+	{0xb084, INTEL_MODEL_XE3, "Panther Lake Xe3"},
+	{0xb085, INTEL_MODEL_XE3, "Panther Lake Xe3"},
+	{0xb086, INTEL_MODEL_XE3, "Panther Lake Xe3"},
+	{0xb087, INTEL_MODEL_XE3, "Panther Lake Xe3"},
+	{0xb090, INTEL_MODEL_XE3, "Panther Lake Xe3"},
+	{0xb0a0, INTEL_MODEL_XE3, "Panther Lake Xe3"},
+	{0xfd80, INTEL_MODEL_XE3, "Wildcat Lake Xe3"},
+	{0xfd81, INTEL_MODEL_XE3, "Wildcat Lake Xe3"},
 #if 0
 	{0x46a8, INTEL_MODEL_ALDM,  "Alder Lake-UP3 GT2"},
 #endif

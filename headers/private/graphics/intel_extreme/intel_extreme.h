@@ -56,7 +56,8 @@
 #define INTEL_GROUP_JSL		(INTEL_FAMILY_LAKE | 0x0100)  // JasperLake
 #define INTEL_GROUP_TGL		(INTEL_FAMILY_LAKE | 0x0200)  // TigerLake
 #define INTEL_GROUP_ALD		(INTEL_FAMILY_LAKE | 0x0400)  // AlderLake
-#define INTEL_GROUP_XE3		(INTEL_FAMILY_LAKE | 0x0800)  // Xe3 PantherLake/WildcatLake
+#define INTEL_GROUP_XE3		(INTEL_FAMILY_LAKE | 0x0800)  // Panther Lake Xe3
+#define INTEL_GROUP_XE3_WCL	(INTEL_FAMILY_LAKE | 0x0810)  // Wildcat Lake Xe3
 // models
 #define INTEL_TYPE_SERVER	0x0004
 #define INTEL_TYPE_MOBILE	0x0008
@@ -101,6 +102,7 @@
 #define INTEL_MODEL_TGLM	(INTEL_GROUP_TGL | INTEL_TYPE_MOBILE)
 #define INTEL_MODEL_ALDM	(INTEL_GROUP_ALD | INTEL_TYPE_MOBILE)
 #define INTEL_MODEL_XE3		(INTEL_GROUP_XE3)
+#define INTEL_MODEL_XE3_WCL	(INTEL_GROUP_XE3_WCL)
 
 #define INTEL_PCH_DEVICE_ID_MASK	0xff80
 #define INTEL_PCH_IBX_DEVICE_ID		0x3b00
@@ -209,6 +211,11 @@ struct DeviceType {
 		return (type & INTEL_TYPE_MASK) == INTEL_TYPE_MOBILE;
 	}
 
+	bool IsXe3() const
+	{
+		return InGroup(INTEL_GROUP_XE3) || InGroup(INTEL_GROUP_XE3_WCL);
+	}
+
 	bool SupportsHDMI() const
 	{
 		return InGroup(INTEL_GROUP_G4x) || InFamily(INTEL_FAMILY_SER5)
@@ -240,7 +247,7 @@ struct DeviceType {
 			return 8;
 		if (InGroup(INTEL_GROUP_JSL))
 			return 11;
-		if (InGroup(INTEL_GROUP_XE3))
+		if (IsXe3())
 			return 15;
 		if (InGroup(INTEL_GROUP_TGL) || InGroup(INTEL_GROUP_ALD))
 			return 12;

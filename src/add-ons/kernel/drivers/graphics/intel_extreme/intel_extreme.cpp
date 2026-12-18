@@ -741,7 +741,7 @@ intel_extreme_init(intel_info &info)
 	status_t apertureStatus = gGART->get_aperture_info(info.aperture,
 		&apertureInfo);
 	if (apertureStatus < B_OK) {
-		ERROR("could not retrieve graphics aperture attributes: %s\\n",
+		ERROR("could not retrieve graphics aperture attributes: %s\n",
 			strerror(apertureStatus));
 		return apertureStatus;
 	}

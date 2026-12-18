@@ -571,7 +571,7 @@ main()
 		CHECK(wm.lines == 2); // fractional result rounds to whole lines
 		CHECK(intel_adlp_compute_wm_result(1, 3u << 16,
 			4, false, wm));
-		CHECK(wm.blocks == 4); // one full line plus the Display 13 result +1
+		CHECK(wm.blocks == 3); // one complete line is larger than the selected result
 
 		CHECK(intel_adlp_compute_wm_result(3u << 16, 2u << 16,
 			4, false, wm));

@@ -77,7 +77,7 @@ The correction was committed on this branch as
    PHY training are implemented. It must then select the negotiated rate and
    validate payload capacity before programming M/N values.
 
-2. **DP AUX transactions exist, but link training is incomplete.**
+2. **DP AUX transactions and initial DPCD capability discovery exist, but link training is incomplete.**
    `Ports.cpp` already implements AUX I2C/native transactions and the Gen11+
    AUX power-well request. That plumbing is not a DisplayPort link-training
    state machine: the Tiger Lake mode path still programs DPLL routing and
@@ -88,11 +88,16 @@ The correction was committed on this branch as
    wait is no longer overwritten or retried against. The transfer layer now
    rejects short native DPCD reads, preserves actual byte counts for partial
    I2C-over-AUX reads/writes, and exposes chunked 16-byte native DPCD read/write
-   helpers with 20-bit address-range validation. These helpers are transport
-   primitives, not link training. Keep firmware-configured links intact until
-   a PRM-verified training sequence with bounded retries, lane-count/rate
-   negotiation, and failure rollback is implemented and tested. Do not claim
-   HBR2/HBR3 support before then.
+   helpers with 20-bit address-range validation. The Tiger Lake DDI connection
+   probe now reads the 16-byte receiver capability block, validates revision,
+   link-rate and legal lane-count fields, records enhanced-framing support,
+   and caps the discovered lane maximum to the sink's advertised lane count.
+   This is discovery only; it does not change the firmware link configuration.
+   The helpers are transport primitives, not link training. Keep firmware-
+   configured links intact until a PRM-verified training sequence with bounded
+   retries, lane-count/rate negotiation, PHY-specific setup and failure
+   rollback is implemented and tested. Do not claim HBR2/HBR3 activation before
+   then.
 
 3. **DP PHY/PLL topology and ownership are not yet correct for every port.**
    Tiger Lake PRM Vol. 12 distinguishes combo-PHY DisplayPort, which uses

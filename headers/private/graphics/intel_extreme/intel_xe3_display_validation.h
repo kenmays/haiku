@@ -82,9 +82,11 @@ intel_xe3_wcl_scaler_count_is_valid(uint32 displayVersion, uint32 scalerCount)
 // pipe joining is not supported on Wildcat Lake. Unknown display versions
 // are not admitted by this WCL-specific capability check.
 inline bool
-intel_xe3_wcl_pipe_joiner_is_supported(uint32 displayVersion)
+intel_xe3_wcl_pipe_joiner_configuration_is_valid(uint32 displayVersion,
+	bool usesPipeJoiner)
 {
-	return displayVersion == INTEL_XE3_WCL_DISPLAY_VERSION && false;
+	return displayVersion == INTEL_XE3_WCL_DISPLAY_VERSION
+		&& !usesPipeJoiner;
 }
 
 #endif // INTEL_XE3_DISPLAY_VALIDATION_H

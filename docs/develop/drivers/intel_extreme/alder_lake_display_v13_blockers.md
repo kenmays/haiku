@@ -913,8 +913,11 @@ disabled only after DDB programming. This matches i915's
 `intel_dbuf_pre_plane_update()` and `intel_dbuf_post_plane_update()`
 ordering.
 
-The masks are BSpec S1..S4 policy bits. They are not raw DBUF_CTL instance
-indices; explicit translation is still required. The planner does not touch
+The masks are zero-based Display 13 DBUF slice IDs S0..S3. The DBUF_CTL
+register offsets retain the historical address ordering: indices 0..3 map
+to 0x45008, 0x44fe8, 0x44300, and 0x44304. The new
+`intel_adlp_dbuf_ctl_register_offset()` helper makes that translation
+explicit; callers must still issue the power request and verify state. The planner does not touch
 MMIO. The hardware path must issue DBUF_POWER_REQUEST, perform the posting
 read/delay, and verify DBUF_POWER_STATE before proceeding. Upstream i915's
 slice power helper performs a fixed 10 us delay and then checks the
@@ -1027,10 +1030,12 @@ Tiger Lake is Display 12 and is not sufficient authority to copy power
 well, slice, or timing details to Alder Lake-P Display 13. The reviewed
 public Intel Alder Lake-P documentation landing page did not expose an
 ADL-P Display Engine PRM or the relevant BSpec pages. Therefore the exact
-ADL-P DBUF slice power request timeout/settle behavior, DBUF_CTL register
-instance-to-logical-slice mapping, DBOX vblank behavior, MBUS transition
-timing, and rollback/recovery rules remain unverified against primary
-ADL-P hardware documentation.
+ADL-P DBUF slice power request timeout/settle behavior, the DBUF_CTL address-to-Display-13-slice naming translation is now
+verified against the upstream register definition: Display 13 BSpec uses
+zero-based S0..S3 names while the physical offsets remain 0x45008,
+0x44fe8, 0x44300, and 0x44304. The remaining hardware-authority gaps are
+ADL-P DBUF power request timeout/settle behavior, DBOX vblank behavior,
+MBUS transition timing, and rollback/recovery rules.
 
 No live ADL-P MMIO sequence is enabled. Do not relax scanout admission
 until the ADL-P PRM/BSpec pages or an equivalent Intel-authorized hardware
@@ -1051,3 +1056,24 @@ References:
   https://cdrdv2-public.intel.com/705833/intel-gfx-prm-osrc-tgl-vol-12-display-engine.pdf
 * Intel Alder Lake-P public documentation landing page:
   https://www.intel.com/content/www/us/en/products/platforms/details/alder-lake-p/docs.html
+
+
+## 36. Display 13 DBUF_CTL slice naming and offset translation
+
+The upstream i915 register header explicitly states that DBUF_CTL instances
+were named S1..S4 on Display 11/12, while Display 13 BSpec changes the names
+to zero-based S0..S3. The MMIO addresses do not move: Display 13 slice index
+0 maps to 0x45008, index 1 to 0x44fe8, index 2 to 0x44300, and index 3 to
+0x44304. Therefore the old S1..S4 names are historical aliases for the
+same physical register order, not the Display 13 logical identifiers.
+
+Added `intel_adlp_dbuf_ctl_register_offset()` to make this address mapping
+explicit and boundary-tested. The ADL-P allocation masks now document their
+bits as zero-based Display 13 slice IDs. This resolves the naming/offset
+translation question at source level; it does not establish ADL-P DBUF
+power timing, the supported-slice fuse mask, or a safe live power sequence.
+No MMIO programming is enabled.
+
+Reference: upstream i915 `i915_reg.h`, DBUF_CTL definitions and the
+Display 13 numbering note:
+https://gbmc.googlesource.com/linux/%2B/9a5523f72bd2b0d66eef3d58810c6eb7b5ffc143/drivers/gpu/drm/i915/i915_reg.h

@@ -42,3 +42,12 @@ SimpleTest IntelGen12ScanoutTest :
 	IntelGen12ScanoutTest.cpp
 	:
 	;
+
+SimpleTest TigerLakePllTest :
+	TigerLakePllTest.cpp
+	TigerLakePLL.cpp
+	:
+	;
+
+SEARCH on [ FGristFiles TigerLakePLL.cpp ] = [
+	FDirName $(HAIKU_TOP) src add-ons accelerants intel_extreme ] ;

@@ -94,7 +94,7 @@ read_adlp_sagv_block_time(intel_info& info, uint32* blockTimeUs)
 	if (blockTimeUs == NULL)
 		return B_BAD_VALUE;
 
-	status_t status = wait_for_pcode_mailbox_idle(info, 100);
+	status_t status = wait_for_pcode_mailbox_idle(info, 20500);
 	if (status != B_OK)
 		return status;
 

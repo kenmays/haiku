@@ -7,6 +7,7 @@
 #include <ScreenSaver.h>
 #include <GLView.h>
 #include <GL/gl.h>
+#include <GL/glu.h>
 #include <cmath>
 #include <vector>
 

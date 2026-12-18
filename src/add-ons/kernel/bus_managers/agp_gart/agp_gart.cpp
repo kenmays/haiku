@@ -404,14 +404,6 @@ get_area_base_and_size(area_id area, addr_t &base, size_t &size)
 }
 
 
-Aperture *
-get_aperture(aperture_id id)
-{
-	Autolock _(sLock);
-	return sApertureHashTable.Lookup(id);
-}
-
-
 //	#pragma mark - Aperture
 
 

@@ -1020,15 +1020,23 @@ map_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 			}
 
 			aperture = new(std::nothrow) Aperture(module, privateAperture);
-			status = aperture->InitCheck();
-			if (status == B_OK) {
-				if (_apertureBase != NULL)
-					*_apertureBase = aperture->Base();
-
-				sApertureHashTable.Insert(aperture);
+			if (aperture == NULL) {
+				// The provider aperture and module reference were acquired
+				// successfully, but the manager object could not be allocated.
+				module->delete_aperture(privateAperture);
+				put_module(name);
+				status = B_NO_MEMORY;
 			} else {
-				delete aperture;
-				aperture = NULL;
+				status = aperture->InitCheck();
+				if (status == B_OK) {
+					if (_apertureBase != NULL)
+						*_apertureBase = aperture->Base();
+
+					sApertureHashTable.Insert(aperture);
+				} else {
+					delete aperture;
+					aperture = NULL;
+				}
 			}
 			break;
 		}
@@ -1105,8 +1113,10 @@ allocate_memory(aperture_id id, size_t size, size_t alignment, uint32 flags,
 	if (status == B_OK)
 		status = aperture->BindMemory(memory, 0, 0);
 	if (status < B_OK) {
-		aperture->DeleteMemory(memory);
-		return status;
+		// Preserve the cleanup failure: DeleteMemory() may have retained
+		// backing pages because the provider could not remove GTT mappings.
+		status_t cleanupStatus = aperture->DeleteMemory(memory);
+		return cleanupStatus < B_OK ? cleanupStatus : status;
 	}
 
 	if (_physicalBase != NULL && (flags & B_APERTURE_NEED_PHYSICAL) != 0) {

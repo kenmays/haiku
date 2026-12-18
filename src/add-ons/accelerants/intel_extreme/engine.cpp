@@ -239,7 +239,7 @@ uninit_ring_buffer(ring_buffer &ringBuffer)
 		= ringBuffer.register_base + RING_BUFFER_CONTROL;
 	write32(controlRegister, 0);
 	if ((read32(controlRegister) & INTEL_RING_BUFFER_ENABLED) != 0) {
-		ERROR("command ring did not disable; retaining its backing allocation.\\n");
+		ERROR("command ring did not disable; retaining its backing allocation.\n");
 	}
 	uninit_lock(&ringBuffer.lock);
 }

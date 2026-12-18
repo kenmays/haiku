@@ -868,12 +868,17 @@ intel_map(intel_info &info)
 	ERROR("GMR base = 0x%" B_PRIxPHYSADDR "\n", info.aperture_physical_base);
 
 	AreaKeeper apertureMapper;
-	info.aperture_write_combining = true;
+	// The legacy 8xx GTT path does not provide a qualified WC aperture
+	// mapping. Linux explicitly reports WC as unsupported for Gen2. Keep
+	// this mapping non-WC and publish that fact so CPU raster stays disabled.
+	bool allowWriteCombining = info.type->Generation() > 2;
+	info.aperture_write_combining = allowWriteCombining;
 	info.aperture_area = apertureMapper.Map("intel graphics aperture",
 		info.aperture_physical_base, info.aperture_size,
-		B_ANY_KERNEL_BLOCK_ADDRESS | B_WRITE_COMBINING_MEMORY,
+		B_ANY_KERNEL_BLOCK_ADDRESS
+			| (allowWriteCombining ? B_WRITE_COMBINING_MEMORY : 0),
 		B_READ_AREA | B_WRITE_AREA, (void**)&info.aperture_base);
-	if (apertureMapper.InitCheck() < B_OK) {
+	if (apertureMapper.InitCheck() < B_OK && allowWriteCombining) {
 		// The fallback mapping is not equivalent for CPU framebuffer writes.
 		// Record that it is not write-combining so the accelerant can keep its
 		// CPU raster engine disabled rather than risk stale cache lines.

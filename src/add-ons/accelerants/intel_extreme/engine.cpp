@@ -455,17 +455,12 @@ gen4plus_scanout_is_linear(const intel_shared_info& info,
 	if (bytesPerPixel == 0)
 		return false;
 
-	if (info.device_type.InGroup(INTEL_GROUP_ILK)
-		&& (info.bytes_per_row == 0 || info.bytes_per_row > 32 * 1024
-			|| (info.bytes_per_row & 63) != 0
-			|| (info.frame_buffer_offset & (B_PAGE_SIZE - 1)) != 0)) {
-		return false;
-	}
-
-	// 965/G45 linear primary surfaces require a 128 KB-aligned surface base.
-	if ((info.device_type.InGroup(INTEL_GROUP_96x)
-			|| info.device_type.InGroup(INTEL_GROUP_G4x))
-		&& (info.frame_buffer_offset & ((128 * 1024) - 1)) != 0) {
+	const bool isIronLake = info.device_type.InGroup(INTEL_GROUP_ILK);
+	const bool isGen4Display
+		= info.device_type.InGroup(INTEL_GROUP_96x)
+			|| info.device_type.InGroup(INTEL_GROUP_G4x);
+	if (!intel_legacy_scanout_surface_layout_is_valid(isGen4Display,
+			isIronLake, info.bytes_per_row, info.frame_buffer_offset)) {
 		return false;
 	}
 

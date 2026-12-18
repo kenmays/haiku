@@ -47,10 +47,8 @@ init_aux_channel_locks(intel_shared_info& info)
 	uint32 initialized = 0;
 	for (; initialized < sizeof(info.aux_channel_locks)
 			/ sizeof(info.aux_channel_locks[0]); initialized++) {
-		char name[64];
-		snprintf(name, sizeof(name), "intel extreme AUX channel %" B_PRIu32,
-			initialized);
-		status_t status = init_lock(&info.aux_channel_locks[initialized], name);
+		status_t status = init_lock(&info.aux_channel_locks[initialized],
+			"intel extreme AUX channel");
 		if (status != B_OK) {
 			while (initialized > 0)
 				uninit_lock(&info.aux_channel_locks[--initialized]);

@@ -489,3 +489,29 @@ skl_wm_method2(), skl_compute_wm_params(). The source distinguishes
 DISPLAY_VER >= 13 for the 255-line field and DISPLAY_VER >= 11 for minimum
 DDB allocation. This does not establish the exact ADL-P BSpec fields or
 latency values.
+
+
+18. Watermark source audit and fixed-point correction
+
+A follow-up source audit corrected the line calculation in
+intel_adlp_compute_wm_result(). The operands are both unsigned 16.16 values,
+so their fixed-point scales cancel when dividing selected result by blocks
+per line. The implementation now uses ceil(selectedResult / blocksPerLine),
+matching i915's div_round_up_fixed16(); it must not shift the numerator by 16
+again. A fractional-result regression test covers this case.
+
+The additional public PRM candidate found during research was checked by its
+own title and front matter: IHD-OS-ACM-Vol 12-3.23 is explicitly for Intel
+Arc A-Series and Data Center GPU Flex (Alchemist/Arctic Sound-M), not Alder
+Lake-P. It therefore cannot be used as Display 13 authority. Intel's public
+PRM catalog currently lists Rocket Lake and Tiger Lake families but no
+Alder Lake-P family entry. Public third-party documentation indexes also
+identify Alder Lake-P Display 13 as having no published display PRM; that is
+corroboration only, not an Intel statement.
+
+Sources:
+* Intel PRM catalog: https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/overview.html
+* Alchemist/Arctic Sound-M PRM, Vol 12, title/front matter:
+  https://www.x.org/docs/intel/ACM/intel-gfx-prm-osrc-acm-vol12-displayengine.pdf
+* i915 fixed-point helper div_round_up_fixed16():
+  https://git.ti.com/cgit/ti-linux-kernel/ti-linux-kernel-next/tree/drivers/gpu/drm/i915/i915_drv.h?id=494ad1e42d12e769881629cd5f26faf1cb0fd5a4

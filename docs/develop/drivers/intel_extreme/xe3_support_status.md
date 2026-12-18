@@ -20,7 +20,7 @@ Recognized Panther Lake PCI IDs:
 
 * 8086:B080, B081, B082, B083
 * 8086:B084, B085, B086, B087, B08F
-* 8086:B090, B0A0, B0B0
+* 8086:B090, B091, B092, B0A0, B0A1, B0A2, B0B0
 
 Recognized Wildcat Lake PCI IDs:
 
@@ -127,7 +127,8 @@ References
 * Intel Core Processor Series 3 (Wildcat Lake) Datasheet, Volume 1, Table 7:
   https://www.mouser.com/catalog/specsheets/Intel_913965_001.pdf
 * Intel Xe3 Panther Lake initial enablement patch, including the initial
-  display-disabled boundary and Bspec reference 72574:
+  display-disabled boundary, PCI IDs B080/B081/B082/B090/B091/B092/B0A0/B0A1/B0A2,
+  and Bspec reference 72574:
   https://lore-kernel.gnuweeb.org/intel-xe/172835257320.1201327.15646848264368142051%402413ebb6fbb6/T/
 * Intel Wildcat Lake Xe driver PCI-ID patch, Bspec reference 73951:
   https://lore-kernel.gnuweeb.org/intel-xe/174965803437.68523.13918478458699145867%401538d3639d33/T/

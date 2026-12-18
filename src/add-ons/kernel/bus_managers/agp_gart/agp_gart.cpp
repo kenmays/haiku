@@ -119,7 +119,7 @@ public:
 	Aperture(agp_gart_bus_module_info *module, void *aperture);
 	~Aperture();
 
-	status_t InitCheck() const { return fLock.sem >= B_OK ? B_OK : fLock.sem; }
+	status_t InitCheck() const { return fInitStatus; }
 
 	status_t DeleteMemory(aperture_memory *memory);
 	status_t DeleteAllMemory();
@@ -147,6 +147,7 @@ private:
 		uint32 flags);
 
 	struct lock					fLock;
+	status_t					fInitStatus;
 	agp_gart_bus_module_info	*fModule;
 	int32						fID;
 	aperture_info				fInfo;
@@ -415,9 +416,11 @@ Aperture::Aperture(agp_gart_bus_module_info *module, void *aperture)
 	fFirstMemory(NULL),
 	fPrivateAperture(aperture)
 {
-	fModule->get_aperture_info(fPrivateAperture, &fInfo);
+	fInitStatus = fModule->get_aperture_info(fPrivateAperture, &fInfo);
 	fID = atomic_add(&sNextApertureID, 1);
-	init_lock(&fLock, "aperture");
+	status_t lockStatus = init_lock(&fLock, "aperture");
+	if (fInitStatus == B_OK)
+		fInitStatus = lockStatus;
 }
 
 

@@ -556,6 +556,95 @@ struct intel_adlp_wm_result {
 	uint32 minimumDdbBlocks;
 };
 
+inline bool
+intel_adlp_select_wm_method(uint32 planePixelRate, uint32 cpp,
+	uint32 latencyUs, uint32 dbufBlockSize, uint32 pipeHtotal,
+	uint32 planeBytesPerLine, uint32 planeBlocksPerLine16_16,
+	uint32 lineTimeUs, bool yTiled, uint32 yTileMinimum16_16,
+	uint32& selectedResult16_16);
+
+inline bool
+intel_adlp_compute_wm_result(uint32 selectedResult16_16,
+	uint32 planeBlocksPerLine16_16, uint32 yMinScanlines,
+	bool yTiled, intel_adlp_wm_result& result);
+
+
+// ADL-P has hardware SAGV watermark registers (Display IP 13). Its SAGV
+// watermark is calculated using level-0 memory latency plus the SAGV block
+// time read from PCODE. Keep acquisition separate: zero means unavailable.
+inline bool
+intel_adlp_sagv_latency(uint32 level0LatencyUs, uint32 sagvBlockTimeUs,
+	uint32& latencyUs)
+{
+	if (level0LatencyUs == 0 || sagvBlockTimeUs == 0
+		|| level0LatencyUs > UINT32_MAX - sagvBlockTimeUs) {
+		return false;
+	}
+	latencyUs = level0LatencyUs + sagvBlockTimeUs;
+	return true;
+}
+
+
+// i915 reserves the cursor at the end of each pipe's DDB allocation.
+inline bool
+intel_adlp_cursor_ddb_allocation(uint32 activePipeCount,
+	uint32 calculatedMinimum, uint32& allocation)
+{
+	if (activePipeCount == 0 || activePipeCount > 4)
+		return false;
+	uint32 floor = activePipeCount == 1 ? 32 : 8;
+	allocation = calculatedMinimum > floor ? calculatedMinimum : floor;
+	return true;
+}
+
+
+// Calculate Display 13 SAGV WM0 and optional transition WM from caller-derived
+// latency and plane geometry. Transition WM is valid only when IPC/transition
+// watermark enablement has been independently confirmed. ADL-P CPU scanout
+// is linear, so no Y-tile transition adjustment applies.
+inline bool
+intel_adlp_compute_sagv_wm(uint32 level0LatencyUs, uint32 sagvBlockTimeUs,
+	uint32 planePixelRate, uint32 cpp, uint32 dbufBlockSize,
+	uint32 pipeHtotal, uint32 planeBytesPerLine,
+	uint32 planeBlocksPerLine16_16, uint32 lineTimeUs,
+	bool transitionWatermarkEnabled, intel_adlp_wm_result& sagvWm,
+	uint32& transitionBlocks, uint32& transitionMinimumDdbBlocks)
+{
+	uint32 latencyUs;
+	if (!intel_adlp_sagv_latency(level0LatencyUs, sagvBlockTimeUs,
+			latencyUs)) {
+		return false;
+	}
+
+	uint32 selectedResult;
+	if (!intel_adlp_select_wm_method(planePixelRate, cpp, latencyUs,
+			dbufBlockSize, pipeHtotal, planeBytesPerLine,
+			planeBlocksPerLine16_16, lineTimeUs, false, 0,
+			selectedResult)
+		|| !intel_adlp_compute_wm_result(selectedResult,
+			planeBlocksPerLine16_16, 0, false, sagvWm)) {
+		return false;
+	}
+
+	transitionBlocks = 0;
+	transitionMinimumDdbBlocks = 0;
+	if (!transitionWatermarkEnabled)
+		return true;
+
+	// Display 11+: transition offset is 4 minimum + 10 configurable.
+	// Result Blocks includes the mandatory +1, so add 14 to that value.
+	if (sagvWm.blocks > UINT32_MAX - 14)
+		return false;
+	transitionBlocks = sagvWm.blocks + 14;
+	if (transitionBlocks == UINT32_MAX)
+		return false;
+	transitionMinimumDdbBlocks = transitionBlocks + 1;
+	if (transitionMinimumDdbBlocks < sagvWm.minimumDdbBlocks)
+		transitionMinimumDdbBlocks = sagvWm.minimumDdbBlocks;
+	return true;
+}
+
+
 // Calculate and select the two SKL-family watermark methods for the
 // Display IP 13 policy. All rates are pixels/second; latency and line time
 // are microseconds; block size is bytes; planeBlocksPerLine is unsigned

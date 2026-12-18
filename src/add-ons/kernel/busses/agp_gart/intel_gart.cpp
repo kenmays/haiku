@@ -738,15 +738,14 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 		physicalAddress = encodedAddress;
 	} else if (info.type->InGroup(INTEL_GROUP_ILK)) {
 		// Iron Lake uses the legacy 32-bit global SNBT PTE path and the
-		// i965-style physical-address extension. Do not infer its mapping
-		// type/cache policy from the 965 PRM: the Iron Lake Volume 1 PRM
-		// directs global SNBT PTE bit definitions to the SNBT Range chapter.
-		// Volume 1 Part 2 also states that CPU aperture accesses are not
-		// snooped after GTT translation, so a cacheable mapping can be
-		// incoherent with CPU cache state. Keep only the existing address
-		// encoding here; do not qualify this path for CPU raster until the
-		// Iron Lake-specific PTE semantics are verified. In particular, this
-		// branch must not acquire Gen4's WC/display enablement by fallthrough.
+		// i965-style physical-address extension. Upstream Linux i915 selects
+		// the same i965 PTE writer for Iron Lake: valid bit plus address
+		// extension, with the system-cached flag added only for an explicit
+		// cached mapping request. Keep the default entry non-cache-requesting;
+		// do not copy Gen4's PTE mapping-type bits. Intel's Iron Lake Volume 1
+		// still points to the unavailable SNBT Range chapter for the
+		// authoritative global PTE bit definition. CPU aperture writes use an
+		// explicitly uncached CPU mapping rather than Gen4's WC policy.
 		uint32 encodedAddress;
 		if (!intel_encode_legacy_gtt_address_36bit(physicalAddress,
 				&encodedAddress)) {

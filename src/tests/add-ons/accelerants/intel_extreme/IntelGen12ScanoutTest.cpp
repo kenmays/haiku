@@ -118,6 +118,48 @@ main()
 	CHECK(!intel_tgl_get_procmon_values((3u << 24), procmon));
 	CHECK(!intel_tgl_get_procmon_values((1u << 24) | (2u << 26), procmon));
 
+	// Alder Lake-P Display IP 13 DBUF slice table. Masks are S1..S4
+	// in bits 0..3. Only single-pipe A/B configurations have joined-MBUS
+	// entries; all unsupported join/configuration pairs fail closed.
+	CHECK(intel_adlp_dbuf_slice_mask(0, 1u, true) == 0x0f);
+	CHECK(intel_adlp_dbuf_slice_mask(1, 2u, true) == 0x0f);
+	CHECK(intel_adlp_dbuf_slice_mask(0, 1u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(1, 2u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(0, 3u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(1, 3u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(2, 4u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(0, 5u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(2, 5u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(1, 6u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(2, 6u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(0, 7u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(1, 7u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(2, 7u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(3, 8u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(0, 9u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(3, 9u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(1, 10u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(3, 10u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(0, 11u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(1, 11u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(3, 11u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(2, 12u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(3, 12u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(0, 13u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(2, 13u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(3, 13u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(1, 14u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(2, 14u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(3, 14u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(0, 15u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(1, 15u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(2, 15u, false) == 0x0c);
+	CHECK(intel_adlp_dbuf_slice_mask(3, 15u, false) == 0x03);
+	CHECK(intel_adlp_dbuf_slice_mask(0, 3u, true) == 0);
+	CHECK(intel_adlp_dbuf_slice_mask(0, 1u << 4, false) == 0);
+	CHECK(intel_adlp_dbuf_slice_mask(4, 1u, true) == 0);
+	CHECK(intel_adlp_dbuf_slice_mask(0, 0, false) == 0);
+
 	CHECK(intel_tgl_required_power_well_for_pipe_mask(0) == 0);
 	CHECK(intel_tgl_basic_dbuf_slice_mask(0) == 0);
 	CHECK(intel_tgl_basic_plane_buffer_config(0) == 0x009f0000);

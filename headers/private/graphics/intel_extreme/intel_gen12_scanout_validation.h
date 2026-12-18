@@ -301,6 +301,139 @@ intel_adlp_mbus_is_joined(uint32 activePipes)
 }
 
 
+
+struct intel_adlp_ddb_entry {
+	uint32 start; // MBUS-relative, end-exclusive DDB blocks
+	uint32 end;
+	uint32 absoluteStart; // global DBUF coordinates, end-exclusive
+	uint32 absoluteEnd;
+	uint32 mbusOffset;
+};
+
+// Compute one pipe's DDB range using the same width-weighted partitioning
+// as i915 skl_crtc_allocate_ddb(). dbufSize and sliceCount are explicit
+// hardware-derived geometry inputs; this helper does not assume ADL-P's
+// total DBUF capacity. pipeWidths are horizontal active display widths.
+inline bool
+intel_adlp_compute_ddb_entry(uint32 pipeIndex, uint32 activePipes,
+	bool joinMbus, const uint32 pipeWidths[4], uint32 dbufSize,
+	uint32 sliceCount, intel_adlp_ddb_entry& entry)
+{
+	if (pipeIndex >= 4 || (activePipes & (1u << pipeIndex)) == 0
+		|| pipeWidths == NULL || dbufSize == 0 || sliceCount == 0
+		|| dbufSize % sliceCount != 0
+		|| sliceCount != 4) {
+		return false;
+	}
+
+	uint32 sliceMask = intel_adlp_dbuf_slice_mask(pipeIndex,
+		activePipes, joinMbus);
+	if (sliceMask == 0)
+		return false;
+
+	uint32 sliceSize = dbufSize / sliceCount;
+	uint32 firstSlice = 0;
+	uint32 lastSlice = 0;
+	bool found = false;
+	for (uint32 i = 0; i < sliceCount; i++) {
+		if ((sliceMask & (1u << i)) != 0) {
+			if (!found)
+				firstSlice = i;
+			lastSlice = i;
+			found = true;
+		}
+	}
+	if (!found)
+		return false;
+
+	uint32 rangeStart = firstSlice * sliceSize;
+	uint32 rangeEnd = (lastSlice + 1) * sliceSize;
+	uint32 mbusOffset = (sliceMask & 0x03) != 0
+		? 0 : 2 * sliceSize;
+	if (rangeEnd <= rangeStart || rangeEnd > dbufSize
+		|| mbusOffset > rangeStart) {
+		return false;
+	}
+
+	uint64 weightStart = 0;
+	uint64 weightEnd = 0;
+	uint64 weightTotal = 0;
+	for (uint32 i = 0; i < 4; i++) {
+		if ((activePipes & (1u << i)) == 0)
+			continue;
+		uint32 otherMask = intel_adlp_dbuf_slice_mask(i,
+			activePipes, joinMbus);
+		if (otherMask != sliceMask)
+			continue;
+		if (pipeWidths[i] == 0)
+			return false;
+		weightTotal += pipeWidths[i];
+		if (i < pipeIndex)
+			weightStart += pipeWidths[i];
+		if (i <= pipeIndex)
+			weightEnd += pipeWidths[i];
+	}
+	if (weightTotal == 0 || weightEnd <= weightStart)
+		return false;
+
+	uint64 rangeSize = rangeEnd - rangeStart;
+	uint64 relativeStart = rangeSize * weightStart / weightTotal;
+	uint64 relativeEnd = rangeSize * weightEnd / weightTotal;
+	if (relativeEnd <= relativeStart
+		|| relativeEnd > rangeSize) {
+		return false;
+	}
+
+	entry.mbusOffset = mbusOffset;
+	entry.start = rangeStart - mbusOffset + (uint32)relativeStart;
+	entry.end = rangeStart - mbusOffset + (uint32)relativeEnd;
+	entry.absoluteStart = mbusOffset + entry.start;
+	entry.absoluteEnd = mbusOffset + entry.end;
+	return entry.absoluteEnd <= dbufSize
+		&& entry.absoluteStart < entry.absoluteEnd;
+}
+
+
+// Validate all active pipes' computed allocations in global DBUF coordinates.
+// Adjacent end-exclusive ranges are valid; any overlap or unallocatable
+// zero-width range rejects the topology.
+inline bool
+intel_adlp_ddb_allocations_are_valid(uint32 activePipes, bool joinMbus,
+	const uint32 pipeWidths[4], uint32 dbufSize, uint32 sliceCount)
+{
+	if (activePipes == 0 || (activePipes & ~0x0fu) != 0
+		|| pipeWidths == NULL) {
+		return false;
+	}
+
+	intel_adlp_ddb_entry entries[4] = {};
+	bool present[4] = {};
+	for (uint32 i = 0; i < 4; i++) {
+		if ((activePipes & (1u << i)) == 0)
+			continue;
+		if (!intel_adlp_compute_ddb_entry(i, activePipes, joinMbus,
+				pipeWidths, dbufSize, sliceCount, entries[i])) {
+			return false;
+		}
+		present[i] = true;
+	}
+
+	for (uint32 i = 0; i < 4; i++) {
+		if (!present[i])
+			continue;
+		for (uint32 j = i + 1; j < 4; j++) {
+			if (!present[j])
+				continue;
+			if (entries[i].absoluteStart < entries[j].absoluteEnd
+				&& entries[j].absoluteStart < entries[i].absoluteEnd) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+
 // Intel's pre-OS basic profile reserves a non-overlapping 160-block
 // range for each primary plane. PLANE_BUF_CFG stores inclusive end/start.
 inline uint32

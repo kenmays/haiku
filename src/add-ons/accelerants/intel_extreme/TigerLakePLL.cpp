@@ -360,15 +360,6 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 		return B_NOT_SUPPORTED;
 	}
 	bool voltageChange = symbolClockMHz > 270.0f;
-	if (voltageChange) {
-		status_t voltageStatus
-			= intel_tgl_request_display_voltage_before_frequency_change();
-		if (voltageStatus != B_OK) {
-			ERROR("Timed out requesting maximum display voltage before DPLL %d\n",
-				which);
-			return voltageStatus;
-		}
-	}
 
 	// Enable PLL power. The PRM says the power-state acknowledgement should
 	// complete immediately; use a conservative 10 us software timeout.
@@ -394,10 +385,23 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 			" (int = %" B_PRId32 ", frac = %" B_PRId32 ")\n", DPLL_CFGCR0, dco_reg,
 		DPLL_CFGCR1, dividers, dco_int, dco_frac);
 
-	// Read to make sure all writes are flushed to the hardware
+	// Read to make sure all writes are flushed to the hardware.
 	read32(DPLL_CFGCR1);
 
-	// TODO Display voltage frequency switching?
+	// Intel Tiger Lake PRM Vol. 12, page 183: raise display voltage after
+	// programming DPLL_CFGCR0/1 but before enabling the PLL.
+	if (voltageChange) {
+		status_t voltageStatus
+			= intel_tgl_request_display_voltage_before_frequency_change();
+		if (voltageStatus != B_OK) {
+			ERROR("Timed out requesting maximum display voltage before DPLL %d\n",
+				which);
+			write32(DPLL_ENABLE,
+				read32(DPLL_ENABLE) & ~TGL_DPLL_POWER_ENABLE);
+			read32(DPLL_ENABLE);
+			return voltageStatus;
+		}
+	}
 
 	// Enable PLL
 	write32(DPLL_ENABLE, read32(DPLL_ENABLE) | TGL_DPLL_ENABLE);

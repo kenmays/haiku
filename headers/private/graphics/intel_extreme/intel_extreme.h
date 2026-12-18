@@ -218,6 +218,13 @@ struct DeviceType {
 
 	uint32 DisplayIPVersion() const
 	{
+		// Alder Lake-P uses Xe-LPD display version 13 while its render
+		// graphics core remains Gen12. Alder Lake-S is display version 12
+		// and is not represented by INTEL_GROUP_ALD in this device table.
+		if (InGroup(INTEL_GROUP_ALD))
+			return 1300;
+		if (InGroup(INTEL_GROUP_TGL))
+			return 1200;
 		if (InGroup(INTEL_GROUP_XE3_WCL))
 			return 3002;
 		if (InGroup(INTEL_GROUP_XE3))

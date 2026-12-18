@@ -616,8 +616,9 @@ six- or eight-level count, clears unused levels, truncates all levels above
 the first zero intermediate latency, applies the Display 12+ 3us memory-read
 latency adjustment when level 0 is zero, and optionally applies the +1us
 level-0 DIMM workaround. The workaround flag and number of levels are
-explicit caller inputs because they depend on platform memory information and
-HAS_HW_SAGV_WM capability not currently derived by this Haiku path.
+explicit inputs to the pure decoder so the decoder can also serve other
+Display generations. The ADL-P reader supplies the platform-derived six-level
+count and disables the DIMM increment.
 
 The decoder itself performs no MMIO and cannot validate the mailbox transport.
 The reader aborts on either transaction timeout or nonzero firmware status;
@@ -655,22 +656,43 @@ zero, the 3us read-latency adjustment applies to every valid level; the optional
 Reference:
 https://git.zx2c4.com/wireguard-linux/tree/drivers/gpu/drm/i915/display/skl_watermark.c?id=b08494a8f7416e5f09907318c5460ad6f6e2a548
 
+24. Derivation of ADL-P latency level count and DIMM adjustment
+
+Upstream i915 defines HAS_HW_SAGV_WM as Display Version >=13 on integrated
+platforms. Alder Lake-P is Display Version 13 and integrated, so its watermark
+level count is six rather than eight. The reader now fixes this count instead
+of asking the caller to guess. i915's Gen12 DRAM-info path leaves the 16Gb-DIMM
+flag false (the allocated DRAM-info structure is zero-initialized and the
+Gen12 path reads global memory info without setting that flag), so the ADL-P
+reader does not apply the +1us level-zero increment. The generic pure decoder
+still supports six or eight levels and an explicit DIMM-adjust flag for reuse
+by other generations.
+
+References:
+* HAS_HW_SAGV_WM definition:
+  https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/i915/display/intel_display_device.h
+* Gen12 DRAM-info selection and zero-initialized state:
+  https://linux.googlesource.com/linux/kernel/git/torvalds/linux/+/refs/heads/master/drivers/gpu/drm/i915/display/intel_dram.c
+* i915 watermark level count selection:
+  https://git.zx2c4.com/wireguard-linux/tree/drivers/gpu/drm/i915/display/skl_watermark.c?id=b08494a8f7416e5f09907318c5460ad6f6e2a548
+
 23. Bounded ADL-P PCODE mailbox reader
 
 A callable intel_adlp_read_wm_latencies() path is now present in Pipes.cpp.
-It is restricted to INTEL_GROUP_ALD, accepts only six or eight requested
-levels, issues PCODE command 0x6 twice with Data0 selectors 0 and 1, checks
-busy/ready state and the low-byte firmware status, and returns decoded values
-only when both transactions succeed. The command and the existing display
+It is restricted to INTEL_GROUP_ALD and fixes the latency count at six. This
+matches HAS_HW_SAGV_WM for integrated Display 13. It issues PCODE command 0x6
+twice with Data0 selectors 0 and 1, checks busy/ready state and the low-byte
+firmware status, and returns decoded values only when both transactions
+succeed. The 16Gb-DIMM level-zero increment is disabled, matching i915's
+Gen12 DRAM-info path (the zero-initialized has_16gb_dimms field remains false). The command and the existing display
 voltage request share the GT mailbox registers. Callers must hold the shared
 accelerant lock; this is currently a contract rather than an internal lock
 acquisition, because the mode-set path already holds that lock. The wait is
 bounded and yields after its initial 500us polling period.
 
 The reader is deliberately not invoked during normal initialization or
-scanout: the ADL-P path is still not admitted, the six/eight-level capability
-and DIMM workaround inputs are not yet derived from platform state, and the
-mailbox reader has not been tested on hardware. Haiku also lacks an i915-like
+scanout: the ADL-P path is still not admitted and the mailbox reader has not been
+tested on hardware. Haiku also lacks an i915-like
 runtime-power reference and dedicated sideband mutex in this code path. The
 remaining work is to validate these assumptions, derive the actual platform
 inputs, integrate latency acquisition into a complete atomic modeset and

@@ -1250,6 +1250,44 @@ Pipe::QuiesceGen4()
 }
 
 
+status_t
+Pipe::EnableGen4()
+{
+	if (gInfo->shared_info->device_type.Generation() != 4
+		|| (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_96x)
+			&& !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x))) {
+		return B_NOT_SUPPORTED;
+	}
+
+	addr_t pipeReg = INTEL_DISPLAY_A_PIPE_CONTROL + fPipeOffset;
+	addr_t planeReg = INTEL_DISPLAY_A_CONTROL + fPlaneOffset;
+
+	uint32 pipeControl = read32(pipeReg);
+	if ((pipeControl & INTEL_PIPE_ENABLED) == 0) {
+		write32(pipeReg, pipeControl | INTEL_PIPE_ENABLED);
+		read32(pipeReg);
+	}
+
+	// Do not expose the plane until the pipe reports its active state.
+	for (uint32 elapsed = 0; elapsed < 50000; elapsed++) {
+		if ((read32(pipeReg) & INTEL_PIPE_STATE) != 0) {
+			wait_for_vblank();
+			uint32 planeControl = read32(planeReg)
+				| DISPLAY_CONTROL_ENABLED;
+			planeControl &= ~DISPLAY_CONTROL_TILE_MODE_MASK;
+			write32(planeReg, planeControl);
+			read32(planeReg);
+			return B_OK;
+		}
+		spin(1);
+	}
+
+	ERROR("%s: pipe %u did not reach pipe-on state\\n", __func__,
+		(uint32)fPipeIndex);
+	return B_TIMED_OUT;
+}
+
+
 void
 Pipe::Enable(bool enable)
 {

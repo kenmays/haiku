@@ -758,7 +758,7 @@ intel_unmap(intel_info &info)
 				|| get_pci_config(info.bridge, ifpAddressRegister + 4, 4)
 					!= info.flush_page_original_high) {
 				// Never free a page that the chipset may still reference.
-				ERROR("could not restore IFPADDR; retaining flush page.\\n");
+				ERROR("could not restore IFPADDR; retaining flush page.\n");
 				releaseFlushPage = false;
 			}
 		}

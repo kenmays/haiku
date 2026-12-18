@@ -6,18 +6,20 @@ Status
 
 This document records the blockers found while preparing the CPU-only 2D
 raster path for Intel Gen2 through Gen5. Current source status: Gen4 is
-conditionally enabled; Iron Lake desktop (Gen5) now has a guarded CPU raster
-path using an explicitly uncached aperture, non-reserved framebuffer
-allocation, a chipset flush page, and live linear-plane validation. Iron Lake
-mobile remains fail-closed pending VT-d-aware GTT unbind/idle handling.
-Gen2/Gen3 remain fail-closed. No Gen5 hardware qualification is claimed.
+conditionally enabled; Gen5 Iron Lake CPU raster is fail-closed on desktop
+and mobile. The source retains the UC-aperture and live-plane checks, but now
+requires an authoritative Intel global SNBT PTE policy before admission. The
+reviewed public Iron Lake PRM volumes delegate those PTE fields to a separate
+SNBT Range chapter that has not been located. Mobile additionally needs
+VT-d-aware GPU-idle-before-GTT-unbind handling. Gen2/Gen3 remain fail-closed.
+No Gen4 or Gen5 hardware qualification is claimed.
 A framebuffer aperture mapping alone is not sufficient evidence that CPU
 writes are coherent with display scanout.
 
 The generation-specific notes below preserve the investigation history.
-Statements in older sections that say Iron Lake is entirely disabled or
-excluded predate the guarded desktop-only source change described above and
-must not be read as the current code state. Mobile remains fail-closed.
+Older investigation notes that describe a guarded Iron Lake desktop path are
+superseded by the current fail-closed SNBT-authority gate. Neither desktop nor
+mobile Iron Lake is currently admitted for CPU raster.
 
 Relevant Haiku implementation
 ------------------------------
@@ -25,8 +27,9 @@ Relevant Haiku implementation
 * `src/add-ons/accelerants/intel_extreme/engine.cpp`
   * `cpu_framebuffer_is_valid()` keeps Gen2, Gen3, and Iron Lake mobile
     excluded. Gen4 requires WC + flush-page + allocation + plane checks.
-    Iron Lake desktop requires an uncached aperture + flush page + non-reserved
-    framebuffer allocation + Iron Lake primary-plane checks.
+    Iron Lake is currently excluded pending authoritative global SNBT PTE
+    semantics; the UC aperture, flush page, and plane checks are necessary but
+    not sufficient for admission.
   * The legacy linear-plane validator covers Gen4 965/G45, Sandy Bridge,
     Ivy Bridge, and ValleyView.
   * The Haswell CPU raster surface validator checks dimensions, pitch,
@@ -266,8 +269,8 @@ is not evidence for Iron Lake SNBT semantics. The current source therefore
 uses an explicitly uncached CPU aperture for Iron Lake rather than assuming
 that the 965 cacheability bits apply. This UC mapping is a conservative
 CPU-side policy, not proof of the Iron Lake global SNBT PTE definition;
-desktop-only raster admission remains guarded and unqualified pending
-authoritative SNBT Range documentation and physical validation.
+CPU raster admission remains disabled pending authoritative SNBT Range
+documentation and physical validation.
 
 Iron Lake has an additional teardown gate. Linux i915 contains an
 Ironlake-M-specific GPU-idle workaround for GTT unmapping when VT-d is active.
@@ -294,13 +297,13 @@ validated before mapping: 915/945-style addresses must be page-aligned and
 fit in 32 bits, while i965/G4x/Iron Lake addresses must be page-aligned and
 fit in 36 bits. Invalid enabled firmware addresses fail closed rather than
 being mapped with truncated or reserved high address bits. The GTT PTE test
-covers the 32-bit and 36-bit flush-page address limits. The CPU raster gate is enabled only for the
-Iron Lake desktop model, and only when the uncached mapping and chipset
-flush-page capability are both reported and the primary plane passes the
-Iron Lake linear/trickle-feed validator. Iron Lake mobile remains fail-closed
-because its VT-d-dependent idle-before-GTT-unbind workaround is not
-implemented. This is a source-level enablement, not yet a hardware-qualified
-result.
+covers the 32-bit and 36-bit flush-page address limits. The CPU raster gate now rejects both Iron Lake desktop and mobile until an
+authoritative global SNBT PTE policy is available. The uncached mapping,
+chipset flush-page capability, and primary-plane linear/trickle-feed checks
+remain prerequisites but cannot substitute for the missing PTE definition.
+Mobile additionally remains blocked by its VT-d-dependent
+idle-before-GTT-unbind workaround. No Iron Lake CPU raster enablement is
+claimed.
 
 The Iron Lake command ring is still not qualified for reclamation. Its PRM
 requires ring pages to be Main Memory (uncached) and translated through the

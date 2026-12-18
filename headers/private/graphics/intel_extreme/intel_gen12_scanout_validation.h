@@ -39,6 +39,23 @@ intel_tgl_raw_clock_value(uint32 pchFuses)
 // The Tiger Lake pre-OS profile permits total downscaling up to 12.5%.
 // The PRM defines total downscale as the product of horizontal and vertical
 // scale factors; upscaling in either dimension contributes a factor of one.
+// DP payload check for links using 8b/10b encoding. linkSymbolClockKHz
+// is the 10-bit symbol clock in kHz (270000 for a 2.7-Gbit/s lane).
+// Keep arithmetic in 64 bits because pixel clock is kHz and bpp is bits.
+inline bool
+intel_tgl_dp_link_bandwidth_is_sufficient(uint32 pixelClockKHz,
+	uint32 bitsPerPixel, uint32 laneCount, uint32 linkSymbolClockKHz)
+{
+	if (pixelClockKHz == 0 || bitsPerPixel == 0 || laneCount == 0
+		|| laneCount > 4 || linkSymbolClockKHz == 0) {
+		return false;
+	}
+	uint64 requiredPayload = (uint64)pixelClockKHz * bitsPerPixel;
+	uint64 availablePayload = (uint64)laneCount * linkSymbolClockKHz * 8;
+	return requiredPayload <= availablePayload;
+}
+
+
 inline bool
 intel_tgl_scaling_is_supported(uint32 sourceWidth, uint32 sourceHeight,
 	uint32 destinationWidth, uint32 destinationHeight)

@@ -934,11 +934,11 @@ minus one. Upstream i915 derives an MDCLK:CDCLK ratio from display clock
 state, doubles that ratio when MBUS is joined, and updates the field on
 each DBUF slice.
 
-The helper accepts the already-derived ratio rather than guessing clock
-policy. It rejects zero and values that cannot fit the three-bit field
-after the joined-MBUS doubling. For example, ratio 2 encodes as 1 when
-unjoined and 3 when joined; joined ratio 4 encodes as 7. The helper only
-produces the field value and does not program DBUF_CTL.
+For ADL-P, i915's clock-ratio policy supplies a fixed MDCLK:CDCLK
+ratio of 1 on display versions below 20; the ratio becomes dynamically
+derived only on later display versions. MBUS joining doubles the ADL-P
+ratio, so the encoded field is 0 when unjoined and 1 when joined. The
+helper encodes only those two ADL-P states and does not program DBUF_CTL.
 
 This is distinct from `DBUF_TRACKER_STATE_SERVICE` in bits [23:19].
 BSpec 49213 says initialization should rewrite that field to 0x8 only on

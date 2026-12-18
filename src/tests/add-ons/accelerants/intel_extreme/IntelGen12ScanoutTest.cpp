@@ -465,6 +465,16 @@ main()
 			minima, rates, 3, cursorMinima, level, planes, cursor));
 		CHECK(!intel_adlp_allocate_plane_ddb(100, 300, 16, 3,
 			minima, rates, 0, cursorMinima, level, planes, cursor));
+
+		// With no relative data rate, retain only the required minima and
+		// leave the unused DDB blocks unassigned.
+		const uint32 noRates[] = {0, 0, 0};
+		CHECK(intel_adlp_allocate_plane_ddb(100, 300, 16, 3,
+			minima, noRates, 3, cursorMinima, level, planes, cursor));
+		CHECK(level == 2);
+		CHECK(planes[0].end - planes[0].start == 60);
+		CHECK(planes[1].end - planes[1].start == 30);
+		CHECK(planes[2].end - planes[2].start == 20);
 	}
 
 	printf("Gen12+ scanout validation tests passed\n");

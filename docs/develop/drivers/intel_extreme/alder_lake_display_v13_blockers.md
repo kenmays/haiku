@@ -418,3 +418,46 @@ References:
   https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/973fd9493ec21f12e760fbbedeb7b0b2317c02f4/drivers/gpu/drm/i915/display/skl_watermark.c
 * Linux i915 MBUS-relative DDB design discussion:
   https://www.mail-archive.com/intel-gfx%40lists.freedesktop.org/msg254170.html
+
+
+16. Pure per-plane DDB partition policy
+
+A second pure helper now models the per-pipe plane partition stage. It accepts
+per-plane minimum DDB block requirements for each candidate watermark level,
+relative data rates, a caller-computed fixed cursor reservation, and the
+cursor's minimum requirement at each level. It chooses the highest level
+whose cursor and plane minima fit, reserves the cursor at the end of the pipe
+range, then distributes remaining blocks among planes in proportion to their
+relative data rates using the same remaining-size/remaining-rate rounding
+strategy as upstream i915.
+
+This is deliberately a policy primitive, not an ADL-P watermark calculator.
+The caller must provide correct minimums and cursor reservation from a
+platform-qualified watermark calculation. No assumptions are made about
+actual ADL-P DBUF capacity, cursor reservation, display latency, plane format,
+or SAGV behavior. The input represents one DDB allocation per plane; this
+does not create separate Y/UV allocations on Display 13.
+
+Tests use synthetic ranges and minima. They cover highest-fitting-level
+selection, fixed cursor tail reservation, contiguous plane ranges, minimum
+preservation, cursor-driven level fallback, insufficient cursor reservation,
+and invalid level count.
+
+Upstream i915 corroboration:
+* skl_cursor_allocation() derives cursor minimums from the same watermark
+  calculation as a 256-pixel ARGB8888 linear cursor, then applies a floor of
+  32 blocks for one active pipe or 8 blocks for multiple active pipes.
+* skl_crtc_allocate_plane_ddb() reserves the cursor at the pipe DDB tail,
+  finds the highest watermark level whose minimum plane/cursor blocks fit,
+  and apportions remaining blocks by each plane's relative data rate.
+* Display version 11 and later do not use the legacy separate NV12 Y-buffer
+  DDB allocation path.
+
+Source:
+https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/e1c04510f521e853019afeca2a5991a5ef8d6a5b/drivers/gpu/drm/i915/display/skl_watermark.c
+
+Outstanding before ADL-P use: obtain authoritative Display 13 definitions
+and calculate per-plane watermark minima, cursor allocation, latency tables,
+and bandwidth/SAGV eligibility. The public Intel documents reviewed so far do
+not provide the complete Display 13 programming reference. This helper does
+not relax the Alder Lake-P fail-closed scanout gate and performs no MMIO.

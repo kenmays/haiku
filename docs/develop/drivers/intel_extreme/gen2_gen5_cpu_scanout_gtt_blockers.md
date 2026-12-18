@@ -92,6 +92,50 @@ mechanism. The 855GM datasheet's AGPCTRL GTLB enable/flush control is a
 separate mechanism and should not be confused with the HIC/write-buffer
 flush.
 
+### Follow-up Intel register audit (2026-12-18)
+
+The primary 855GM/855GME GMCH datasheet (document 252615-005, April 2005)
+was checked directly for the legacy Linux HIC flush claim. It documents
+**SHIC** (Secondary Host Interface Control) at PCI configuration offset
+0x74-0x77, and its bit definitions concern FSB power management. It does
+not document an `I830_HIC` register at MMIO offset 0x70 or the bit-31
+write-buffer-flush operation used by Linux's legacy AGP driver.
+The Linux change itself explicitly says that the magic bit was documented
+only for 855GM and that 845G operation was an observed result. Therefore
+this is not sufficient Intel documentation to implement a reliable HIC
+flush in Haiku, even for 855GM, without a more specific Intel register
+reference or errata document. Do not confuse PCI SHIC 0x74 with the
+undocumented MMIO `I830_HIC` 0x70.
+
+The same Intel datasheet states that AGP PIPE#/SBA transactions to DDR
+are not snooped on the host bus and are not coherent with processor caches,
+while PCI FRAME# transactions are snooped. This confirms that transaction
+semantics matter; it does not define a CPU graphics-aperture cache policy
+or make the undocumented HIC sequence safe.
+
+The 855GM ATTBASE register is documented at PCI configuration offset
+0xB8-0xBB, points to a translation table in main DDR, and requires a
+4-KB-aligned base. The datasheet does not specify the individual GTT PTE
+valid/cache attribute bit layout in the sections reviewed. The 845G
+datasheet likewise documents ATTBASE and says it must only be modified
+when GTLB is disabled, but does not provide the missing CPU-aperture
+coherency contract.
+
+**Revised implementation decision:** do not add the Linux HIC bit-31 write
+to Haiku based solely on the Linux source. The current `intel_flush_tlbs()`
+fallback executes `wbinvd` only on the calling CPU and does not perform a
+GMCH flush; it is not a valid Gen2 CPU-scanout coherency implementation.
+Gen2 CPU raster remains disabled. A safe implementation requires (a) an
+Intel-backed register definition/sequence for the specific GMCH, (b) a
+Haiku SMP rendezvous primitive with verified calling-context constraints,
+and (c) a flush callback capable of reporting timeout/failure so the GART
+manager can retain backing pages instead of freeing them.
+
+Until those three requirements are met, do not advertise the Gen2 flush
+path as coherent or use it to authorize framebuffer page reuse after
+unbinding. Existing non-CPU-rendering GART users retain their historical
+behavior, but Gen2 CPU scanout must remain gated off.
+
 Gen3 (915/945/G33/Pineview)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 

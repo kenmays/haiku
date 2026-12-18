@@ -615,6 +615,25 @@ intel_set_display_mode(display_mode* mode)
 		}
 
 		set_display_power_mode(sharedInfo.dpms_mode);
+	} else if (sharedInfo.device_type.InGroup(INTEL_GROUP_96x)
+		|| sharedInfo.device_type.InGroup(INTEL_GROUP_G4x)) {
+		// Gen4's DSPxSTRIDE and DSPxSURF are double-buffered together.
+		// The PRM requires the stride to be written before DSPxSURF arms
+		// the update. Keep both pipes disabled until the new pitch and
+		// framebuffer base are installed, otherwise DPMS-on would briefly
+		// enable scanout with the previous mode's stride.
+		write32(INTEL_DISPLAY_A_BYTES_PER_ROW, bytesPerRow);
+		write32(INTEL_DISPLAY_B_BYTES_PER_ROW, bytesPerRow);
+
+		sharedInfo.current_mode = target;
+		sharedInfo.bytes_per_row = bytesPerRow;
+		sharedInfo.bits_per_pixel = bitsPerPixel;
+
+		// Pipe::Enable(false) has completed the Gen4 pipe-off sequence
+		// during DPMS-off. Program offset first and surface last while the
+		// pipe is off, then let DPMS-on enable scanout with coherent state.
+		set_frame_buffer_base();
+		set_display_power_mode(sharedInfo.dpms_mode);
 	} else {
 		// TODO: This may not be neccesary (see DPMS OFF at top)
 		set_display_power_mode(sharedInfo.dpms_mode);

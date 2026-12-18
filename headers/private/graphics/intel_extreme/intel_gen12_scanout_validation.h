@@ -301,6 +301,32 @@ intel_adlp_mbus_is_joined(uint32 activePipes)
 }
 
 
+// Encode the ADL-P Display 13 PIPE_MBUS_DBOX_CTL policy. Field positions
+// and values follow i915's Display register definitions and its ADL-P
+// Wa_22010947358 handling. This helper is limited to the ADL-P A/B pipe
+// topology; it does not perform MMIO or establish that the DBUF/MBUS
+// transition is safe to execute at runtime.
+inline bool
+intel_adlp_mbus_dbox_control_value(uint32 pipeIndex, uint32 activePipes,
+	uint32& value)
+{
+	const uint32 adlpPipeMask = (1u << 0) | (1u << 1);
+	if (pipeIndex >= 2 || (activePipes & ~adlpPipeMask) != 0
+		|| (activePipes & (1u << pipeIndex)) == 0) {
+		return false;
+	}
+
+	const bool joinedMbus = intel_adlp_mbus_is_joined(activePipes);
+	const uint32 aCredit = joinedMbus ? 6 : 4;
+	// MBUS_DBOX_B2B fields: MAX[24:20]=16, DELAY[19:17]=1,
+	// REGULATE[16]=1. Credit fields: BW[15:14]=2, B[12:8]=8,
+	// A[3:0]=4 or 6 per Wa_22010947358.
+	value = (16u << 20) | (1u << 17) | (1u << 16)
+		| (2u << 14) | (8u << 8) | aCredit;
+	return true;
+}
+
+
 
 struct intel_adlp_ddb_entry {
 	uint32 start; // MBUS-relative, end-exclusive DDB blocks

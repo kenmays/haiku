@@ -330,7 +330,7 @@ intel_adlp_mbus_dbox_control_value(uint32 pipeIndex, uint32 activePipes,
 // Encode MBUS_CTL join/hash/pipe-select state for the ADL-P A/B topology.
 // The register field positions are corroborated by upstream i915. Joining is
 // valid only for a single active A or B pipe; dual-pipe operation uses 2x2
-// hashing and no selected joined pipe.
+// hashing. pipeSelect is the transition-dependent A/B selector or 7 (NONE).
 inline bool
 intel_adlp_mbus_join_control_value(uint32 activePipes, uint32 pipeSelect,
 	uint32& value)

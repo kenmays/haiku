@@ -2750,7 +2750,7 @@ DigitalDisplayInterface::SetDisplayMode(display_mode* target, uint32 colorMode)
 			PortIndex(), dco, p, q, k);
 		status_t pllStatus = ProgramPLL(chosenPLL, p, q, k, dco);
 		if (pllStatus != B_OK) {
-			ERROR("%s: Tiger Lake DPLL %d failed to lock (status: %" B_PRId32 ")\\n",
+			ERROR("%s: Tiger Lake DPLL %d failed to lock (status: %" B_PRId32 ")\n",
 				__func__, chosenPLL, pllStatus);
 			return pllStatus;
 		}

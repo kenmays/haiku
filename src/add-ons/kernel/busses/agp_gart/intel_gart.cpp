@@ -939,9 +939,13 @@ intel_map(intel_info &info)
 
 	AreaKeeper apertureMapper;
 	// The legacy 8xx GTT path does not provide a qualified WC aperture
-	// mapping. Linux explicitly reports WC as unsupported for Gen2. Keep
-	// this mapping non-WC and publish that fact so CPU raster stays disabled.
-	bool allowWriteCombining = info.type->Generation() > 2;
+	// mapping. Linux explicitly reports WC as unsupported for Gen2. Iron Lake
+	// also has a documented VT-d interaction: WC mappings are unsafe when the
+	// graphics device is IOMMU-mapped. Haiku cannot currently query that state,
+	// so conservatively keep WC disabled for all Gen5 rather than assume the
+	// affected configuration is absent. CPU raster is separately fail-closed.
+	bool allowWriteCombining = info.type->Generation() > 2
+		&& !info.type->InGroup(INTEL_GROUP_ILK);
 	info.aperture_write_combining = allowWriteCombining;
 	info.aperture_area = apertureMapper.Map("intel graphics aperture",
 		info.aperture_physical_base, info.aperture_size,

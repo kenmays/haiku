@@ -1,0 +1,67 @@
+/*
+ * Copyright 2026, Haiku, Inc. All Rights Reserved.
+ * Distributed under the terms of the MIT License.
+ */
+#ifndef INTEL_LEGACY_SCANOUT_VALIDATION_H
+#define INTEL_LEGACY_SCANOUT_VALIDATION_H
+
+#include <SupportDefs.h>
+
+
+struct intel_legacy_scanout_plane {
+	uint32 control;
+	uint32 surface;
+	uint32 stride;
+	uint32 linear_offset;
+};
+
+
+// Validate the complete primary-plane fetch for the pre-Gen8 surface +
+// linear-offset register model. This is deliberately a pure helper so its
+// arithmetic and register assumptions can be tested without MMIO.
+inline bool
+intel_legacy_scanout_is_valid(const intel_legacy_scanout_plane* planes,
+	uint32 planeCount, uint32 enabledMask, uint32 tileModeMask,
+	uint32 formatMask, uint32 expectedFormat, uint32 expectedSurface,
+	uint32 expectedStride, uint32 expectedOffset, uint32 bytesPerPixel,
+	uint32 virtualWidth, uint32 virtualHeight, uint32 displayX,
+	uint32 displayY, uint32 displayWidth, uint32 displayHeight,
+	uint64 surfaceSize)
+{
+	if (planes == NULL || planeCount == 0 || bytesPerPixel == 0
+		|| expectedStride == 0 || virtualWidth == 0 || virtualHeight == 0
+		|| displayWidth == 0 || displayHeight == 0 || surfaceSize == 0
+		|| displayX > virtualWidth || displayWidth > virtualWidth - displayX
+		|| displayY > virtualHeight || displayHeight > virtualHeight - displayY)
+		return false;
+
+	uint64 xBytes = (uint64)displayX * bytesPerPixel;
+	uint64 rowBytes = (uint64)displayWidth * bytesPerPixel;
+	if (xBytes > expectedStride || rowBytes > expectedStride - xBytes)
+		return false;
+
+	uint64 lastRow = (uint64)(displayY + displayHeight - 1) * expectedStride;
+	if (lastRow > surfaceSize || xBytes > surfaceSize - lastRow
+		|| rowBytes > surfaceSize - lastRow - xBytes)
+		return false;
+
+	bool foundActivePlane = false;
+	for (uint32 i = 0; i < planeCount; i++) {
+		const intel_legacy_scanout_plane& plane = planes[i];
+		if ((plane.control & enabledMask) == 0)
+			continue;
+
+		foundActivePlane = true;
+		if ((plane.control & tileModeMask) != 0
+			|| (plane.control & formatMask) != expectedFormat
+			|| plane.surface != expectedSurface
+			|| plane.stride != expectedStride
+			|| plane.linear_offset != expectedOffset)
+			return false;
+	}
+
+	return foundActivePlane;
+}
+
+
+#endif // INTEL_LEGACY_SCANOUT_VALIDATION_H

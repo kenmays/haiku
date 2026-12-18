@@ -962,10 +962,12 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 			&& info.device_type.InGroup(INTEL_GROUP_BDW))
 		|| (generation >= 9 && generation <= 11
 			&& info.device_type.InFamily(INTEL_FAMILY_LAKE));
-	bool gen12Plus = generation >= 12
-		&& info.device_type.InFamily(INTEL_FAMILY_LAKE)
-		&& (info.device_type.InGroup(INTEL_GROUP_TGL)
-			|| info.device_type.InGroup(INTEL_GROUP_ALD));
+	// The only admitted Gen12 CPU scanout profile is Tiger Lake
+	// display version 12. Alder Lake is display version 13 and must not
+	// reach this validator until its DBUF/plane rules are independently
+	// implemented and verified against its own PRM.
+	bool gen12Plus = generation == 12
+		&& info.device_type.InGroup(INTEL_GROUP_TGL);
 	bool supportedScanout
 		= gen4Display
 		|| info.device_type.InGroup(INTEL_GROUP_SNB)

@@ -16,7 +16,9 @@ static pci_module_info sPCI;
 static void* sApertureBase;
 static int32 sBindPageCalls;
 static int32 sUnbindPageCalls;
+static int32 sGetMemoryMapCalls;
 static int32 sFailBindPageCall;
+static int32 sFailGetMemoryMapCall;
 static int32 sFailUnbindPageCall1;
 static int32 sFailUnbindPageCall2;
 static int32 sFailUnbindPageCall3;
@@ -43,6 +45,10 @@ extern "C" status_t
 get_memory_map(const void* address, ulong numBytes, physical_entry* table,
 	long numEntries)
 {
+	sGetMemoryMapCalls++;
+	if (sGetMemoryMapCalls == sFailGetMemoryMapCall)
+		return B_ERROR;
+
 	table[0].address = (void *)((addr_t)address - 0x100000);
 	table[0].size = numBytes;
 	//dprintf("GET_MEMORY_MAP: %p -> %p\n", address, table[0].address);
@@ -61,6 +67,9 @@ gart_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 		function, size);
 
 	sApertureBase = memalign(65536, B_PAGE_SIZE);
+	if (sApertureBase == NULL)
+		return B_NO_MEMORY;
+
 	*_aperture = (void *)0x42;
 	return B_OK;
 }
@@ -191,7 +200,11 @@ test_gart()
 	printf("Map Aperture: %ld, base %lx\n", aperture, apertureBase);
 
 	aperture_info info;
-	sGART->get_aperture_info(aperture, &info);
+	if (sGART->get_aperture_info(aperture, &info) != B_OK) {
+		printf("Could not query GART aperture.\n");
+		sGART->unmap_aperture(aperture);
+		return;
+	}
 	printf("Aperture: base %lx, physical base %lx, size %ld, reserved %ld\n",
 		info.base, info.physical_base, info.size, info.reserved_size);
 
@@ -214,7 +227,11 @@ test_gart()
 	if (sGART->deallocate_memory(aperture, 0x12345) == B_OK)
 		debugger("Non-allocated succeeded to be freed!\n");
 
-	void *buffer = memalign(3 * B_PAGE_SIZE, B_PAGE_SIZE);
+	void *buffer = memalign(B_PAGE_SIZE, 3 * B_PAGE_SIZE);
+	if (buffer == NULL) {
+		printf("Could not allocate normal GART test buffer.\n");
+		return;
+	}
 	status_t status = sGART->bind_aperture(aperture, -1, (addr_t)buffer,
 		3 * B_PAGE_SIZE, 0, 0, &base[3]);
 	if (status < B_OK)
@@ -275,6 +292,51 @@ test_gart()
 		status == B_OK ? "succeeded" : "FAILED");
 	if (status != B_OK)
 		debugger("GART aperture cleanup retry failed!\n");
+
+	free(failureBuffer);
+
+	// Repeat with get_memory_map() failing on the second page. This exercises
+	// partial-bind rollback after one page has already been mapped. Failed
+	// rollback must retain the caller-owned buffer until teardown can retry.
+	aperture = sGART->map_aperture(0, 0, 0, 0, &apertureBase);
+	if (aperture < B_OK || apertureBase == 0) {
+		printf("Could not remap GART aperture for memory-map failure test.\\n");
+		return;
+	}
+
+	failureBuffer = memalign(2 * B_PAGE_SIZE, 2 * B_PAGE_SIZE);
+	if (failureBuffer == NULL) {
+		printf("Could not allocate GART memory-map failure buffer.\\n");
+		return;
+	}
+
+	sFailGetMemoryMapCall = sGetMemoryMapCalls + 2;
+	sFailUnbindPageCall1 = sUnbindPageCalls + 1;
+	sFailUnbindPageCall2 = sUnbindPageCalls + 2;
+	sFailUnbindPageCall3 = sUnbindPageCalls + 3;
+	failureBase = 0;
+	status = sGART->bind_aperture(aperture, -1, (addr_t)failureBuffer,
+		2 * B_PAGE_SIZE, 0, 0, &failureBase);
+	printf("Injected physical-map failure: %s\\n",
+		status < B_OK ? "observed" : "NOT OBSERVED");
+	if (status >= B_OK)
+		debugger("GART get_memory_map failure injection did not fail!\\n");
+
+	status = sGART->unmap_aperture(aperture);
+	printf("Injected map rollback teardown failure: %s\\n",
+		status < B_OK ? "observed; aperture retained" : "NOT OBSERVED");
+	if (status >= B_OK)
+		debugger("GART map rollback teardown did not retain aperture!\\n");
+
+	sFailGetMemoryMapCall = 0;
+	sFailUnbindPageCall1 = 0;
+	sFailUnbindPageCall2 = 0;
+	sFailUnbindPageCall3 = 0;
+	status = sGART->unmap_aperture(aperture);
+	printf("Retry physical-map failure cleanup: %s\\n",
+		status == B_OK ? "succeeded" : "FAILED");
+	if (status != B_OK)
+		debugger("GART physical-map failure cleanup retry failed!\\n");
 
 	free(failureBuffer);
 }

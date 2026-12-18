@@ -473,19 +473,21 @@ intel_adlp_allocate_plane_ddb(uint32 pipeStart, uint32 pipeEnd,
 		totalRate += dataRates[i];
 
 	uint32 level = levelCount;
-	uint64 required = 0;
+	uint64 requiredPlanes = 0;
 	while (level > 0) {
 		level--;
-		required = cursorMinimums[level];
+		requiredPlanes = 0;
 		for (uint32 i = 0; i < planeCount; i++)
-			required += minimums[level * planeCount + i];
+			requiredPlanes += minimums[level * planeCount + i];
 		if (cursorMinimums[level] <= cursorAllocation
-			&& required <= pipeSize) {
+			&& requiredPlanes <= available) {
 			break;
 		}
 	}
-	if (cursorMinimums[level] > cursorAllocation || required > pipeSize)
+	if (cursorMinimums[level] > cursorAllocation
+		|| requiredPlanes > available) {
 		return false;
+	}
 
 	uint32 cursorStart = pipeEnd - cursorAllocation;
 	cursorEntry.start = cursorStart;
@@ -498,7 +500,10 @@ intel_adlp_allocate_plane_ddb(uint32 pipeStart, uint32 pipeEnd,
 		uint32 extra = 0;
 		if (dataRates[i] != 0 && remainingRate != 0) {
 			uint64 share = (uint64)remaining * dataRates[i];
-			extra = (uint32)((share + remainingRate - 1) / remainingRate);
+			uint64 quotient = share / remainingRate;
+			if (share % remainingRate != 0)
+				quotient++;
+			extra = (uint32)quotient;
 			if (extra > remaining)
 				extra = remaining;
 			remaining -= extra;
@@ -510,8 +515,10 @@ intel_adlp_allocate_plane_ddb(uint32 pipeStart, uint32 pipeEnd,
 		planeEntries[i].end = start + size;
 		start += size;
 	}
-	if (start > cursorStart || remaining != 0 || remainingRate != 0)
+	if (start > cursorStart
+		|| (totalRate != 0 && (remaining != 0 || remainingRate != 0))) {
 		return false;
+	}
 
 	selectedLevel = level;
 	return true;

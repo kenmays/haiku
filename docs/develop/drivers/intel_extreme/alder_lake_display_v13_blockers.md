@@ -528,8 +528,9 @@ by yielding waits), checks the firmware status byte, and only then consumes
 the response. The two responses are decoded only after both transactions
 succeed. The reader requires the caller to hold shared_info->accelerant_lock,
 which serializes it against this accelerant's display-voltage mailbox calls.
-The busy check also avoids overwriting a mailbox transaction owned by another
-GT client.
+The busy check detects an already-active transaction, but it is not a global
+lock against an unrelated GT client racing between the idle check and command
+submission.
 
 This is a source-level transport implementation, not a complete equivalent
 of i915's PCODE infrastructure: Haiku has no dedicated sideband lock or
@@ -693,7 +694,8 @@ bounded and yields after its initial 500us polling period.
 The reader is deliberately not invoked during normal initialization or
 scanout: the ADL-P path is still not admitted and the mailbox reader has not been
 tested on hardware. Haiku also lacks an i915-like
-runtime-power reference and dedicated sideband mutex in this code path. The
+runtime-power reference and dedicated sideband mutex in this code path; the
+accelerant lock only serializes this driver's own mailbox callers. The
 remaining work is to validate these assumptions, derive the actual platform
 inputs, integrate latency acquisition into a complete atomic modeset and
 watermark calculation, and exercise it on Alder Lake-P hardware.

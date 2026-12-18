@@ -185,10 +185,10 @@ ComputeHdmiDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco)
  * This also would allow to use a "spread spectrum" clock, reducing interferences without degrading
  * picture quality.
  *
- * The current supported profile is HBR (2.7 Gbit/s). Intel's Tiger Lake PRM Vol. 12,
- * "DisplayPort Mode PLL Values", specifies a 8.1 GHz DCO for this rate, with P=3,
- * K=2, and Q disabled. Higher rates require selecting their own PRM table entries
- * and completing the corresponding DisplayPort link-training sequence.
+ * Intel's Tiger Lake PRM Vol. 12, "DisplayPort Mode PLL Values", documents
+ * DPLL profiles for RBR, HBR, HBR2, HBR3 and intermediate rates. The helper
+ * below implements those exact table entries. The mode path currently selects
+ * HBR conservatively until DPCD negotiation and PHY link training are complete.
  */
 bool
 ComputeDisplayPortDpll(uint32 linkRateKHz, uint32 referenceFrequencyKHz,

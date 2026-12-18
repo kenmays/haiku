@@ -814,8 +814,8 @@ intel_map(intel_info &info)
 			| PCI_command_io | PCI_command_memory | PCI_command_master);
 
 	// Reuse a firmware-configured chipset flush page when one is present.
-	// Do not allocate or rewrite IFPADDR here: Haiku's PCI resource manager
-	// does not expose the reservation workflow used by Linux i915.
+	// If IFPADDR is disabled, Gen4/Gen5 allocate a kernel-owned uncached page
+	// later in intel_map() and program the 64-bit IFPADDR register.
 	info.flush_page_area = B_ERROR;
 	info.flush_page = NULL;
 	if (info.type->Generation() >= 3

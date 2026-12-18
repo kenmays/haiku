@@ -349,6 +349,27 @@ intel_adlp_mbus_join_control_value(uint32 activePipes, uint32& value)
 }
 
 
+// Encode ADL-P's runtime DBUF minimum tracker-state-service ratio. This is
+// distinct from DBUF_TRACKER_STATE_SERVICE (bits 23:19), whose initialization
+// default must be preserved on Display 13. The runtime field is
+// DBUF_MIN_TRACKER_STATE_SERVICE (bits 18:16): i915 programs ratio - 1,
+// doubling the MDCLK:CDCLK ratio when MBUS is joined. The caller must supply
+// the already-derived platform clock ratio; this helper performs no MMIO.
+inline bool
+intel_adlp_min_tracker_state_service_value(uint32 mdclkCdclkRatio,
+	bool joinedMbus, uint32& value)
+{
+	if (mdclkCdclkRatio == 0 || mdclkCdclkRatio > 8
+		|| (joinedMbus && mdclkCdclkRatio > 4)) {
+		return false;
+	}
+
+	uint32 ratio = joinedMbus ? mdclkCdclkRatio * 2 : mdclkCdclkRatio;
+	value = (ratio - 1) << 16;
+	return true;
+}
+
+
 // Plan the two-phase DBUF slice transition around a DDB update. New slices
 // are powered before allocations are moved; obsolete slices are powered down
 // only after the DDB update. Masks are logical BSpec S1..S4 bits, not raw

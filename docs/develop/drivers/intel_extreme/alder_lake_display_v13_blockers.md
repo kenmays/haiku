@@ -1089,3 +1089,16 @@ This QEMU source is independent corroboration of a firmware/virtualization hando
 
 Reference: QEMU `hw/vfio/igd.c`, DBUF_CTL sanitize quirk:
 https://github.com/qemu/qemu/blob/master/hw/vfio/igd.c
+
+
+## 38. ADL-P DBUF slice capability mask
+
+The ADL-P allocation table addresses four DBUF slices. Upstream i915's ADL-P-specific allocation table uses all four slice identifiers for single-pipe joined-MBUS operation and partitions them into two-slice pairs for the supported unjoined topologies. QEMU's VFIO IGD quirk independently documents that ADL-P exposes four DBUF_CTL slices, while distinguishing it from Tiger Lake, Rocket Lake, and Alder Lake-S, which expose two. This confirms the ADL-P platform capability mask as 0x0f (four slices).
+
+Added `intel_adlp_supported_dbuf_slice_mask()` returning 0x0f and tests that feed this mask into the transition planner, verify the union/final masks, and reject a slice outside the platform mask. This is a platform capability constant, not a runtime fuse-register read or proof that every board/SKU has no disabled slice. If Intel documentation or hardware reports a narrower per-device mask, the runtime value must narrow this constant before planning; unknown bits remain rejected.
+
+References:
+* Upstream i915 ADL-P allocation table and platform-specific slice assignment:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/mricon/linux/+/refs/heads/b4/docs-pgp-guide/drivers/gpu/drm/i915/intel_pm.c
+* QEMU VFIO IGD DBUF slice-count notes distinguishing ADL-P from TGL/RKL/ADL-S:
+  https://github.com/qemu/qemu/blob/master/hw/vfio/igd.c

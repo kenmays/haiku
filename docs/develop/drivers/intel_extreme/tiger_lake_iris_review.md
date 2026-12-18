@@ -114,14 +114,14 @@ The correction was committed on this branch as
    and update/disable sequencing only after validating the exact Tiger Lake
    display PRM fields.
 
-4. **The Gen12 software-engine scanout path is deliberately narrow.**
+5. **The Gen12 software-engine scanout path is deliberately narrow.**
    It accepts Tiger Lake display version 12, RGB16/RGB32, linear primary
    planes, and the driver's basic DBUF profile. It rejects compressed/tiled
    scanout and does not yet cover Alder Lake display version 13. This is
    consistent with CPU-only rendering; broaden only with separate
    display-version-specific validation and tests.
 
-5. **Physical validation is still required.**
+6. **Physical validation is still required.**
    Pure helper tests can validate arithmetic and register snapshots, but
    cannot establish correct PHY compensation, power-well handshakes, CDCLK,
    DBUF watermarks, AUX training, vblank behavior, or cursor fetch on real

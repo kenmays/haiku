@@ -46,3 +46,15 @@ flush from a timeout or other provider failure. Providers must not interpret
 the callback's return as evidence of hardware completion; a future interface
 revision should return ``status_t`` and define provider-specific completion
 and timeout semantics before callers rely on it for memory reclamation.
+
+
+Aperture lookup synchronization
+--------------------------------
+
+The manager currently holds its global aperture-table lock while acquiring
+an aperture's lock and performing the corresponding operation. This closes
+the lookup-to-lock lifetime race with concurrent ``unmap_aperture()`` and
+module teardown. The tradeoff is coarse serialization: operations on distinct
+apertures are serialized as well. Replacing this with per-aperture references
+or another lifetime-safe handle scheme would require a separate design and
+must preserve the global-table-to-aperture lock ordering.

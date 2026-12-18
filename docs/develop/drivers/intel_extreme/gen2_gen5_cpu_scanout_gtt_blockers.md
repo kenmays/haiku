@@ -5,17 +5,23 @@ Status
 ------
 
 This document records the blockers found while preparing the CPU-only 2D
-raster path for Intel Gen2 through Gen5. Gen4 has since been enabled
-conditionally; Gen2, Gen3, and Gen5 remain fail-closed pending their
-remaining chipset-specific qualifications. A framebuffer aperture mapping is not sufficient evidence
-that CPU writes are coherent with display scanout.
+raster path for Intel Gen2 through Gen5. Current source status: Gen4 is
+conditionally enabled; Iron Lake desktop (Gen5) now has a guarded CPU raster
+path using an explicitly uncached aperture, non-reserved framebuffer
+allocation, a chipset flush page, and live linear-plane validation. Iron Lake
+mobile remains fail-closed pending VT-d-aware GTT unbind/idle handling.
+Gen2/Gen3 remain fail-closed. No Gen5 hardware qualification is claimed.
+A framebuffer aperture mapping alone is not sufficient evidence that CPU
+writes are coherent with display scanout.
 
 Relevant Haiku implementation
 ------------------------------
 
 * `src/add-ons/accelerants/intel_extreme/engine.cpp`
-  * `cpu_framebuffer_is_valid()` keeps Gen2, Gen3, and Gen5 excluded; Gen4
-    is admitted only after its new GTT allocation and scanout checks pass.
+  * `cpu_framebuffer_is_valid()` keeps Gen2, Gen3, and Iron Lake mobile
+    excluded. Gen4 requires WC + flush-page + allocation + plane checks.
+    Iron Lake desktop requires an uncached aperture + flush page + non-reserved
+    framebuffer allocation + Iron Lake primary-plane checks.
   * The legacy linear-plane validator covers Gen4 965/G45, Sandy Bridge,
     Ivy Bridge, and ValleyView.
   * The Haswell CPU raster surface validator checks dimensions, pitch,
@@ -1012,3 +1018,34 @@ ring backing allocation remains retained by the kernel; do not add ring-memory
 reclamation or a guessed MI_MODE access until the Render-CS MI_MODE register
 definition and required sequencing are established from the applicable
 primary Intel PRM or errata.
+
+Current Gen5 enablement update (2026-12-17)
+-------------------------------------------
+
+The latest source change adds an explicit aperture memory-type capability:
+`B_APERTURE_INFO_UNCACHED`. The Intel GART maps the Iron Lake aperture with
+`B_UNCACHED_MEMORY`, publishes that fact, and does not mark it WC. The
+accelerant accepts this attribute only for the desktop Iron Lake model
+(`INTEL_MODEL_ILKG`); mobile Iron Lake (`INTEL_MODEL_ILKGM`) remains rejected.
+This is a deliberate split because Linux's Iron Lake GTT code identifies a
+Gen5 mobile VT-d idle-before-unmap workaround. Haiku does not yet have the
+equivalent IOMMU-state query or GPU-idle sequence.
+
+The mode-setting path now allocates Iron Lake framebuffers with
+`B_APERTURE_NON_RESERVED` so the CPU raster target is ordinary system memory
+rather than BIOS-reserved stolen memory. The 128KB alignment requirement
+remains limited to 965/G45; Iron Lake's own validator enforces its 4KB
+surface alignment and 64-byte stride requirements.
+
+The Iron Lake global PTE definition remains an Intel-documentation gap: the
+public Volume 1 Part 1 points to the separate SNBT Range chapter for the PTE
+bit layout. Upstream Linux i915 corroborates the valid-bit + i965 36-bit
+address-extension writer and its default non-cache-requesting policy, but
+that is not a substitute for the missing Intel chapter. The CPU mapping is
+therefore explicitly uncached, and the implementation does not copy Gen4's
+mapping-type bits into Iron Lake entries.
+
+This is a guarded source-level enablement for Iron Lake desktop, not a
+completed Gen5 qualification. Full Haiku build, test target execution, and
+physical Iron Lake desktop testing remain outstanding. Iron Lake mobile,
+ring reclamation, and VT-d-aware GTT unbind ordering remain unresolved.

@@ -59,6 +59,13 @@ main()
 	kWidth, kHeight, kX, kY, kDisplayWidth, kDisplayHeight, kSurfaceSize)
 
 	CHECK("two active linear planes", VALID());
+	CHECK("Gen4 linear stride accepts 64-byte aligned pitch",
+		intel_legacy_linear_stride_is_valid(kStride));
+	CHECK("Gen4 linear stride rejects unaligned pitch",
+		!intel_legacy_linear_stride_is_valid(kStride + 1));
+	CHECK("Gen4 linear stride rejects zero pitch",
+		!intel_legacy_linear_stride_is_valid(0));
+
 	planes[0].control |= 1UL << 14;
 	planes[1].control |= 1UL << 14;
 	CHECK("Iron Lake active planes require trickle feed",

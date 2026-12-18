@@ -429,9 +429,11 @@ Implementation decisions
 2. Do not add Gen5 to the CPU raster allowlist yet. The missing proof is
    specifically Iron Lake SNBT PTE mapping semantics, active PCH/CPU primary
    plane register mapping and readback, and safe VT-d-aware GTT unmapping.
-3. Do not allocate or program a replacement IFPADDR page without a kernel
-   resource-reservation design that prevents collision with firmware or
-   system memory.
+3. The current replacement IFPADDR backing page is allocated as a locked,
+   uncached kernel area, which reserves the page through the VM area manager.
+   Preserve that ownership model; do not substitute an unreserved physical
+   address. Teardown must restore and verify the original IFPADDR value before
+   releasing the backing area.
 4. A local sfence orders CPU stores but does not replace the chipset GTT
    flush-page operation, flush CPU cache lines, or idle the GPU for the
    Iron Lake VT-d workaround.
@@ -672,3 +674,47 @@ References:
 * Intel Iron Lake PRM Volume 1 Part 1, section 5.1.3 (display engine pipeline
   and display/cursor register address ranges):
   https://kiwitree.net/~lina/intel-gfx-docs/prm/ilk/ilk_ihd_os_vol1_part1r2.pdf
+
+
+GART teardown lifetime audit (2026-12-17)
+-----------------------------------------
+
+A source-level teardown audit found an additional unresolved lifetime issue
+that is independent of the Iron Lake SNBT PTE definition.
+
+* `intel_extreme_uninit()` disables/removes interrupt handling and then calls
+  `gGART->unmap_aperture()`. The reviewed path does not perform an explicit
+  GPU-idle handshake or disable the active primary display planes before
+  unmapping the GART.
+* `intel_unmap()` restores an IFPADDR value owned by this driver before
+  releasing its backing page, and it deliberately retains that page if
+  restoration cannot be verified. That is a useful local lifetime safeguard.
+  However, the function does not establish that the GPU/display engines have
+  stopped issuing GTT translations before the scratch-page area and aperture
+  mappings are released.
+* The GTT page-table enable register is programmed during aperture creation.
+  The teardown path currently does not visibly disable that translation
+  mechanism and verify the disable before releasing the GTT-related backing
+  resources.
+* A GTT teardown fix cannot simply disable the page table unconditionally:
+  an active display plane may still fetch its scanout surface through the
+  GTT. The required ordering must first be defined by the device lifecycle:
+  stop new accelerant users, disable primary planes and relevant display
+  fetches, idle command streamers/engines as applicable, then disable the
+  GTT translation path and verify register state before releasing backing
+  pages. The exact supported sequence must be checked against each chipset's
+  PRM and Haiku's driver lifecycle contract.
+
+This is a source audit finding, not proof that the current unload path
+releases memory while hardware is actively accessing it on every supported
+system. It does mean that the implementation has no demonstrated hardware
+quiescence guarantee at this boundary. Do not claim Gen4/Gen5 teardown is
+qualified, and do not add a speculative PGETBL disable write that could
+interrupt active scanout. The next implementation step is to trace the full
+accelerant/device shutdown contract and add a chipset-qualified quiesce
+sequence with readback and failure-safe resource retention.
+
+The Gen5 mobile VT-d workaround remains a separate requirement: a GPU-idle
+operation for ordinary teardown must not be assumed to implement the
+Iron Lake-M + IOMMU-specific ordering unless its conditions and required
+scope are verified.

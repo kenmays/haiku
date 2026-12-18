@@ -88,6 +88,11 @@
 bool
 ComputeHdmiDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco)
 {
+	if (freq <= 0 || Pdiv == NULL || Qdiv == NULL || Kdiv == NULL
+			|| bestdco == NULL) {
+		return false;
+	}
+
 	int bestdiv = 0;
 	float dco = 0, dcocentrality = 0;
 	float bestdcocentrality = 999999;
@@ -106,7 +111,9 @@ ComputeHdmiDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco)
 	const float dcomax = 10000;
 	const float dcomid = (dcomin + dcomax) / 2;
 
-	float afeclk = (5 * freq) / 1000;
+	// Keep the fractional kHz component; integer division here can
+	// select a measurably incorrect DCO setting for common pixel clocks.
+	float afeclk = (5.0f * freq) / 1000.0f;
 
 	for (size_t i = 0; i < B_COUNT_OF(dividerlist); i++) {
 		int div = dividerlist[i];
@@ -191,6 +198,11 @@ ComputeHdmiDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco)
 bool
 ComputeDisplayPortDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco)
 {
+	if (freq <= 0 || Pdiv == NULL || Qdiv == NULL || Kdiv == NULL
+			|| bestdco == NULL) {
+		return false;
+	}
+
 	*Pdiv = 3;
 	*Qdiv = 1;
 	*Kdiv = 2;

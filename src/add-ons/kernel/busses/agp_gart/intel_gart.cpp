@@ -764,6 +764,11 @@ intel_map(intel_info &info)
 		addr |= (uint64)info.display.u.h0.base_registers[mmioIndex + 1] << 32;
 		barSize |= (uint64)info.display.u.h0.base_register_sizes[mmioIndex + 1] << 32;
 	}
+	if (info.type->InGroup(INTEL_GROUP_83x)
+			&& barSize < 0x3014) {
+		ERROR("i830 MMIO BAR is too small for local-memory topology register.\\n");
+		return B_BAD_DATA;
+	}
 
 	AreaKeeper mmioMapper;
 	info.registers_area = mmioMapper.Map("intel GMCH mmio", addr, barSize,

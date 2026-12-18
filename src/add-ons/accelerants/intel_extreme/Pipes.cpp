@@ -276,7 +276,8 @@ intel_tgl_request_display_voltage_before_frequency_change(void)
 	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL))
 		return B_OK;
 
-	Autolock mailboxLocker(gInfo->shared_info->accelerant_lock);
+	// The DPLL/modeset caller already holds accelerant_lock. Do not
+	// recursively acquire it here.
 
 	// Intel Tiger Lake PRM Vol. 12, page 195. Request maximum voltage,
 	// then retry until PCU acknowledges bit 0 in Data Low. A timeout means
@@ -314,7 +315,8 @@ intel_tgl_request_display_voltage_after_frequency_change(uint32 level)
 	if (level > 3)
 		return B_BAD_VALUE;
 
-	Autolock mailboxLocker(gInfo->shared_info->accelerant_lock);
+	// The DPLL/modeset caller already holds accelerant_lock. Do not
+	// recursively acquire it here.
 
 	// Per the PRM, the after-change request is asynchronous. Wait only for
 	// a prior mailbox transaction to finish; do not wait for voltage settling.

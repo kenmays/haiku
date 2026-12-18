@@ -1103,3 +1103,32 @@ Primary reference:
   Controller PRM, Volume 1, January 2008, section 8.2.1, "GTT Page Table
   Entries (PTEs)", page 208; section 2.10.5.8, "DSPASURF", page 164.
   https://kiwitree.net/~lina/intel-gfx-docs/prm/g35/965_g35_vol_1_graphics_core_0.pdf
+
+Gen4 primary-plane stride validation (2026-12-17)
+--------------------------------------------------
+
+The official Intel G45 Volume 3 Display Registers PRM, section 2.10.5.3,
+states that DSPASTRIDE is measured in bytes and that a linear display stride
+must be 64-byte aligned. The same section describes the double-buffered
+update relationship: when changing stride and surface together, stride is
+programmed before the surface/start register, whose write arms the update.
+Section 2.10.5.8 confirms that DSPASURF is written last and requires a
+128KB-aligned base for linear memory.
+
+Haiku's mode calculation already rounds bytes-per-row up to a 64-byte
+boundary, and its framebuffer programming writes the linear offset before
+DSPASURF. The live scanout validator, however, previously compared the
+stride register against the expected pitch without independently validating
+the architectural alignment requirement. It now rejects zero or non-64-byte
+linear strides before admitting the CPU raster path. The pure helper has
+positive, unaligned, and zero-pitch tests in IntelLegacyScanoutTest.
+
+This is a validation hardening change; it does not change the modeset
+register sequence or claim physical Gen4 qualification. The 965/G35/G45
+PRM's 128KB linear surface-base requirement remains enforced separately.
+
+Primary reference:
+* Intel 965G Express Chipset Family and Intel G35 Express Chipset Graphics
+  Controller PRM, G45 Volume 3: Display Registers, January 2009,
+  document 321394-001, sections 2.10.5.2, 2.10.5.3, and 2.10.5.8.
+  https://cdrdv2-public.intel.com/691013/g45_vol_3_register_0_0.pdf

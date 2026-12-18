@@ -1536,3 +1536,30 @@ Primary authority:
 The official PRM supports source-level validation only. The Gen4 test target
 has not been compiled or run in this environment, and no physical 965/G35/G45
 scanout or modeset test has been performed.
+Gen12 CPU scanout dispatch boundary (2026-12-18)
+------------------------------------------------
+
+The CPU framebuffer admission dispatch is explicitly restricted to
+`INTEL_GROUP_TGL` at generation 12. Alder Lake reports generation 12 in
+the graphics generation field but uses display IP version 13 and a distinct
+DBUF topology. It must not be selected by a numeric `generation >= 12`
+test or inherit the Tiger Lake display validator. The validator itself
+already rejected non-Tiger-Lake groups before reading MMIO; the dispatch
+has now been tightened as well so the unsupported Alder Lake path is
+unambiguously excluded at the top-level admission gate.
+
+The Gen12 test now checks that the Alder Lake model is generation 12 while
+remaining outside the Tiger Lake group. This is a classification regression
+test; it does not substitute for compiling or executing the test target.
+
+Authority cross-check: upstream Intel i915 review distinguishes display
+version 12 DBUF tracker programming from display version 13 defaults, and
+the Tiger Lake Xe-LP guide identifies Alder Lake as a separate platform
+generation. These sources corroborate the separation, while the exact
+Haiku admission policy remains conservative pending Alder Lake PRM review.
+References:
+* https://lore-kernel.gnuweeb.org/intel-gfx/173470860957.820573.17084111441376527879%40b555e5b46a47/T/
+* https://www.intel.com/content/www/us/en/developer/articles/guide/lp-api-developer-optimization-guide.html
+
+No build, unit-test execution, or physical Tiger Lake/Alder Lake test was
+performed for this source change.

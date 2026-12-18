@@ -521,30 +521,25 @@ evidence:
   intel_pcode_regs.h and intel_pcode.c. These are corroborating software
   references, not an Intel ADL-P Display PRM.
 
-Haiku already had a Tiger Lake GT mailbox transaction for display-voltage
-requests in Pipes.cpp, using the same mailbox interface and data registers.
-This branch now adds the Alder Lake-P command 0x6 read path: it waits for an
-idle mailbox, writes selector 0 or 1, submits the ready/command word, waits
-for completion with a bounded 20.5ms deadline (initial fast polling followed
-by yielding waits), checks the firmware status byte, and only then consumes
-the response. The two responses are decoded only after both transactions
-succeed. The latency reader acquires shared_info->accelerant_lock internally.
-The existing display-voltage request functions are called from the DPLL
-modeset path, which already holds that same lock; they deliberately do not
-acquire it recursively. The lock therefore serializes the latency reader
-against the current in-driver voltage-request call path without requiring
-callers of the reader to remember an external lock. The busy check detects
-an already-active transaction, but it is not a global lock against an
-unrelated GT client racing between the idle check and command submission.
+The GT mailbox transport is now moved behind three private device ioctls.
+The kernel driver's device_ioctl() path owns the complete transaction and
+holds the driver's global gLock mutex while issuing PCODE commands. The
+Alder Lake-P command 0x6 reader performs both selector transactions under one
+mutex acquisition, checks idle/completion and firmware status, and returns
+the two raw response words to the accelerant for pure decoding. The Tiger
+Lake display-voltage before/after requests are routed through the same kernel
+mutex, rather than writing the shared mailbox registers directly from the
+accelerant. This serializes all PCODE users implemented by this Intel Extreme
+driver, including requests from accelerant clones.
 
-This is a source-level transport implementation, not a complete equivalent
-of i915's PCODE infrastructure: Haiku has no dedicated sideband lock or
-runtime-PM reference for this path, and no actual ADL-P hardware test has been
-run. The reader is not yet wired into a Display 13 scanout transaction. It
-must remain gated until its lock/power assumptions and mailbox response
-semantics are validated on Alder Lake-P. No watermark register programming
-or scanout admission is enabled by this change.
-
+This is stronger than the previous accelerant-local lock, but it is not a
+system-wide sideband lock: firmware, the kernel GT power-management subsystem,
+or another driver that accesses the mailbox without this driver's gLock can
+still race the transaction. The kernel ioctl also does not acquire a verified
+runtime-power reference. The reader remains disconnected from Display 13
+scanout; external mailbox ownership, power-state requirements, ADL-P response
+semantics, and hardware behavior still require validation. No watermark
+register programming or scanout admission is enabled by this change.
 References:
 * Linux i915 PCODE transport (mailbox lock, readiness, bounded wait, status):
   https://kernel.googlesource.com/pub/scm/linux/kernel/git/kdave/linux/+/58809f614e0e3f4e12b489bddf680bfeb31c0a20/drivers/gpu/drm/i915/intel_pcode.c
@@ -705,24 +700,24 @@ remaining work is to validate these assumptions, derive the actual platform
 inputs, integrate latency acquisition into a complete atomic modeset and
 watermark calculation, and exercise it on Alder Lake-P hardware.
 
-26. Internal serialization of accelerant PCODE mailbox users
+26. Kernel-owned PCODE transaction serialization
 
-A follow-up audit found that the latency reader's caller-held-lock contract
-was not sufficient as an API: a future caller could omit the lock. The reader
-now acquires the shared accelerant lock internally. The existing Tiger Lake
-display-voltage request functions are reached from the DPLL modeset path,
-which already holds that same lock; adding another acquisition there would
-deadlock because the lock is not recursive. They therefore remain caller-
-serialized by the modeset lock. The current in-driver mailbox users are
-serialized without recursive locking.
+The accelerant no longer writes the GT mailbox registers directly for the
+ADL-P watermark latency read or Tiger Lake display-voltage requests. Three
+private ioctl operations carry these requests into the Intel Extreme kernel
+device driver. The kernel validates the request magic and buffer length, then
+holds the driver's global gLock while it performs the complete operation.
+The two PCODE latency selectors are kept in one critical section, preventing
+another Intel Extreme accelerant clone from interleaving a voltage command
+between selector 0 and selector 1. The DPLL voltage requests use the same
+kernel serialization point.
 
-This does not create the system-wide sideband mutex used by i915. It cannot
-serialize firmware, the kernel GT power-management client, or another driver
-that accesses the same mailbox without sharing this lock. The pre-command busy
-check still has a race against those external clients. The mailbox path must
-remain disconnected from scanout until a platform-wide ownership/serialization
-contract and required power-state handling are established. No hardware test
-or build has been performed for this change.
+The mutex is driver-local, not system-wide. It cannot serialize firmware or
+other kernel clients that access PCODE outside this driver, and the ioctl path
+has not acquired a proven GT runtime-power reference. The latency read remains
+unwired to scanout. This is an architectural improvement to in-driver
+serialization, not proof that the PCODE path is safe to enable. Build and
+hardware validation remain outstanding.
 
 25. Six-level PCODE decoder output bound
 
@@ -737,3 +732,12 @@ a six-entry destination and checks that both remain unchanged.
 
 This is a source-level fix and regression test addition. The test has not yet
 been compiled or executed in a Haiku build.
+
+27. Kernel-owned PCODE ioctl contract
+
+The new ioctl request structure carries a magic value, a voltage level, and
+two response words. The kernel validates the structure size and magic before
+issuing any command. The latency operation copies the response words back only
+on complete success; voltage operations do not copy back unused request data.
+The accelerant performs the Display 13 six-level/3us latency decoding only
+after the kernel transaction succeeds.

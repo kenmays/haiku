@@ -286,7 +286,10 @@ alone. The current fail-closed gate remains required.
 The ADL-P DBUF allocation table has now been transcribed into a pure
 header-only helper, intel_adlp_dbuf_slice_mask(), with unit-test coverage
 for all supported active-pipe combinations and both MBUS-join states.
-Slice mask bits 0..3 represent S1..S4, matching the upstream i915
+Slice mask bits 0..3 represent the BSpec assignment labels S1..S4.
+The upstream i915 code separately notes that DBUF_CTL register instances
+use zero-based S0..S3 numbering; these policy masks must not be passed
+straight through as register indices without an explicit translation.
 enum dbuf_slice ordering.
 
 The source of the table is upstream Linux i915

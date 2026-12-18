@@ -32,6 +32,11 @@ SimpleTest IntelLinearScanoutTest :
 	:
 	;
 
+SimpleTest IntelLegacyScanoutTest :
+	IntelLegacyScanoutTest.cpp
+	:
+	;
+
 SimpleTest IntelGen8PlusScanoutTest :
 	IntelGen8PlusScanoutTest.cpp
 	:

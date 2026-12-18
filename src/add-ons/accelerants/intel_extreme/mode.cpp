@@ -434,19 +434,22 @@ intel_set_display_mode(display_mode* mode)
 	// memory). Allocate outside BIOS-reserved stolen memory so the GART
 	// installs the documented PTE policy for every framebuffer page.
 	uint32 framebufferAllocationFlags = 0;
+	size_t framebufferAlignment = 0;
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_96x)
 		|| sharedInfo.device_type.InGroup(INTEL_GROUP_G4x)) {
 		framebufferAllocationFlags = B_APERTURE_NON_RESERVED;
+		// The 965/G45 linear DSPASURF base must be 128 KB aligned.
+		framebufferAlignment = 128 * 1024;
 	}
 
 	addr_t base;
 	if (intel_allocate_memory(bytesPerRow * target.virtual_height,
-			framebufferAllocationFlags, base) < B_OK) {
+			framebufferAllocationFlags, base, framebufferAlignment) < B_OK) {
 		// oh, how did that happen? Unfortunately, there is no really good way
 		// back. Try to restore a framebuffer for the previous mode, at least.
 		if (intel_allocate_memory(sharedInfo.current_mode.virtual_height
 				* sharedInfo.bytes_per_row, framebufferAllocationFlags,
-				base) == B_OK) {
+				base, framebufferAlignment) == B_OK) {
 			sharedInfo.frame_buffer = base;
 			sharedInfo.frame_buffer_offset = base
 				- (addr_t)sharedInfo.graphics_memory;

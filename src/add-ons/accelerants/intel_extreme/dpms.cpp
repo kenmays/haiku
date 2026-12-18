@@ -172,10 +172,11 @@ set_display_power_mode(uint32 mode)
 			// TODO: monitorMode?
 	}
 
-	if (mode != B_DPMS_ON)
+	if (mode != B_DPMS_ON) {
 		status_t status = enable_all_pipes(false);
 		if (status != B_OK)
 			return status;
+	}
 
 	if (mode == B_DPMS_OFF) {
 		write32(INTEL_DISPLAY_A_PLL, read32(INTEL_DISPLAY_A_PLL)

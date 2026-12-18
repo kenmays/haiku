@@ -740,10 +740,12 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 		// i965-style physical-address extension. Do not infer its mapping
 		// type/cache policy from the 965 PRM: the Iron Lake Volume 1 PRM
 		// directs global SNBT PTE bit definitions to the SNBT Range chapter.
-		// Keep the existing address encoding, but do not qualify this path
-		// for CPU raster until the Iron Lake-specific PTE semantics are
-		// verified. In particular, this branch must not acquire Gen4's
-		// write-combining/display enablement by generation-number fallthrough.
+		// Volume 1 Part 2 also states that CPU aperture accesses are not
+		// snooped after GTT translation, so a cacheable mapping can be
+		// incoherent with CPU cache state. Keep only the existing address
+		// encoding here; do not qualify this path for CPU raster until the
+		// Iron Lake-specific PTE semantics are verified. In particular, this
+		// branch must not acquire Gen4's WC/display enablement by fallthrough.
 		uint32 encodedAddress;
 		if (!intel_encode_legacy_gtt_address_36bit(physicalAddress,
 				&encodedAddress)) {

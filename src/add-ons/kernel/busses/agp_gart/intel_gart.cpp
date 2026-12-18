@@ -772,7 +772,7 @@ intel_map(intel_info &info)
 				info.display.u.h0.base_registers[4] << 32;
 		}
 		if (info.gtt_physical_base == 0) {
-			ERROR("Gen3 GTT BAR3 is not assigned.\\n");
+			ERROR("Gen3 GTT BAR3 is not assigned.\n");
 			return B_BAD_DATA;
 		}
 	} else if (info.type->InGroup(INTEL_GROUP_96x)) {

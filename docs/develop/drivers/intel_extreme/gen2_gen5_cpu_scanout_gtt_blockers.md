@@ -204,8 +204,14 @@ The Iron Lake command ring is also not qualified for reclamation. Its PRM
 requires ring pages to be Main Memory (uncached) and translated through the
 global GTT. Haiku disables the ring and retains its backing allocation, but
 does not yet implement a verified Render-CS Stop-Rings/Rings-Idle handshake.
-The render MI_MODE register definition has not been located; the VCS and BCS
-MI_MODE registers are different engines and are not valid substitutes.
+The render MI_MODE register definition has not been located in the Iron Lake
+manual set. Volume 1 Part 3's INSTPM Sync Flush note refers to Stop Rings and
+Rings Idle in MI_MODE, but the same volume does not provide the render
+MI_MODE register's address and field definition. A later Ivy Bridge PRM does
+define a render MI_MODE register and its Stop Rings/Rings Idle bits, but that
+Gen7 definition is not authority for Iron Lake and must not be transplanted
+without an Iron Lake-specific register/errata match. The VCS and BCS MI_MODE
+registers are different engines and are not valid substitutes.
 
 Memory/cache-coherency blocker
 ------------------------------

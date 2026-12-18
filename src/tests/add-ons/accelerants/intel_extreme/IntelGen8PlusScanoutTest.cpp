@@ -83,6 +83,18 @@ main()
 		(uint64)pitch * 1080, pitch));
 	planes[0].position = 0;
 
+	// The first byte may be inside the surface while the fetched row extends
+	// beyond pitch after applying the source X offset.
+	planes[0].offset = (3u << 16) | 900u;
+	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
+		formatMask, format32, surface, pitch / 64, planes[0].offset, size, 0,
+		4, (uint64)pitch * 1080, pitch));
+	planes[0].offset = (700u << 16) | 5u;
+	CHECK(!intel_gen8plus_scanout_is_valid(planes, 3, enabled, tiled, 3,
+		formatMask, format32, surface, pitch / 64, planes[0].offset, size, 0,
+		4, (uint64)pitch * 1080, pitch));
+	planes[0].offset = offset;
+
 	// Every active primary plane must use the same validated surface.
 	planes[0].offset = offset;
 	planes[1].control = enabled | format32;

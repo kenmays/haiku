@@ -1563,3 +1563,72 @@ References:
 
 No build, unit-test execution, or physical Tiger Lake/Alder Lake test was
 performed for this source change.
+
+Gen3 915/945 CPU-raster admission audit (2026-12-18)
+---------------------------------------------------
+
+Gen3 remains excluded from the CPU 2D engine. The current engine admission
+matrix has no Gen3 scanout validator; its older-generation fallback is not
+sufficient evidence that the framebuffer mapping is safe for CPU writes.
+This is distinct from the Gen3 GART implementation: the Intel GART provider
+has a Generation 3 BAR3 mapping path and rejects physical pages above the
+32-bit address limit, but those facts do not validate the display plane's
+live base/stride/format state or CPU/GTT coherency.
+
+The Intel 915G/915GV/915GL/910GL datasheet (document 301467-005, February
+2005) identifies a 256-KB GTTADR window and describes the GMADR graphics
+aperture as a prefetchable range intended to apply USWC/write-combining
+semantics. This supports the existence of a WC CPU aperture on the 915
+family; it does not establish that every Gen3 model shares the same plane
+register layout or that the current Haiku mapping setup correctly applies
+the chipset's complete cache/TLB maintenance sequence.
+
+The available 915 datasheet material reviewed in this pass does not provide
+a sufficient, model-complete primary-plane register contract for safely
+reusing the Gen4+ validator. Gen3 must therefore remain disabled until the
+915/945 display register definitions are matched to each supported model
+and the 32-bit GTT PTE plus CPU-cache/TLB update sequence is checked against
+the corresponding Intel documentation. In particular, do not infer Gen3
+plane-size/position behavior from 945-only implementation examples and do
+not infer a generic Gen3 PTE format solely from Linux code.
+
+Primary authority:
+* Intel 915G/915GV/915GL/915P/915PL/910GL Express Chipset Datasheet,
+  document 301467-005, February 2005, sections 9.1.13 (GTTADR) and
+  11.3.8 (Graphics Memory Address Ranges):
+  https://datasheet.octopart.com/NG82915GL-Intel-datasheet-180114433.pdf
+
+Gen5 Iron Lake global SNBT PTE audit (2026-12-18)
+------------------------------------------------
+
+A direct review of Intel's Iron Lake OpenSource HD Graphics PRM, Volume 1
+Part 1, document IHD_OS_V1Pt1_3_10, section 6.7, confirms that the global
+SNBT and PPSNBT are memory-resident arrays of DWord PTEs, must reside in
+unsnooped system memory, use 4-KB-aligned bases, and are programmed through
+PSNBBL_CTL / PSNBBL_CTL2. Crucially, the section explicitly delegates the
+PTE bit definitions to the separate "SNBT Range" chapter. That PTE definition
+is not contained in the reviewed Volume 1 Part 1.
+
+This confirms the existing Gen5 fail-closed decision: the Haiku GART's
+Iron Lake writer currently encodes a 36-bit physical address extension and
+valid bit, but the complete Intel-defined PTE fields (including the policy
+needed for safe CPU framebuffer access) have not been verified. The
+similarity to the i965/Linux writer is corroboration, not a substitute for
+the missing Intel PTE definition. Do not enable Iron Lake CPU raster by
+setting the existing hasAuthoritativePtePolicy predicate true until the
+SNBT Range chapter is obtained and its address, valid, cacheability, snoop,
+and graphics-data-type fields are reconciled with the implementation.
+
+The mobile Iron Lake path has a second independent blocker: safe GTT unbind
+and backing-page release must account for the platform's VT-d-dependent
+GPU-idle ordering. Solving the PTE encoding alone will not admit mobile
+Iron Lake.
+
+Primary authority:
+* Intel OpenSource HD Graphics PRM, Volume 1 Part 1: Graphics Core,
+  March 2010, document IHD_OS_V1Pt1_3_10, section 6.7, printed page 107:
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/ilk/ilk_ihd_os_vol1_part1r2.pdf
+
+No runtime gate was relaxed in this audit. Gen3 and Gen5 CPU 2D rendering
+remain disabled; no build, test execution, or physical hardware validation
+was performed.

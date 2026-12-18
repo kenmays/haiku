@@ -80,6 +80,11 @@ uses the enumerated BAR3 for all Gen3 chipsets and rejects an unassigned BAR.
 The previous implementation used BAR3 only for 915 and guessed MMIO + 2 MB
 for 945/G33/Pineview. This fixes a second address-translation risk.
 
+The GART now also rejects unaligned GTT offsets/pages and physical
+addresses wider than the selected chipset PTE format (32, 36, 39, or 40
+bits, according to the current writer). Bind/unbind failures are propagated
+instead of silently reporting success after a truncated PTE write.
+
 These changes correct GTT programming, but do not yet qualify Gen3 CPU
 scanout. The 915/945 documentation describes a write-combining graphics
 aperture and GTT-backed system-memory mapping. That is not proof that every

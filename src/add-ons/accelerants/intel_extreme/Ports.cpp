@@ -2550,8 +2550,11 @@ DigitalDisplayInterface::_SetPortLinkGen8(const display_timing& timing, uint32 p
 	TRACE("%s: DDI Link Colordepth: %" B_PRIu32 "\n", __func__, bitsPerPixel);
 
 	uint32 lanes = 4;
-	// Only DP modes supports less than 4 lanes: read current config
-	if (((pipeFunc & PIPE_DDI_MODESEL_MASK) >> PIPE_DDI_MODESEL_SHIFT) >= PIPE_DDI_MODE_DP_SST) {
+	uint32 portMode = (pipeFunc & PIPE_DDI_MODESEL_MASK)
+		>> PIPE_DDI_MODESEL_SHIFT;
+	bool isDisplayPort = portMode >= PIPE_DDI_MODE_DP_SST;
+	// Only DP modes support less than 4 lanes: read current config.
+	if (isDisplayPort) {
 		// On gen 9.5 IceLake 3x mode exists (DSI only), earlier models: reserved value.
 		lanes = ((pipeFunc & PIPE_DDI_DP_WIDTH_MASK) >> PIPE_DDI_DP_WIDTH_SHIFT) + 1;
 		TRACE("%s: DDI in DP mode with %" B_PRIx32 " lane(s) in use\n", __func__, lanes);
@@ -2559,8 +2562,15 @@ DigitalDisplayInterface::_SetPortLinkGen8(const display_timing& timing, uint32 p
 		TRACE("%s: DDI in non-DP mode with %" B_PRIx32 " lane(s) in use\n", __func__, lanes);
 	}
 
-	//Setup Data M/N
-	uint64 linkspeed = lanes * linkBandwidth * 8;
+	// Setup Data M/N. For Gen11+ the current firmware-preserving path
+	// assumes the 2.7-Gbit/s DP reference. Reject a mode that exceeds the
+	// available encoded link payload instead of programming M/N > N.
+	uint64 linkspeed = (uint64)lanes * linkBandwidth * 8;
+	if (isDisplayPort
+		&& (uint64)timing.pixel_clock * bitsPerPixel > linkspeed) {
+		ERROR("%s: DP mode exceeds available link bandwidth\n", __func__);
+		return B_NOT_SUPPORTED;
+	}
 	uint64 ret_n = 1;
 	while(ret_n < linkspeed) {
 		ret_n *= 2;

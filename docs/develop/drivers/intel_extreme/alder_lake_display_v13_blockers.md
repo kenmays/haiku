@@ -528,12 +528,14 @@ idle mailbox, writes selector 0 or 1, submits the ready/command word, waits
 for completion with a bounded 20.5ms deadline (initial fast polling followed
 by yielding waits), checks the firmware status byte, and only then consumes
 the response. The two responses are decoded only after both transactions
-succeed. The reader now acquires shared_info->accelerant_lock internally, as do
-both display-voltage mailbox request functions. This serializes all three
-mailbox paths within this accelerant and avoids relying on every caller to
-remember an external lock. The busy check detects an already-active
-transaction, but it is not a global lock against an unrelated GT client
-racing between the idle check and command submission.
+succeed. The latency reader acquires shared_info->accelerant_lock internally.
+The existing display-voltage request functions are called from the DPLL
+modeset path, which already holds that same lock; they deliberately do not
+acquire it recursively. The lock therefore serializes the latency reader
+against the current in-driver voltage-request call path without requiring
+callers of the reader to remember an external lock. The busy check detects
+an already-active transaction, but it is not a global lock against an
+unrelated GT client racing between the idle check and command submission.
 
 This is a source-level transport implementation, not a complete equivalent
 of i915's PCODE infrastructure: Haiku has no dedicated sideband lock or
@@ -706,12 +708,13 @@ watermark calculation, and exercise it on Alder Lake-P hardware.
 26. Internal serialization of accelerant PCODE mailbox users
 
 A follow-up audit found that the latency reader's caller-held-lock contract
-was not sufficient: the existing Tiger Lake display-voltage request functions
-used the same GT mailbox registers but did not acquire that lock themselves.
-The latency reader and both voltage request paths now acquire the shared
-accelerant lock internally before touching mailbox registers. This provides
-one consistent lock boundary for all three mailbox users in this accelerant
-and prevents their two-command/response sequences from interleaving.
+was not sufficient as an API: a future caller could omit the lock. The reader
+now acquires the shared accelerant lock internally. The existing Tiger Lake
+display-voltage request functions are reached from the DPLL modeset path,
+which already holds that same lock; adding another acquisition there would
+deadlock because the lock is not recursive. They therefore remain caller-
+serialized by the modeset lock. The current in-driver mailbox users are
+serialized without recursive locking.
 
 This does not create the system-wide sideband mutex used by i915. It cannot
 serialize firmware, the kernel GT power-management client, or another driver

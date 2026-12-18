@@ -1504,3 +1504,35 @@ Remaining limitations:
 
 No build, GART test execution, or hardware validation was performed for this
 audit pass.
+
+Gen4 G45 linear-plane surface programming cross-check (2026-12-18)
+------------------------------------------------------------------
+
+A targeted reread of the official G45 Volume 3 Display Registers PRM confirms
+two requirements relevant to the current Gen4 CPU-only scanout path:
+
+* DSPASURF (MMIO 0x7019C), DSPBSURF (0x7119C), and DSPCSURF (0x7219C)
+  are double-buffered flip-trigger registers. When multiple plane registers
+  are changed, the corresponding SURF register must be written last so the
+  new state takes effect atomically.
+* For linear memory, the surface base must be 128 KiB aligned. The register
+  also describes the base as a graphics-aperture offset translated through
+  the global GTT. The linear panning offset is programmed separately.
+
+The current mode.cpp::set_frame_buffer_registers() ordering writes the
+linear offset before the surface register, and the Gen4 scanout validator
+rejects framebuffer bases that are not 128 KiB aligned. The existing
+IntelLegacyScanoutTest includes aligned and misaligned Gen4 base cases.
+This PRM cross-check therefore confirms those two implementation choices;
+it does not establish that the full Gen4 mode-set sequence is hardware-safe.
+
+Primary authority:
+* Intel 965G Express Chipset Family and Intel G35 Express Chipset Graphics
+  Controller PRM, G45 Volume 3: Display Registers, January 2009,
+  document 321394-001, sections 2.10.5.8 (DSPASURF), 2.10.6.6 (DSPBSURF),
+  and 2.10.8.8 (DSPCSURF):
+  https://cdrdv2-public.intel.com/691013/g45_vol_3_register_0_0.pdf
+
+The official PRM supports source-level validation only. The Gen4 test target
+has not been compiled or run in this environment, and no physical 965/G35/G45
+scanout or modeset test has been performed.

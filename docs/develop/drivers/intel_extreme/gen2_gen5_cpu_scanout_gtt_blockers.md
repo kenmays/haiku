@@ -14,10 +14,10 @@ Relevant Haiku implementation
 ------------------------------
 
 * `src/add-ons/accelerants/intel_extreme/engine.cpp`
-  * `cpu_framebuffer_is_valid()` keeps Gen2, Gen3, and Gen5 excluded; Gen4 is
-  admitted only after its new GTT allocation and scanout checks pass.
-  * The existing generic linear-plane validator is only called for
-    Sandy Bridge, Ivy Bridge, and ValleyView.
+  * `cpu_framebuffer_is_valid()` keeps Gen2, Gen3, and Gen5 excluded; Gen4
+    is admitted only after its new GTT allocation and scanout checks pass.
+  * The legacy linear-plane validator covers Gen4 965/G45, Sandy Bridge,
+    Ivy Bridge, and ValleyView.
   * The Haswell CPU raster surface validator checks dimensions, pitch,
     format, and address bounds, but it does not establish platform GTT
     cacheability or display-plane coherency.
@@ -114,8 +114,8 @@ qualification:
 * Gen6+ entries explicitly set the current `0x02` cache-control value, which
   the source comments identify as L3-cacheable.
 * The aperture mapper first requests write-combining CPU memory. If that
-  fails, it retries with the default mapping and still succeeds if the
-  fallback mapping works.
+  fails, it retries with the default mapping, but now reports the fallback
+  attribute so the CPU raster engine remains disabled.
 
 These are not interchangeable cache modes. Gen4 now uses the 965 PRM's
 non-snooped PTE mapping with non-reserved framebuffer pages and requires a

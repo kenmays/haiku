@@ -459,6 +459,11 @@ intel_set_display_mode(display_mode* mode)
 			sharedInfo.frame_buffer_offset = base
 				- (addr_t)sharedInfo.graphics_memory;
 			set_frame_buffer_base();
+			// The requested mode failed before port reprogramming. Restore
+			// the previous mode's DPMS state after its replacement surface
+			// has been installed, otherwise a successful fallback allocation
+			// leaves the display powered down.
+			set_display_power_mode(sharedInfo.dpms_mode);
 		}
 
 		ERROR("%s: Failed to allocate framebuffer !\n", __func__);

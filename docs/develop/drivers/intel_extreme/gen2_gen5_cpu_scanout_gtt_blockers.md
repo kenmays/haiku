@@ -1423,3 +1423,51 @@ updated together.
 Gen2 CPU raster remains disabled. These manager changes reduce the chance of
 releasing pages after a known PTE/unbind error; they do not supply the missing
 Intel Gen2 GMCH flush semantics or qualify scanout coherency.
+
+## GART provider contract and aperture teardown audit (2026-12-18)
+
+The in-tree GART bus-module provider audit found one production provider:
+`src/add-ons/kernel/busses/agp_gart/intel_gart.cpp`. The GART test module
+also implements the callback table in
+`src/tests/add-ons/kernel/bus_managers/agp_gart/gart_tester.cpp`.
+The Radeon PCI GART implementation is a separate private allocator and does
+not implement this bus-module interface. The legacy NVIDIA, skeleton, and VIA
+accelerant AGP files use the AGP manager interface, not the GART bus-module
+flush callback.
+
+The shared `agp_gart_bus_module_info::flush_tlbs` callback in
+`headers/private/graphics/AGP.h` returns `void`. The Intel provider's
+implementation performs a GTT readback and, when available, writes the
+chipset flush page; its legacy fallback executes `wbinvd`. Neither path
+currently reports a hardware completion/timeout status. Merely changing the
+callback type to `status_t` would therefore create a misleading success
+contract unless each supported chipset path also has a documented completion
+test and bounded failure condition. No such common Intel completion contract
+was established by this audit, so the callback ABI has deliberately not been
+changed yet.
+
+A separate teardown defect was confirmed and fixed: the manager previously
+removed an aperture from its hash table and deleted its object before knowing
+whether all bound mappings could be removed. If unbind failed, the destructor
+could not keep the object retryable. The manager now calls
+`Aperture::DeleteAllMemory()` before removing the aperture from the hash
+table. On failure, `unmap_aperture()` returns the error and leaves the
+aperture registered, allowing cleanup to be retried while the provider remains
+loaded.
+
+Remaining limitations:
+- `flush_tlbs` cannot report flush completion or timeout; backing-page
+  release still cannot be proven safe when a provider's flush operation fails
+  silently.
+- External-area bindings are translated with `get_memory_map()`, but this
+  interface does not establish an explicit area pin/reference that survives
+  caller deletion. Callers must preserve the source area's lifetime until
+  successful unbind; a robust manager-owned area reference needs a separately
+  designed ownership contract.
+- The `agp_uninit()` teardown path is void and cannot propagate an unbind
+  failure to the module loader. Module-unload behavior with a persistently
+  failing provider remains a lifecycle limitation requiring a broader module
+  ownership design.
+
+No build, GART test execution, or hardware validation was performed for this
+audit pass.

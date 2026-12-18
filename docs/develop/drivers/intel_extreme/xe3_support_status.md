@@ -11,10 +11,10 @@ scanout, hardware cursor, backlight, or 2D acceleration.
 Architecture identification
 ---------------------------
 
-Xe3 is represented by a distinct `INTEL_GROUP_XE3` group and
-`INTEL_MODEL_XE3`. `DeviceType::Generation()` returns 15
-for this group so Xe3 cannot silently fall through as Tiger Lake/Alder Lake
-Gen12. The current Gen12 accelerant paths are not reused for Xe3.
+Xe3 is represented by distinct Panther Lake (`INTEL_GROUP_XE3`) and Wildcat
+Lake (`INTEL_GROUP_XE3_WCL`) groups. Both report graphics generation 15, but
+remain separately identifiable because their display IP differs. The current
+Gen12 accelerant paths are not reused for Xe3.
 
 Recognized Panther Lake PCI IDs:
 

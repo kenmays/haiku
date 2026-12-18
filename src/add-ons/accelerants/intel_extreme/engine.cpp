@@ -371,8 +371,8 @@ intel_release_engine(engine_token* engineToken, sync_token* syncToken)
 status_t
 intel_wait_engine_idle_status(void)
 {
-	// CPU rendering is synchronous. Drain write-combining framebuffer stores
-	// before reporting the 2D engine idle.
+	// CPU rendering is synchronous. Order framebuffer stores before reporting
+	// the 2D engine idle (WC and UC mappings are both supported by policy).
 	asm volatile("sfence" ::: "memory");
 	return B_OK;
 }
@@ -928,9 +928,12 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 
 	// Only generations with an implemented and readback-validated linear
 	// primary-plane layout may expose the framebuffer to CPU raster writes.
-	// Gen2-Gen3 still need chipset-specific GTT validation. Iron Lake now has
-	// a distinct CPU primary-plane validator, but remains excluded pending
-	// global SNBT PTE/cache-policy and VT-d teardown qualification.
+	// Gen2-Gen3 still need chipset-specific GTT validation. Iron Lake has
+	// a distinct CPU primary-plane validator and a guarded desktop-only path;
+	// mobile remains excluded pending VT-d-aware GTT unbind/idle handling.
+	// The desktop path is source-enabled but not hardware-qualified; its
+	// global SNBT PTE policy still needs confirmation from Intel's SNBT Range
+	// chapter or equivalent authoritative documentation.
 	// Gen4 is admitted only with a non-reserved GTT allocation, a
 	// write-combining aperture, and readback-validated linear scanout.
 	// Iron Lake desktop is admitted only with an explicitly uncached CPU

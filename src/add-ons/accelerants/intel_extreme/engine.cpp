@@ -443,7 +443,8 @@ current_haswell_blt_surface()
 // Gen4+ primary planes use a surface base plus a linear display offset.
 // The validator covers 965/G45, Iron Lake, Sandy Bridge, Ivy Bridge, and
 // ValleyView. Iron Lake additionally requires Trickle_Feed_Enable on each
-// active primary plane; its CPU-raster admission remains blocked separately.
+// active primary plane; desktop admission also requires the separate UC
+// aperture and chipset-flush-page checks below.
 // Verify every active primary plane is actually in linear mode before
 // exposing the framebuffer to CPU raster operations. Pipe::Enable() clears
 // the tile-mode field; these readbacks ensure that programming took effect.

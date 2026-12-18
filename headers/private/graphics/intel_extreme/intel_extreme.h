@@ -216,6 +216,15 @@ struct DeviceType {
 		return InGroup(INTEL_GROUP_XE3) || InGroup(INTEL_GROUP_XE3_WCL);
 	}
 
+	uint32 DisplayIPVersion() const
+	{
+		if (InGroup(INTEL_GROUP_XE3_WCL))
+			return 3002;
+		if (InGroup(INTEL_GROUP_XE3))
+			return 3000;
+		return 0;
+	}
+
 	bool SupportsHDMI() const
 	{
 		return InGroup(INTEL_GROUP_G4x) || InFamily(INTEL_FAMILY_SER5)

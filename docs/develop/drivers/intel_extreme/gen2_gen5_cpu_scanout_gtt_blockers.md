@@ -454,3 +454,51 @@ Additional primary references
   https://cdrdv2-public.intel.com/691013/g45_vol_3_register_0_0.pdf
 * Linux Intel AGP/GTT implementation and Iron Lake-M VT-d workaround:
   https://github.com/torvalds/linux/blob/master/drivers/char/agp/intel-gtt.c
+
+
+Follow-up: Iron Lake aperture mapping and display-engine split (2026-12-17)
+----------------------------------------------------------------------------
+
+A conservative implementation change now disables write-combining aperture
+mapping for every Iron Lake device, not only devices known to be IOMMU-mapped.
+The Linux AGP/GTT implementation only disables WC for the affected Iron Lake
+D/M device when the Intel IOMMU reports that the graphics device is mapped.
+Haiku does not currently expose an equivalent query at this driver layer, so
+assuming that VT-d is absent would be unsafe. Disabling WC for all Gen5 is a
+conservative compatibility tradeoff; it does not enable or otherwise change
+the CPU raster allowlist. The existing Gen5 CPU raster path remains disabled.
+
+The official Iron Lake Volume 3 Part 3 (PCH Display Registers) clarifies an
+important architectural point: the CPU display engine contains the display
+pipes and planes, while the PCH display engine contains most port functions
+and the PCH transcoders. The PCH volume's display diagram explicitly shows
+this split and directs readers to the CPU Display Registers volume for the
+mode-set sequence. Therefore, the future Iron Lake CPU scanout validator must
+read primary-plane state from the CPU Display Registers volume (Volume 3 Part
+2); it must not search for primary-plane surface/stride registers in the PCH
+volume. The PCH volume remains relevant for port, transcoder, FDI receiver,
+backlight, and output-path validation, not for the CPU plane's surface state.
+
+The Iron Lake Volume 1 Part 2 PPGTT PTE definition is not sufficient to prove
+the global SNBT/GTT PTE format used by Haiku's aperture. It documents a
+PPGTT entry with address-extension, GFDT, cacheability-control, and valid
+fields, but PPGTT is not the same table as the global SNBT described in Volume
+1 Part 1. Do not copy the PPGTT cacheability bits into the global GTT writer.
+The exact global SNBT Range register/PTE definition remains a required
+primary-source lookup. This distinction prevents a false claim that the
+current Gen4-style mapping-type encoding has been proven for Iron Lake.
+
+References added:
+
+* Intel Iron Lake PRM Volume 3 Part 3, PCH Display Registers, Doc Ref
+  IHD_OS_V3Pt3_3_10, especially the display diagram and CPU/PCH engine split,
+  pp. 6-8:
+  https://cdrdv2-public.intel.com/690960/ilk-ihd-os-vol3-part3r2.pdf
+* Intel Iron Lake PRM Volume 1 Part 2, Graphics Core - MMIO, Media Registers
+  and Programming Environment, section 1.3.2 PPGTT Table Entries, p. 14:
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/ilk/ilk_ihd_os_vol1_part2r2.pdf
+* Intel official Iron Lake PRM index, listing the separate CPU Display
+  Registers and PCH Display Registers volumes:
+  https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-core-processor-2010.html
+* Linux Intel AGP/GTT code, needs_ilk_vtd_wa() and intel_gtt_can_wc():
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/mark/linux/+/refs/heads/tracing/fixes/drivers/char/agp/intel-gtt.c

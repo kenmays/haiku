@@ -31,6 +31,25 @@ main()
 	CHECK("Gen4 missing both prerequisites rejected",
 		!intel_gen4_cpu_aperture_is_valid(false, false));
 
+	CHECK("Gen4 128 KB-aligned surface base admitted",
+		intel_legacy_scanout_surface_layout_is_valid(true, false,
+			4096, 128 * 1024));
+	CHECK("Gen4 misaligned surface base rejected",
+		!intel_legacy_scanout_surface_layout_is_valid(true, false,
+			4096, 128 * 1024 + B_PAGE_SIZE));
+	CHECK("Iron Lake maximum 32 KB stride admitted",
+		intel_legacy_scanout_surface_layout_is_valid(false, true,
+			32 * 1024, B_PAGE_SIZE));
+	CHECK("Iron Lake stride above 32 KB rejected",
+		!intel_legacy_scanout_surface_layout_is_valid(false, true,
+			32 * 1024 + 64, B_PAGE_SIZE));
+	CHECK("Iron Lake non-64-byte stride rejected",
+		!intel_legacy_scanout_surface_layout_is_valid(false, true,
+			4097, B_PAGE_SIZE));
+	CHECK("Iron Lake unaligned surface base rejected",
+		!intel_legacy_scanout_surface_layout_is_valid(false, true,
+			4096, B_PAGE_SIZE + 1));
+
 	CHECK("Iron Lake desktop uncached aperture with flush page admitted",
 		intel_ironlake_cpu_aperture_is_valid(true, true, true));
 	CHECK("Iron Lake mobile remains excluded",

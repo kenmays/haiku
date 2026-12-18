@@ -487,6 +487,8 @@ struct intel_shared_info {
 
 	struct lock		accelerant_lock;
 	struct lock		engine_lock;
+	// Serialize complete AUX transactions across ports and accelerant clones.
+	struct lock		aux_channel_locks[9];
 
 	ring_buffer		primary_ring_buffer;
 

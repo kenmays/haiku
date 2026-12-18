@@ -445,6 +445,7 @@ struct intel_shared_info {
 	phys_addr_t		physical_graphics_memory;
 	uint32			graphics_memory_size;
 	bool			graphics_memory_write_combining;
+	bool			graphics_memory_gtt_flush_page;
 
 	addr_t			frame_buffer;
 	uint32			frame_buffer_offset;

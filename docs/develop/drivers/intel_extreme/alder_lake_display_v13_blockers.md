@@ -772,3 +772,44 @@ References:
   https://kernel.googlesource.com/pub/scm/linux/kernel/git/mricon/linux/+/refs/heads/b4/docs-pgp-guide/drivers/gpu/drm/i915/intel_pm.c
 * ADL-P DBUF allocation table (BSpec 49255):
   https://git.zx2c4.com/wireguard-linux/tree/drivers/gpu/drm/i915/display/skl_watermark.c?id=b08494a8f7416e5f09907318c5460ad6f6e2a548
+
+29. Display 13 cursor and hardware SAGV watermark primitives
+
+Added pure helpers for two missing inputs to ADL-P's six-level watermark/DDB
+calculation:
+
+* Cursor DDB reservation applies i915's minimum floor: 32 blocks for one
+  active pipe, 8 blocks for multiple active pipes, or a larger caller-derived
+  cursor watermark minimum. The cursor's actual watermark minimum must be
+  computed with the normal watermark algorithm using platform cursor
+  dimensions and ARGB8888 linear format; this helper does not invent it.
+* ADL-P has hardware SAGV watermark registers. SAGV WM0 latency is level-zero
+  memory latency plus the PCODE SAGV block time. Missing/zero block time or
+  invalid base latency fails closed.
+* Optional transition watermark calculation uses the Display 11+ offset
+  (4 minimum + 10 configurable) only when the caller has independently
+  established that transition watermarks/IPC are enabled. Otherwise the
+  transition result remains disabled.
+
+This follows i915 cursor allocation, tgl_compute_sagv_wm(),
+skl_compute_transition_wm(), and Display 13 HAS_HW_SAGV_WM behavior. For
+ADL-P, i915 reads SAGV block time with GEN12_PCODE_READ_SAGV_BLOCK_TIME_US;
+this branch does not yet have a validated PCODE command path for that value.
+The helper accepts block time as an explicit input and does not enable SAGV
+or program SAGV WM registers.
+
+The full cursor pipeline remains incomplete: derive platform cursor
+dimensions/rate inputs, compute per-level cursor watermark minima, reserve
+the cursor tail DDB allocation, and encode/program CUR_BUF_CFG. The full
+SAGV pipeline remains incomplete: read and validate block time, calculate
+SAGV WM0 and transition WM for every enabled plane including cursor, check
+vblank constraints, program dedicated SAGV registers, and sequence SAGV
+control safely. Hardware scanout remains disabled.
+
+References:
+* i915 cursor allocation and fixed cursor DDB reservation:
+  https://linux.googlesource.com/linux/kernel/git/torvalds/linux/+/aaed66fadba2d2de8fe0daa0aa3eac827d2076b9/drivers/gpu/drm/i915/display/skl_watermark.c
+* i915 SAGV block-time acquisition and requirements:
+  https://linux.googlesource.com/linux/kernel/git/torvalds/linux/+/aaed66fadba2d2de8fe0daa0aa3eac827d2076b9/drivers/gpu/drm/i915/display/skl_watermark.c
+* i915 hardware SAGV WM and transition calculations:
+  https://linux.googlesource.com/linux/kernel/git/torvalds/linux/+/aaed66fadba2d2de8fe0daa0aa3eac827d2076b9/drivers/gpu/drm/i915/display/skl_watermark.c

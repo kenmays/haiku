@@ -372,3 +372,49 @@ References:
   mbus_ddb_offset(), intel_crtc_dbuf_weights(), skl_crtc_allocate_ddb()).
 
 No ADL-P MMIO programming or CPU-raster admission is enabled by this helper.
+
+
+15. ADL-P width-weighted DDB range validator
+
+A pure helper now models the upstream i915 DDB range calculation without
+assuming a real ADL-P DBUF capacity. The caller must provide the hardware-
+derived total DBUF size, four-slice count, active-pipe mask, topology-derived
+MBUS join mode, and each active pipe's horizontal display width.
+
+For a slice mask, the helper computes the contiguous global DBUF interval from
+the first through last assigned slice. It derives the MBUS-relative origin
+from the lower S1/S2 or upper S3/S4 slice pair, then partitions the interval
+among pipes with the exact same slice mask in ascending pipe order, weighted
+by horizontal display width. The helper returns both MBUS-relative and global
+end-exclusive ranges. A second helper computes every active pipe's range and
+rejects zero-sized allocations and intersections in global DBUF coordinates.
+
+This mirrors the core arithmetic in upstream i915:
+* skl_ddb_entry_for_slices(): contiguous global range for a slice mask.
+* mbus_ddb_offset(): S1/S2 or S3/S4 MBUS-relative origin.
+* intel_crtc_dbuf_weights(): aggregate horizontal widths only for pipes with
+  the same slice mask, accumulating prior pipes in pipe order.
+* skl_crtc_allocate_ddb(): proportionally partition the range using integer
+  arithmetic and restore the MBUS offset for absolute overlap checking.
+
+Tests use synthetic 4096-block/four-slice geometry, explicitly not a claim
+about ADL-P's actual DBUF size. They cover A+B, shared A+D, all 15 unjoined
+active-pipe masks, joined A-only and B-only, invalid join topology, invalid
+geometry, inactive pipe selection, and missing active-pipe width.
+
+Important limitations:
+* This is only the top-level per-pipe DDB range calculation. It does not
+  calculate primary/overlay/cursor plane sub-allocations, watermarks, SAGV
+  bandwidth, or required minimum DDB entries.
+* It does not program DBUF_CTL, MBUS, slice power, or DDB registers.
+* The 4-slice geometry is tied to the ADL-P policy table; the real slice size
+  and total capacity still require authoritative platform-specific evidence.
+* Integer partitioning that yields an empty interval is rejected rather than
+  silently admitted.
+* No Alder Lake-P scanout admission or CPU-raster gate is enabled.
+
+References:
+* Linux i915 current skl_watermark.c:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/973fd9493ec21f12e760fbbedeb7b0b2317c02f4/drivers/gpu/drm/i915/display/skl_watermark.c
+* Linux i915 MBUS-relative DDB design discussion:
+  https://www.mail-archive.com/intel-gfx%40lists.freedesktop.org/msg254170.html

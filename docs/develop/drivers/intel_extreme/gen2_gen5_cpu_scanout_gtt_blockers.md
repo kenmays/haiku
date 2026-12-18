@@ -578,3 +578,14 @@ Additional Iron Lake CPU Display Registers reference:
   linear offset, stride, surface base, and live surface base, pp. 180-183;
   primary B plane, pp. 184 onward:
   https://kiwitree.net/~lina/intel-gfx-docs/prm/ilk/ilk_ihd_os_vol3_part2r2.pdf
+
+Flush-page teardown safety note
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When tearing down a driver-owned IFPADDR page, the GART first checks that the
+register still names the page allocated by this driver. It restores the saved
+register values and verifies the restoration before freeing the page. If the
+register restore cannot be verified, the page is intentionally retained
+rather than freed while the chipset may still reference it. This is a
+fail-safe leak on an exceptional hardware/configuration failure, preferable
+to leaving IFPADDR pointing at memory returned to the allocator.

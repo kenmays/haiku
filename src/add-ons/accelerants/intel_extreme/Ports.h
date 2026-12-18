@@ -250,7 +250,12 @@ virtual	addr_t						_DDCRegister();
 virtual addr_t						_PortRegister();
 private:
 		uint8						fMaxLanes;
+		uint8						fDpcdRevision;
+		uint8						fDpcdMaxLinkRate;
+		uint8						fDpcdMaxLanes;
+		bool						fDpcdEnhancedFraming;
 
+		status_t					_ReadDpcdCapabilities();
 		status_t					_SetPortLinkGen8(const display_timing& timing,
 										uint32 pllSel);
 };

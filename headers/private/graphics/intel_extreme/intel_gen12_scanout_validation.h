@@ -607,6 +607,38 @@ intel_adlp_compute_cursor_wm(uint32 cursorWidth, uint32 planePixelRate,
 }
 
 
+// Run the cursor watermark calculation for each of the six ADL-P latency
+// levels, retaining the last valid level's minimum DDB requirement as i915
+// does. A level with invalid/zero latency terminates the usable sequence.
+inline bool
+intel_adlp_compute_cursor_ddb_allocation(uint32 activePipeCount,
+	uint32 cursorWidth, uint32 planePixelRate, const uint32* latencies,
+	uint32 levelCount, uint32 dbufBlockSize, uint32 pipeHtotal,
+	uint32 lineTimeUs, uint32 planeBlocksPerLine16_16,
+	uint32& allocation)
+{
+	if (latencies == NULL || levelCount == 0 || levelCount > 8)
+		return false;
+
+	uint32 calculatedMinimum = 0;
+	bool haveValidLevel = false;
+	for (uint32 level = 0; level < levelCount; level++) {
+		intel_adlp_wm_result result = {};
+		if (!intel_adlp_compute_cursor_wm(cursorWidth, planePixelRate,
+				latencies[level], dbufBlockSize, pipeHtotal,
+				lineTimeUs, planeBlocksPerLine16_16, result)) {
+			break;
+		}
+		calculatedMinimum = result.minimumDdbBlocks;
+		haveValidLevel = true;
+	}
+	if (!haveValidLevel)
+		return false;
+	return intel_adlp_cursor_ddb_allocation(activePipeCount,
+		calculatedMinimum, allocation);
+}
+
+
 // i915 reserves the cursor at the end of each pipe's DDB allocation.
 inline bool
 intel_adlp_cursor_ddb_allocation(uint32 activePipeCount,

@@ -513,8 +513,10 @@ evidence:
   implementation serializes access with a shared sideband lock, checks
   mailbox-ready state, writes DATA0/DATA1 and the command/ready bit, polls
   for completion with bounded timeouts, reads the response only after
-  completion, checks firmware error status, and holds a runtime-power
-  reference around the transaction.
+  completion, and checks firmware error status. The specific watermark reader
+  uses snb_pcode_read() directly; the separate parameterized
+  snb_pcode_read_p() wrapper acquires a runtime-power reference, but that is
+  not the path used by skl_read_wm_latency().
 * The relevant mailbox register definitions and transport are in Linux
   intel_pcode_regs.h and intel_pcode.c. These are corroborating software
   references, not an Intel ADL-P Display PRM.

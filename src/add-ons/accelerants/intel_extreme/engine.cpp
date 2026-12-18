@@ -889,8 +889,10 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 		return false;
 
 	intel_shared_info& info = *gInfo->shared_info;
-	if (info.graphics_memory == NULL || info.frame_buffer == 0)
+	if (info.graphics_memory == NULL || info.frame_buffer == 0
+		|| !info.graphics_memory_write_combining) {
 		return false;
+	}
 
 	// Only generations with an implemented and readback-validated linear
 	// primary-plane layout may expose the framebuffer to CPU raster writes.

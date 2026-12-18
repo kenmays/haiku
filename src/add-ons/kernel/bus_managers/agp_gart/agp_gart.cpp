@@ -1062,9 +1062,10 @@ unmap_aperture(aperture_id id)
 	if (aperture == NULL)
 		return B_ENTRY_NOT_FOUND;
 
-	// Keep the aperture registered until every mapping has been removed.
-	// In particular, do not destroy the object after an unbind failure:
-	// callers must be able to retry cleanup while the provider is loaded.
+	// Serialize teardown against allocation, bind, and unbind operations.
+	// Keep the aperture registered until every mapping has been removed so
+	// callers can retry cleanup after a provider unbind failure.
+	Autolock apertureLock(aperture->Lock());
 	status_t status = aperture->DeleteAllMemory();
 	if (status < B_OK)
 		return status;
@@ -1287,19 +1288,27 @@ agp_init(void)
 }
 
 
-void
+status_t
 agp_uninit(void)
 {
-	TRACE("bus manager uninit\n");
+	TRACE("bus manager uninit\\n");
 
 	ApertureHashTable::Iterator iterator = sApertureHashTable.GetIterator();
 	while (iterator.HasNext()) {
 		Aperture *aperture = iterator.Next();
+		Autolock apertureLock(aperture->Lock());
+		status_t status = aperture->DeleteAllMemory();
+		if (status < B_OK) {
+			ERROR("agp_uninit(): refusing to unload with active GART mappings\\n");
+			return status;
+		}
+
 		sApertureHashTable.Remove(aperture);
 		delete aperture;
 	}
 
 	put_module(B_PCI_MODULE_NAME);
+	return B_OK;
 }
 
 
@@ -1310,8 +1319,7 @@ agp_std_ops(int32 op, ...)
 		case B_MODULE_INIT:
 			return agp_init();
 		case B_MODULE_UNINIT:
-			agp_uninit();
-			return B_OK;
+			return agp_uninit();
 	}
 
 	return B_BAD_VALUE;

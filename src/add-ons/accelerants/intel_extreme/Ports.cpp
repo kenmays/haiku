@@ -2567,7 +2567,9 @@ DigitalDisplayInterface::_SetPortLinkGen8(const display_timing& timing, uint32 p
 	// available encoded link payload instead of programming M/N > N.
 	uint64 linkspeed = (uint64)lanes * linkBandwidth * 8;
 	if (isDisplayPort
-		&& (uint64)timing.pixel_clock * bitsPerPixel > linkspeed) {
+		&& gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL)
+		&& !intel_tgl_dp_link_bandwidth_is_sufficient(timing.pixel_clock,
+			bitsPerPixel, lanes, linkBandwidth)) {
 		ERROR("%s: DP mode exceeds available link bandwidth\n", __func__);
 		return B_NOT_SUPPORTED;
 	}

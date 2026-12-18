@@ -903,6 +903,9 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	const uint32 generation = info.device_type.Generation();
 	// Generation numbers alone are not enough: Cherryview is Gen8-class
 	// but does not use the Broadwell display-plane register layout.
+	bool gen4ThroughGen4 = generation == 4
+		&& (info.device_type.InGroup(INTEL_GROUP_96x)
+			|| info.device_type.InGroup(INTEL_GROUP_G4x));
 	bool gen8ThroughGen11
 		= (generation == 8
 			&& info.device_type.InGroup(INTEL_GROUP_BDW))
@@ -913,7 +916,8 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 		&& (info.device_type.InGroup(INTEL_GROUP_TGL)
 			|| info.device_type.InGroup(INTEL_GROUP_ALD));
 	bool supportedScanout
-		= info.device_type.InGroup(INTEL_GROUP_SNB)
+		= gen4ThroughGen4
+		|| info.device_type.InGroup(INTEL_GROUP_SNB)
 		|| info.device_type.InGroup(INTEL_GROUP_IVB)
 		|| info.device_type.InGroup(INTEL_GROUP_VLV)
 		|| info.device_type.InGroup(INTEL_GROUP_HAS)
@@ -941,6 +945,10 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 		return false;
 
 	uint32 bytesPerPixel = bitsPerPixel / 8;
+	if (gen4ThroughGen4
+		&& !gen4plus_scanout_is_linear(info, bytesPerPixel, false)) {
+		return false;
+	}
 	if (info.device_type.InGroup(INTEL_GROUP_HAS)
 		&& !haswell_scanout_is_linear(info)) {
 		return false;

@@ -491,6 +491,39 @@ DDB allocation. This does not establish the exact ADL-P BSpec fields or
 latency values.
 
 
+19. Display 13 watermark method selection and input limits
+
+The watermark review now includes a pure Display IP 13 method-selection helper.
+It computes Method 1 from latency, pixel rate, bytes per pixel and DBUF block
+size; computes Method 2 from latency, pixel rate, pipe horizontal total and
+plane blocks per line; then applies the i915 selection rules: Y-tiled planes
+use the greater of Method 2 and the Y-tile minimum, very narrow planes use
+Method 2, latency at least as long as line time uses Method 2, and otherwise
+uses Method 1. Display 10+ Method 1 includes the additional one-block term.
+
+The helper takes all geometry and latency as caller inputs. It does not read
+PCODE, infer ADL-P latency values, derive pixel rate/plane layout, or write
+watermark registers. Tests use synthetic values and check both method branches,
+Y-tile minimum selection, and invalid inputs.
+
+The previous 128-scanline upper bound on y_min_scanlines was removed. That
+limit was not established by the reviewed Display 13 source and was an
+arbitrary rejection. Y-tile arithmetic now uses 64-bit extra-line calculations
+and checks multiplication overflow instead. The actual Y-minimum scanline
+value still must be derived from the selected format, cpp and rotation rules
+for the hardware path.
+
+Upstream i915 references:
+* skl_wm_method1(), skl_wm_method2(), skl_compute_plane_wm():
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/stable/linux-stable/+/8f4e8687c8f9a3387f51cd534d80b383000d7776/drivers/gpu/drm/i915/display/skl_watermark.c
+* The same source shows ADL-P-era Display 13 remains on the PCODE latency
+  path (Display 14 switches to MTL latency registers). Its
+  skl_read_wm_latency() reads two GEN9_PCODE_READ_MEM_LATENCY responses;
+  this is not evidence that Haiku can safely issue those commands without
+  a PCODE transport, serialization, timeout and error-recovery implementation.
+
+No ADL-P hardware admission is enabled by this policy helper.
+
 18. Watermark source audit and fixed-point correction
 
 A follow-up source audit corrected the line calculation in

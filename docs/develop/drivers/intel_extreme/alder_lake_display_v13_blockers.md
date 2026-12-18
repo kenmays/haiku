@@ -178,3 +178,105 @@ public ADL display IP 13 specification, DPT addressing, ADL-specific
 DBUF/DDB and watermark policy, power/clock topology, and pipe arbitration.
 Do not enable Alder Lake CPU raster by changing the Tiger Lake group check
 or reusing Tiger Lake constants.
+
+New source-level findings (2026-12-18)
+-------------------------------------
+
+The public Intel Xe-LP API Developer and Optimization Guide (document ID
+676369, updated 2023-03-31) explicitly lists Alder Lake among Xe-LP platforms.
+It is an API/performance guide, not a display register programming manual.
+Its existence must not be mistaken for an ADL-P Display IP 13 PRM:
+https://www.intel.com/content/www/us/en/developer/articles/guide/lp-api-developer-optimization-guide.html
+
+The following additional Linux i915 implementation details have now been
+verified against upstream source snapshot
+21eda3ea57c561749b61dfd15776c6da0dd9dc74. These are useful implementation
+evidence and BSpec breadcrumbs, but remain secondary to Intel's actual
+register specification and platform stepping errata.
+
+9. DPT is configurable and has a specific setup path
+
+Linux i915's intel_dpt_configure() has a Display Version 13 branch that
+controls CHICKEN_MISC_2 / CHICKEN_MISC_DISABLE_DPT. DPT is controlled by
+the driver's enable_dpt parameter; it is not an unconditional assumption
+that every ADL-P scanout must use DPT. The Display Version 14 branch uses
+per-plane PLANE_CHICKEN_DISABLE_DPT instead.
+
+The i915 suspend/resume code also documents the mapping relationship:
+framebuffers can be mapped to hardware through a GGTT-to-DPT page table.
+DPT mappings must be suspended before GGTT mappings and rebuilt after GGTT
+resume. This establishes that DPT is a translation layer over GGTT in this
+implementation, not proof that a DPT address can be substituted directly
+for Haiku's existing GGTT surface offset.
+
+Source:
+https://github.com/torvalds/linux/blob/21eda3ea57c561749b61dfd15776c6da0dd9dc74/drivers/gpu/drm/i915/display/intel_dpt.c
+
+Haiku consequence: first establish whether the intended ADL-P firmware/live
+scanout uses DPT-enabled or DPT-disabled plane state. If DPT is enabled,
+document the complete GGTT-to-DPT mapping, DPT base, PTE format, invalidation,
+suspend/resume and mapping lifetime requirements before accepting a surface.
+If DPT is disabled, validate the corresponding GGTT plane-address path
+instead. Do not treat the mere presence of DPT capability as proof that
+the current framebuffer address is DPT-translated.
+
+10. ADL-P DBUF topology is explicitly different in upstream i915
+
+The upstream skl_watermark.c source contains a separate adlp_allowed_dbufs[]
+table and adlp_compute_dbuf_slices() dispatcher. The table distinguishes
+joined-MBUS and unjoined-MBUS configurations. Among its entries:
+- A single Pipe A or Pipe B may use all four DBUF slices when MBUS is joined.
+- In unjoined mode, single Pipe A is assigned S1+S2 and single Pipe B
+  S3+S4.
+- A two-pipe A+B configuration assigns S1+S2 to A and S3+S4 to B.
+- Other pipe combinations have explicit table entries; they are not safely
+  inferred by scaling the Tiger Lake allocation.
+
+The source comment says the table is based on BSpec for the platform.
+Linux dispatches to adlp_compute_dbuf_slices() for display version >=13,
+rather than tgl_compute_dbuf_slices() for version 12. This is strong
+corroboration that the Tiger Lake two-slice profile is not reusable.
+
+Source:
+https://github.com/torvalds/linux/blob/21eda3ea57c561749b61dfd15776c6da0dd9dc74/drivers/gpu/drm/i915/display/skl_watermark.c
+
+A third-party Display 13 investigation reports BSpec 49255 and explains
+that MBUS hashing distributes requests across slice pairs S0|S1 and S2|S3
+in unjoined 2x2 mode, while joined 1x4 mode spans all four slices. It
+describes a failure when only one member of a required pair is powered.
+This is a useful lead, not an Intel-issued public specification; do not
+copy its register values or patch without checking the applicable BSpec
+and the exact ADL-P/RPL-P stepping:
+https://github.com/b00t0x/WhateverXe/issues/297
+
+11. More ADL-P workaround breadcrumbs
+
+The same upstream i915 snapshot exposes these additional references:
+- Wa_22011091694:adlp disables DPCE clock gating in GEN9_CLKGATE_DIS_5.
+- BSpec/49189 is explicitly named as the ADL-P initialize sequence for
+  DDI_CLOCK_REG_ACCESS in GEN8_CHICKEN_DCPR_1.
+- Wa_22012358565:adl-p sets PIPE_ARB_USE_PROG_SLOTS in PIPE_ARB_CTL when
+  enabling the pipe. The source's workaround predicate is keyed to display
+  version 13, so Haiku must verify platform and stepping applicability
+  rather than blindly treating the Linux predicate as an ADL-P-only rule.
+- Wa_22010947358:adl-p changes MBUS DBOX A-credit values depending on
+  whether MBUS is joined.
+- ADL-P uses distinct MBUS DBOX B-credit values in pipe_mbus_dbox_ctl().
+
+Sources:
+https://github.com/torvalds/linux/blob/21eda3ea57c561749b61dfd15776c6da0dd9dc74/drivers/gpu/drm/i915/display/intel_display_wa.c
+https://github.com/torvalds/linux/blob/21eda3ea57c561749b61dfd15776c6da0dd9dc74/drivers/gpu/drm/i915/display/intel_display.c
+https://github.com/torvalds/linux/blob/21eda3ea57c561749b61dfd15776c6da0dd9dc74/drivers/gpu/drm/i915/display/skl_watermark.c
+
+12. Updated implementation decision
+
+These sources narrow the unknowns but do not close them. Haiku can now
+design pure, testable ADL-P policy code around the upstream DBUF table only
+after its exact BSpec table and slice numbering are confirmed. The DPT
+implementation must explicitly support both enabled and disabled states,
+and must not assume DPT is always active. The workaround list needs a
+platform/stepping applicability table and an audit of initialization order.
+
+No ADL-P MMIO programming, DPT enablement, DBUF power changes, watermark
+programming, or CPU-raster admission is authorized by these source findings
+alone. The current fail-closed gate remains required.

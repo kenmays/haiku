@@ -51,6 +51,16 @@ main()
 	CHECK(!intel_xe3_wcl_bandwidth_profile_is_valid(3002, 32, 22, 255, 10));
 	CHECK(!intel_xe3_wcl_bandwidth_profile_is_valid(3002, 32, 22, 256, 9));
 
+	// Wildcat Lake has one scaler per pipe and does not support pipe joining.
+	CHECK(intel_xe3_wcl_scaler_count_is_valid(3002, 1));
+	CHECK(!intel_xe3_wcl_scaler_count_is_valid(3002, 0));
+	CHECK(!intel_xe3_wcl_scaler_count_is_valid(3002, 2));
+	CHECK(!intel_xe3_wcl_scaler_count_is_valid(3000, 1));
+	CHECK(!intel_xe3_wcl_scaler_count_is_valid(3001, 1));
+	CHECK(!intel_xe3_wcl_pipe_joiner_is_supported(3002));
+	CHECK(!intel_xe3_wcl_pipe_joiner_is_supported(3000));
+	CHECK(!intel_xe3_wcl_pipe_joiner_is_supported(3001));
+
 	// C10 topology differs between Panther Lake and Wildcat Lake.
 	CHECK(intel_xe3_c10_phy_port_is_supported(3000, 0));
 	CHECK(!intel_xe3_c10_phy_port_is_supported(3000, 1));

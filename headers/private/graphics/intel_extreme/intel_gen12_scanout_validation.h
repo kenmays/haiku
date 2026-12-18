@@ -290,6 +290,17 @@ intel_adlp_dbuf_slice_mask(uint32 pipeIndex, uint32 activePipes,
 }
 
 
+// Linux i915's adlp_check_mbus_joined() selects the first DBUF-table row
+// matching active_pipes. In the BSpec-derived ADL-P table, only single-pipe
+// A and single-pipe B have joined-MBUS rows; every other supported topology
+// selects unjoined MBUS. Unknown masks fail closed.
+inline bool
+intel_adlp_mbus_is_joined(uint32 activePipes)
+{
+	return activePipes == (1u << 0) || activePipes == (1u << 1);
+}
+
+
 // Intel's pre-OS basic profile reserves a non-overlapping 160-block
 // range for each primary plane. PLANE_BUF_CFG stores inclusive end/start.
 inline uint32

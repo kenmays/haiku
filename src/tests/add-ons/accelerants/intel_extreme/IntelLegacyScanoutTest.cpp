@@ -22,6 +22,15 @@ static int32 sFailures = 0;
 int
 main()
 {
+	CHECK("Gen4 WC aperture with flush page admitted",
+		intel_gen4_cpu_aperture_is_valid(true, true));
+	CHECK("Gen4 default-cache aperture rejected",
+		!intel_gen4_cpu_aperture_is_valid(false, true));
+	CHECK("Gen4 WC aperture without flush page rejected",
+		!intel_gen4_cpu_aperture_is_valid(true, false));
+	CHECK("Gen4 missing both prerequisites rejected",
+		!intel_gen4_cpu_aperture_is_valid(false, false));
+
 	CHECK("Iron Lake desktop uncached aperture with flush page admitted",
 		intel_ironlake_cpu_aperture_is_valid(true, true, true));
 	CHECK("Iron Lake mobile remains excluded",

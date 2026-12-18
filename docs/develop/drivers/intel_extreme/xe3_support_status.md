@@ -88,6 +88,12 @@ platform deltas without enabling hardware programming:
 * Wildcat Lake has one scaler per pipe and does not support pipe joining
   (Intel Bspec 74286; upstream i915 fixes from October 2026). Modes requiring
   pipe joining must therefore be rejected rather than exposed as usable modes.
+  Intel's April 2026 Series 3 datasheet lists 4K60 maximum DP/HDMI/eDP modes.
+  In a December 2026 discussion of the upstream fix, Intel display engineering
+  reiterated 4K@60 as the recommended hardware limit and warned that higher
+  modes can underrun under some bandwidth/configuration conditions. A report
+  that a particular joined-pipe mode can light up is not evidence that the
+  configuration is validated or safe.
 
 These validators are not yet connected to active mode-setting code. That is
 intentional while Xe3 initialization remains disabled. The October 2026 upstream WCL corrections are important follow-up constraints:
@@ -142,3 +148,9 @@ References
   October 2026:
   https://patch.msgid.link/20261028070404.1913843-2-vidya.srinivas@intel.com
   https://patch.msgid.link/20261028070404.1913843-3-vidya.srinivas@intel.com
+* Intel Core Processor Series 3 (Wildcat Lake) Datasheet, Volume 1,
+  display interface and maximum-resolution tables:
+  https://www.mouser.com/pdfDocs/913965_0012.pdf
+* Intel display-engineering clarification on WCL modes above 4K60 and
+  bandwidth-underrun risk, December 2026:
+  https://lore-kernel.gnuweeb.org/regressions/BL1PR11MB5383BC0D18F8C27C963D9D74F4502%40BL1PR11MB5383.namprd11.prod.outlook.com/T/

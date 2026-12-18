@@ -276,4 +276,26 @@ extern "C" _EXPORT BScreenSaver*
 instantiate_screen_saver(BMessage* archive, image_id image)
 {
 	return new LavaLampSaver(archive, image);
-}
+}	Point _Normal(const Point& p) const
+	{
+		Point n = {0.0f, 0.0f, 0.0f};
+		for (size_t i = 0; i < fBlobs.size(); ++i) {
+			const Blob& b = fBlobs[i];
+			float rx = b.radius * 1.25f;
+			float ry = b.radius * 1.85f;
+			float rz = b.radius * 1.25f;
+			float dx = (p.x - b.x) / rx;
+			float dy = (p.y - b.y) / ry;
+			float dz = (p.z - b.z) / rz;
+			float density = std::exp(-2.0f * (dx*dx + dy*dy + dz*dz));
+			n.x -= 4.0f * density * (p.x - b.x) / (rx * rx);
+			n.y -= 4.0f * density * (p.y - b.y) / (ry * ry);
+			n.z -= 4.0f * density * (p.z - b.z) / (rz * rz);
+		}
+		float length = std::sqrt(n.x*n.x + n.y*n.y + n.z*n.z);
+		if (length > 0.00001f) {
+			n.x /= length; n.y /= length; n.z /= length;
+		}
+		return n;
+	}
+

@@ -136,13 +136,18 @@ control, surface, stride, and linear-offset registers. The validator also
 checks the complete display fetch rectangle against pitch and allocation
 bounds. Gen4 framebuffers are allocated outside BIOS-reserved stolen memory
 so that the GART installs the driver's known PTE mapping policy. The Gen4 CPU path is admitted only when the kernel successfully maps the
-aperture write-combined, the chipset's firmware-configured IFPADDR flush page
-can be mapped uncached, and the live plane readback confirms linear scanout.
-Haiku does not yet allocate a new flush-page resource when IFPADDR is
-disabled; such systems remain fail-closed for Gen4 CPU raster. GTT updates
-now issue the ordered flush-page write when that resource is available, and
-the accelerant receives an explicit capability flag before enabling CPU
-raster.
+aperture write-combined, an IFPADDR flush page is mapped uncached, and the
+live plane readback confirms linear scanout. If firmware has not enabled
+IFPADDR, the GART now creates a locked, uncached, one-page kernel area,
+obtains its physical address, verifies page alignment and the 36-bit address
+limit, programs the I965_IFPADDR high dword before the low dword/enable bit,
+and verifies the register readback. The GART remembers the original disabled
+register values and restores them before releasing the page, but only if the
+register still points to the page it allocated. If allocation, address
+validation, programming, or readback fails, the flush-page capability is not
+published and Gen4 CPU raster remains disabled. GTT updates issue the
+ordered flush-page write when the resource is available. This removes the
+firmware-enabled-only limitation without claiming physical qualification.
 
 The 965 PRM's GTT PTE definition assigns mapping type 00 to non-snooped main
 memory and type 11 to cacheable main memory with processor-bus snooping.
@@ -357,10 +362,11 @@ The existing Gen4 CPU path is intentionally conditional, not universal:
   readback validation of active A/B primary planes. The validator checks
   linear mode, format, stride, base, linear offset, visible rectangle, and
   final fetched byte.
-* The GART currently maps only a firmware-enabled IFPADDR page. If IFPADDR is
-  disabled, malformed, or cannot be mapped uncached, the Gen4 CPU path stays
-  disabled. This is a deliberate fail-closed limitation; the driver does not
-  currently reserve and program a replacement page.
+* The GART reuses a valid firmware-enabled IFPADDR page. If IFPADDR is
+  disabled, Gen4/G4x and Iron Lake now attempt to allocate a kernel-owned,
+  uncached page and program I965_IFPADDR with readback verification. If that
+  attempt fails, the CPU raster path stays disabled. Existing enabled firmware
+  mappings are not overwritten.
 
 The G45 PRM explicitly separates DSPALINOFF (0x70184) from DSPATILEOFF
 (0x701A4), and documents that the linear offset is used only for linear
@@ -502,3 +508,35 @@ References added:
   https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/intel-core-processor-2010.html
 * Linux Intel AGP/GTT code, needs_ilk_vtd_wa() and intel_gtt_can_wc():
   https://kernel.googlesource.com/pub/scm/linux/kernel/git/mark/linux/+/refs/heads/tracing/fixes/drivers/char/agp/intel-gtt.c
+
+
+Gen4 flush-page provisioning implementation (2026-12-17)
+---------------------------------------------------------
+
+The GART no longer depends exclusively on firmware to enable IFPADDR for
+965/G35/G45 and Iron Lake. When IFPADDR is disabled, it attempts to allocate
+a one-page, fully locked, uncached kernel area. The returned physical page is
+validated for 4 KB alignment and a 36-bit address range before the I965
+IFPADDR high and low dwords are programmed. The enable bit is written last,
+and both dwords are read back before the new page is published to the
+accelerant. The original register values are saved; teardown restores them
+before freeing the area only if the register still contains the exact address
+programmed by this driver. Existing enabled firmware pages are reused and
+not overwritten.
+
+This implementation removes the previously identified firmware-disabled
+IFPADDR blocker in the common 965/G4x case, subject to runtime allocation and
+register verification. It also provides the same chipset flush page for
+Iron Lake GART maintenance, but does not qualify Iron Lake CPU raster. The
+Iron Lake WC aperture mapping is now disabled conservatively for all Gen5
+devices because Haiku cannot determine whether the graphics device is mapped
+by VT-d; Linux disables WC for the affected Iron Lake D/M + IOMMU case. The
+Gen5 CPU raster path remains excluded until the global SNBT PTE format,
+IOMMU-safe teardown ordering, and CPU primary-plane state validation are
+completed.
+
+This is source-level implementation only. The new allocation/programming
+path has not yet been compiled or exercised on physical 965/G45 or Iron Lake
+hardware. The GART's ability to reserve the page is provided by the locked
+kernel area allocation; no independent firmware resource reservation API is
+being claimed.

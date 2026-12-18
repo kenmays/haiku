@@ -798,9 +798,10 @@ this branch does not yet have a validated PCODE command path for that value.
 The helper accepts block time as an explicit input and does not enable SAGV
 or program SAGV WM registers.
 
-The full cursor pipeline remains incomplete: derive platform cursor
-dimensions/rate inputs, compute per-level cursor watermark minima, reserve
-the cursor tail DDB allocation, and encode/program CUR_BUF_CFG. The full
+The cursor math now covers per-level WM minima and the fixed/tail DDB
+reservation policy. Still outstanding are verified platform cursor dimensions
+and rates, integration into the live ADL-P modeset allocator, and CUR_BUF_CFG
+register programming. The full
 SAGV pipeline remains incomplete: read and validate block time, calculate
 SAGV WM0 and transition WM for every enabled plane including cursor, check
 vblank constraints, program dedicated SAGV registers, and sequence SAGV

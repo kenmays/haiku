@@ -69,6 +69,37 @@ corrupt adjacent PTEs or fail to map the full aperture.
 This is an intentional fail-closed boundary, not Cherryview support. The
 generic Gen8+ PTE writer remains for its existing non-CHV targets.
 
+GGTT PTE validity: PRM versus i915 implementation
+-------------------------------------------------
+
+A further review of the actual CHV Volume 5 PTE table exposes a semantic
+conflict that must be resolved before writing a CHV PTE encoder:
+
+* The CHV PRM Volume 5, printed page 32, labels bit 0 as Present/valid and
+  bit 1 as Ignored (R/W), but the explanatory text at the bottom of the same
+  page says that bits 0 AND 1 define page validity and that both present and
+  writable are required for a 4 KB page to be usable.
+* Linux i915's generic Gen8 GGTT encoder in the reviewed upstream source
+  returns `addr | _PAGE_PRESENT` and does not set _PAGE_RW/bit 1. The
+  adjacent Gen8 page writer stores that value with a 64-bit write.
+* Linux's generic Gen8 PPGTT encoder does set both _PAGE_PRESENT and
+  _PAGE_RW, but that is a different page-table use and is not proof that the
+  GGTT must be encoded the same way.
+
+Therefore the PRM table's field labels, its prose, and the i915 GGTT writer
+do not all agree. A CHV encoder must not silently choose either bit pattern.
+The ambiguity needs a matching silicon stepping erratum/BSpec clarification
+or controlled hardware validation with an aperture mapping test. The
+current Haiku fail-closed CHV guard remains necessary.
+
+Primary source: Intel CHV/BSW Volume 5, Doc Ref
+IHD-OS-CHV-BSW-Vol 5-10.15, printed pages 32-33:
+https://kiwitree.net/~lina/intel-gfx-docs/prm/chv/intel-gfx-bspec-osrc-chv-bsw-vol05-memory-views.pdf
+
+Corroborating implementation: Linux i915
+`drivers/gpu/drm/i915/gt/intel_ggtt.c`, generic Gen8 GGTT PTE encoder:
+https://android.googlesource.com/kernel/common/+/805c6d3c19210c90c109107d189744e960eae025/drivers/gpu/drm/i915/gt/intel_ggtt.c
+
 Kernel synchronization audit (Haiku implementation)
 --------------------------------------------------
 

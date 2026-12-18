@@ -28,12 +28,12 @@ main()
 	uint32 chvPte = 0;
 	CHECK("Cherryview PTE encodes 39-bit physical address extension",
 		intel_encode_chv_gtt_pte_non_snooped(0x0a12345000ULL, &chvPte)
-			&& chvPte == 0xa12345001UL);
+			&& chvPte == 0x123450a1UL);
 	CHECK("Cherryview PTE leaves GFDT and coherency fields clear",
 		intel_encode_chv_gtt_pte_non_snooped(0x12345000ULL, &chvPte)
 			&& (chvPte & 0x0f) == 1);
 	CHECK("Cherryview PTE accepts highest 39-bit page",
-		intel_encode_chv_gtt_pte_non_snooped(0x7fffffff000ULL, &chvPte)
+		intel_encode_chv_gtt_pte_non_snooped(0x7ffffff000ULL, &chvPte)
 			&& chvPte == 0xfffff7f1UL);
 	CHECK("Cherryview PTE rejects unaligned address",
 		!intel_encode_chv_gtt_pte_non_snooped(0x12345001ULL, &chvPte));

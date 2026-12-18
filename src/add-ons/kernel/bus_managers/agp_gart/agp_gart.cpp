@@ -1048,6 +1048,15 @@ unmap_aperture(aperture_id id)
 	if (aperture == NULL)
 		return B_ENTRY_NOT_FOUND;
 
+	// Keep the aperture registered until every mapping has been removed.
+	// In particular, do not destroy the object after an unbind failure:
+	// callers must be able to retry cleanup while the provider is loaded.
+	while (aperture->fFirstMemory != NULL) {
+		status_t status = aperture->DeleteMemory(aperture->fFirstMemory);
+		if (status < B_OK)
+			return status;
+	}
+
 	sApertureHashTable.Remove(aperture);
 	delete aperture;
 	return B_OK;

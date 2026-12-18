@@ -801,7 +801,9 @@ intel_map(intel_info &info)
 			ERROR("Gen3 GTT BAR3 is smaller than the configured GTT.\n");
 			return B_BAD_DATA;
 		}
-	} else {
+	} else if (info.type->InGroup(INTEL_GROUP_96x)
+			|| info.type->InGroup(INTEL_GROUP_G4x)
+			|| info.type->InGroup(INTEL_GROUP_ILK)) {
 		size_t gttOffset = info.type->InGroup(INTEL_GROUP_96x)
 			? (512UL << 10) : (2UL << 20);
 		if (gttOffset > barSize || gttSize > barSize - gttOffset) {

@@ -435,7 +435,7 @@ Aperture::~Aperture()
 			// A failed GTT unbind means hardware may still reference the
 			// allocation. Keep the module loaded and intentionally leak the
 			// aperture state/backing pages rather than tear down its owner.
-			ERROR("Aperture::~Aperture(): retaining aperture after failed unbind\\n");
+			ERROR("Aperture::~Aperture(): retaining aperture after failed unbind\n");
 			return;
 		}
 	}
@@ -456,16 +456,24 @@ Aperture::GetInfo(aperture_info *info)
 }
 
 
-void
+status_t
 Aperture::DeleteMemory(aperture_memory *memory)
 {
 	TRACE("delete memory %p\n", memory);
 
-	UnbindMemory(memory);
+	if ((memory->flags & BIND_APERTURE) != 0) {
+		status_t status = UnbindMemory(memory);
+		if (status < B_OK) {
+			ERROR("Aperture::DeleteMemory(): retaining allocation after unbind failure\n");
+			return status;
+		}
+	}
+
 	_Free(memory);
 	_Remove(memory);
 	fHashTable.Remove(memory);
 	delete memory;
+	return B_OK;
 }
 
 
@@ -696,6 +704,18 @@ Aperture::BindMemory(aperture_memory *memory, addr_t address, size_t size)
 			physicalAddress);
 		if (status < B_OK) {
 			ERROR("Aperture::BindMemory(): bind_page() failed\n");
+
+			bool rollbackFailed = false;
+			for (addr_t rollbackOffset = 0; rollbackOffset < offset;
+					rollbackOffset += B_PAGE_SIZE) {
+				status_t rollbackStatus = fModule->unbind_page(
+					fPrivateAperture, start + rollbackOffset);
+				if (rollbackStatus < B_OK)
+					rollbackFailed = true;
+			}
+			fModule->flush_tlbs(fPrivateAperture);
+			if (rollbackFailed)
+				memory->flags |= BIND_APERTURE;
 			return status;
 		}
 	}

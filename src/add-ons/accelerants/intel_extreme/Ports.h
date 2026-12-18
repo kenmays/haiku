@@ -89,6 +89,10 @@ static	status_t					_SetI2CSignals(void* cookie, int clock,
 		status_t					_DpAuxSendReceive(uint32 slave_address,
 										const uint8 *writeBuffer, size_t writeLength,
 										uint8 *readBuffer, size_t readLength);
+		status_t					_DpAuxNativeRead(uint32 address, uint8* buffer,
+										size_t size);
+		status_t					_DpAuxNativeWrite(uint32 address, const uint8* buffer,
+										size_t size);
 static 	status_t					_DpAuxSendReceiveHook(const struct i2c_bus *bus,
 										uint32 slave_address, const uint8 *writeBuffer,
 										size_t writeLength, uint8 *readBuffer,

@@ -1077,3 +1077,15 @@ No MMIO programming is enabled.
 Reference: upstream i915 `i915_reg.h`, DBUF_CTL definitions and the
 Display 13 numbering note:
 https://gbmc.googlesource.com/linux/%2B/9a5523f72bd2b0d66eef3d58810c6eb7b5ffc143/drivers/gpu/drm/i915/i915_reg.h
+
+
+## 37. DBUF power request/state handoff hazard
+
+A DBUF power-state bit alone is not a safe indication that the driver owns an active power request. QEMU's VFIO Intel-GPU quirk documents a firmware handoff case in which DBUF_CTL reads POWER_STATE=1 while POWER_REQUEST=0. A guest driver that trusts the stale state bit and skips asserting POWER_REQUEST can then lose DBUF power, causing plane FIFO underruns and corrupted scanout.
+
+For any future Haiku DBUF power path, use the request bit as well as the state bit: explicitly assert or clear POWER_REQUEST for the requested target state, perform the required posting read, and then poll POWER_STATE with a bounded, platform-qualified timeout. Do not adopt a shortcut that infers a live, owned request from POWER_STATE alone. Treat unexpected request/state combinations as a transition failure and keep scanout disabled or quiesce it safely; do not proceed to DDB changes based on a stale state observation.
+
+This QEMU source is independent corroboration of a firmware/virtualization handoff hazard, not an Intel ADL-P programming specification. It does not establish the ADL-P timeout, settle delay, or rollback sequence, which remain open blockers.
+
+Reference: QEMU `hw/vfio/igd.c`, DBUF_CTL sanitize quirk:
+https://github.com/qemu/qemu/blob/master/hw/vfio/igd.c

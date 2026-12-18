@@ -16,6 +16,31 @@ struct intel_legacy_scanout_plane {
 };
 
 
+// Iron Lake requires Trickle_Feed_Enable (DSPxCNTR bit 14) to be one.
+// Check only active primary planes; inactive pipes may have stale register
+// contents and do not issue primary-plane scanout fetches.
+inline bool
+intel_ironlake_scanout_trickle_feed_is_valid(
+	const intel_legacy_scanout_plane* planes, uint32 planeCount,
+	uint32 enabledMask, uint32 trickleFeedMask)
+{
+	if (planes == 0 || planeCount == 0 || trickleFeedMask == 0)
+		return false;
+
+	bool foundActivePlane = false;
+	for (uint32 i = 0; i < planeCount; i++) {
+		if ((planes[i].control & enabledMask) == 0)
+			continue;
+
+		foundActivePlane = true;
+		if ((planes[i].control & trickleFeedMask) == 0)
+			return false;
+	}
+
+	return foundActivePlane;
+}
+
+
 // Validate the complete primary-plane fetch for the pre-Gen8 surface +
 // linear-offset register model. This is deliberately a pure helper so its
 // arithmetic and register assumptions can be tested without MMIO.

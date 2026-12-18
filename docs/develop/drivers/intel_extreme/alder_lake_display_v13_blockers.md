@@ -1245,3 +1245,45 @@ Implementation decision:
 This completes the source-level lock/API audit for the present branch.
 It does not complete DBUF power sequencing, MBUS/DDB integration, or
 hardware qualification.
+
+
+## 43. Modeset/DPMS lock-order audit and public-hook serialization
+
+A focused call-path review establishes the following current ownership:
+
+* `intel_set_display_mode()` acquires `sharedInfo.accelerant_lock`
+  before it calls `set_display_power_mode(B_DPMS_OFF)` and continues
+  through framebuffer replacement, pipe programming, and scanout enable.
+  The internal `set_display_power_mode()` helper therefore must not
+  acquire this lock itself.
+* `intel_move_display()` and `intel_set_indexed_colors()` also acquire
+  `accelerant_lock` around their display-register updates.
+* The public `intel_set_dpms_mode()` hook previously called
+  `set_display_power_mode()` without acquiring the modeset lock. That
+  allowed a public DPMS request to interleave with a modeset's pipe and
+  framebuffer transaction. The hook now acquires `accelerant_lock`
+  around the complete operation and publishes `dpms_mode` only after
+  success. The `intel_dpms_mode()` getter takes the same lock while
+  reading the shared field.
+* This avoids recursive locking: modesets call the internal helper while
+  already holding the lock; only the public DPMS hook takes it.
+* Gen12+ cursor hooks currently return without programming hardware.
+  The Tiger Lake basic DBUF path disables any inherited firmware cursor
+  while called from the locked modeset path. There is no active ADL-P
+  hardware cursor transaction to serialize yet.
+* The ADL-P PCODE watermark-latency helper's prototype documents that
+  its caller holds `accelerant_lock`, which is consistent with using
+  this lock as the current modeset/DPMS serialization boundary.
+
+Source change: `dpms.cpp` now serializes the public DPMS getter and setter
+with `accelerant_lock`. This establishes the currently missing public
+DPMS/modeset exclusion without introducing a second lock or changing the
+internal helper's calling convention.
+
+Remaining audit boundary: the full call graph for every pipe power,
+port power, cursor, and future DBUF caller still needs review before the
+ADL-P DBUF routine is added. In particular, any future DBUF API must state
+whether its caller already holds `accelerant_lock`; it must not silently
+take the same non-recursive lock a second time. The lock provides
+accelerant-clone shared serialization, but it does not establish Intel's
+hardware transition timing or authorize ADL-P MMIO.

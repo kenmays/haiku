@@ -66,13 +66,14 @@ The correction was committed on this branch as
 
 ### Remaining Tiger Lake blockers / limitations
 
-1. **DisplayPort link-rate coverage is incomplete.**
-   `ComputeDisplayPortDpll()` ignores its requested frequency and always
-   returns the HBR profile (2.7 Gbit/s per lane; 8.1 GHz DCO; P=3, K=2,
-   Q disabled). HBR2/HBR3 and their matching DPLL profiles are not selected.
-   The existing PLL test asserts only the single HBR result. The mode path
-   must select a profile from the negotiated sink/source link rate and
-   validate payload capacity before programming M/N values.
+1. **DisplayPort link-rate negotiation and activation remain incomplete.**
+   `ComputeDisplayPortDpll()` now implements all eight Tiger Lake PRM Vol. 12
+   table profiles: 1.62, 2.16, 2.7, 3.24, 4.32, 5.4, 6.48, and 8.1 Gbit/s,
+   validating the reference clock and returning the documented P/Q/K and DCO
+   settings. The current mode path deliberately selects HBR (2.7 Gbit/s)
+   until DPCD capability discovery and PHY training are implemented. It must
+   then select the negotiated rate and validate payload capacity before
+   programming M/N values.
 
 2. **DP AUX transactions exist, but link training is incomplete.**
    `Ports.cpp` already implements AUX I2C/native transactions and the Gen11+

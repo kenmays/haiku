@@ -404,3 +404,4 @@ extern "C" _EXPORT BScreenSaver*
 instantiate_screen_saver(BMessage* archive, image_id image)
 {
 	return new LavaLampSaver(archive, image);
+}

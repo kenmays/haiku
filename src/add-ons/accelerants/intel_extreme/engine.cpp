@@ -930,9 +930,12 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	// primary-plane layout may expose the framebuffer to CPU raster writes.
 	// Gen2-Gen3 still need chipset-specific GTT validation. Iron Lake now has
 	// a distinct CPU primary-plane validator, but remains excluded pending
-	// global SNBT PTE/cache-policy and VT-d teardown qualification. Gen4 is
-	// admitted only with a non-reserved GTT allocation,
-	// a write-combining aperture, and readback-validated linear scanout.
+	// global SNBT PTE/cache-policy and VT-d teardown qualification.
+	// Gen4 is admitted only with a non-reserved GTT allocation, a
+	// write-combining aperture, and readback-validated linear scanout.
+	// Iron Lake desktop is admitted only with an explicitly uncached CPU
+	// aperture and the chipset flush page; mobile Iron Lake remains disabled
+	// because its VT-d-dependent GTT unbind/idle workaround is not implemented.
 	// Gen8-Gen11 are admitted only through their separate plane validator.
 	// Do not let an unknown generation fall through merely because it is
 	// newer than Gen6.
@@ -944,10 +947,14 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 			|| info.device_type.InGroup(INTEL_GROUP_G4x));
 	bool ironLakeDisplay = generation == 5
 		&& info.device_type.InGroup(INTEL_GROUP_ILK);
-	// Gen4 CPU scanout also depends on the chipset flush-page operation
-	// after GTT PTE updates. A GTT readback alone is not equivalent.
-	if (gen4Display && !info.graphics_memory_gtt_flush_page)
+	bool ironLakeDesktop = ironLakeDisplay
+		&& info.device_type.IsModel(INTEL_MODEL_ILKG);
+	// Gen4 and Iron Lake CPU scanout also depend on the chipset flush-page
+	// operation after GTT PTE updates. A GTT readback alone is not equivalent.
+	if ((gen4Display || ironLakeDesktop)
+		&& !info.graphics_memory_gtt_flush_page) {
 		return false;
+	}
 	bool gen8ThroughGen11
 		= (generation == 8
 			&& info.device_type.InGroup(INTEL_GROUP_BDW))
@@ -976,6 +983,16 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 		&& !gen4plus_scanout_is_linear(info,
 			(info.bits_per_pixel == 15 ? 2 : info.bits_per_pixel / 8),
 			false)) {
+		return false;
+	}
+	// Linux i915 only disables WC for Iron Lake when VT-d maps the GPU;
+	// the driver cannot query that state here. Use an uncached CPU aperture
+	// and restrict initial enablement to desktop Iron Lake, for which the
+	// mobile-specific idle-before-unbind workaround does not apply. The
+	// mobile path remains fail-closed until Haiku can detect VT-d and idle
+	// the GPU before every affected GTT unbind. 
+	if (ironLakeDisplay
+		&& (!ironLakeDesktop || !info.graphics_memory_uncached)) {
 		return false;
 	}
 
@@ -1032,11 +1049,17 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	if (!haswell_cpu_surface_is_valid(surface))
 		return false;
 
-	// A valid register snapshot is not sufficient for CPU writes: the GART
-	// aperture must also be mapped write-combining. In particular, Iron Lake
-	// is intentionally held out until its SNBT cache policy is established.
-	if (!info.graphics_memory_write_combining)
+	// A valid register snapshot is not sufficient for CPU writes. Gen4
+	// requires write-combining; Iron Lake desktop uses an explicitly uncached
+	// mapping to avoid stale CPU cache lines on the non-snooped GTT path.
+	if (gen4Display && !info.graphics_memory_write_combining)
 		return false;
+	if (ironLakeDesktop && !info.graphics_memory_uncached)
+		return false;
+	if (!gen4Display && !ironLakeDesktop
+			&& !info.graphics_memory_write_combining) {
+		return false;
+	}
 
 	if (_frameBuffer != NULL)
 		*_frameBuffer = (uint8*)info.frame_buffer;

@@ -42,11 +42,13 @@ Gen2 (830/845/855/865)
 ~~~~~~~~~~~~~~~~~~~~~
 
 The 830/845 group has a distinct stolen-memory configuration path and local
-memory possibility. The GART implementation currently reports that local
-memory size is not implemented. That is a hard blocker for any generic
-framebuffer size assumption on those parts. The 855GM datasheet documents
-ATTBASE and the aperture address translation table, but does not provide the
-full GTT PTE mapping-type bit definition needed to qualify CPU coherency.
+memory possibility. Haiku now refuses GART setup when the 830 local-memory-only
+configuration is selected, rather than incorrectly assuming the default 1 MB
+system-memory stolen region. The actual local-memory size/layout remains
+unimplemented, so those configurations are still unsupported. The 855GM
+datasheet documents ATTBASE and the aperture address translation table, but
+does not provide the full GTT PTE mapping-type bit definition needed to
+qualify CPU coherency.
 
 The 855/865 group uses the legacy GTT entry format in `set_gtt_entry()`.
 Before enabling CPU rendering, determine from each supported GMCH datasheet

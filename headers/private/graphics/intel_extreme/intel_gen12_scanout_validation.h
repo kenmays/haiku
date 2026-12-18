@@ -547,9 +547,10 @@ intel_adlp_compute_wm_result(uint32 selectedResult16_16,
 	}
 
 	uint64 blocks64 = ((uint64)selectedResult16_16 + 0xffff) >> 16;
-	uint64 linesNumerator = (uint64)selectedResult16_16 << 16;
-	uint64 lines64 = (linesNumerator + planeBlocksPerLine16_16 - 1)
-		/ planeBlocksPerLine16_16;
+	// Both operands are 16.16 values, so their scale cancels. This is
+	// div_round_up_fixed16(selectedResult, planeBlocksPerLine) from i915.
+	uint64 lines64 = ((uint64)selectedResult16_16
+		+ planeBlocksPerLine16_16 - 1) / planeBlocksPerLine16_16;
 	if (blocks64 > UINT32_MAX || lines64 > UINT32_MAX)
 		return false;
 

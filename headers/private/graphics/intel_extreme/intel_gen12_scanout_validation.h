@@ -229,6 +229,65 @@ intel_tgl_required_power_well_for_pipe_mask(uint32 pipeMask)
 }
 
 
+// Alder Lake-P Display IP 13 DBUF slice policy. The masks use bit 0..3
+// for DBUF S1..S4. This table is transcribed from the ADL-P table in
+// upstream i915 skl_watermark.c, whose source comment identifies BSpec
+// 49255 as its authority. It is a pure policy helper: it does not power
+// slices or program MBUS/DBUF registers. Unknown combinations fail closed.
+struct intel_adlp_dbuf_slice_entry {
+	uint32 activePipes;
+	bool joinMbus;
+	uint8 pipeMasks[4];
+};
+
+inline uint32
+intel_adlp_dbuf_slice_mask(uint32 pipeIndex, uint32 activePipes,
+	bool joinMbus)
+{
+	static const intel_adlp_dbuf_slice_entry entries[] = {
+		{1u << 0, true,  {0x0f, 0x00, 0x00, 0x00}},
+		{1u << 1, true,  {0x00, 0x0f, 0x00, 0x00}},
+		{1u << 0, false, {0x03, 0x00, 0x00, 0x00}},
+		{1u << 1, false, {0x00, 0x0c, 0x00, 0x00}},
+		{(1u << 0) | (1u << 1), false,
+			{0x03, 0x0c, 0x00, 0x00}},
+		{1u << 2, false, {0x00, 0x00, 0x0c, 0x00}},
+		{(1u << 0) | (1u << 2), false,
+			{0x03, 0x00, 0x0c, 0x00}},
+		{(1u << 1) | (1u << 2), false,
+			{0x00, 0x0c, 0x0c, 0x00}},
+		{(1u << 0) | (1u << 1) | (1u << 2), false,
+			{0x03, 0x0c, 0x0c, 0x00}},
+		{1u << 3, false, {0x00, 0x00, 0x00, 0x03}},
+		{(1u << 0) | (1u << 3), false,
+			{0x03, 0x00, 0x00, 0x03}},
+		{(1u << 1) | (1u << 3), false,
+			{0x00, 0x0c, 0x00, 0x03}},
+		{(1u << 0) | (1u << 1) | (1u << 3), false,
+			{0x03, 0x0c, 0x00, 0x03}},
+		{(1u << 2) | (1u << 3), false,
+			{0x00, 0x00, 0x0c, 0x03}},
+		{(1u << 0) | (1u << 2) | (1u << 3), false,
+			{0x03, 0x00, 0x0c, 0x03}},
+		{(1u << 1) | (1u << 2) | (1u << 3), false,
+			{0x00, 0x0c, 0x0c, 0x03}},
+		{(1u << 0) | (1u << 1) | (1u << 2) | (1u << 3), false,
+			{0x03, 0x0c, 0x0c, 0x03}}
+	};
+
+	if (pipeIndex >= 4 || activePipes == 0 || (activePipes & ~0x0fu) != 0)
+		return 0;
+
+	for (uint32 i = 0; i < sizeof(entries) / sizeof(entries[0]); i++) {
+		if (entries[i].activePipes == activePipes
+			&& entries[i].joinMbus == joinMbus) {
+			return entries[i].pipeMasks[pipeIndex];
+		}
+	}
+	return 0;
+}
+
+
 // Intel's pre-OS basic profile reserves a non-overlapping 160-block
 // range for each primary plane. PLANE_BUF_CFG stores inclusive end/start.
 inline uint32

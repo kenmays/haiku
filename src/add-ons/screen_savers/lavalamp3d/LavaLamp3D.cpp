@@ -244,9 +244,25 @@ private:
 				int index=(iy*sz+iz)*sx+ix;
 				density[index]=_Field(x0+ix*dx,y0+iy*dy,z0+iz*dz);
 			}
-		GLfloat emission[]={0.24f,0.018f,0.002f,1.0f};
-		glMaterialfv(GL_FRONT_AND_BACK,GL_EMISSION,emission);
-		glColor4f(1.0f,0.19f,0.018f,1.0f);
+		// Slowly blend between ember, molten gold, and electric violet
+		// palettes. The wax remains saturated while its emission shifts gently.
+		float palette = 0.5f + 0.5f * std::sin(fTime * 0.075f);
+		float ember[3] = {1.0f, 0.075f, 0.008f};
+		float gold[3] = {1.0f, 0.48f, 0.025f};
+		float violet[3] = {0.48f, 0.055f, 0.95f};
+		float wax[3];
+		for (int c = 0; c < 3; ++c) {
+			float warmBlend = std::min(1.0f, palette * 2.0f);
+			float coolBlend = std::max(0.0f, (palette - 0.5f) * 2.0f);
+			float warmColor = ember[c] * (1.0f - warmBlend)
+				+ gold[c] * warmBlend;
+			wax[c] = warmColor * (1.0f - coolBlend)
+				+ violet[c] * coolBlend;
+		}
+		GLfloat emission[] = {wax[0] * 0.24f, wax[1] * 0.12f,
+			wax[2] * 0.10f, 1.0f};
+		glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, emission);
+		glColor4f(wax[0], wax[1], wax[2], 1.0f);
 		glBegin(GL_TRIANGLES);
 		for(int iy=0;iy<ny;iy++) for(int iz=0;iz<nz;iz++)
 			for(int ix=0;ix<nx;ix++) {

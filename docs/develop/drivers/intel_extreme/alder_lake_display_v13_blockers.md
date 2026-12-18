@@ -961,6 +961,8 @@ References:
   https://www.mail-archive.com/intel-gfx@lists.freedesktop.org/msg352892.html
 * i915 runtime ratio update and joined-MBUS doubling:
   https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/%2B/973fd9493ec21f12e760fbbedeb7b0b2317c02f4/drivers/gpu/drm/i915/display/skl_watermark.c
+* i915 MDCLK:CDCLK ratio derivation (fixed ratio 1 before Display 20):
+  https://www.mail-archive.com/intel-gfx@lists.freedesktop.org/msg324296.html
 * i915 DBUF_CTL field definitions: DBUF_TRACKER_STATE_SERVICE [23:19],
   DBUF_MIN_TRACKER_STATE_SERVICE [18:16], DBUF_POWER_REQUEST bit 31,
   DBUF_POWER_STATE bit 30:

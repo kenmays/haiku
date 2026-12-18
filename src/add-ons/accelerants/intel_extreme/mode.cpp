@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include <Debug.h>
+#include <AGP.h>
 
 #include <create_display_modes.h>
 #include <ddc.h>
@@ -420,13 +421,23 @@ intel_set_display_mode(display_mode* mode)
 
 	intel_free_memory(sharedInfo.frame_buffer);
 
+	// Gen4 CPU scanout uses the GTT mapping type 00 (non-snooped main
+	// memory). Allocate outside BIOS-reserved stolen memory so the GART
+	// installs the documented PTE policy for every framebuffer page.
+	uint32 framebufferAllocationFlags = 0;
+	if (sharedInfo.device_type.InGroup(INTEL_GROUP_96x)
+		|| sharedInfo.device_type.InGroup(INTEL_GROUP_G4x)) {
+		framebufferAllocationFlags = B_APERTURE_NON_RESERVED;
+	}
+
 	addr_t base;
-	if (intel_allocate_memory(bytesPerRow * target.virtual_height, 0,
-			base) < B_OK) {
+	if (intel_allocate_memory(bytesPerRow * target.virtual_height,
+			framebufferAllocationFlags, base) < B_OK) {
 		// oh, how did that happen? Unfortunately, there is no really good way
 		// back. Try to restore a framebuffer for the previous mode, at least.
 		if (intel_allocate_memory(sharedInfo.current_mode.virtual_height
-				* sharedInfo.bytes_per_row, 0, base) == B_OK) {
+				* sharedInfo.bytes_per_row, framebufferAllocationFlags,
+				base) == B_OK) {
 			sharedInfo.frame_buffer = base;
 			sharedInfo.frame_buffer_offset = base
 				- (addr_t)sharedInfo.graphics_memory;
@@ -437,8 +448,11 @@ intel_set_display_mode(display_mode* mode)
 		return B_NO_MEMORY;
 	}
 
-	// clear frame buffer before using it
+	// Clear before publishing the surface to the display engine. The
+	// aperture is write-combined; drain those stores before programming
+	// the plane base and enabling scanout.
 	memset((uint8*)base, 0, bytesPerRow * target.virtual_height);
+	asm volatile("sfence" ::: "memory");
 	sharedInfo.frame_buffer = base;
 	sharedInfo.frame_buffer_offset = base - (addr_t)sharedInfo.graphics_memory;
 

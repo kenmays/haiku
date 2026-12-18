@@ -230,6 +230,13 @@ private:
 			{0,3,7,6},{0,7,4,6},{0,4,5,6}};
 		const int corner[8][3]={{0,0,0},{1,0,0},{1,0,1},{0,0,1},
 			{0,1,0},{1,1,0},{1,1,1},{0,1,1}};
+		const int sx=nx+1, sz=nz+1;
+		std::vector<float> density((ny+1)*sz*sx);
+		for(int iy=0;iy<=ny;iy++) for(int iz=0;iz<=nz;iz++)
+			for(int ix=0;ix<=nx;ix++) {
+				int index=(iy*sz+iz)*sx+ix;
+				density[index]=_Field(x0+ix*dx,y0+iy*dy,z0+iz*dz);
+			}
 		GLfloat emission[]={0.24f,0.018f,0.002f,1.0f};
 		glMaterialfv(GL_FRONT_AND_BACK,GL_EMISSION,emission);
 		glColor4f(1.0f,0.19f,0.018f,1.0f);
@@ -238,9 +245,10 @@ private:
 			for(int ix=0;ix<nx;ix++) {
 				Point p[8]; float v[8];
 				for(int c=0;c<8;c++) {
-					p[c]={x0+(ix+corner[c][0])*dx,
-						y0+(iy+corner[c][1])*dy,z0+(iz+corner[c][2])*dz};
-					v[c]=_Field(p[c].x,p[c].y,p[c].z);
+					int gx=ix+corner[c][0], gy=iy+corner[c][1];
+					int gz=iz+corner[c][2];
+					p[c]={x0+gx*dx,y0+gy*dy,z0+gz*dz};
+					v[c]=density[(gy*sz+gz)*sx+gx];
 				}
 				for(int t=0;t<6;t++) {
 					Point tp[4]; float tv[4];

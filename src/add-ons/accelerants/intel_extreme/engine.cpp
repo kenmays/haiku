@@ -953,10 +953,15 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 		&& info.device_type.InGroup(INTEL_GROUP_ILK);
 	bool ironLakeDesktop = ironLakeDisplay
 		&& info.device_type.IsModel(INTEL_MODEL_ILKG);
-	// Gen4 and Iron Lake CPU scanout also depend on the chipset flush-page
-	// operation after GTT PTE updates. A GTT readback alone is not equivalent.
-	if (gen4Display && !info.graphics_memory_gtt_flush_page)
+	// Gen4 CPU writes require both WC aperture access and the chipset
+	// flush-page operation after GTT PTE updates. A GTT readback alone is
+	// not equivalent; keep the pair fail-closed if either prerequisite is
+	// missing.
+	if (gen4Display && !intel_gen4_cpu_aperture_is_valid(
+			info.graphics_memory_write_combining,
+			info.graphics_memory_gtt_flush_page)) {
 		return false;
+	}
 	bool gen8ThroughGen11
 		= (generation == 8
 			&& info.device_type.InGroup(INTEL_GROUP_BDW))
@@ -1053,11 +1058,9 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	if (!haswell_cpu_surface_is_valid(surface))
 		return false;
 
-	// A valid register snapshot is not sufficient for CPU writes. Gen4
-	// requires write-combining; Iron Lake desktop uses an explicitly uncached
-	// mapping to avoid stale CPU cache lines on the non-snooped GTT path.
-	if (gen4Display && !info.graphics_memory_write_combining)
-		return false;
+	// Iron Lake desktop uses an explicitly uncached mapping to avoid stale
+	// CPU cache lines on the non-snooped GTT path. Other admitted generations
+	// retain the WC requirement; Gen4's WC + flush-page pair was checked above.
 	if (ironLakeDesktop && !info.graphics_memory_uncached)
 		return false;
 	if (!gen4Display && !ironLakeDesktop

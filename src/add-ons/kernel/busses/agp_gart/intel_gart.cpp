@@ -667,6 +667,14 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 		// SandyBridge, IvyBridge, Haswell
 		physicalAddress |= (physicalAddress >> 28) & 0x0ff0;
 		physicalAddress |= 0x02; // cache control, l3 cacheable
+	} else if (info.type->InGroup(INTEL_GROUP_Gxx)
+			|| info.type->InGroup(INTEL_GROUP_PIN)) {
+		// Linux i915's G33 and Pineview GTT implementations use the
+		// i965-format PTE writer: physical address bits 35:28 are encoded
+		// in PTE bits 11:4. The 915/945 path remains the 32-bit i830
+		// format. Keep this chipset distinction explicit; generation 3
+		// alone does not select a single PTE layout.
+		physicalAddress |= (physicalAddress >> 28) & 0x00f0;
 	} else if (info.type->Generation() >= 4) {
 		// Gen4 GTT PTE bits 2:1 are the mapping type. Leaving them clear
 		// selects non-snooped main memory, as required for CPU access through

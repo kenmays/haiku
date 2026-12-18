@@ -913,8 +913,10 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 
 	// Only generations with an implemented and readback-validated linear
 	// primary-plane layout may expose the framebuffer to CPU raster writes.
-	// Gen2-Gen3 and Gen5 still need chipset-specific GTT/cache-policy
-	// validation. Gen4 is admitted only with a non-reserved GTT allocation,
+	// Gen2-Gen3 still need chipset-specific GTT validation. Iron Lake now has
+	// a distinct CPU primary-plane validator, but remains excluded pending
+	// global SNBT PTE/cache-policy and VT-d teardown qualification. Gen4 is
+	// admitted only with a non-reserved GTT allocation,
 	// a write-combining aperture, and readback-validated linear scanout.
 	// Gen8-Gen11 are admitted only through their separate plane validator.
 	// Do not let an unknown generation fall through merely because it is

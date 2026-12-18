@@ -13,7 +13,7 @@ static int32 sFailures = 0;
 #define CHECK(name, expression) \
 	do { \
 		if (!(expression)) { \
-			printf("FAIL: %s\\n", name); \
+			printf("FAIL: %s\n", name); \
 			sFailures++; \
 		} \
 	} while (0)
@@ -57,7 +57,7 @@ main()
 	planes[0].control = kEnabled | (5UL << 26);
 	CHECK("wrong pixel format rejected", !VALID());
 	planes[0].control = kEnabled | kRGB32;
-	planes[0].surface += B_PAGE_SIZE;
+	planes[0].surface += 4096;
 	CHECK("wrong surface base rejected", !VALID());
 	planes[0].surface = kSurface;
 	planes[0].stride += 64;
@@ -82,9 +82,9 @@ main()
 	CHECK("at least one active plane required", !VALID());
 
 	if (sFailures != 0) {
-		printf("%" B_PRId32 " legacy scanout test(s) failed\\n", sFailures);
+		printf("%" B_PRId32 " legacy scanout test(s) failed\n", sFailures);
 		return 1;
 	}
-	printf("Intel legacy scanout tests passed\\n");
+	printf("Intel legacy scanout tests passed\n");
 	return 0;
 }

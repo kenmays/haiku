@@ -743,3 +743,32 @@ issuing any command. The latency operation copies the response words back only
 on complete success; voltage operations do not copy back unused request data.
 The accelerant performs the Display 13 six-level/3us latency decoding only
 after the kernel transaction succeeds.
+
+
+28. ADL-P DDB register encoding primitive
+
+The per-pipe DDB allocator returns MBUS-relative, end-exclusive ranges.
+Added a pure Display 13 PLANE_BUF_CFG encoder for the 12-bit start and
+12-bit inclusive-end fields. Empty allocations encode as zero; non-empty
+ranges reject inverted/empty bounds and values outside the 12-bit hardware
+field. Regression coverage includes a 160-block range, the one-block range
+at the top of the field, empty allocations, and invalid ranges.
+
+This is only the register-format boundary. It does not program the register,
+establish the correct live pipe topology, derive plane/cursor minima, or
+prove that a proposed allocation is safe while old scanout is active.
+
+The ADL-P sequence remains different from Tiger Lake: upstream i915 explicitly
+avoids DBUF/MBUS setup during display initialization and performs it as part of
+modesetting because allocation depends on the pipes left enabled. No Tiger
+Lake power-up sequence is reused for ADL-P. The hardware programming path
+remains disabled until Intel's ADL-P register sequencing and safe transition
+requirements are fully established.
+
+References:
+* Upstream i915 ADL-P DBUF/MBUS modeset-only change (BSpec 49213):
+  https://repo.or.cz/drm/drm-tip.git/log/51317434e19788e1c6acce9e108c3da77c4be1f5
+* Upstream i915 DDB register writer and end-exclusive to inclusive conversion:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/mricon/linux/+/refs/heads/b4/docs-pgp-guide/drivers/gpu/drm/i915/intel_pm.c
+* ADL-P DBUF allocation table (BSpec 49255):
+  https://git.zx2c4.com/wireguard-linux/tree/drivers/gpu/drm/i915/display/skl_watermark.c?id=b08494a8f7416e5f09907318c5460ad6f6e2a548

@@ -684,6 +684,18 @@ Aperture::BindMemory(aperture_memory *memory, addr_t address, size_t size)
 				&entry, 1);
 			if (status < B_OK) {
 				ERROR("Aperture::BindMemory(): get_memory_map() failed\n");
+
+				bool rollbackFailed = false;
+				for (addr_t rollbackOffset = 0; rollbackOffset < offset;
+						rollbackOffset += B_PAGE_SIZE) {
+					status_t rollbackStatus = fModule->unbind_page(
+						fPrivateAperture, start + rollbackOffset);
+					if (rollbackStatus < B_OK)
+						rollbackFailed = true;
+				}
+				fModule->flush_tlbs(fPrivateAperture);
+				if (rollbackFailed)
+					memory->flags |= BIND_APERTURE;
 				return status;
 			}
 

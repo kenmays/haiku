@@ -434,6 +434,89 @@ intel_adlp_ddb_allocations_are_valid(uint32 activePipes, bool joinMbus,
 }
 
 
+
+// Per-plane DDB allocations are contiguous, end-exclusive ranges. The cursor
+// reservation is supplied by the caller because its minimum depends on the
+// platform's watermark calculation and active-pipe count.
+struct intel_adlp_plane_ddb_entry {
+	uint32 start;
+	uint32 end;
+};
+
+// Allocate caller-provided minimum DDB blocks at the highest watermark level
+// that fits, then distribute remaining blocks in proportion to relative data
+// rate. minimums is row-major [levelCount][planeCount]; cursorMinimums has one
+// entry per level. The cursor receives a fixed tail reservation. This helper
+// does not calculate watermark minima, cursor size, SAGV latency, or bandwidth.
+inline bool
+intel_adlp_allocate_plane_ddb(uint32 pipeStart, uint32 pipeEnd,
+	uint32 cursorAllocation, uint32 planeCount, const uint32* minimums,
+	const uint32* dataRates, uint32 levelCount,
+	const uint32* cursorMinimums, uint32& selectedLevel,
+	intel_adlp_plane_ddb_entry* planeEntries,
+	intel_adlp_plane_ddb_entry& cursorEntry)
+{
+	if (pipeEnd <= pipeStart || planeCount == 0 || planeCount > 8
+		|| minimums == NULL || dataRates == NULL || levelCount == 0
+		|| levelCount > 8 || cursorMinimums == NULL
+		|| planeEntries == NULL) {
+		return false;
+	}
+
+	uint32 pipeSize = pipeEnd - pipeStart;
+	if (cursorAllocation > pipeSize)
+		return false;
+	uint32 available = pipeSize - cursorAllocation;
+
+	uint64 totalRate = 0;
+	for (uint32 i = 0; i < planeCount; i++)
+		totalRate += dataRates[i];
+
+	uint32 level = levelCount;
+	uint64 required = 0;
+	while (level > 0) {
+		level--;
+		required = cursorMinimums[level];
+		for (uint32 i = 0; i < planeCount; i++)
+			required += minimums[level * planeCount + i];
+		if (cursorMinimums[level] <= cursorAllocation
+			&& required <= pipeSize) {
+			break;
+		}
+	}
+	if (cursorMinimums[level] > cursorAllocation || required > pipeSize)
+		return false;
+
+	uint32 cursorStart = pipeEnd - cursorAllocation;
+	cursorEntry.start = cursorStart;
+	cursorEntry.end = pipeEnd;
+
+	uint32 remaining = available;
+	uint64 remainingRate = totalRate;
+	uint32 start = pipeStart;
+	for (uint32 i = 0; i < planeCount; i++) {
+		uint32 extra = 0;
+		if (dataRates[i] != 0 && remainingRate != 0) {
+			uint64 share = (uint64)remaining * dataRates[i];
+			extra = (uint32)((share + remainingRate - 1) / remainingRate);
+			if (extra > remaining)
+				extra = remaining;
+			remaining -= extra;
+			remainingRate -= dataRates[i];
+		}
+
+		uint32 size = minimums[level * planeCount + i] + extra;
+		planeEntries[i].start = start;
+		planeEntries[i].end = start + size;
+		start += size;
+	}
+	if (start > cursorStart || remaining != 0 || remainingRate != 0)
+		return false;
+
+	selectedLevel = level;
+	return true;
+}
+
 // Intel's pre-OS basic profile reserves a non-overlapping 160-block
 // range for each primary plane. PLANE_BUF_CFG stores inclusive end/start.
 inline uint32

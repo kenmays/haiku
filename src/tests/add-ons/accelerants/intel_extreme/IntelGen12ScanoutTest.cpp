@@ -17,6 +17,11 @@ int
 main()
 {
 	// Xe3 must remain a distinct architecture, not fall through to Gen12.
+	DeviceType alderLake(INTEL_MODEL_ALDM);
+	CHECK(alderLake.InGroup(INTEL_GROUP_ALD));
+	CHECK(!alderLake.InGroup(INTEL_GROUP_TGL));
+	CHECK(alderLake.Generation() == 12);
+
 	DeviceType xe3(INTEL_MODEL_XE3);
 	CHECK(xe3.InGroup(INTEL_GROUP_XE3));
 	CHECK(!xe3.InGroup(INTEL_GROUP_TGL));

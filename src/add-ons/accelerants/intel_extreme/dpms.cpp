@@ -65,41 +65,52 @@ enable_all_pipes(bool enable)
 }
 
 
-static void
+static status_t
+wait_for_lvds_panel_power(bool enabled, uint32 statusRegister)
+{
+	// Panel power sequencing can be delayed by firmware-programmed panel
+	// delays. Keep the legacy status wait bounded so a failed panel cannot
+	// hang a DPMS request forever. This is a software safety limit, not a
+	// replacement for the panel timing values programmed by firmware.
+	const uint32 timeoutUs = 500000;
+	for (uint32 elapsed = 0; elapsed < timeoutUs; elapsed++) {
+		bool powered = (read32(statusRegister) & PANEL_STATUS_POWER_ON) != 0;
+		if (powered == enabled)
+			return B_OK;
+		spin(1);
+	}
+	return B_TIMED_OUT;
+}
+
+
+static status_t
 enable_lvds_panel(bool enable)
 {
 	bool hasPCH = (gInfo->shared_info->pch_info != INTEL_PCH_NONE);
 
-	int controlRegister = hasPCH ? PCH_PANEL_CONTROL : INTEL_PANEL_CONTROL;
-	int statusRegister = hasPCH ? PCH_PANEL_STATUS : INTEL_PANEL_STATUS;
+	uint32 controlRegister = hasPCH ? PCH_PANEL_CONTROL : INTEL_PANEL_CONTROL;
+	uint32 statusRegister = hasPCH ? PCH_PANEL_STATUS : INTEL_PANEL_STATUS;
 
 	uint32 control = read32(controlRegister);
-	uint32 panelStatus;
 
 	if (enable) {
 		if ((control & PANEL_CONTROL_POWER_TARGET_ON) == 0) {
 			write32(controlRegister, control | PANEL_CONTROL_POWER_TARGET_ON
 				/*| (hasPCH ? PANEL_REGISTER_UNLOCK : 0)*/);
 		}
-
-		if (!hasPCH) {
-			do {
-				panelStatus = read32(statusRegister);
-			} while ((panelStatus & PANEL_STATUS_POWER_ON) == 0);
-		}
 	} else {
 		if ((control & PANEL_CONTROL_POWER_TARGET_ON) != 0) {
 			write32(controlRegister, (control & ~PANEL_CONTROL_POWER_TARGET_ON)
 				/*| (hasPCH ? PANEL_REGISTER_UNLOCK : 0)*/);
 		}
-
-		if (!hasPCH)
-		{
-			do {
-				panelStatus = read32(statusRegister);
-			} while ((panelStatus & PANEL_STATUS_POWER_ON) != 0);
-		}
 	}
+
+	// The legacy panel status register is available on pre-PCH hardware.
+	// PCH panel sequencing is handled by the PCH power sequencer.
+	if (!hasPCH)
+		return wait_for_lvds_panel_power(enable, statusRegister);
+
+	return B_OK;
 }
 
 
@@ -193,8 +204,11 @@ set_display_power_mode(uint32 mode)
 		spin(150);
 	}
 
-	if ((gInfo->head_mode & HEAD_MODE_LVDS_PANEL) != 0)
-		enable_lvds_panel(mode == B_DPMS_ON);
+	if ((gInfo->head_mode & HEAD_MODE_LVDS_PANEL) != 0) {
+		status_t status = enable_lvds_panel(mode == B_DPMS_ON);
+		if (status != B_OK)
+			return status;
+	}
 
 	read32(INTEL_DISPLAY_A_BASE);
 		// flush the possibly cached PCI bus writes

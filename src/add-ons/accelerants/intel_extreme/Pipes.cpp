@@ -1220,11 +1220,17 @@ Pipe::QuiesceGen4()
 	addr_t planeReg = INTEL_DISPLAY_A_CONTROL + fPlaneOffset;
 
 	// G45 PRM Vol. 3, section 2.2.2: disable the plane before the pipe.
-	write32(planeReg, read32(planeReg) & ~DISPLAY_CONTROL_ENABLED);
+	uint32 planeControl = read32(planeReg);
+	write32(planeReg, planeControl & ~DISPLAY_CONTROL_ENABLED);
 	read32(planeReg);
-	wait_for_vblank();
 
 	uint32 pipeControl = read32(pipeReg);
+	if ((pipeControl & INTEL_PIPE_STATE) == 0
+		&& (pipeControl & INTEL_PIPE_ENABLED) == 0) {
+		return B_OK;
+	}
+
+	wait_for_vblank();
 	if ((pipeControl & INTEL_PIPE_ENABLED) != 0) {
 		write32(pipeReg, pipeControl & ~INTEL_PIPE_ENABLED);
 		read32(pipeReg);

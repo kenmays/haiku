@@ -518,6 +518,22 @@ main()
 			256, true, result));
 	}
 
+	// Display 13 PLANE_BUF_CFG uses a 12-bit start and inclusive end,
+	// while the allocator's software ranges are end-exclusive.
+	{
+		uint32 encoded = 0xffffffff;
+		CHECK(intel_adlp_encode_plane_ddb({0, 160}, encoded));
+		CHECK(encoded == 0x009f0000);
+		CHECK(intel_adlp_encode_plane_ddb({0x0fff, 0x1000}, encoded));
+		CHECK(encoded == 0x0fff0fff);
+		CHECK(intel_adlp_encode_plane_ddb({0, 0}, encoded));
+		CHECK(encoded == 0);
+		CHECK(!intel_adlp_encode_plane_ddb({4, 4}, encoded));
+		CHECK(!intel_adlp_encode_plane_ddb({5, 4}, encoded));
+		CHECK(!intel_adlp_encode_plane_ddb({0, 0x1001}, encoded));
+		CHECK(!intel_adlp_encode_plane_ddb({0x1000, 0x1001}, encoded));
+	}
+
 	// Plane-level DDB partitioning: minima choose the highest achievable
 	// watermark level; leftover blocks are distributed by relative data rate.
 	{

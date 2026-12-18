@@ -4,6 +4,7 @@
  */
 
 #include "intel_gen12_scanout_validation.h"
+#include "intel_extreme.h"
 
 #include <stdio.h>
 
@@ -15,6 +16,13 @@
 int
 main()
 {
+	// Xe3 must remain a distinct architecture, not fall through to Gen12.
+	DeviceType xe3(INTEL_MODEL_XE3);
+	CHECK(xe3.InGroup(INTEL_GROUP_XE3));
+	CHECK(!xe3.InGroup(INTEL_GROUP_TGL));
+	CHECK(!xe3.InGroup(INTEL_GROUP_ALD));
+	CHECK(xe3.Generation() == 15);
+
 	CHECK(intel_tgl_scaling_is_supported(1920, 1080, 1920, 1080));
 	CHECK(intel_tgl_scaling_is_supported(1280, 720, 1920, 1080));
 	CHECK(intel_tgl_scaling_is_supported(900, 800, 800, 800));

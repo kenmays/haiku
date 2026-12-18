@@ -126,6 +126,12 @@ References
   applied as the CHV GGTT layout without reconciling the discrepancy.
   https://kiwitree.net/~lina/intel-gfx-docs/prm/chv/intel-gfx-bspec-osrc-chv-bsw-vol2e-commandreference-additionalinformation.pdf
 
+* Intel, *Intel Open Source HD Graphics PRM, Cherry Trail/Braswell,
+  Volume 12: Display*, October 2015, Rev. 1.1,
+  IHD-OS-CHV-BSW-Vol 12-10.15. The public volume's contents cover legacy VGA
+  and display audio, not modern primary-plane MMIO tables.
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/chv/intel-gfx-bspec-osrc-chv-bsw-vol12-display_0.pdf
+
 * Linux i915 `i9xx_plane.c`: Cherryview selects the VLV primary format set,
   i965 plane functions, VLV minimum-CDCLK and alignment handling, and
   platform-specific Pipe B rotation behavior.

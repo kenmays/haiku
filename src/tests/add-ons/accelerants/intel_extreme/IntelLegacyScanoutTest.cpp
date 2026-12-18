@@ -73,7 +73,8 @@ main()
 	CHECK("last fetched row outside allocation rejected",
 		!intel_legacy_scanout_is_valid(planes, 2, kEnabled, kTileMask,
 			kFormatMask, kRGB32, kSurface, kStride, kOffset, 4,
-			kWidth, kHeight, kX, 700, kDisplayWidth, 100, kSurfaceSize));
+			kWidth, kHeight, kX, 700, kDisplayWidth, 60,
+			(uint64)kStride * 750));
 	CHECK("virtual width overflow rejected",
 		!intel_legacy_scanout_is_valid(planes, 2, kEnabled, kTileMask,
 			kFormatMask, kRGB32, kSurface, kStride, kOffset, 4,

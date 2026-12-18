@@ -41,6 +41,36 @@ struct accelerant_info* gInfo;
 uint32 gDumpCount;
 
 
+static status_t
+init_aux_channel_locks(intel_shared_info& info)
+{
+	uint32 initialized = 0;
+	for (; initialized < sizeof(info.aux_channel_locks)
+			/ sizeof(info.aux_channel_locks[0]); initialized++) {
+		char name[64];
+		snprintf(name, sizeof(name), "intel extreme AUX channel %" B_PRIu32,
+			initialized);
+		status_t status = init_lock(&info.aux_channel_locks[initialized], name);
+		if (status != B_OK) {
+			while (initialized > 0)
+				uninit_lock(&info.aux_channel_locks[--initialized]);
+			return status;
+		}
+	}
+	return B_OK;
+}
+
+
+static void
+uninit_aux_channel_locks(intel_shared_info& info)
+{
+	for (uint32 i = 0; i < sizeof(info.aux_channel_locks)
+			/ sizeof(info.aux_channel_locks[0]); i++) {
+		uninit_lock(&info.aux_channel_locks[i]);
+	}
+}
+
+
 //	#pragma mark -
 
 
@@ -533,9 +563,18 @@ intel_init_accelerant(int device)
 	if (status != B_OK)
 		return status;
 
+	// AUX locks must exist before early display initialization can probe
+	// DPCD or EDID. Clones map this same lock set, shared per physical channel.
+	status = init_aux_channel_locks(*gInfo->shared_info);
+	if (status != B_OK) {
+		uninit_common();
+		return status;
+	}
+
 	// This must precede probe_ports(), which performs GMBUS/EDID access.
 	status = initialize_tgl_display_core_early();
 	if (status != B_OK) {
+		uninit_aux_channel_locks(*gInfo->shared_info);
 		uninit_common();
 		return status;
 	}
@@ -579,6 +618,8 @@ intel_init_accelerant(int device)
 		uninit_ring_buffer(info.primary_ring_buffer);
 		uninit_lock(&info.accelerant_lock);
 		uninit_lock(&info.engine_lock);
+		uninit_aux_channel_locks(info);
+		uninit_aux_channel_locks(info);
 		uninit_common();
 		return status;
 	}

@@ -568,6 +568,10 @@ intel_adlp_compute_wm_result(uint32 selectedResult16_16,
 	uint32 planeBlocksPerLine16_16, uint32 yMinScanlines,
 	bool yTiled, intel_adlp_wm_result& result);
 
+inline bool
+intel_adlp_cursor_ddb_allocation(uint32 activePipeCount,
+	uint32 calculatedMinimum, uint32& allocation);
+
 
 // ADL-P has hardware SAGV watermark registers (Display IP 13). Its SAGV
 // watermark is calculated using level-0 memory latency plus the SAGV block

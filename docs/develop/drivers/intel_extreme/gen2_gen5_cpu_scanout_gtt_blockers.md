@@ -949,3 +949,24 @@ GTT. Because the global SNBT PTE cache/mapping fields remain unverified, the
 ring path is not newly declared qualified for Iron Lake. CPU-only 2D rendering
 remains independent of the ring and remains disabled on Gen5 until the
 aperture coherency and VT-d requirements are resolved.
+
+
+Render command-streamer idle register authority check
+------------------------------------------------------
+
+The Iron Lake Volume 1 Part 3 render-engine manual references MI_MODE's Stop
+Rings and Rings Idle fields from the INSTPM Sync Flush programming note, but
+the available Part 3 text does not provide the render MI_MODE register address
+and bit definition. Volume 1 Part 4 documents VCS_MI_MODE at 0x1209c for the
+video codec command streamer; Volume 1 Part 5 documents BCS_MI_MODE at
+0x2209c for the blitter command streamer. Those are separate engines and
+their register offsets must not be copied into the primary render ring path
+at 0x2030.
+
+Accordingly, the current code only disables the primary ring through its
+documented RING_BUFFER_CONTROL bit 0 and verifies the posted write by readback.
+It does not claim a verified Render-CS Stop-Rings/Rings-Idle handshake. The
+ring backing allocation remains retained by the kernel; do not add ring-memory
+reclamation or a guessed MI_MODE access until the Render-CS MI_MODE register
+definition and required sequencing are established from the applicable
+primary Intel PRM or errata.

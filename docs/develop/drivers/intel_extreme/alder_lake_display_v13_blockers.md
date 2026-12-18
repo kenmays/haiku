@@ -702,3 +702,16 @@ remaining work is to validate these assumptions, derive the actual platform
 inputs, integrate latency acquisition into a complete atomic modeset and
 watermark calculation, and exercise it on Alder Lake-P hardware.
 
+25. Six-level PCODE decoder output bound
+
+A memory-safety audit found that the generic latency decoder always wrote eight
+entries even when called with the ADL-P six-level configuration. The ADL-P
+reader's public output contract does not require an eight-element destination,
+so a six-entry caller buffer could be overwritten by the two unused high
+latency fields. The decoder now writes exactly numLevels entries; six-level
+calls consume only the first two bytes of the second response, while eight-level
+calls consume all four. The regression test places canaries immediately after
+a six-entry destination and checks that both remain unchanged.
+
+This is a source-level fix and regression test addition. The test has not yet
+been compiled or executed in a Haiku build.

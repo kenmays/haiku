@@ -2441,7 +2441,7 @@ DigitalDisplayInterface::_ReadDpcdCapabilities()
 	fDpcdEnhancedFraming = (capabilities[2] & 0x80) != 0;
 
 	TRACE("%s: %s DPCD rev 0x%02x, max link rate 0x%02x, "
-		"max lanes %u, enhanced framing %s\\n", __func__, PortName(),
+		"max lanes %u, enhanced framing %s\n", __func__, PortName(),
 		revision, maxLinkRate, maxLanes,
 		fDpcdEnhancedFraming ? "yes" : "no");
 	return B_OK;
@@ -2519,7 +2519,7 @@ DigitalDisplayInterface::IsConnected()
 		if (dpcdStatus == B_OK) {
 			fMaxLanes = min_c(fMaxLanes, fDpcdMaxLanes);
 		} else {
-			TRACE("%s: %s DPCD capability read failed: %" B_PRId32 "\\n",
+			TRACE("%s: %s DPCD capability read failed: %" B_PRId32 "\n",
 				__func__, PortName(), dpcdStatus);
 		}
 	}

@@ -737,12 +737,18 @@ intel_extreme_init(intel_info &info)
 	// Enable automatic gpu downclocking if we can to save power
 	intel_en_downclock(info);
 
+	aperture_info apertureInfo = {};
+	status_t apertureStatus = gGART->get_aperture_info(info.aperture,
+		&apertureInfo);
+	if (apertureStatus < B_OK) {
+		ERROR("could not retrieve graphics aperture attributes: %s\\n",
+			strerror(apertureStatus));
+		return apertureStatus;
+	}
+
 	// no errors, so keep areas and mappings
 	sharedCreator.Detach();
 	mmioMapper.Detach();
-
-	aperture_info apertureInfo;
-	gGART->get_aperture_info(info.aperture, &apertureInfo);
 
 	info.shared_info->registers_area = info.registers_area;
 	info.shared_info->graphics_memory = (uint8*)info.aperture_base;

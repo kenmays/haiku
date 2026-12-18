@@ -69,6 +69,61 @@ corrupt adjacent PTEs or fail to map the full aperture.
 This is an intentional fail-closed boundary, not Cherryview support. The
 generic Gen8+ PTE writer remains for its existing non-CHV targets.
 
+Kernel synchronization audit (Haiku implementation)
+--------------------------------------------------
+
+The current Haiku GART provider exposes only per-page bind/unbind callbacks
+and a separate flush_tlbs callback in agp_gart_bus_module_info. The generic
+AGP/GART manager's BindMemory() and UnbindMemory() methods perform a sequence
+of page callbacks followed by one flush. There is no provider callback that
+brackets the complete update transaction, and there is no provider/accelerant
+shared aperture-access lock in the public private AGP interface.
+
+The Intel accelerant's CPU raster implementation writes directly through
+intel_shared_info::frame_buffer. The four exported CPU hooks are
+intel_screen_to_screen_blit(), intel_fill_rectangle(),
+intel_invert_rectangle(), and intel_fill_span(); they do not currently
+participate in any GART-provider lock. Locking only intel_bind_page() and
+intel_unbind_page() would allow aperture accesses between individual PTE
+writes in a multi-page bind/unbind transaction. Locking the entire generic
+BindMemory()/UnbindMemory() transaction would still not exclude CPU raster
+accesses unless the accelerant participates in the same lock.
+
+Linux's CHV workaround is stronger than a normal mutex: its GGTT insertion
+path uses a stop-machine-style rendezvous, and the upstream source explicitly
+says CHV fails with concurrent use/update. The historical BXT workaround
+explains the ordering requirement: prevent new aperture accesses while PTE
+writes are emitted, then perform a flushing read before allowing following
+aperture accesses. See the upstream i915 implementation and its rationale:
+https://android.googlesource.com/kernel/common/+/805c6d3c19210c90c109107d189744e960eae025/drivers/gpu/drm/i915/gt/intel_ggtt.c
+https://lore-kernel.gnuweeb.org/intel-gfx/20170525111648.29308-1-chris%40chris-wilson.co.uk/
+
+Haiku's kernel has SMP inter-CPU-call facilities (smp_multicast_ici() and
+SMP_MSG_CALL_FUNCTION), but this is not itself a safe stop-machine API.
+smp_multicast_ici() requires the calling thread to be pinned to its CPU;
+an asynchronous callback would need to park every other CPU until the
+initiator completes the PTE writes and required posted-write drain. The
+callback runs in ICI processing context, so it must not sleep, allocate,
+take ordinary mutexes, or wait on a semaphore. It also needs a robust
+rendezvous protocol for CPU count, ICI availability, nested ICI handling,
+interrupt state, and failure/timeout behavior. A naive synchronous broadcast
+would deadlock if callbacks wait for a release signal while the initiator
+waits for those callbacks to return.
+
+Consequently, no semaphore-only patch is accepted as a substitute for this
+hardware workaround. The required next kernel change is a reviewed, reusable
+SMP stop/rendezvous primitive (or an equivalent kernel-owned aperture
+access protocol) with explicit begin/end semantics. The GART provider must
+hold that exclusion across the full PTE update batch, perform the documented
+posted-write drain, and only then release CPUs. The CPU raster path must
+either use the same kernel-owned aperture read/write critical section or be
+proven to be the only possible aperture accessor and routed through that
+section. If Haiku cannot guarantee this for every aperture mapping, CHV must
+remain rejected.
+
+This audit found no safe one-file driver-only implementation. It is a kernel
+SMP/API and graphics-memory ownership change, not just a 64-bit PTE writer.
+
 Cherryview GGTT sizing and stolen-memory decode
 ------------------------------------------------
 

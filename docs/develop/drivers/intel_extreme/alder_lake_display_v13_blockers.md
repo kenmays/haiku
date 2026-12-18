@@ -528,11 +528,12 @@ idle mailbox, writes selector 0 or 1, submits the ready/command word, waits
 for completion with a bounded 20.5ms deadline (initial fast polling followed
 by yielding waits), checks the firmware status byte, and only then consumes
 the response. The two responses are decoded only after both transactions
-succeed. The reader requires the caller to hold shared_info->accelerant_lock,
-which serializes it against this accelerant's display-voltage mailbox calls.
-The busy check detects an already-active transaction, but it is not a global
-lock against an unrelated GT client racing between the idle check and command
-submission.
+succeed. The reader now acquires shared_info->accelerant_lock internally, as do
+both display-voltage mailbox request functions. This serializes all three
+mailbox paths within this accelerant and avoids relying on every caller to
+remember an external lock. The busy check detects an already-active
+transaction, but it is not a global lock against an unrelated GT client
+racing between the idle check and command submission.
 
 This is a source-level transport implementation, not a complete equivalent
 of i915's PCODE infrastructure: Haiku has no dedicated sideband lock or
@@ -701,6 +702,24 @@ accelerant lock only serializes this driver's own mailbox callers. The
 remaining work is to validate these assumptions, derive the actual platform
 inputs, integrate latency acquisition into a complete atomic modeset and
 watermark calculation, and exercise it on Alder Lake-P hardware.
+
+26. Internal serialization of accelerant PCODE mailbox users
+
+A follow-up audit found that the latency reader's caller-held-lock contract
+was not sufficient: the existing Tiger Lake display-voltage request functions
+used the same GT mailbox registers but did not acquire that lock themselves.
+The latency reader and both voltage request paths now acquire the shared
+accelerant lock internally before touching mailbox registers. This provides
+one consistent lock boundary for all three mailbox users in this accelerant
+and prevents their two-command/response sequences from interleaving.
+
+This does not create the system-wide sideband mutex used by i915. It cannot
+serialize firmware, the kernel GT power-management client, or another driver
+that accesses the same mailbox without sharing this lock. The pre-command busy
+check still has a race against those external clients. The mailbox path must
+remain disconnected from scanout until a platform-wide ownership/serialization
+contract and required power-state handling are established. No hardware test
+or build has been performed for this change.
 
 25. Six-level PCODE decoder output bound
 

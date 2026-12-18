@@ -23,7 +23,7 @@
 #define CALLED(x...) TRACE("CALLED %s\n", __PRETTY_FUNCTION__)
 
 
-static void
+static status_t
 enable_all_pipes(bool enable)
 {
 	// Gen4 must stop every active primary-plane fetch before a framebuffer
@@ -35,7 +35,9 @@ enable_all_pipes(bool enable)
 	if (!enable && gen4) {
 		for (uint32 i = 0; i < gInfo->pipe_count; i++) {
 			if (gInfo->pipes[i] != NULL && gInfo->pipes[i]->IsEnabled())
-				gInfo->pipes[i]->Enable(false);
+				status_t status = gInfo->pipes[i]->QuiesceGen4();
+				if (status != B_OK)
+					return status;
 		}
 	} else {
 		// Go over each connected port and enable its assigned pipe/plane.
@@ -55,6 +57,7 @@ enable_all_pipes(bool enable)
 		// flush the possibly cached PCI bus writes
 
 	set_frame_buffer_base();
+	return B_OK;
 }
 
 
@@ -96,7 +99,7 @@ enable_lvds_panel(bool enable)
 }
 
 
-void
+status_t
 set_display_power_mode(uint32 mode)
 {
 	uint32 monitorMode = 0;
@@ -130,7 +133,9 @@ set_display_power_mode(uint32 mode)
 			spin(150);
 		}
 
-		enable_all_pipes(true);
+		status_t status = enable_all_pipes(true);
+		if (status != B_OK)
+			return status;
 	}
 
 	wait_for_vblank();
@@ -167,7 +172,9 @@ set_display_power_mode(uint32 mode)
 	}
 
 	if (mode != B_DPMS_ON)
-		enable_all_pipes(false);
+		status_t status = enable_all_pipes(false);
+		if (status != B_OK)
+			return status;
 
 	if (mode == B_DPMS_OFF) {
 		write32(INTEL_DISPLAY_A_PLL, read32(INTEL_DISPLAY_A_PLL)
@@ -186,6 +193,7 @@ set_display_power_mode(uint32 mode)
 
 	read32(INTEL_DISPLAY_A_BASE);
 		// flush the possibly cached PCI bus writes
+	return B_OK;
 }
 
 
@@ -212,9 +220,9 @@ status_t
 intel_set_dpms_mode(uint32 mode)
 {
 	CALLED();
-	gInfo->shared_info->dpms_mode = mode;
-	set_display_power_mode(mode);
-
-	return B_OK;
+	status_t status = set_display_power_mode(mode);
+	if (status == B_OK)
+		gInfo->shared_info->dpms_mode = mode;
+	return status;
 }
 

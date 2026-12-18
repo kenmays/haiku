@@ -813,3 +813,75 @@ https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-refere
 This corrects the scope of the earlier search: the referenced SNBT Range
 definition may be in Volume 1 Part 3, not in Volume 1 Part 1. Do not mark the
 definition unavailable until Volume 1 Part 3 has been inspected.
+
+
+Iron Lake CPU/PCH display PRM audit and scanout validation (2026-12-17)
+------------------------------------------------------------------------
+
+The complete display-side PRMs were located and inspected:
+
+* Volume 3 Part 2, IHD_OS_V3Pt2_3_10, is explicitly the CPU Display Registers
+  manual for [DevILK].
+* Volume 3 Part 3, IHD_OS_V3Pt3_3_10, is the PCH Display Registers manual
+  for [DevIBX]. Its display diagram states that display plane and pipe
+  functions are in the CPU; most port functions are in the PCH. FDI carries
+  pixel data from the CPU display engine to the PCH display engine. Thus the
+  framebuffer-fetch primary planes are CPU-side, not a separate PCH primary
+  plane model.
+* The CPU PRM's DSPACNTR (0x70180) bit 31 is Primary_Plane_Enable. Clearing
+  it stops that plane's memory fetches and makes its output transparent.
+* DSPACNTR bit 14 is Trickle_Feed_Enable. The [DevILK] note explicitly
+  requires this bit to be programmed to one. The source's existing Pipe
+  programming already sets it.
+* DSPACNTR bit 10 selects X-tiled versus linear surface interpretation.
+  DSPALINOFF is at 0x70184, DSPASTRIDE at 0x70188, and DSPASURF at 0x7019c.
+  Linear stride is byte-based, 64-byte aligned, and limited to 32KB.
+  DSPASURF is a graphics-aperture address mapped through the global GTT.
+* The PRM's full display disable sequence first disables panel backlight and
+  panel power, disables CPU planes, disables the CPU panel fitter and CPU
+  pipe, then waits for CPU pipe-off status. This is a documented quiesce
+  sequence for a deliberate display shutdown; it must not be applied blindly
+  during a live display handoff.
+
+The accelerant now performs a dedicated Iron Lake primary-plane validation
+using the CPU plane register layout. In addition to the existing active-plane,
+linear-tiling, format, base, stride, panning, and fetched-surface bounds
+checks, every active Iron Lake primary plane must have DSPxCNTR bit 14 set.
+The check is covered by new positive, inactive-plane, and missing-trickle-feed
+test cases in IntelLegacyScanoutTest. The validator is called for Iron Lake
+during engine capability probing, but the CPU raster path remains fail-closed:
+the GART aperture is still not marked write-combining for Iron Lake, and the
+global SNBT cache policy and VT-d ordering are still unqualified.
+
+The memory-interface PRM follow-up also narrows the PTE search:
+
+* Volume 1 Part 2, IHD_OS_V1Pt2_3_10, section 1.2.1 documents the GTTADR
+  alias, but does not give the global Iron Lake SNBT PTE bit layout.
+* Its section 1.3.2 PPGTT PTE table describes the DevCTG per-process table,
+  not the Iron Lake global SNBT PTE. Its 39-bit address-extension and
+  cacheability fields must not be copied into the Iron Lake global PTE path.
+* Volume 1 Part 3, IHD_OS_V1Pt3_3_10, covers render-engine registers and
+  commands, but contains no SNBT Range section or PTE layout.
+* Volume 1 Part 1 still explicitly points to the missing SNBT Range chapter
+  for global PTE bit definitions.
+
+Thus the actual Iron Lake global SNBT PTE policy remains unproven despite
+locating and inspecting all three available Volume 1 parts.
+
+GART scratch-page lifetime correction
+-------------------------------------
+
+The GART teardown audit found a concrete resource-lifetime defect in
+`intel_unmap()`: aperture teardown removed the kernel mapping of the GTT
+and freed the scratch-page area, but did not disable the global GTT. The
+hardware GTT therefore remained enabled with unused entries still containing
+valid PTEs to the scratch page. Releasing that page could leave those entries
+translating to physical memory later returned to the allocator.
+
+The GART now retains its locked scratch-page area for the lifetime of the
+GART module and reuses the same physical page if the aperture is initialized
+again. It no longer frees the scratch page while the global GTT remains
+enabled. This intentionally retains one page rather than risk a stale GTT
+translation targeting reallocated RAM. A future chipset-qualified shutdown
+may release it only after proving the global GTT is disabled or every
+reference to that page has been invalidated and flushed.

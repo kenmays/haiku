@@ -887,3 +887,12 @@ there is no MMIO write, no MBUS_CTL join transition, and no DBUF slice power
 sequencing. i915 performs joined-MBUS transitions in ordered pre/post DDB
 phases; this driver must not copy those writes until the required DBUF/pipe
 quiesce and rollback behavior is established from Intel platform authority.
+
+
+The follow-up helper `intel_adlp_mbus_join_control_value()` encodes the
+MBUS_CTL join/hash/pipe-select fields for supported A/B topologies. Single
+pipe A/B selects 1x4 hashing and JOIN; dual A+B selects 2x2 hashing and
+JOIN_PIPE_SELECT_NONE. It is a value encoder only and is not wired to
+hardware writes. Upstream i915 performs joined-MBUS changes in ordered
+pre-DDB and post-DDB phases; a direct one-shot write would not reproduce
+that transition protocol.

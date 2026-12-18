@@ -1207,6 +1207,43 @@ Pipe::ConfigureClocksSKL(const skl_wrpll_params& wrpll_params, uint32 pixelClock
 	TRACE("Skylake DPLL_STATUS: 0x%" B_PRIx32 "\n", read32(SKL_DPLL_STATUS));
 }
 
+status_t
+Pipe::QuiesceGen4()
+{
+	if (gInfo->shared_info->device_type.Generation() != 4
+		|| (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_96x)
+			&& !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x))) {
+		return B_NOT_SUPPORTED;
+	}
+
+	addr_t pipeReg = INTEL_DISPLAY_A_PIPE_CONTROL + fPipeOffset;
+	addr_t planeReg = INTEL_DISPLAY_A_CONTROL + fPlaneOffset;
+
+	// G45 PRM Vol. 3, section 2.2.2: disable the plane before the pipe.
+	write32(planeReg, read32(planeReg) & ~DISPLAY_CONTROL_ENABLED);
+	read32(planeReg);
+	wait_for_vblank();
+
+	uint32 pipeControl = read32(pipeReg);
+	if ((pipeControl & INTEL_PIPE_ENABLED) != 0) {
+		write32(pipeReg, pipeControl & ~INTEL_PIPE_ENABLED);
+		read32(pipeReg);
+	}
+
+	// PIPE_STATE is the hardware status indication that the pipe is
+	// completely off. Do not release a scanout surface until it clears.
+	for (uint32 elapsed = 0; elapsed < 50000; elapsed++) {
+		if ((read32(pipeReg) & INTEL_PIPE_STATE) == 0)
+			return B_OK;
+		spin(1);
+	}
+
+	ERROR("%s: pipe %u did not reach pipe-off state\n", __func__,
+		(uint32)fPipeIndex);
+	return B_TIMED_OUT;
+}
+
+
 void
 Pipe::Enable(bool enable)
 {

@@ -87,6 +87,39 @@ read_adlp_wm_latency_responses(intel_info& info, uint32* responses)
 
 
 static status_t
+read_adlp_sagv_block_time(intel_info& info, uint32* blockTimeUs)
+{
+	if (!info.device_type.InGroup(INTEL_GROUP_ALD))
+		return B_NOT_SUPPORTED;
+	if (blockTimeUs == NULL)
+		return B_BAD_VALUE;
+
+	status_t status = wait_for_pcode_mailbox_idle(info, 100);
+	if (status != B_OK)
+		return status;
+
+	write32(info, INTEL_TGL_GT_MAILBOX_DATA_LOW, 0);
+	write32(info, INTEL_TGL_GT_MAILBOX_DATA_HIGH, 0);
+	write32(info, INTEL_TGL_GT_MAILBOX_INTERFACE,
+		INTEL_GEN12_GT_MAILBOX_READ_SAGV_BLOCK_TIME);
+
+	status = wait_for_pcode_mailbox_idle(info, 100);
+	if (status != B_OK)
+		return status;
+
+	uint32 mailboxStatus = read32(info, INTEL_TGL_GT_MAILBOX_INTERFACE);
+	if ((mailboxStatus & 0xff) != 0)
+		return B_ERROR;
+
+	uint32 value = read32(info, INTEL_TGL_GT_MAILBOX_DATA_LOW);
+	if (value == 0 || value > 0xffff)
+		return B_BAD_DATA;
+	*blockTimeUs = value;
+	return B_OK;
+}
+
+
+static status_t
 request_tgl_display_voltage(intel_info& info, bool beforeChange, uint32 level)
 {
 	if (!info.device_type.InGroup(INTEL_GROUP_TGL))
@@ -377,6 +410,7 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 
 		// needed to share data between kernel and accelerant
 		case INTEL_PCODE_READ_WM_LATENCIES:
+		case INTEL_PCODE_READ_SAGV_BLOCK_TIME:
 		case INTEL_PCODE_DISPLAY_VOLTAGE_BEFORE:
 		case INTEL_PCODE_DISPLAY_VOLTAGE_AFTER:
 		{
@@ -398,6 +432,10 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 				case INTEL_PCODE_READ_WM_LATENCIES:
 					status = read_adlp_wm_latency_responses(*info,
 						request.response);
+					break;
+				case INTEL_PCODE_READ_SAGV_BLOCK_TIME:
+					status = read_adlp_sagv_block_time(*info,
+						&request.response[0]);
 					break;
 				case INTEL_PCODE_DISPLAY_VOLTAGE_BEFORE:
 					status = request_tgl_display_voltage(*info, true, 3);

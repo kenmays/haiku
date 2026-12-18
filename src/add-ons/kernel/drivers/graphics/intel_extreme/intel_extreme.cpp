@@ -601,7 +601,7 @@ status_t
 intel_extreme_init(intel_info &info)
 {
 	CALLED();
-	// Xe3 has a distinct display IP (Panther Lake display 30.02).
+	// Xe3 has distinct display IPs (Panther Lake 30.00, Wildcat Lake 30.02).
 	// The current accelerant still uses the Gen12/Tiger Lake register and
 	// interrupt model. Identify the device, but do not map the aperture,
 	// touch display registers, or expose modes until Xe3 display support is

@@ -645,6 +645,45 @@ main()
 			4, 64, 2200, 7680, 480u << 16, 14, false,
 			sagvWm, transitionBlocks, transitionMinimum));
 	}
+
+	// Hardware SAGV WM0 must fit every allocated plane and the cursor. The
+	// optional transition WM is disabled independently when any allocation
+	// is too small; it must never be treated as a prerequisite for SAGV.
+	{
+		const intel_adlp_plane_ddb_entry planes[] = {
+			{100, 200}, {200, 280}
+		};
+		const uint32 sagvMinimums[] = {70, 60};
+		const uint32 transitionMinimums[] = {90, 50};
+		intel_adlp_plane_ddb_entry cursor = {280, 300};
+		bool sagv = false;
+		bool transition = false;
+		CHECK(intel_adlp_sagv_ddb_allocations_are_valid(2, planes,
+			sagvMinimums, transitionMinimums, cursor, 12, 18,
+			sagv, transition));
+		CHECK(sagv && transition);
+
+		const uint32 oversizedTransition[] = {101, 50};
+		CHECK(intel_adlp_sagv_ddb_allocations_are_valid(2, planes,
+			sagvMinimums, oversizedTransition, cursor, 12, 18,
+			sagv, transition));
+		CHECK(sagv && !transition);
+
+		const uint32 oversizedSagv[] = {70, 81};
+		CHECK(intel_adlp_sagv_ddb_allocations_are_valid(2, planes,
+			oversizedSagv, transitionMinimums, cursor, 12, 18,
+			sagv, transition));
+		CHECK(!sagv && !transition);
+
+		CHECK(intel_adlp_sagv_ddb_allocations_are_valid(2, planes,
+			sagvMinimums, transitionMinimums, cursor, 21, 18,
+			sagv, transition));
+		CHECK(!sagv && !transition);
+		CHECK(!intel_adlp_sagv_ddb_allocations_are_valid(0, planes,
+			sagvMinimums, transitionMinimums, cursor, 12, 18,
+			sagv, transition));
+	}
+
 	// Display 13 WM result calculation. The selected 16.16 result is an
 	// input from the latency/method stage; this tests block/line/minimum math.
 	{

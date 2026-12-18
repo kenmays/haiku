@@ -195,9 +195,13 @@ must not be copied into the Iron Lake global SNBT writer.
 
 Volume 1 Part 2 section 3.3.1 also states that CPU accesses to graphics
 memory are not snooped after GTT translation and warns that cacheable GTT
-pages are not coherent with CPU cache state. Accordingly, Iron Lake CPU
-raster remains disabled and the aperture is not advertised as write-combined.
-The 965 mapping-type encoding is not evidence for Iron Lake SNBT semantics.
+pages are not coherent with CPU cache state. The 965 mapping-type encoding
+is not evidence for Iron Lake SNBT semantics. The current source therefore
+uses an explicitly uncached CPU aperture for Iron Lake rather than assuming
+that the 965 cacheability bits apply. This UC mapping is a conservative
+CPU-side policy, not proof of the Iron Lake global SNBT PTE definition;
+desktop-only raster admission remains guarded and unqualified pending
+authoritative SNBT Range documentation and physical validation.
 
 Iron Lake has an additional teardown gate. Linux i915 contains an
 Ironlake-M-specific GPU-idle workaround for GTT unmapping when VT-d is active.

@@ -91,6 +91,14 @@ aperture and GTT-backed system-memory mapping. That is not proof that every
 GTT PTE cache mode or physical page arrangement is coherent for CPU writes.
 The Gen3 scanout path still needs chipset-specific plane readback validation
 and a fully verified chipset flush/invalidation sequence.
+The GART's current `intel_flush_tlbs()` performs a GTT readback and
+`wbinvd`, but it does not implement the chipset flush-page path used by
+Linux i915 for 915/945, G33/Pineview, 965/G45, and Ironlake. Linux programs
+the chipset's IFPADDR resource and writes to the flush page after GTT PTE
+updates; this is distinct from the GTTADDR alias's automatic TLB invalidation.
+Haiku must verify the equivalent ordering requirement against each PRM and
+implement the proper flush mechanism before treating any of these paths as
+fully qualified. The Gen2 HIC sequence is separate and also remains open.
 
 Gen3 and Gen4 tiled objects can involve physical-page-dependent swizzling.
 The CPU renderer must therefore require an untiled/linear display surface and

@@ -761,10 +761,25 @@ intel_map(intel_info &info)
 			info.gtt_physical_base = info.display.u.h0.base_registers[mmioIndex]
 				+ i830_GTT_BASE;
 		}
-	} else if (info.type->InGroup(INTEL_GROUP_91x)) {
-		info.gtt_physical_base = get_pci_config(info.display, i915_GTT_BASE, 4);
+	} else if (info.type->Generation() == 3) {
+		// The 915/945/G33/Pineview GTT modification window is PCI BAR3
+		// (I915_PTE_BAR in Linux i915), not a fixed offset from MMIO.
+		// Read the enumerated BAR so firmware-selected placement is honored.
+		info.gtt_physical_base = info.display.u.h0.base_registers[3];
+		if ((info.display.u.h0.base_register_flags[3] & PCI_address_type)
+				== PCI_address_type_64) {
+			info.gtt_physical_base |= (uint64)
+				info.display.u.h0.base_registers[4] << 32;
+		}
+		if (info.gtt_physical_base == 0) {
+			ERROR("Gen3 GTT BAR3 is not assigned.\\n");
+			return B_BAD_DATA;
+		}
+	} else if (info.type->InGroup(INTEL_GROUP_96x)) {
+		// 965/G35: GTTADDR follows the 512 KB MMIO window in GTTMMADR.
+		info.gtt_physical_base = addr + (512UL << 10);
 	} else {
-		// 945+?
+		// G4x and later legacy GTTMMADR layouts place GTTADDR at +2 MB.
 		info.gtt_physical_base = addr + (2UL << 20);
 	}
 

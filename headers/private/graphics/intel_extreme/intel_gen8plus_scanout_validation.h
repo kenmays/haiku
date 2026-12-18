@@ -43,9 +43,25 @@ intel_gen8plus_scanout_plane_is_valid(
 
 	uint32 x = plane.offset & 0x1fff;
 	uint32 y = (plane.offset >> 16) & 0x1fff;
-	if ((uint64)x * bytesPerPixel >= pitch
-		|| (uint64)y * pitch + (uint64)x * bytesPerPixel >= surfaceSize)
+	uint64 xBytes = (uint64)x * bytesPerPixel;
+	if (xBytes >= pitch || (uint64)y * pitch + xBytes >= surfaceSize)
 		return false;
+
+	// When the programmed image size is known, validate the complete fetch
+	// rectangle. A valid top-left address alone does not prove that the
+	// final pixel of each row or the final row remains in the CPU mapping.
+	if (expectedSize != 0) {
+		uint32 width = (plane.size & 0x1fff) + 1;
+		uint32 height = ((plane.size >> 16) & 0x1fff) + 1;
+		uint64 rowBytes = (uint64)width * bytesPerPixel;
+		if (rowBytes > pitch - xBytes)
+			return false;
+
+		uint64 lastRow = ((uint64)y + height - 1) * pitch;
+		if (lastRow > surfaceSize || xBytes > surfaceSize - lastRow
+			|| rowBytes > surfaceSize - lastRow - xBytes)
+			return false;
+	}
 
 	return true;
 }

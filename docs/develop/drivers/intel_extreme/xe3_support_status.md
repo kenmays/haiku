@@ -34,11 +34,14 @@ patches. The driver does not include unverified engineering IDs.
 Fail-closed initialization
 --------------------------
 
-The kernel driver recognizes the listed devices, but `intel_extreme_init()`
-returns `B_NOT_SUPPORTED` before mapping the GART aperture, allocating
-shared display state, or touching display registers. This is intentional:
+The kernel driver recognizes the listed devices and publishes device nodes,
+but `intel_extreme_init()` returns `B_NOT_SUPPORTED` before mapping the GART
+aperture, allocating shared display state, or touching display registers.
+This is identification-only enumeration: opening an Xe3 node fails, no shared
+display state is created, and no accelerant instance is exposed. Keep this
+distinction explicit in diagnostics and support claims until a separately
+validated display path is available.
 
-The PCI device table currently enumerates these IDs and publishes device nodes, but opening an Xe3 node fails with `B_NOT_SUPPORTED` during `intel_extreme_init()`. This is identification-only enumeration: it does not create shared display state or expose an accelerant instance. Keep this distinction explicit in diagnostics and support claims until a separately validated display path is available.
 Panther Lake uses Xe3 graphics and display IP version 30.00; Wildcat Lake uses
 display IP version 30.02. Neither is compatible with the Tiger Lake display
 version 12 programming model used by the current Haiku accelerant.

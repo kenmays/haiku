@@ -890,9 +890,14 @@ quiesce and rollback behavior is established from Intel platform authority.
 
 
 The follow-up helper `intel_adlp_mbus_join_control_value()` encodes the
-MBUS_CTL join/hash/pipe-select fields for supported A/B topologies. Single
-pipe A/B selects 1x4 hashing and JOIN; dual A+B selects 2x2 hashing and
-JOIN_PIPE_SELECT_NONE. It is a value encoder only and is not wired to
+MBUS_CTL join/hash/pipe-select fields for supported A/B topologies. The
+pipe-select value is an explicit input because it depends on the transition:
+i915 selects the joined pipe only when that pipe is not being modeset, and
+uses JOIN_PIPE_SELECT_NONE otherwise. Joined single-pipe state uses 1x4
+hashing and JOIN; unjoined state uses 2x2 hashing. Both joined and unjoined
+states can carry a selected pipe or NONE when the topology permits it.
+Regression coverage checks each field combination and rejects a selected
+pipe that is not active. It is a value encoder only and is not wired to
 hardware writes. Upstream i915 performs joined-MBUS changes in ordered
 pre-DDB and post-DDB phases; a direct one-shot write would not reproduce
 that transition protocol.

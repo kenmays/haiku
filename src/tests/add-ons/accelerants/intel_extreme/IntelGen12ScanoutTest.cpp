@@ -606,6 +606,20 @@ main()
 		CHECK(!intel_adlp_compute_cursor_wm(0, 148500, 10,
 			64, 2200, 14, 16u << 16, cursorWm));
 
+		const uint32 cursorLatencies[] = {10, 20, 30, 40, 50, 60};
+		CHECK(intel_adlp_compute_cursor_ddb_allocation(1, 256,
+			148500, cursorLatencies, 6, 64, 2200, 14,
+			16u << 16, allocation));
+		CHECK(allocation >= 32);
+		CHECK(intel_adlp_compute_cursor_ddb_allocation(2, 256,
+			148500, cursorLatencies, 6, 64, 2200, 14,
+			16u << 16, allocation));
+		CHECK(allocation >= 8);
+		const uint32 noCursorLatencies[] = {0, 0, 0, 0, 0, 0};
+		CHECK(!intel_adlp_compute_cursor_ddb_allocation(1, 256,
+			148500, noCursorLatencies, 6, 64, 2200, 14,
+			16u << 16, allocation));
+
 		uint32 sagvLatency = 0;
 		CHECK(intel_adlp_sagv_latency(12, 18, sagvLatency));
 		CHECK(sagvLatency == 30);

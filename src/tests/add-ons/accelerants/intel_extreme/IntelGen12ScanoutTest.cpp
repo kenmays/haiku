@@ -522,14 +522,14 @@ main()
 		intel_adlp_wm_result wm = {};
 		CHECK(intel_adlp_compute_wm_result(3u << 16, 2u << 16,
 			4, false, 0, 0, wm));
-		CHECK(wm.blocks == 3 && wm.lines == 2);
-		CHECK(wm.minimumDdbBlocks == 5); // 3 + ceil(3/10) + strict +1
+		CHECK(wm.blocks == 4 && wm.lines == 2);
+		CHECK(wm.minimumDdbBlocks == 6); // rounded result +1, 10% headroom, strict +1
 		CHECK(intel_adlp_compute_wm_result((3u << 16) + 1,
 			(2u << 16), 4, false, 0, 0, wm));
 		CHECK(wm.lines == 2); // fractional result rounds to whole lines
 		CHECK(intel_adlp_compute_wm_result(1, 3u << 16,
 			4, false, 0, 0, wm));
-		CHECK(wm.blocks == 3); // one full line even for a sub-block result
+		CHECK(wm.blocks == 4); // one full line plus the Display 13 result +1
 
 		CHECK(intel_adlp_compute_wm_result(3u << 16, 2u << 16,
 			4, false, 5, 4, wm));

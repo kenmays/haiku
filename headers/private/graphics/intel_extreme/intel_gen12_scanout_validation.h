@@ -349,6 +349,35 @@ intel_adlp_mbus_join_control_value(uint32 activePipes, uint32& value)
 }
 
 
+// Plan the two-phase DBUF slice transition around a DDB update. New slices
+// are powered before allocations are moved; obsolete slices are powered down
+// only after the DDB update. Masks are logical BSpec S1..S4 bits, not raw
+// DBUF_CTL register instance numbers. The caller must translate each slice,
+// issue the power request, and verify DBUF_POWER_STATE before proceeding.
+struct intel_adlp_dbuf_transition {
+	uint32 preDdbSlices;
+	uint32 postDdbSlices;
+	uint32 enableBeforeDdb;
+	uint32 disableAfterDdb;
+};
+
+inline bool
+intel_adlp_compute_dbuf_transition(uint32 oldSlices, uint32 newSlices,
+	uint32 supportedSlices, intel_adlp_dbuf_transition& transition)
+{
+	if (supportedSlices == 0 || (oldSlices & ~supportedSlices) != 0
+		|| (newSlices & ~supportedSlices) != 0) {
+		return false;
+	}
+
+	transition.preDdbSlices = oldSlices | newSlices;
+	transition.postDdbSlices = newSlices;
+	transition.enableBeforeDdb = newSlices & ~oldSlices;
+	transition.disableAfterDdb = oldSlices & ~newSlices;
+	return true;
+}
+
+
 
 struct intel_adlp_ddb_entry {
 	uint32 start; // MBUS-relative, end-exclusive DDB blocks

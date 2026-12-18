@@ -651,8 +651,7 @@ intel_adlp_select_wm_method(uint32 planePixelRate, uint32 cpp,
 inline bool
 intel_adlp_compute_wm_result(uint32 selectedResult16_16,
 	uint32 planeBlocksPerLine16_16, uint32 yMinScanlines,
-	bool yTiled, uint32 previousBlocks, uint32 previousLines,
-	intel_adlp_wm_result& result)
+	bool yTiled, intel_adlp_wm_result& result)
 {
 	if (selectedResult16_16 == 0 || planeBlocksPerLine16_16 == 0
 		|| (yTiled && yMinScanlines == 0)) {
@@ -676,30 +675,10 @@ intel_adlp_compute_wm_result(uint32 selectedResult16_16,
 	uint32 lines = (uint32)lines64;
 	// Display 13 uses line-based watermarks at every level. At least one
 	// complete line of DDB blocks must be reserved when line mode is active.
+	// Display 13's Result Blocks must hold at least one complete line.
 	uint64 oneLineBlocks = ((uint64)planeBlocksPerLine16_16 + 0xffff) >> 16;
 	if (oneLineBlocks > blocks)
 		blocks = (uint32)oneLineBlocks;
-
-	if (yTiled) {
-		uint32 remainder = lines % yMinScanlines;
-		uint64 extraLines = remainder == 0 ? yMinScanlines
-			: (uint64)yMinScanlines * 2 - remainder;
-		uint64 tiledLines = (uint64)lines + extraLines;
-		if (tiledLines > (UINT64_MAX - 0xffff)
-			/ planeBlocksPerLine16_16) {
-			return false;
-		}
-		uint64 tiledBlocks = (tiledLines * planeBlocksPerLine16_16
-			+ 0xffff) >> 16;
-		if (tiledBlocks > UINT32_MAX)
-			return false;
-		blocks = blocks > tiledBlocks ? blocks : (uint32)tiledBlocks;
-	}
-
-	if (blocks < previousBlocks)
-		blocks = previousBlocks;
-	if (lines < previousLines)
-		lines = previousLines;
 
 	// Display IP 13 supports 8-bit watermark line counts (0..255).
 	if (lines > 255)

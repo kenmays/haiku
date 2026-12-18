@@ -312,8 +312,20 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 
 	uint32 x = plane.offset & 0xffff;
 	uint32 y = plane.offset >> 16;
-	if ((uint64)x * bytesPerPixel >= pitch
-		|| (uint64)y * pitch + (uint64)x * bytesPerPixel >= surfaceSize)
+	uint32 width = (plane.size & 0xffff) + 1;
+	uint32 height = (plane.size >> 16) + 1;
+	uint64 xBytes = (uint64)x * bytesPerPixel;
+	uint64 rowBytes = (uint64)width * bytesPerPixel;
+	if (xBytes >= pitch || rowBytes > pitch
+		|| (uint64)y + height > UINT32_MAX
+		|| (uint64)y * pitch + xBytes >= surfaceSize)
+		return false;
+
+	// Validate the complete fetched rectangle, not only its top-left byte.
+	// The last row and right edge must remain within the CPU-mapped surface.
+	uint64 lastRow = ((uint64)y + height - 1) * pitch;
+	if (lastRow > surfaceSize || xBytes > surfaceSize - lastRow
+		|| rowBytes > surfaceSize - lastRow - xBytes)
 		return false;
 
 	// Level-zero watermark demand must fit inside the DBUF range reserved

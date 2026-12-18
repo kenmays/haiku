@@ -55,6 +55,15 @@ init_aux_channel_locks(intel_shared_info& info)
 			return status;
 		}
 	}
+	status_t status = init_lock(&info.aux_power_well_lock,
+		"intel extreme AUX power well");
+	if (status != B_OK) {
+		for (uint32 i = 0; i < sizeof(info.aux_channel_locks)
+				/ sizeof(info.aux_channel_locks[0]); i++) {
+			uninit_lock(&info.aux_channel_locks[i]);
+		}
+		return status;
+	}
 	return B_OK;
 }
 
@@ -66,6 +75,7 @@ uninit_aux_channel_locks(intel_shared_info& info)
 			/ sizeof(info.aux_channel_locks[0]); i++) {
 		uninit_lock(&info.aux_channel_locks[i]);
 	}
+	uninit_lock(&info.aux_power_well_lock);
 }
 
 

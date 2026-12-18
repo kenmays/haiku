@@ -607,15 +607,23 @@ Port::_SetupDpAuxI2c(i2c_bus *bus)
 	bus->send_receive = &_DpAuxSendReceiveHook;
 
 	if (gInfo->shared_info->device_type.Generation() >= 11) {
-		uint32 value = read32(ICL_PWR_WELL_CTL_AUX2);
-		if ((value & HSW_PWR_WELL_CTL_STATE(0)) != 0)
-			return B_OK;
+		// AUX2 is a shared power well. Serialize its request/state RMW and
+		// acknowledgement poll across all ports and accelerant clones.
+		Autolock powerWellLock(gInfo->shared_info->aux_power_well_lock);
+		if (!powerWellLock.IsLocked())
+			return B_ERROR;
 
-		write32(ICL_PWR_WELL_CTL_AUX2, value | HSW_PWR_WELL_CTL_REQ(0));
-		if (!wait_for_set(ICL_PWR_WELL_CTL_AUX2, HSW_PWR_WELL_CTL_STATE(0), 1000)) {
-			ERROR("%s: %s AUX didn't power on within 1000us!\n", __func__, PortName());
-			// Do not expose a usable AUX bus until its power well acknowledges.
-			return B_TIMED_OUT;
+		uint32 value = read32(ICL_PWR_WELL_CTL_AUX2);
+		if ((value & HSW_PWR_WELL_CTL_STATE(0)) == 0) {
+			write32(ICL_PWR_WELL_CTL_AUX2,
+				value | HSW_PWR_WELL_CTL_REQ(0));
+			if (!wait_for_set(ICL_PWR_WELL_CTL_AUX2,
+					HSW_PWR_WELL_CTL_STATE(0), 1000)) {
+				ERROR("%s: %s AUX didn't power on within 1000us!\\n",
+					__func__, PortName());
+				// Do not expose a usable AUX bus until its power well acknowledges.
+				return B_TIMED_OUT;
+			}
 		}
 	}
 	return B_OK;

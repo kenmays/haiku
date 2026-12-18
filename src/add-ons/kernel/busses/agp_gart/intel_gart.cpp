@@ -737,6 +737,7 @@ intel_unmap(intel_info &info)
 	// If this driver allocated the chipset flush page, stop the GMCH from
 	// referencing it before releasing the physical page. Preserve a firmware
 	// configuration if another agent has changed IFPADDR since our setup.
+	bool releaseFlushPage = true;
 	if (info.flush_page_owned) {
 		uint32 ifpAddressRegister = 0x70; // I965_IFPADDR
 		uint32 currentLow = get_pci_config(info.bridge,
@@ -752,9 +753,17 @@ intel_unmap(intel_info &info)
 				info.flush_page_original_high);
 			set_pci_config(info.bridge, ifpAddressRegister, 4,
 				info.flush_page_original_low);
+			if (get_pci_config(info.bridge, ifpAddressRegister, 4)
+					!= info.flush_page_original_low
+				|| get_pci_config(info.bridge, ifpAddressRegister + 4, 4)
+					!= info.flush_page_original_high) {
+				// Never free a page that the chipset may still reference.
+				ERROR("could not restore IFPADDR; retaining flush page.\\n");
+				releaseFlushPage = false;
+			}
 		}
 	}
-	if (info.flush_page_area >= B_OK)
+	if (info.flush_page_area >= B_OK && releaseFlushPage)
 		delete_area(info.flush_page_area);
 	info.flush_page_area = B_ERROR;
 	info.flush_page = NULL;

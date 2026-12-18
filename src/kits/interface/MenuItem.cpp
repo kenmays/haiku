@@ -194,6 +194,12 @@ BMenuItem::~BMenuItem()
 void
 BMenuItem::SetLabel(const char* string)
 {
+	// Avoid freeing the label when SetLabel(Label()) is called.
+	if ((string != NULL && fLabel != NULL && strcmp(string, fLabel) == 0)
+		|| (string == NULL && fLabel == NULL)) {
+		return;
+	}
+
 	if (fLabel != NULL) {
 		free(fLabel);
 		fLabel = NULL;

@@ -23,6 +23,8 @@ main()
 	CHECK(wildcatLake.IsXe3());
 	CHECK(pantherLake.Generation() == 15);
 	CHECK(wildcatLake.Generation() == 15);
+	CHECK(pantherLake.DisplayIPVersion() == 3000);
+	CHECK(wildcatLake.DisplayIPVersion() == 3002);
 	CHECK(pantherLake.InGroup(INTEL_GROUP_XE3));
 	CHECK(wildcatLake.InGroup(INTEL_GROUP_XE3_WCL));
 	CHECK(!pantherLake.InGroup(INTEL_GROUP_XE3_WCL));

@@ -30,8 +30,9 @@ enable_all_pipes(bool enable)
 	// allocation is released. A disconnected or EDID-less port can still
 	// have a firmware-enabled pipe, so port connectivity is not a safe
 	// criterion for the DPMS-off/quiesce path.
-	bool gen4 = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_96x)
-		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x);
+	bool gen4 = gInfo->shared_info->device_type.Generation() == 4
+		&& (gInfo->shared_info->device_type.InGroup(INTEL_GROUP_96x)
+			|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x));
 	if (!enable && gen4) {
 		for (uint32 i = 0; i < gInfo->pipe_count; i++) {
 			if (gInfo->pipes[i] == NULL)

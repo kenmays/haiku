@@ -18,55 +18,56 @@ Authoritative Intel material
 ----------------------------
 
 The public Intel Open Source HD Graphics PRM for Cherry Trail/Braswell,
-Volume 2e, October 2015, revision 1.1, document reference
-`IHD-OS-CHV-BSW-Vol 2e-10.15`, documents the Cherryview memory map and GTT
-entry format in its "GTT Table Format Change" section (printed pages 4-5):
+Volume 5: Memory Views, June 2015, revision 1.0, document reference
+`IHD-OS-CHV-BSW-Vol 5-06.15`, is the controlling source for the Cherryview
+global-GTT architecture reviewed here (printed pages 23-33):
 
-* GTT entries are 32-bit.
-* Physical address bits 38:32 are encoded in PTE bits 10:4.
-* Bit 3 is Graphics Data Type (GFDT).
-* Bits 2:1 are coherency control for the GT non-caching-agent case.
-* Bit 0 is the valid bit.
-* The PRM explains that the coherency field applies to graphics-initiated
-  accesses; host/CPU-initiated IOSF cycles are already coherent and the
-  aperture translation path can ignore that field.
+* The aperture and display accesses always use the Global GTT (GGTT).
+* Cherryview GGTT entries are 64-bit (8 bytes per 4 KB page), not the
+  pre-Cherryview 32-bit entries.
+* The GGTT table size is selected from the Cherryview-specific GGMS field;
+  Linux i915's `chv_get_total_gtt_size()` corroborates the PRM-derived
+  sizing model.
+* The PRM's GGTT PTE diagram is a 64-bit format. It identifies Present as
+  the validity bit and states that PTE bits 0 and 1 together define
+  validity for aperture/display use; the other PTE attributes are not
+  relevant to those accesses.
+* The GGTT is stored in graphics stolen memory, and the table is accessed
+  through the documented GGTT mapping mechanism.
+* The Display/Overlay Engines are distinct graphics-memory clients that
+  read display, overlay, cursor and VGA data through the memory interface.
 
-The PRM also documents GTT stolen memory, the GTTMMADR layout, and the
-separation between the CPU-visible aperture and graphics translation
-structures. Direct CPU access to GTT stolen memory is prohibited.
+There is an apparent conflict with the separate Volume 2e "GTT Table Format
+Change" diagram, which depicts a 32-bit entry with address-extension and
+coherency fields. That diagram must not be used to implement the CHV GGTT
+writer in isolation: the dedicated Volume 5 Global GTT chapter explicitly
+describes the CHV GGTT as 64-bit, 8-byte entries, and separately states that
+display/aperture accesses use that table. The current Haiku writer's 32-bit
+entry format is therefore not valid for CHV GGTT programming.
 
-Implementation change
----------------------
+The Volume 5 PRM also documents the GGTT size as a function of the
+Cherryview-specific GGMS field. Linux i915 independently computes the table
+size with `chv_get_total_gtt_size()` and derives the aperture size by
+dividing the table byte size by `sizeof(gen8_pte_t)` before multiplying by
+the 4 KB page size.
 
-`intel_encode_chv_gtt_pte_non_snooped()` now expresses the documented CHV
-32-bit PTE format explicitly. It validates page alignment and the 39-bit
-physical-address limit, places address bits 38:32 in bits 10:4, leaves GFDT
-and coherency fields clear, and sets the valid bit.
+Implementation decision
+-----------------------
 
-`set_gtt_entry()` dispatches CHV through this helper instead of relying on
-the generic Gen8+ expression. The encoded PTE value is unchanged for the
-non-snooped policy previously emitted by the generic path; the change makes
-the policy explicit and prevents future accidental conflation with
-Broadwell's cache policy.
+A previous source change attempted to make the generic Gen8 32-bit PTE
+encoding explicit for Cherryview. Deeper review of the dedicated Volume 5
+GGTT chapter invalidated that interpretation. The helper and its tests were
+removed in a corrective commit.
 
-The coherency-field choice here describes the CPU aperture translation
-semantics documented by Intel. It does not prove that display-engine fetches
-from every CHV plane configuration are coherent with CPU writes. The
-accelerant continues to require an independently qualified scanout path.
+The GART now rejects Cherryview aperture creation before mapping or modifying
+the live GGTT. The current manager stores a `uint32*` table, counts entries
+using a 4-byte-per-entry model, and writes one 32-bit word per page. It also
+does not implement the Cherryview-specific GGMS table sizing or the
+required GGTT update serialization. Continuing with those assumptions could
+corrupt adjacent PTEs or fail to map the full aperture.
 
-Regression coverage
--------------------
-
-`IntelLegacyGttPteTest` now checks:
-
-* 39-bit physical address extension into PTE bits 10:4;
-* reserved GFDT and coherency fields remain clear for this policy;
-* highest page-aligned 39-bit address;
-* rejection of unaligned and out-of-range addresses;
-* rejection of a null output pointer.
-
-These tests are source changes only; they have not been compiled or executed
-in this environment.
+This is an intentional fail-closed boundary, not Cherryview support. The
+generic Gen8+ PTE writer remains for its existing non-CHV targets.
 
 Display-engine findings and remaining blockers
 ----------------------------------------------
@@ -102,9 +103,9 @@ register programming reference for:
 5. Required display power-well and clock state while reading plane registers.
 6. GGTT/display-fetch coherency and ordering for CPU writes through the
    aperture, including the required posting/flush operation.
-7. VT-d/IOMMU and GGTT update/unbind ordering for Cherryview.
+7. VT-d/IOMMU and GGTT update/unbind ordering for Cherryview. Linux i915 serializes CHV GGTT updates against aperture access because concurrent use/update fails; Haiku has no equivalent CHV-specific serialization in this manager.
 
-The present engine gate admits ValleyView explicitly but does not include
+The GART now explicitly rejects Cherryview aperture creation before touching its GGTT. The present engine gate admits ValleyView explicitly but does not include
 `INTEL_GROUP_CHV`; the Broadwell-only Gen8 branch also excludes it. Keep that
 fail-closed behavior until a Cherryview-specific validator is implemented
 and tested. Do not broaden the existing VLV validator to three pipes by
@@ -114,9 +115,15 @@ References
 ----------
 
 * Intel, *Intel Open Source HD Graphics PRM, Cherry Trail/Braswell,
+  Volume 5: Memory Views*, June 2015, Rev. 1.0,
+  IHD-OS-CHV-BSW-Vol 5-06.15, especially pp. 23-33 (GGTT and 64-bit PTEs).
+  https://www.x.org/docs/intel/CHV/intel-gfx-prm-osrc-chv-bsw-vol05-memory-views.pdf
+
+* Intel, *Intel Open Source HD Graphics PRM, Cherry Trail/Braswell,
   Volume 2e: Additional Command Reference Information*, October 2015,
-  Rev. 1.1, IHD-OS-CHV-BSW-Vol 2e-10.15, especially pp. 4-5 (GTT entry
-  format), and pp. 6-8 (stolen memory and GTTMMADR).
+  Rev. 1.1, IHD-OS-CHV-BSW-Vol 2e-10.15, pp. 4-5. Its GTT-entry diagram
+  differs from Volume 5's dedicated Global GTT chapter and must not be
+  applied as the CHV GGTT layout without reconciling the discrepancy.
   https://kiwitree.net/~lina/intel-gfx-docs/prm/chv/intel-gfx-bspec-osrc-chv-bsw-vol2e-commandreference-additionalinformation.pdf
 
 * Linux i915 `i9xx_plane.c`: Cherryview selects the VLV primary format set,

@@ -28,8 +28,14 @@ typedef struct aperture_info {
 	phys_addr_t	physical_base;
 	addr_t		base;
 	size_t		size;
-	size_t		reserved_size;	
+	size_t		reserved_size;
+	uint32		flags;
 } aperture_info;
+
+/* flags reported by get_aperture_info */
+enum {
+	B_APERTURE_INFO_WRITE_COMBINING = 0x01,
+};
 
 /* flags for allocate_memory */
 enum {

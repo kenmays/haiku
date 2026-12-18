@@ -601,6 +601,15 @@ status_t
 intel_extreme_init(intel_info &info)
 {
 	CALLED();
+	// Xe3 has a distinct display IP (Panther Lake display 30.02).
+	// The current accelerant still uses the Gen12/Tiger Lake register and
+	// interrupt model. Identify the device, but do not map the aperture,
+	// touch display registers, or expose modes until Xe3 display support is
+	// implemented against the matching Intel display programming reference.
+	if (info.device_type.InGroup(INTEL_GROUP_XE3)) {
+		ERROR("Xe3 detected; display initialization is not supported yet\\n");
+		return B_NOT_SUPPORTED;
+	}
 	info.aperture = gGART->map_aperture(info.pci->bus, info.pci->device,
 		info.pci->function, 0, &info.aperture_base);
 	if (info.aperture < B_OK) {

@@ -402,6 +402,15 @@ intel_set_display_mode(display_mode* mode)
 	intel_shared_info &sharedInfo = *gInfo->shared_info;
 	Autolock locker(sharedInfo.accelerant_lock);
 
+	// Gen4 CPU scanout relies on the non-snooped GTT mapping and a
+	// write-combining CPU aperture. Do not modeset or clear a framebuffer
+	// through a fallback mapping with unknown cache behavior.
+	if ((sharedInfo.device_type.InGroup(INTEL_GROUP_96x)
+			|| sharedInfo.device_type.InGroup(INTEL_GROUP_G4x))
+		&& !sharedInfo.graphics_memory_write_combining) {
+		return B_NOT_SUPPORTED;
+	}
+
 	// First register dump
 	//dump_registers();
 

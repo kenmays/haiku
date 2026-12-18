@@ -1397,3 +1397,25 @@ This audit identifies a real concurrency hardening item but does not establish
 that AUX operations currently race on all hardware. No new DBUF/MBUS register
 programming is enabled. Hardware power-well semantics and Display IP 13 AUX
 requirements remain subject to the relevant PRM/BSpec.
+
+
+## 47. AUX serialization scope and shared-lock design (2026-12-18)
+
+The follow-up source trace confirms that AUX serialization must cover a complete logical transfer, not merely the low-level MMIO launch. `Port::_DpAuxSendReceive()` emits address-only I2C requests, one or more payload chunks, MOT sequencing, and DEFER retries. `Port::_DpAuxNativeRead()` and `_DpAuxNativeWrite()` likewise issue multiple 16-byte chunks. A lock acquired only around each call to the low-level `_DpAuxTransfer(transmitBuffer, ...)` would still permit another client to interleave between chunks and corrupt an I2C-over-AUX MOT transaction or split a DPCD operation.
+
+The physical channel is selected by `Port::_DpAuxChannel()`, sourced from the VBT child-device configuration; multiple `Port` objects may therefore address the same AUX engine. Lock ownership must be keyed by the resolved physical channel, not by `Port*`. The channel enum currently declares AUX A through I, while the VBT conversion explicitly maps B through F and falls back to A for other values. Do not silently assume G-I are usable just because enum constants exist; verify the VBT encoding and register layout before expanding the mapping.
+
+The shared `intel_shared_info` currently contains `accelerant_lock` and `engine_lock`. Reusing `accelerant_lock` inside AUX is unsafe: DisplayPort link setup can issue AUX operations while a modeset already holds that lock, and the primary accelerant performs port probing/EDID after lock initialization. Taking the same non-recursive lock from the AUX callback could deadlock. A per-physical-channel sleepable lock set in shared memory is the viable direction because accelerant clones share `intel_shared_info`, and the low-level transfer waits with `snooze()`; a spinlock is unsuitable.
+
+Before implementing that lock set, confirm the exact lifetime contract for shared locks and all teardown paths. Initialize every supported channel lock before `probe_ports()` can call EDID/AUX, unwind partially initialized locks on every init failure, and destroy them only when the primary accelerant is being torn down after clones can no longer use the shared area. Clones must not initialize or destroy these locks. If the shared-info area is recreated or retained across accelerant opens, verify whether lock storage is initialized exactly once rather than blindly reinitializing live semaphores.
+
+Required implementation shape once lifecycle is established:
+
+- Resolve and validate the AUX channel before acquiring its lock.
+- Acquire the channel lock around each complete logical I2C-over-AUX transaction, including all chunks, MOT state, and DEFER retries; do the same for complete native DPCD read/write sequences.
+- Keep the low-level MMIO helper lock-neutral so nested helpers do not recursively acquire the same lock.
+- Ensure every early return releases the lock, preferably with a scoped guard supported by this codebase or a single cleanup path.
+- Preserve the existing bounded BUSY/completion waits and error propagation; serialization is not a substitute for controller timeout handling.
+- Add tests for same-channel exclusion, independent-channel concurrency, multi-chunk non-interleaving, DEFER retry retention, initialization unwind, and clone sharing.
+
+No AUX lock was added in this audit. The codebase's shared-lock lifecycle and clone contract must be verified before a source change; this document records the safe acquisition boundary and avoids introducing an unreviewed deadlock or shared-lock lifetime bug.

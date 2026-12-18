@@ -494,7 +494,9 @@ gen4plus_scanout_is_linear(const intel_shared_info& info,
 		planes[i].control = read32(INTEL_DISPLAY_A_CONTROL + offset);
 		planes[i].surface = read32(INTEL_DISPLAY_A_SURFACE + offset);
 		planes[i].stride = read32(INTEL_DISPLAY_A_BYTES_PER_ROW + offset);
-		planes[i].linear_offset = read32(INTEL_DISPLAY_A_BASE + offset);
+		// DSPxLINOFF is the linear display offset on i965 and newer.
+		// DSPxBASE at 0x184 is a legacy register and is not a substitute.
+		planes[i].linear_offset = read32(INTEL_DISPLAY_A_OFFSET_HAS + offset);
 	}
 
 	return intel_legacy_scanout_is_valid(planes, planeCount,

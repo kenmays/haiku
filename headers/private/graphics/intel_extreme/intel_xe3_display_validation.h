@@ -66,4 +66,25 @@ intel_xe3_c10_phy_port_is_supported(uint32 displayVersion, uint32 portIndex)
 	return false;
 }
 
+
+// Intel Bspec 74286 / upstream drm/i915 WCL display corrections:
+// Wildcat Lake exposes one scaler per pipe. Keep this validator WCL-specific;
+// do not assume the same scaler topology for Panther Lake.
+inline bool
+intel_xe3_wcl_scaler_count_is_valid(uint32 displayVersion, uint32 scalerCount)
+{
+	return displayVersion == INTEL_XE3_WCL_DISPLAY_VERSION
+		&& scalerCount == 1;
+}
+
+
+// Intel Bspec 74286 / upstream drm/i915 WCL display corrections:
+// pipe joining is not supported on Wildcat Lake. Unknown display versions
+// are not admitted by this WCL-specific capability check.
+inline bool
+intel_xe3_wcl_pipe_joiner_is_supported(uint32 displayVersion)
+{
+	return displayVersion == INTEL_XE3_WCL_DISPLAY_VERSION && false;
+}
+
 #endif // INTEL_XE3_DISPLAY_VALIDATION_H

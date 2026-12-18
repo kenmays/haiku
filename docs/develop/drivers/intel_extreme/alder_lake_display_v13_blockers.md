@@ -1194,3 +1194,54 @@ Revision 1.0, initialization and un-initialization sequences; Linux i915
 `gen9_dbuf_slice_set()` and `gen9_dbuf_slices_update()`; public Intel PRM
 index. The Tiger Lake PRM and i915 source are cited here only for the
 specific distinctions above, not as ADL-P timing authority.
+
+
+## 42. Accelerant lock ownership audit for a future DBUF transaction
+
+Reviewed the shared accelerant state and the current lock users before
+introducing a DBUF MMIO transaction.
+
+The shared structure currently exposes two locks:
+
+* `accelerant_lock` is acquired by modeset and viewport paths in
+  `mode.cpp`. It is the existing candidate for serialization with
+  modesets, but its complete lock-order relationship with port, pipe,
+  DPMS, and power-management callbacks must be audited before a DBUF
+  routine acquires it internally.
+* `engine_lock` is acquired by the synchronous CPU 2D engine hooks in
+  `engine.cpp`. It protects framebuffer/render access and must not be
+  repurposed as the display-power lock. Doing so would conflate engine
+  ownership with display modeset serialization and could create lock-order
+  inversions.
+
+The register accessors in `accelerant.h` are direct volatile MMIO loads
+and stores. They do not provide transaction serialization, posted-write
+completion, timeout handling, or rollback. The Tiger Lake DBUF routine in
+`Pipes.cpp` is explicitly gated to `INTEL_GROUP_TGL`; its 10 us polling
+loop is backed by the Tiger Lake Display 12 PRM and must remain separate
+from any Alder Lake-P Display 13 implementation.
+
+The current source does not yet contain an ADL-P DBUF transaction entry
+point, a published software DBUF slice-state field, or a dedicated
+display-power lock. The existing `accelerant_lock` may be the correct
+serialization boundary, but this audit does not establish that it can be
+taken safely from every prospective caller or that it covers every clone
+and DPMS path. A lock-order/call-graph audit is required before adding a
+new lock acquisition or mutating shared state.
+
+Implementation decision:
+
+* Do not add a speculative lock or take `engine_lock` around DBUF MMIO.
+* Keep the ADL-P transaction disabled and its current fail-closed scanout
+  gate intact.
+* Before implementing the hardware transaction, map every modeset,
+  DPMS, pipe-enable, cursor, and DBUF caller and establish one lock order
+  shared by all accelerant clones.
+* Add a shared DBUF state field only after its ownership, initialization,
+  clone visibility, and recovery semantics are defined.
+* Keep the pure transition/recovery planners and tests; they do not imply
+  that the runtime hardware transaction exists.
+
+This completes the source-level lock/API audit for the present branch.
+It does not complete DBUF power sequencing, MBUS/DDB integration, or
+hardware qualification.

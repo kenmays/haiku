@@ -910,3 +910,42 @@ The Iron Lake scanout validator additionally now enforces the CPU PRM's
 primary-plane surface alignment (4KB), linear stride alignment (64 bytes),
 and maximum stride (32KB). These are display-plane format constraints only;
 they do not relax the GTT cacheability gate.
+
+
+Command-ring shutdown and Iron Lake ring-memory qualification (2026-12-17)
+----------------------------------------------------------------------------
+
+The Iron Lake Volume 1 Part 3 PRM further establishes:
+
+* RING_BUFFER_START (0x2038) contains the ring's GraphicsAddress and states
+  that all ring-buffer pages must map to Main Memory (uncached); ring-buffer
+  addresses are always translated through the global GTT.
+* RING_BUFFER_CONTROL (0x203c) bit 0 enables/disables the ring. The PRM says
+  the ring can be disabled regardless of whether valid instructions are
+  pending. A disabled ring with HEAD equal to TAIL invalidates state currently
+  loaded in hardware.
+* The PRM's INSTPM Sync Flush note separately requires the command parser to
+  be stopped and Rings Idle observed before requesting a Sync Flush. The
+  current accelerant does not use this sequence during ring teardown.
+
+The accelerant teardown order was corrected so the primary command ring is
+disabled before the accelerant and engine locks are destroyed. The disable
+write is followed by a RING_BUFFER_CONTROL readback to flush the posted MMIO
+write and detect a ring that did not report disabled. The kernel currently
+retains the ring allocation rather than freeing it during unmap, so a failed
+disable readback does not immediately return the ring's backing memory to the
+allocator.
+
+This does not yet implement a complete command-streamer idle protocol. In
+particular, the PRM's Rings Idle mechanism is referenced by the Sync Flush
+programming note, but its complete stop/idle sequencing has not been wired
+into the current driver teardown. A future ring-memory reclamation change
+must not free the ring allocation until a chipset-qualified idle/disable
+sequence has been confirmed.
+
+This is also relevant to Gen5 qualification: the Iron Lake PRM requires ring
+buffer pages to be Main Memory (uncached), and ring addresses use the global
+GTT. Because the global SNBT PTE cache/mapping fields remain unverified, the
+ring path is not newly declared qualified for Iron Lake. CPU-only 2D rendering
+remains independent of the ring and remains disabled on Gen5 until the
+aperture coherency and VT-d requirements are resolved.

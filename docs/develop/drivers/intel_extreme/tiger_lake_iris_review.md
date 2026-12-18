@@ -130,6 +130,11 @@ Recommended order
 External references
 -------------------
 
+* Intel Tiger Lake Open Source PRM, Volume 12: Display Engine, Doc Ref
+  `IHD-OS-TGL-Vol 12-12.21`, especially "DisplayPort Mode PLL Values"
+  (pp. 177-178), "DisplayPort Mode Combo PHY Programming", and "Enable and
+  Train DisplayPort":
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/tgl/intel-gfx-prm-osrc-tgl-vol-12-display-engine.pdf
 * Mesa Iris Gen12 context setup, including the Icelake-to-Tiger-Lake
   binding-table alignment requirement:
   https://chromium.googlesource.com/external/gitlab.freedesktop.org/mesa/mesa/+/87afa3193eee4c6dbdef4306a7c6ead6a5a4d825/src/gallium/drivers/iris/iris_state.c

@@ -53,6 +53,11 @@ SimpleTest IntelGen12ScanoutTest :
 	:
 	;
 
+SimpleTest IntelXe3DisplayTest :
+	IntelXe3DisplayTest.cpp
+	:
+	;
+
 SimpleTest TigerLakePllTest :
 	TigerLakePllTest.cpp
 	TigerLakePLL.cpp

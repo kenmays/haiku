@@ -181,6 +181,73 @@ wait_for_tgl_status(uint32 registerAddress, uint32 mask, uint32 timeoutUs)
 }
 
 
+// The GT mailbox is shared with other GT power-controller clients. Never
+// overwrite a command while the interface busy bit is set.
+static bool
+wait_for_tgl_mailbox_idle(uint32 timeoutUs)
+{
+	for (uint32 elapsed = 0; elapsed < timeoutUs; elapsed++) {
+		if ((read32(INTEL_TGL_GT_MAILBOX_INTERFACE)
+				& INTEL_TGL_GT_MAILBOX_BUSY) == 0) {
+			return true;
+		}
+		spin(1);
+	}
+	return false;
+}
+
+
+status_t
+intel_tgl_request_display_voltage_before_frequency_change(void)
+{
+	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL))
+		return B_OK;
+
+	// Intel Tiger Lake PRM Vol. 12, page 195. Request maximum voltage,
+	// then retry until PCU acknowledges bit 0 in Data Low. A timeout means
+	// the caller must not change any display clock.
+	uint32 elapsed = 0;
+	if (!wait_for_tgl_mailbox_idle(150))
+		return B_TIMED_OUT;
+	while (elapsed < 3000) {
+		write32(INTEL_TGL_GT_MAILBOX_DATA_LOW, 3);
+		write32(INTEL_TGL_GT_MAILBOX_DATA_HIGH, 0);
+		write32(INTEL_TGL_GT_MAILBOX_INTERFACE,
+			INTEL_TGL_GT_MAILBOX_DISPLAY_VOLTAGE);
+		if (!wait_for_tgl_mailbox_idle(150))
+			return B_TIMED_OUT;
+		elapsed += 150;
+		if ((read32(INTEL_TGL_GT_MAILBOX_DATA_LOW) & 1) != 0)
+			return B_OK;
+
+		// PCU firmware may need at least 500 us before retrying.
+		spin(500);
+		elapsed += 500;
+	}
+	return B_TIMED_OUT;
+}
+
+
+status_t
+intel_tgl_request_display_voltage_after_frequency_change(uint32 level)
+{
+	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL))
+		return B_OK;
+	if (level > 3)
+		return B_BAD_VALUE;
+
+	// Per the PRM, the after-change request is asynchronous. Wait only for
+	// a prior mailbox transaction to finish; do not wait for voltage settling.
+	if (!wait_for_tgl_mailbox_idle(150))
+		return B_TIMED_OUT;
+	write32(INTEL_TGL_GT_MAILBOX_DATA_LOW, level);
+	write32(INTEL_TGL_GT_MAILBOX_DATA_HIGH, 0);
+	write32(INTEL_TGL_GT_MAILBOX_INTERFACE,
+		INTEL_TGL_GT_MAILBOX_DISPLAY_VOLTAGE);
+	return B_OK;
+}
+
+
 status_t
 enable_tgl_power_wells_for_assigned_pipes()
 {

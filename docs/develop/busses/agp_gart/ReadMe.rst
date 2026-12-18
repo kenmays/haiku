@@ -21,3 +21,28 @@ much support and other drivers implemented GTT management directly on
 their own (it is usually enough to make the framebuffer accessible to
 the CPU). However, this could be generalized into a more flexible iommu
 bus protocol.
+
+
+Mapping lifetime and teardown
+-----------------------------
+
+A successful ``bind_aperture()`` call creates GART translations for the
+physical pages backing the supplied address range or area. The caller remains
+responsible for keeping that backing memory alive and stable until
+``unbind_aperture()`` succeeds. In particular, an area supplied to
+``bind_aperture()`` must not be deleted, resized, or otherwise have its pages
+reclaimed while its GART mapping is active. The current interface does not
+take an area reference or pin its pages on the caller's behalf.
+
+A failed ``unbind_aperture()`` or ``unmap_aperture()`` must be treated as a
+live mapping: the caller must retain the backing memory and retry cleanup.
+The manager keeps the aperture registered when unmapping fails, and module
+uninitialization now propagates cleanup errors rather than silently unloading
+with mappings still active.
+
+The bus-module ``flush_tlbs()`` callback currently returns ``void``. This
+prevents the manager from distinguishing a completed hardware translation
+flush from a timeout or other provider failure. Providers must not interpret
+the callback's return as evidence of hardware completion; a future interface
+revision should return ``status_t`` and define provider-specific completion
+and timeout semantics before callers rely on it for memory reclamation.

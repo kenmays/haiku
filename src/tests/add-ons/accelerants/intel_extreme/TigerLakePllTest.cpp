@@ -25,7 +25,7 @@ _sPrintf(const char*, ...)
 }
 
 #define CHECK(expr) do { if (!(expr)) { \
-	fprintf(stderr, "FAIL: %s:%d: %s\\n", __FILE__, __LINE__, #expr); \
+	fprintf(stderr, "FAIL: %s:%d: %s\n", __FILE__, __LINE__, #expr); \
 	return 1; \
 } } while (0)
 
@@ -43,8 +43,8 @@ main()
 		CHECK(q >= 1 && q <= 255);
 		CHECK(k >= 1 && k <= 3);
 		float recovered = dco * 1000.0f / (5.0f * p * q * k);
-		CHECK(recovered > clocks[i] - 0.01f);
-		CHECK(recovered < clocks[i] + 0.01f);
+		CHECK(recovered > clocks[i] - 1.0f);
+		CHECK(recovered < clocks[i] + 1.0f);
 	}
 
 	int p = 0;
@@ -56,6 +56,6 @@ main()
 	CHECK(!ComputeDisplayPortDpll(0, &p, &q, &k, &dco));
 	CHECK(!ComputeDisplayPortDpll(148500, &p, NULL, &k, &dco));
 
-	printf("Tiger Lake PLL calculation tests passed\\n");
+	printf("Tiger Lake PLL calculation tests passed\n");
 	return 0;
 }

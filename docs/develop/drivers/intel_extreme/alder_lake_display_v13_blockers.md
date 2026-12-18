@@ -491,6 +491,53 @@ DDB allocation. This does not establish the exact ADL-P BSpec fields or
 latency values.
 
 
+20. Watermark Result Blocks correction and PCODE transport blocker
+
+A deeper comparison with the complete upstream skl_compute_plane_wm() body
+found one missing Display 13 term in intel_adlp_compute_wm_result(): i915
+first rounds Selected Result Blocks up, then adds one to Result Blocks for
+display versions below 30. The helper now applies that extra block before
+the one-line floor and minimum-DDB calculation. The regression expectations
+were updated accordingly. The minimum DDB requirement separately remains
+max(min_ddb_alloc, Result Blocks) + 1, matching the source's explicit BSpec
+strict-comparison comment.
+
+The ADL-P latency path is now precisely bounded by upstream implementation
+evidence:
+* Display 13 is still on skl_read_wm_latency(); i915 switches to direct
+  MTL_LATENCY registers only at Display 14.
+* GEN9_PCODE_READ_MEM_LATENCY is mailbox command 0x6. Data0 selector 0
+  returns latency levels 0..3; selector 1 returns levels 4..7. Four
+  byte-sized latency fields are extracted from each response.
+* i915's PCODE transport is not a simple uncoordinated MMIO write. Its
+  implementation serializes access with a shared sideband lock, checks
+  mailbox-ready state, writes DATA0/DATA1 and the command/ready bit, polls
+  for completion with bounded timeouts, reads the response only after
+  completion, checks firmware error status, and holds a runtime-power
+  reference around the transaction.
+* The relevant mailbox register definitions and transport are in Linux
+  intel_pcode_regs.h and intel_pcode.c. These are corroborating software
+  references, not an Intel ADL-P Display PRM.
+
+No matching PCODE mailbox transport or command implementation was found in
+the Haiku intel_extreme source search performed for this pass. Therefore
+there is no safe basis to add only the mailbox register pokes: the required
+serialization, power-management, readiness, timeout and error semantics
+must first be implemented and reviewed against Haiku's MMIO/locking model.
+The current code does not read the ADL-P latency table, and this remains a
+hard blocker for hardware-qualified Display 13 watermark programming.
+
+References:
+* Linux i915 PCODE transport (mailbox lock, readiness, bounded wait, status):
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/kdave/linux/+/58809f614e0e3f4e12b489bddf680bfeb31c0a20/drivers/gpu/drm/i915/intel_pcode.c
+* Linux PCODE command and latency field definitions:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/will/linux/+/for-next/perf/include/drm/intel/intel_pcode_regs.h
+* Linux i915 Display 13 latency acquisition and adjustment:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/stable/linux-stable/+/8f4e8687c8f9a3387f51cd534d80b383000d7776/drivers/gpu/drm/i915/display/skl_watermark.c
+
+No PCODE MMIO access, ADL-P watermark programming, or scanout admission is
+enabled by these changes.
+
 19. Display 13 watermark method selection and input limits
 
 The watermark review now includes a pure Display IP 13 method-selection helper.

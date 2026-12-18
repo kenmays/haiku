@@ -64,6 +64,25 @@ intel_ironlake_cpu_aperture_is_valid(bool isDesktop, bool isUncached,
 
 
 
+// Validate the generation-specific surface constraints shared by the
+// Gen4 965/G45 and Gen5 Iron Lake CPU scanout paths. Keep these checks pure
+// so alignment and pitch boundaries can be exercised without MMIO.
+inline bool
+intel_legacy_scanout_surface_layout_is_valid(bool isGen4Display,
+	bool isIronLake, uint32 stride, uint32 surfaceBase)
+{
+	if (isIronLake && (stride == 0 || stride > 32 * 1024
+			|| (stride & 63) != 0 || (surfaceBase & (B_PAGE_SIZE - 1)) != 0)) {
+		return false;
+	}
+
+	if (isGen4Display && (surfaceBase & ((128 * 1024) - 1)) != 0)
+		return false;
+
+	return true;
+}
+
+
 // The 965/G35/G45 display PRM requires linear primary-plane strides to be
 // 64-byte aligned. Keep this independent of register state for direct tests.
 inline bool

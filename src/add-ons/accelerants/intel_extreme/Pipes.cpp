@@ -210,6 +210,27 @@ intel_adlp_read_wm_latencies(uint32* latencies)
 
 
 
+// Read the ADL-P SAGV transition/block time (microseconds) via kernel PCODE.
+status_t
+intel_adlp_read_sagv_block_time(uint32* blockTimeUs)
+{
+	if (gInfo == NULL || gInfo->shared_info == NULL
+		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_ALD)) {
+		return B_NOT_SUPPORTED;
+	}
+	if (blockTimeUs == NULL)
+		return B_BAD_VALUE;
+
+	intel_pcode_request request = {};
+	request.magic = INTEL_PRIVATE_DATA_MAGIC;
+	status_t status = ioctl(gInfo->device, INTEL_PCODE_READ_SAGV_BLOCK_TIME,
+		&request, sizeof(request));
+	if (status == B_OK)
+		*blockTimeUs = request.response[0];
+	return status;
+}
+
+
 status_t
 intel_tgl_request_display_voltage_before_frequency_change(void)
 {

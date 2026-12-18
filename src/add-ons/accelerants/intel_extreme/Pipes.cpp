@@ -186,6 +186,34 @@ wait_for_tgl_status(uint32 registerAddress, uint32 mask, uint32 timeoutUs)
 // accelerant cannot interleave the two reads with its Tiger Lake-style GT
 // voltage mailbox requests. Other firmware/GT clients are handled by the
 // mailbox busy check and bounded completion wait.
+static bool
+wait_for_adlp_pcode_mailbox_idle(uint32 timeoutUs)
+{
+	uint32 elapsed = 0;
+	while (elapsed < timeoutUs && elapsed < 500) {
+		if ((read32(INTEL_TGL_GT_MAILBOX_INTERFACE)
+				& INTEL_TGL_GT_MAILBOX_BUSY) == 0) {
+			return true;
+		}
+		spin(1);
+		elapsed++;
+	}
+
+	while (elapsed < timeoutUs) {
+		if ((read32(INTEL_TGL_GT_MAILBOX_INTERFACE)
+				& INTEL_TGL_GT_MAILBOX_BUSY) == 0) {
+			return true;
+		}
+		uint32 delay = timeoutUs - elapsed < 100
+			? timeoutUs - elapsed : 100;
+		snooze(delay);
+		elapsed += delay;
+	}
+	return (read32(INTEL_TGL_GT_MAILBOX_INTERFACE)
+		& INTEL_TGL_GT_MAILBOX_BUSY) == 0;
+}
+
+
 status_t
 intel_adlp_read_wm_latencies(uint32 numLevels, bool adjustLevel0,
 	uint32* latencies)
@@ -202,7 +230,7 @@ intel_adlp_read_wm_latencies(uint32 numLevels, bool adjustLevel0,
 		// Linux i915 allows 500us fast polling followed by a 20ms
 		// completion timeout. This bounded accelerant wait is deliberately
 		// conservative and fails closed if PCODE does not respond.
-		if (!wait_for_tgl_mailbox_idle(20500))
+		if (!wait_for_adlp_pcode_mailbox_idle(20500))
 			return B_TIMED_OUT;
 
 		write32(INTEL_TGL_GT_MAILBOX_DATA_LOW, selector);

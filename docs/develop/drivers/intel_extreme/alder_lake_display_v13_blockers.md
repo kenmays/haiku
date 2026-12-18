@@ -947,9 +947,14 @@ runtime minimum-tracker field remains an explicit modeset-time update.
 Do not conflate the two fields or use the initialization exception to skip
 the runtime ratio update.
 
-The actual MDCLK:CDCLK ratio derivation, clock-change ordering, DBUF-slice
-power ownership, per-slice MMIO read-modify-write, and rollback remain
-unimplemented. ADL-P scanout remains disabled.
+For ADL-P (Display 13), upstream i915's ratio policy is fixed: an
+unjoined MBUS uses tracker value 1 and a joined MBUS uses value 3. The
+MDCLK:CDCLK ratio derivation introduced for Display 20 must not be projected
+back onto ADL-P. Thus no runtime clock-ratio measurement is needed to select
+the ADL-P 1/3 values. What remains unimplemented here is the safe live
+transition: old/new atomic-state integration, DBUF-slice power ownership,
+per-slice MMIO read-modify-write, required synchronization, and rollback.
+ADL-P scanout remains disabled.
 
 References:
 * BSpec 49213 tracker initialization rule, Intel-authored i915 patch:

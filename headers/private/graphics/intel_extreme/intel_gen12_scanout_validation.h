@@ -237,6 +237,17 @@ intel_tgl_required_power_well_for_pipe_mask(uint32 pipeMask)
 // The allocation table is transcribed from upstream i915 skl_watermark.c,
 // whose source comment identifies BSpec 49255 as its authority. This is a
 // pure policy helper: it does not power slices or program MBUS/DBUF registers. Unknown combinations fail closed.
+// The ADL-P platform DBUF topology exposes four slices. This is the
+// platform capability mask used by the i915 ADL-P display-info data; it is
+// not a per-device fuse read. Keep it separate from allocation policy so a
+// future SKU-specific hardware discovery path can narrow the mask safely.
+inline uint32
+intel_adlp_supported_dbuf_slice_mask()
+{
+	return 0x0f;
+}
+
+
 // Translate a Display 13 zero-based DBUF slice ID to its DBUF_CTL
 // register offset. The addresses are unchanged from the older S1..S4 naming,
 // but the Display 13 BSpec labels the same instances S0..S3.

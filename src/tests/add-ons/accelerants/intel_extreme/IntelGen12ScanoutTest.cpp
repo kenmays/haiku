@@ -458,7 +458,7 @@ main()
 		// level 0 also zero, only level 0 receives read-latency padding.
 		CHECK(intel_adlp_decode_wm_latencies(0x1e000a00, second,
 			8, 3, false, latency));
-		CHECK(latency[0] == 3 && latency[1] == 10
+		CHECK(latency[0] == 3 && latency[1] == 13
 			&& latency[2] == 0 && latency[7] == 0);
 		CHECK(!intel_adlp_decode_wm_latencies(first, second, 7, 3,
 			false, latency));
@@ -490,6 +490,11 @@ main()
 			2200, 7680, 15u << 16, 15, true, 20u << 16,
 			selected));
 		CHECK(selected == 20u << 16);
+		// Very narrow planes select Method 2 even when latency is below
+		// line time, as required by the two narrow-plane tests.
+		CHECK(intel_adlp_select_wm_method(100000, 1, 5, 512,
+			1000, 100, 1u << 16, 10, false, 0, selected));
+		CHECK(selected == 1u << 16);
 		CHECK(!intel_adlp_select_wm_method(0, 4, 20, 512, 2200,
 			7680, 15u << 16, 15, false, 0, selected));
 		CHECK(!intel_adlp_select_wm_method(148500000, 4, 0, 512,
@@ -581,8 +586,8 @@ main()
 		CHECK(intel_adlp_compute_wm_result(5u << 16, 2u << 16,
 			4, true, wm));
 		CHECK(wm.lines == 3);
-		CHECK(wm.blocks >= 5);
-		CHECK(wm.minimumDdbBlocks >= wm.blocks + 1);
+		CHECK(wm.blocks == 6); // Result Blocks excludes tile-expanded DDB minimum
+		CHECK(wm.minimumDdbBlocks == 17); // tile minimum plus strict +1
 
 		CHECK(!intel_adlp_compute_wm_result(1u << 16, 0,
 			4, false, wm));

@@ -2402,6 +2402,47 @@ DigitalDisplayInterface::SetupI2cFallback(i2c_bus *bus)
 }
 
 
+status_t
+DigitalDisplayInterface::_ReadDpcdCapabilities()
+{
+	// Read the DisplayPort 1.x receiver capability block (DPCD 00000h-0000Fh).
+	uint8 capabilities[16];
+	status_t status = _DpAuxNativeRead(0x00000, capabilities,
+		sizeof(capabilities));
+	if (status != B_OK) {
+		fDpcdRevision = 0;
+		fDpcdMaxLinkRate = 0;
+		fDpcdMaxLanes = 0;
+		fDpcdEnhancedFraming = false;
+		return status;
+	}
+
+	uint8 revision = capabilities[0];
+	uint8 maxLinkRate = capabilities[1];
+	uint8 maxLanes = capabilities[2] & 0x1f;
+	if (revision < 0x10 || maxLanes == 0
+			|| (maxLanes != 1 && maxLanes != 2 && maxLanes != 4)
+			|| maxLinkRate == 0) {
+		fDpcdRevision = 0;
+		fDpcdMaxLinkRate = 0;
+		fDpcdMaxLanes = 0;
+		fDpcdEnhancedFraming = false;
+		return B_BAD_DATA;
+	}
+
+	fDpcdRevision = revision;
+	fDpcdMaxLinkRate = maxLinkRate;
+	fDpcdMaxLanes = maxLanes;
+	fDpcdEnhancedFraming = (capabilities[2] & 0x80) != 0;
+
+	TRACE("%s: %s DPCD rev 0x%02x, max link rate 0x%02x, "
+		"max lanes %u, enhanced framing %s\\n", __func__, PortName(),
+		revision, maxLinkRate, maxLanes,
+		fDpcdEnhancedFraming ? "yes" : "no");
+	return B_OK;
+}
+
+
 bool
 DigitalDisplayInterface::IsConnected()
 {

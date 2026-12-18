@@ -618,7 +618,7 @@ gen8plus_scanout_is_linear(const intel_shared_info& info,
 		info.bytes_per_row);
 }
 
- 
+
 // Tiger Lake and Alder Lake use the Gen12 universal-plane register model.
 // Validate the live register snapshot before exposing the linear surface to
 // CPU writes. Display version is platform-specific: Alder Lake uses display

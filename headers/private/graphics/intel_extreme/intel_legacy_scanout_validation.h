@@ -41,6 +41,16 @@ intel_ironlake_scanout_trickle_feed_is_valid(
 }
 
 
+// Gen4 CPU raster requires both a WC aperture mapping and the chipset
+// flush-page operation. Keep the two independent hardware prerequisites in
+// one pure predicate so the admission matrix can be exhaustively tested.
+inline bool
+intel_gen4_cpu_aperture_is_valid(bool isWriteCombining, bool hasGttFlushPage)
+{
+	return isWriteCombining && hasGttFlushPage;
+}
+
+
 // Iron Lake CPU raster is initially enabled only on the desktop model.
 // The uncached aperture attribute and chipset flush-page capability are
 // mandatory; mobile remains disabled until VT-d-aware GTT unbind ordering

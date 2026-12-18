@@ -580,8 +580,8 @@ main()
 
 		CHECK(intel_adlp_compute_wm_result(3u << 16, 2u << 16,
 			4, false, wm));
-		CHECK(wm.blocks == 5 && wm.lines == 4);
-		CHECK(wm.minimumDdbBlocks == 7);
+		CHECK(wm.blocks == 4 && wm.lines == 2);
+		CHECK(wm.minimumDdbBlocks == 6); // Display 13 has no Gen9 monotonic carry-forward
 
 		CHECK(intel_adlp_compute_wm_result(5u << 16, 2u << 16,
 			4, true, wm));

@@ -181,11 +181,6 @@ wait_for_tgl_status(uint32 registerAddress, uint32 mask, uint32 timeoutUs)
 }
 
 
-// Read both PCODE memory-latency response words for Alder Lake-P.
-// Caller contract: invoke while holding shared_info->accelerant_lock so this
-// accelerant cannot interleave the two reads with its Tiger Lake-style GT
-// voltage mailbox requests. Other firmware/GT clients are handled by the
-// mailbox busy check and bounded completion wait.
 static bool
 wait_for_adlp_pcode_mailbox_idle(uint32 timeoutUs)
 {
@@ -214,6 +209,10 @@ wait_for_adlp_pcode_mailbox_idle(uint32 timeoutUs)
 }
 
 
+// Read both PCODE memory-latency response words for Alder Lake-P.
+// Caller contract: invoke while holding shared_info->accelerant_lock so this
+// accelerant cannot interleave the two reads with its GT voltage requests.
+// Firmware/other GT clients are handled by mailbox busy and completion checks.
 status_t
 intel_adlp_read_wm_latencies(uint32 numLevels, bool adjustLevel0,
 	uint32* latencies)
@@ -238,7 +237,7 @@ intel_adlp_read_wm_latencies(uint32 numLevels, bool adjustLevel0,
 		write32(INTEL_TGL_GT_MAILBOX_INTERFACE,
 			INTEL_TGL_GT_MAILBOX_READ_MEM_LATENCY);
 
-		if (!wait_for_tgl_mailbox_idle(20500))
+		if (!wait_for_adlp_pcode_mailbox_idle(20500))
 			return B_TIMED_OUT;
 
 		uint32 mailboxStatus = read32(INTEL_TGL_GT_MAILBOX_INTERFACE);

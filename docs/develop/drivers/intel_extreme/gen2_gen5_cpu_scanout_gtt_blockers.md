@@ -1063,3 +1063,43 @@ This is a guarded source-level enablement for Iron Lake desktop, not a
 completed Gen5 qualification. Full Haiku build, test target execution, and
 physical Iron Lake desktop testing remain outstanding. Iron Lake mobile,
 ring reclamation, and VT-d-aware GTT unbind ordering remain unresolved.
+
+Gen4 (965/G35/G45) PTE authority and explicit encoding (2026-12-17)
+-------------------------------------------------------------------
+
+The Intel 965/G35 Graphics PRM, Volume 1, section 8.2.1, "Global Virtual
+Memory", page 208, defines the global-GTT PTE mapping type:
+
+* Mapping type 00 targets Main Memory and is not snooped.
+* Mapping types 01 and 10 are reserved.
+* Mapping type 11 targets cacheable System Memory and causes processor-bus
+  snooping; the PRM says this mapping must not be targeted by the processor
+  through the graphics-memory range.
+* PTE bits 7:4 carry physical address bits 35:32, bit 0 is Valid, and bits
+  11:8 plus bit 3 are reserved.
+
+The same PRM's DSPASURF definition requires a 128KB-aligned base for linear
+memory. Its GMADR range is prefetchable so the processor can apply USWC/write
+combining. These requirements support the existing Gen4 CPU-raster policy:
+ordinary non-reserved Main Memory pages, PTE mapping type 00, a WC CPU
+aperture, a chipset flush page, a 128KB-aligned linear surface base, and
+validated DSPx primary-plane state.
+
+The Gen4 GTT PTE writer now calls a dedicated pure helper that encodes the
+36-bit address extension, sets Valid, and deliberately leaves mapping-type
+bits 2:1 clear. The new test checks mapping type 00, the valid bit, 36-bit
+address extension, alignment rejection, and out-of-range rejection. This
+makes the Gen4 PTE policy explicit and prevents a later refactor from
+accidentally setting the cacheable mapping type used for CPU-incoherent
+graphics-aperture access.
+
+This is a source-level correctness improvement, not proof of full Gen4
+hardware enablement. The standalone C++17 helper smoke test passed with
+-Wall -Wextra -Werror. The actual Haiku Jam test target, complete build, and
+physical 965/G45 hardware tests remain outstanding.
+
+Primary reference:
+* Intel 965 Express Chipset Family and Intel G35 Express Chipset Graphics
+  Controller PRM, Volume 1, January 2008, section 8.2.1, "GTT Page Table
+  Entries (PTEs)", page 208; section 2.10.5.8, "DSPASURF", page 164.
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/g35/965_g35_vol_1_graphics_core_0.pdf

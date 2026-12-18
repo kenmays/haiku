@@ -223,6 +223,34 @@ main()
 	CHECK(!intel_adlp_dbuf_power_state_matches(0x40000000, false));
 	CHECK(!intel_adlp_dbuf_power_state_matches(0x80000000, true));
 
+	// An enable failure occurs before DDB changes: retain the old layout.
+	// A disable failure occurs after DDB changes: keep the failed slice on.
+	{
+		intel_adlp_dbuf_recovery recovery = {};
+		CHECK(intel_adlp_compute_dbuf_recovery(0x03, 0x06, 0x04,
+			0, 0x0f, recovery));
+		CHECK(recovery.requestSlices == 0x03);
+		CHECK(recovery.requiredPoweredSlices == 0x03);
+		CHECK(!recovery.ddbMayProceed && recovery.preserveOldDdb
+			&& recovery.degraded);
+
+		CHECK(intel_adlp_compute_dbuf_recovery(0x03, 0x06, 0,
+			0x01, 0x0f, recovery));
+		CHECK(recovery.requestSlices == 0x07);
+		CHECK(recovery.requiredPoweredSlices == 0x07);
+		CHECK(recovery.ddbMayProceed && !recovery.preserveOldDdb
+			&& recovery.degraded);
+
+		CHECK(!intel_adlp_compute_dbuf_recovery(0x03, 0x06, 0x01,
+			0, 0x0f, recovery));
+		CHECK(!intel_adlp_compute_dbuf_recovery(0x03, 0x06, 0,
+			0x04, 0x0f, recovery));
+		CHECK(!intel_adlp_compute_dbuf_recovery(0x03, 0x06, 0x04,
+			0x01, 0x0f, recovery));
+		CHECK(!intel_adlp_compute_dbuf_recovery(0x10, 0x06, 0x10,
+			0, 0x0f, recovery));
+	}
+
 	CHECK(intel_adlp_supported_dbuf_slice_mask() == 0x0f);
 	CHECK(intel_adlp_compute_dbuf_transition(0x03, 0x0c,
 		intel_adlp_supported_dbuf_slice_mask(), adlpTransition));

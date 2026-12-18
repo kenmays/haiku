@@ -449,10 +449,17 @@ main()
 		CHECK(latency[0] == 3 && latency[1] == 13
 			&& latency[7] == 73);
 
+		// ADL-P has six levels. The decoder must not write the two
+		// unused bytes from response 1 past the caller's six-entry buffer.
+		struct {
+			uint32 values[6];
+			uint32 canary[2];
+		} adlpLatency = {{}, {0x13579bdf, 0x2468ace0}};
 		CHECK(intel_adlp_decode_wm_latencies(first, second, 6, 3,
-			false, latency));
-		CHECK(latency[5] == 50 && latency[6] == 0
-			&& latency[7] == 0);
+			false, adlpLatency.values));
+		CHECK(adlpLatency.values[5] == 50);
+		CHECK(adlpLatency.canary[0] == 0x13579bdf
+			&& adlpLatency.canary[1] == 0x2468ace0);
 
 		// A zero intermediate level truncates all higher levels. With
 		// level 0 also zero, only level 0 receives read-latency padding.

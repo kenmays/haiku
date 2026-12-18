@@ -52,7 +52,16 @@ The 855/865 group uses the legacy GTT entry format in `set_gtt_entry()`.
 Before enabling CPU rendering, determine from each supported GMCH datasheet
 the aperture mapping attributes, GTT PTE valid/cache bits, stolen-memory
 layout, and whether the selected framebuffer pages can be safely written
-through the CPU aperture.
+through the CPU aperture. Linux's i830 chipset-flush implementation also
+shows that a local CPU `wbinvd` plus a GTT readback is not the complete
+Gen2 sequence: it flushes CPU write buffers on all CPUs and requests a
+GMCH-side flush through the legacy HIC register, polling for completion.
+The Linux source itself notes that the HIC behavior was documented only for
+855GM and merely observed to work on 845G. Haiku must not copy this sequence
+to 830/865 without chipset-specific Intel confirmation and an SMP-safe Haiku
+mechanism. The 855GM datasheet's AGPCTRL GTLB enable/flush control is a
+separate mechanism and should not be confused with the HIC/write-buffer
+flush.
 
 Gen3 (915/945/G33/Pineview)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -118,8 +127,11 @@ qualification:
   the valid bit; no explicit cache-control field is programmed.
 * Gen4 entries add the address-extension bits and leave PTE mapping-type
   bits 2:1 clear. The 965 PRM defines this as non-snooped main memory.
-* Gen5 currently uses the same legacy PTE writer, but its own PRM confirmation
-  is still required before enabling CPU raster access.
+* Gen5 currently uses the same legacy PTE writer. Linux also carries an
+  Ironlake-M-specific workaround to idle the GPU before GTT unmapping when
+  VT-d is active. Haiku has no equivalent qualification in this path; the
+  exact VT-d/unmap requirements must be checked against the Ironlake PRM
+  before enabling CPU raster access or changing live mappings.
 * Gen6+ entries explicitly set the current `0x02` cache-control value, which
   the source comments identify as L3-cacheable.
 * The aperture mapper first requests write-combining CPU memory. If that
@@ -155,7 +167,7 @@ Remaining implementation requirements before enabling Gen2, Gen3, or Gen5
 1. Gen2/Gen3: document the exact GTT PTE bit layout and cache policy for
    each chipset family from its official Intel PRM/datasheet.
 2. Gen5: confirm Ironlake PTE mapping semantics and display coherency from
-   its own PRM.
+   its own PRM; qualify VT-d-safe GTT unmapping/idle behavior.
 3. Ensure the CPU aperture mapping mode is known. Do not silently accept the
    default-cache fallback for the CPU raster path unless its behavior is
    explicitly qualified.

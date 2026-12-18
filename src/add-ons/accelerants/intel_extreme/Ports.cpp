@@ -843,7 +843,12 @@ Port::_DpAuxTransfer(dp_aux_msg* message)
 					transmitSize, receiveBuffer, receiveSize);
 				if (result > 0) {
 					message->reply = receiveBuffer[0] >> 4;
-					if (result > 1) {
+					if ((message->request & ~DP_AUX_I2C_MOT)
+							== DP_AUX_NATIVE_WRITE) {
+						// Native AUX write replies contain only the reply code;
+						// byte-count semantics apply to I2C-over-AUX writes.
+						result = message->size;
+					} else if (result > 1) {
 						result = min_c(receiveBuffer[1], message->size);
 						if (result == 0)
 							return B_IO_ERROR;

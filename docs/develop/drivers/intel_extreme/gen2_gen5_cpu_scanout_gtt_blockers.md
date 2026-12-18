@@ -589,3 +589,37 @@ register restore cannot be verified, the page is intentionally retained
 rather than freed while the chipset may still reference it. This is a
 fail-safe leak on an exceptional hardware/configuration failure, preferable
 to leaving IFPADDR pointing at memory returned to the allocator.
+
+
+IFPADDR setup rollback hardening (2026-12-17)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A final source review found an exceptional failure-path lifetime hazard in the
+new Gen4/Gen5 flush-page provisioning code. If the chipset accepted a
+partially programmed IFPADDR value but then refused the attempt to restore the
+original high/low register values, the AreaKeeper would previously release
+the allocated page on function exit. That could leave the chipset referencing
+a physical page returned to the general allocator.
+
+The setup rollback now reads back both original register dwords. If either
+value cannot be restored and verified, the newly allocated area is detached
+from automatic cleanup and intentionally retained. This is a deliberate
+fail-safe leak: retaining one page is preferable to allowing the chipset to
+DMA/flush against memory that may have been reassigned. The normal successful
+path and verified rollback path retain their existing cleanup behavior.
+
+This change hardens only the exceptional IFPADDR programming failure path. It
+does not alter the Gen4 enablement gates and does not enable Gen5 CPU raster.
+The Gen5 global SNBT PTE field semantics and Iron Lake-M VT-d idle-before-
+unmap requirement remain unresolved. The Iron Lake PRM Volume 1 Part 1
+describes the SNBT/PPSNBT table model but explicitly directs the reader to
+the SNBT Range chapter for the PTE bit definition; the PPGTT PTE definition
+must not be substituted for that global-table definition.
+
+References:
+* Intel Iron Lake PRM Volume 1 Part 1, section 6.7, Graphics Translation
+  Tables (global SNBT and PPSNBT; directs to SNBT Range for PTE bits):
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/ilk/ilk_ihd_os_vol1_part1r2.pdf
+* Linux i915 historical GGTT implementation, which distinguishes the
+  legacy GMCH path (Gen5 and earlier) from Gen6+ GGTT PTE encoders:
+  https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/77a1c68a96f4e018860033f3827602014a4f1663/drivers/gpu/drm/i915/i915_gem_gtt.c

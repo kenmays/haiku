@@ -727,6 +727,60 @@ nextRead:
 
 
 status_t
+Port::_DpAuxNativeRead(uint32 address, uint8* buffer, size_t size)
+{
+	if ((size != 0 && buffer == NULL) || address > 0xfffff
+		|| size > 0x100000 - address) {
+		return B_BAD_VALUE;
+	}
+
+	for (size_t offset = 0; offset < size;) {
+		dp_aux_msg message;
+		memset(&message, 0, sizeof(message));
+		message.address = address + offset;
+		message.buffer = buffer + offset;
+		message.request = DP_AUX_NATIVE_READ;
+		message.size = min_c((size_t)16, size - offset);
+
+		status_t status = _DpAuxTransfer(&message);
+		if (status != B_OK)
+			return status;
+
+		offset += message.size;
+	}
+
+	return B_OK;
+}
+
+
+status_t
+Port::_DpAuxNativeWrite(uint32 address, const uint8* buffer, size_t size)
+{
+	if ((size != 0 && buffer == NULL) || address > 0xfffff
+		|| size > 0x100000 - address) {
+		return B_BAD_VALUE;
+	}
+
+	for (size_t offset = 0; offset < size;) {
+		dp_aux_msg message;
+		memset(&message, 0, sizeof(message));
+		message.address = address + offset;
+		message.buffer = (void*)(buffer + offset);
+		message.request = DP_AUX_NATIVE_WRITE;
+		message.size = min_c((size_t)16, size - offset);
+
+		status_t status = _DpAuxTransfer(&message);
+		if (status != B_OK)
+			return status;
+
+		offset += message.size;
+	}
+
+	return B_OK;
+}
+
+
+status_t
 Port::_DpAuxSendReceiveHook(const struct i2c_bus *bus, uint32 slaveAddress,
 	const uint8 *writeBuffer, size_t writeLength, uint8 *readBuffer, size_t readLength)
 {

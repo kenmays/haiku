@@ -355,18 +355,12 @@ intel_adlp_mbus_join_control_value(uint32 activePipes, uint32& value)
 // DBUF_MIN_TRACKER_STATE_SERVICE (bits 18:16): i915 programs ratio - 1,
 // doubling the MDCLK:CDCLK ratio when MBUS is joined. The caller must supply
 // the already-derived platform clock ratio; this helper performs no MMIO.
-inline bool
-intel_adlp_min_tracker_state_service_value(uint32 mdclkCdclkRatio,
-	bool joinedMbus, uint32& value)
+inline uint32
+intel_adlp_min_tracker_state_service_value(bool joinedMbus)
 {
-	if (mdclkCdclkRatio == 0 || mdclkCdclkRatio > 8
-		|| (joinedMbus && mdclkCdclkRatio > 4)) {
-		return false;
-	}
-
-	uint32 ratio = joinedMbus ? mdclkCdclkRatio * 2 : mdclkCdclkRatio;
-	value = (ratio - 1) << 16;
-	return true;
+	// i915's MDCLK:CDCLK ratio is fixed at 1 before Display 20.
+	// MBUS joining doubles it, so ADL-P encodes 0 (unjoined) or 1 (joined).
+	return joinedMbus ? (1u << 16) : 0;
 }
 
 

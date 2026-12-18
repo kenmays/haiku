@@ -211,7 +211,7 @@ ComputeDisplayPortDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco
 static bool
 wait_for_dpll_state(uint32 registerAddress, uint32 mask, uint32 expected)
 {
-	// 10,000 x 10 us gives each documented state transition up to 100 ms.
+	// 10,000 x 10 us gives each hardware handshake a bounded 100 ms timeout.
 	// A timeout is preferable to blocking the app_server forever.
 	for (uint32 attempt = 0; attempt < 10000; attempt++) {
 		if ((read32(registerAddress) & mask) == expected)
@@ -330,7 +330,7 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 	// Before we start, disable the PLL and wait for the lock state to clear.
 	write32(DPLL_ENABLE, read32(DPLL_ENABLE) & ~TGL_DPLL_ENABLE);
 	if (!wait_for_dpll_state(DPLL_ENABLE, TGL_DPLL_LOCK, 0)) {
-		ERROR("Timed out waiting for DPLL %d to unlock\\n", which);
+		ERROR("Timed out waiting for DPLL %d to unlock\n", which);
 		return B_TIMED_OUT;
 	}
 	TRACE("PLL is unlocked\n");
@@ -339,7 +339,7 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 	write32(DPLL_ENABLE, read32(DPLL_ENABLE) | TGL_DPLL_POWER_ENABLE);
 	if (!wait_for_dpll_state(DPLL_ENABLE, TGL_DPLL_POWER_STATE,
 			TGL_DPLL_POWER_STATE)) {
-		ERROR("Timed out waiting for DPLL %d power-up\\n", which);
+		ERROR("Timed out waiting for DPLL %d power-up\n", which);
 		write32(DPLL_ENABLE, read32(DPLL_ENABLE) & ~TGL_DPLL_POWER_ENABLE);
 		read32(DPLL_ENABLE);
 		return B_TIMED_OUT;
@@ -370,7 +370,7 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 	// Wait for the PLL lock acknowledgement. On timeout, leave the PLL
 	// disabled so callers can retain the firmware-configured display path.
 	if (!wait_for_dpll_state(DPLL_ENABLE, TGL_DPLL_LOCK, TGL_DPLL_LOCK)) {
-		ERROR("Timed out waiting for DPLL %d to lock\\n", which);
+		ERROR("Timed out waiting for DPLL %d to lock\n", which);
 		write32(DPLL_ENABLE, read32(DPLL_ENABLE) & ~TGL_DPLL_ENABLE);
 		read32(DPLL_ENABLE);
 		return B_TIMED_OUT;

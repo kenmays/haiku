@@ -1,0 +1,150 @@
+Gen2–Gen5 CPU scanout and GTT qualification
+==============================================
+
+Status
+------
+
+This document records the blockers found while preparing the CPU-only 2D
+raster path for Intel Gen2 through Gen5. It intentionally does not enable
+these generations. A framebuffer aperture mapping is not sufficient evidence
+that CPU writes are coherent with display scanout.
+
+Relevant Haiku implementation
+------------------------------
+
+* `src/add-ons/accelerants/intel_extreme/engine.cpp`
+  * `cpu_framebuffer_is_valid()` explicitly excludes Gen2–Gen5.
+  * The existing generic linear-plane validator is only called for
+    Sandy Bridge, Ivy Bridge, and ValleyView.
+  * The Haswell CPU raster surface validator checks dimensions, pitch,
+    format, and address bounds, but it does not establish platform GTT
+    cacheability or display-plane coherency.
+* `src/add-ons/kernel/drivers/graphics/intel_extreme/intel_extreme.cpp`
+  * The driver maps the GART aperture and publishes its base and size.
+  * The shared framebuffer address is derived from this aperture.
+* `src/add-ons/kernel/busses/agp_gart/intel_gart.cpp`
+  * The aperture is mapped with `B_WRITE_COMBINING_MEMORY`, falling back
+    to a default mapping if that mapping fails.
+  * GTT entries are programmed in `set_gtt_entry()`.
+  * Gen4+ currently has a TODO for cache control; Gen6+ explicitly sets a
+    cache-control field. This code must not be generalized by generation
+    number without matching each chipset's PRM.
+* `docs/develop/busses/agp_gart/ReadMe.rst`
+  * Describes the GART as a shared CPU/GPU address translation mechanism,
+    not a guarantee of cache coherence.
+
+Hardware distinctions
+---------------------
+
+Gen2 (830/845/855/865)
+~~~~~~~~~~~~~~~~~~~~~
+
+The 830/845 group has a distinct stolen-memory configuration path and local
+memory possibility. The GART implementation currently reports that local
+memory size is not implemented. That is a hard blocker for any generic
+framebuffer size assumption on those parts.
+
+The 855/865 group uses the legacy GTT entry format in `set_gtt_entry()`.
+Before enabling CPU rendering, determine from each supported GMCH datasheet
+the aperture mapping attributes, GTT PTE valid/cache bits, stolen-memory
+layout, and whether the selected framebuffer pages can be safely written
+through the CPU aperture.
+
+Gen3 (915/945/G33/Pineview)
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+These chipsets use the legacy GTT entry format in the current code. The
+915/945 documentation describes a write-combining graphics aperture and
+GTT-backed system-memory mapping. This is not proof that every GTT PTE cache
+mode or every physical page arrangement is coherent for CPU writes.
+
+Gen3 and Gen4 tiled objects can involve physical-page-dependent swizzling.
+The CPU renderer must therefore require an untiled/linear display surface and
+must not assume that an aperture mapping automatically detiles tiled memory.
+
+Gen4 (965/G35/G45)
+~~~~~~~~~~~~~~~~~~
+
+The 965 display register model exposes a primary-plane linear-offset register
+(`DSPALINOFF`), stride, surface base, and tiled offset. The PRM documents
+these as distinct programming fields. A Gen4 validator should read back the
+plane control, linear offset, stride, and surface base, reject tiled modes,
+and check the complete fetched rectangle rather than merely checking that
+the starting offset lies within the allocation.
+
+The current Haiku helper's register layout is compatible with later
+DSPSURF/DSPLINOFF-style programming, but the CPU-engine allowlist does not
+currently include Gen4. It is not enabled by this document.
+
+Gen5 (Ironlake)
+~~~~~~~~~~~~~~~
+
+Ironlake is represented separately as Gen5 and uses a PCH-split display
+register layout. The driver has explicit PCH register-block selection, but
+the CPU engine currently has no Ironlake scanout validator. Gen5 must have
+its own readback checks for the active primary plane, surface, stride,
+linear offset, format, and tiled state, and must verify that the display path
+is enabled before allowing writes.
+
+Memory/cache-coherency blocker
+------------------------------
+
+The current aperture mapping tries write-combining first and falls back to a
+default mapping. The fallback must not be treated as equivalent for the
+raster engine without confirming its cache attributes. Likewise,
+`sfence` in the accelerant orders CPU stores; it does not invalidate or
+synchronize arbitrary CPU cache lines with a non-snooping graphics-memory
+path.
+
+Intel Sandy Bridge PRM memory-addressing documentation states that CPU
+accesses to graphics memory are not snooped on the front-side bus after GTT
+translation, and warns that cacheable GTT mappings are not coherent with the
+CPU cache. This establishes why GTT PTE cache policy and CPU aperture memory
+type must be validated together, rather than assuming that a write-combining
+CPU mapping alone solves coherency.
+
+Implementation requirements before enabling any Gen2–Gen5 device
+------------------------------------------------------------------
+
+1. Document the exact GTT PTE bit layout and cache policy for each chipset
+   family from its official Intel PRM/datasheet.
+2. Ensure the CPU aperture mapping mode is known. Do not silently accept the
+   default-cache fallback for the CPU raster path unless its behavior is
+   explicitly qualified.
+3. Determine whether GTT PTEs are cacheable, uncached, or write-combining
+   and ensure that CPU mapping attributes are compatible.
+4. Reject tiled scanout and any mapping requiring fence detiling or swizzle
+   correction. Do not try to repair tiled CPU access implicitly.
+5. Read back the actual active primary-plane programming and validate pixel
+   format, pitch, surface base, linear offset, and the complete fetch extent.
+6. Check overflow-safe bounds against the aperture mapping and the active
+   framebuffer allocation.
+7. Add pure unit tests for every validator, including final-row overflow,
+   pitch overflow, tiled surfaces, mismatched base/stride/format, and
+   inactive-plane handling.
+8. Run the accelerant tests and a full Haiku build, then verify with physical
+   hardware. A successful unit test does not qualify cache coherency.
+
+References
+----------
+
+* Intel Sandy Bridge Graphics PRM, Volume 1, Graphics Memory Addressing
+  Overview, section 4.3.1. The official PRM copy currently indexed at:
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/snb/snb_ihd_os_vol1_part2.pdf
+* Intel 965 Express Chipset PRM, Volume 1, display register map, including
+  DSPACNTR, DSPALINOFF, DSPASTRIDE, DSPASURF, and DSPATILEOFF:
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/g35/965_g35_vol_1_graphics_core_0.pdf
+* Intel 855GM/855GME GMCH Datasheet, system address map and graphics
+  aperture/GTT descriptions:
+  https://www.intel.com/content/dam/doc/datasheet/855gm-gme-chipset-graphics-memory-controller-hub-datasheet.pdf
+* Intel 915G/915GM/945G/945GM DVMT 3.0 white paper, graphics aperture and
+  GTT overview:
+  https://auth.vgamuseum.info/index.php/charts/shaders/item/download/1351_41a3f6868a21e93b722a1dcf3451e514
+* Linux i915 documentation, GTT fences and swizzling:
+  https://docs.kernel.org/gpu/i915.html
+
+The Linux documentation is used as an implementation cross-check, not as a
+substitute for the Intel PRMs. Mesa Crocus is relevant to Gen4–Gen7 command
+and buffer-management distinctions, but its GPU rendering path is not to be
+ported into Haiku's CPU-only 2D renderer. Mesa Iris is not a Gen2–Gen5
+hardware reference.

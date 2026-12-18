@@ -5,8 +5,9 @@ Status
 ------
 
 This document records the blockers found while preparing the CPU-only 2D
-raster path for Intel Gen2 through Gen5. It intentionally does not enable
-these generations. A framebuffer aperture mapping is not sufficient evidence
+raster path for Intel Gen2 through Gen5. Gen4 has since been enabled
+conditionally; Gen2, Gen3, and Gen5 remain fail-closed pending their
+remaining chipset-specific qualifications. A framebuffer aperture mapping is not sufficient evidence
 that CPU writes are coherent with display scanout.
 
 Relevant Haiku implementation
@@ -72,9 +73,21 @@ plane control, linear offset, stride, and surface base, reject tiled modes,
 and check the complete fetched rectangle rather than merely checking that
 the starting offset lies within the allocation.
 
-The current Haiku helper's register layout is compatible with later
-DSPSURF/DSPLINOFF-style programming, but the CPU-engine allowlist does not
-currently include Gen4. It is not enabled by this document.
+The Haiku branch now validates the Gen4 A/B primary planes using the live
+control, surface, stride, and linear-offset registers. The validator also
+checks the complete display fetch rectangle against pitch and allocation
+bounds. Gen4 framebuffers are allocated outside BIOS-reserved stolen memory
+so that the GART installs the driver's known PTE mapping policy. The Gen4
+CPU path is admitted only when the kernel successfully maps the aperture
+write-combined and the live plane readback confirms linear scanout.
+
+The 965 PRM's GTT PTE definition assigns mapping type 00 to non-snooped main
+memory and type 11 to cacheable main memory with processor-bus snooping.
+Haiku's Gen4 PTE writer leaves bits 2:1 clear, while the CPU aperture is
+explicitly write-combined. The implementation therefore avoids CPU cache
+lines for these framebuffer accesses. This remains subject to physical
+hardware qualification; the PRM's PTE definition does not replace testing
+on each supported chipset revision.
 
 Gen5 (Ironlake)
 ~~~~~~~~~~~~~~~
@@ -91,8 +104,10 @@ qualification:
 
 * Gen2/Gen3 entries are currently written as the physical page address plus
   the valid bit; no explicit cache-control field is programmed.
-* Gen4 entries add the address-extension bits but leave cache control as a
-  TODO.
+* Gen4 entries add the address-extension bits and leave PTE mapping-type
+  bits 2:1 clear. The 965 PRM defines this as non-snooped main memory.
+* Gen5 currently uses the same legacy PTE writer, but its own PRM confirmation
+  is still required before enabling CPU raster access.
 * Gen6+ entries explicitly set the current `0x02` cache-control value, which
   the source comments identify as L3-cacheable.
 * The aperture mapper first requests write-combining CPU memory. If that
@@ -124,14 +139,16 @@ CPU mapping alone solves coherency.
 Implementation requirements before enabling any Gen2–Gen5 device
 ------------------------------------------------------------------
 
-1. Document the exact GTT PTE bit layout and cache policy for each chipset
-   family from its official Intel PRM/datasheet.
-2. Ensure the CPU aperture mapping mode is known. Do not silently accept the
+1. Gen2/Gen3: document the exact GTT PTE bit layout and cache policy for
+   each chipset family from its official Intel PRM/datasheet.
+2. Gen5: confirm Ironlake PTE mapping semantics and display coherency from
+   its own PRM.
+3. Ensure the CPU aperture mapping mode is known. Do not silently accept the
    default-cache fallback for the CPU raster path unless its behavior is
    explicitly qualified.
-3. Determine whether GTT PTEs are cacheable, uncached, or write-combining
+4. Determine whether GTT PTEs are cacheable, uncached, or write-combining
    and ensure that CPU mapping attributes are compatible.
-4. Reject tiled scanout and any mapping requiring fence detiling or swizzle
+5. Reject tiled scanout and any mapping requiring fence detiling or swizzle
    correction. Do not try to repair tiled CPU access implicitly.
 5. Read back the actual active primary-plane programming and validate pixel
    format, pitch, surface base, linear offset, and the complete fetch extent.

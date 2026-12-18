@@ -896,3 +896,29 @@ JOIN_PIPE_SELECT_NONE. It is a value encoder only and is not wired to
 hardware writes. Upstream i915 performs joined-MBUS changes in ordered
 pre-DDB and post-DDB phases; a direct one-shot write would not reproduce
 that transition protocol.
+
+
+## 33. Ordered DBUF slice transition planning
+
+Added `intel_adlp_compute_dbuf_transition()` as a pure two-phase planner.
+For an old and new required-slice mask, it computes the union that must be
+powered before the DDB change, the final mask after the change, the slices
+that must be enabled before DDB programming, and the slices that may be
+disabled only after DDB programming. This matches i915's
+`intel_dbuf_pre_plane_update()` and `intel_dbuf_post_plane_update()`
+ordering.
+
+The masks are BSpec S1..S4 policy bits. They are not raw DBUF_CTL instance
+indices; explicit translation is still required. The planner does not touch
+MMIO. The hardware path must issue DBUF_POWER_REQUEST, perform the posting
+read/delay, and verify DBUF_POWER_STATE before proceeding. Upstream i915's
+slice power helper uses a bounded 10 us settle and checks the resulting
+power-state bit; the Haiku path still needs an ADL-P-qualified wait/timeout
+and failure rollback strategy.
+
+The ADL-P core-init path must also preserve the platform-specific tracker
+state-service default: upstream i915 skips the generic Display 12 tracker
+rewrite for ADL-P because its default differs from later display versions.
+Do not blindly write the generic value 8. BSpec 49213 is the cited authority
+for that distinction in i915's change history. No live slice power or DDB
+programming is enabled by this planner.

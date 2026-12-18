@@ -300,13 +300,13 @@ test_gart()
 	// rollback must retain the caller-owned buffer until teardown can retry.
 	aperture = sGART->map_aperture(0, 0, 0, 0, &apertureBase);
 	if (aperture < B_OK || apertureBase == 0) {
-		printf("Could not remap GART aperture for memory-map failure test.\\n");
+		printf("Could not remap GART aperture for memory-map failure test.\n");
 		return;
 	}
 
 	failureBuffer = memalign(2 * B_PAGE_SIZE, 2 * B_PAGE_SIZE);
 	if (failureBuffer == NULL) {
-		printf("Could not allocate GART memory-map failure buffer.\\n");
+		printf("Could not allocate GART memory-map failure buffer.\n");
 		return;
 	}
 
@@ -317,26 +317,26 @@ test_gart()
 	failureBase = 0;
 	status = sGART->bind_aperture(aperture, -1, (addr_t)failureBuffer,
 		2 * B_PAGE_SIZE, 0, 0, &failureBase);
-	printf("Injected physical-map failure: %s\\n",
+	printf("Injected physical-map failure: %s\n",
 		status < B_OK ? "observed" : "NOT OBSERVED");
 	if (status >= B_OK)
-		debugger("GART get_memory_map failure injection did not fail!\\n");
+		debugger("GART get_memory_map failure injection did not fail!\n");
 
 	status = sGART->unmap_aperture(aperture);
-	printf("Injected map rollback teardown failure: %s\\n",
+	printf("Injected map rollback teardown failure: %s\n",
 		status < B_OK ? "observed; aperture retained" : "NOT OBSERVED");
 	if (status >= B_OK)
-		debugger("GART map rollback teardown did not retain aperture!\\n");
+		debugger("GART map rollback teardown did not retain aperture!\n");
 
 	sFailGetMemoryMapCall = 0;
 	sFailUnbindPageCall1 = 0;
 	sFailUnbindPageCall2 = 0;
 	sFailUnbindPageCall3 = 0;
 	status = sGART->unmap_aperture(aperture);
-	printf("Retry physical-map failure cleanup: %s\\n",
+	printf("Retry physical-map failure cleanup: %s\n",
 		status == B_OK ? "succeeded" : "FAILED");
 	if (status != B_OK)
-		debugger("GART physical-map failure cleanup retry failed!\\n");
+		debugger("GART physical-map failure cleanup retry failed!\n");
 
 	free(failureBuffer);
 }

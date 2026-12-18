@@ -200,7 +200,28 @@ ordering protocol. Do not enable WC, change live GTT mappings, or release
 GPU-visible allocations on the assumption that ordinary CPU unmap is
 sufficient.
 
-The Iron Lake command ring is also not qualified for reclamation. Its PRM
+The Iron Lake global GTT PTE writer is corroborated by upstream Linux
+i915's dedicated Iron Lake GTT driver: it uses the i965-format 36-bit address
+extension and the common i965 PTE writer, which sets the valid bit and only
+adds the legacy system-cached flag when explicitly requested. The Iron Lake
+PRM still delegates the authoritative global SNBT PTE bit layout to the
+separate SNBT Range chapter, which is not present in the inspected public
+manual set. Therefore this upstream implementation is useful corroboration,
+not a replacement for Intel's PTE authority. Haiku retains the valid-only,
+non-cache-requesting entry policy and does not copy Gen4's PTE mapping bits.
+
+The CPU aperture policy is now changed for Iron Lake: it is explicitly mapped
+uncached, and the mapping attribute is propagated to the accelerant. This
+avoids depending on WC buffers or CPU cache eviction for CPU writes through
+the non-snooped GTT aperture. The CPU raster gate is enabled only for the
+Iron Lake desktop model, and only when the uncached mapping and chipset
+flush-page capability are both reported and the primary plane passes the
+Iron Lake linear/trickle-feed validator. Iron Lake mobile remains fail-closed
+because its VT-d-dependent idle-before-GTT-unbind workaround is not
+implemented. This is a source-level enablement, not yet a hardware-qualified
+result.
+
+The Iron Lake command ring is still not qualified for reclamation. Its PRM
 requires ring pages to be Main Memory (uncached) and translated through the
 global GTT. Haiku disables the ring and retains its backing allocation, but
 does not yet implement a verified Render-CS Stop-Rings/Rings-Idle handshake.

@@ -107,15 +107,17 @@ aperture and GTT-backed system-memory mapping. That is not proof that every
 GTT PTE cache mode or physical page arrangement is coherent for CPU writes.
 The Gen3 scanout path still needs chipset-specific plane readback validation
 and a fully verified chipset flush/invalidation sequence.
-The GART maps and uses the firmware-configured IFPADDR flush page for
-915/945, G33/Pineview, 965/G45, and Ironlake when the chipset has already
-enabled it. It performs a GTT readback, an ordering fence, and the flush-page
-write. If firmware has not configured IFPADDR, Haiku does not allocate a
-replacement resource yet; CPU raster therefore remains disabled on Gen4.
-The 915/945, G33/Pineview, and Ironlake paths also remain fail-closed until
-their plane validators and platform-specific flush-resource allocation/
-reservation behavior are completed. The Gen2 HIC sequence is separate and
-also remains open.
+The GART maps and uses a firmware-configured IFPADDR flush page for
+915/945, G33/Pineview, 965/G45, and Ironlake when one is already enabled.
+For Gen4, Haiku now also allocates a locked uncached flush page when firmware
+has not configured IFPADDR, programs the high dword before the enable-bearing
+low dword, verifies readback, and conditionally restores the original values
+during teardown. Gen4 CPU raster is therefore conditionally admitted when
+the aperture is actually write-combined and the live plane validator passes.
+The 915/945 and G33/Pineview paths remain fail-closed pending their plane and
+flush-resource qualifications. Ironlake has its own plane validator but
+remains excluded by the unresolved global SNBT PTE policy and VT-d ordering.
+The Gen2 HIC sequence is separate and also remains open.
 
 Gen3 and Gen4 tiled objects can involve physical-page-dependent swizzling.
 The CPU renderer must therefore require an untiled/linear display surface and
@@ -165,40 +167,45 @@ until each PCI ID's exact register revision/errata is reconciled.
 This remains subject to physical hardware qualification; the PRM's PTE
 definition does not replace testing on each supported chipset revision.
 
-Gen5 (Ironlake)
-~~~~~~~~~~~~~~~
+Gen5 (Iron Lake)
+~~~~~~~~~~~~~~~~
 
-Ironlake is represented separately as Gen5 and uses a PCH-split display
-register layout. The driver has explicit PCH register-block selection, but
-the CPU engine currently has no Ironlake scanout validator. Gen5 must have
-its own readback checks for the active primary plane, surface, stride,
-linear offset, format, and tiled state, and must verify that the display path
-is enabled before allowing writes.
+Iron Lake is represented separately as Gen5 and uses a CPU/PCH-split display
+register layout. The CPU display PRM has now been inspected and a dedicated
+primary-plane validator is integrated. It checks active primary planes,
+linear mode, pixel format, surface base, stride, panning offset, the complete
+fetched rectangle, and the DevILK-required Trickle_Feed_Enable bit. It also
+enforces 4KB surface alignment and a 64-byte-aligned stride no larger than
+32KB. These checks qualify only the display-plane register state; they do
+not qualify CPU writes through the aperture.
 
-The exact current Haiku GTT implementation adds another important
-qualification:
+The GTT implementation uses the checked i965-style 36-bit address-extension
+encoder for Iron Lake. It deliberately does not set cacheability or snoop
+bits. The exact Iron Lake global SNBT PTE definition remains a hard blocker:
+Volume 1 Part 1 directs readers to the separate "SNBT Range" chapter, while
+the inspected public Volume 1 Parts 1, 2, and 3 do not provide that global
+PTE layout. The Part 2 PPGTT entry table is project-specific to DevCTG and
+must not be copied into the Iron Lake global SNBT writer.
 
-* Gen2 and 915/945 entries use the 32-bit legacy physical-page address plus
-  valid bit. G33/Pineview use the i965-format extended-address encoding;
-  neither path currently programs an explicit cache-control field.
-* Gen4 entries add the address-extension bits and leave PTE mapping-type
-  bits 2:1 clear. The 965 PRM defines this as non-snooped main memory.
-* Gen5 currently uses the same legacy PTE writer. Linux also carries an
-  Ironlake-M-specific workaround to idle the GPU before GTT unmapping when
-  VT-d is active. Haiku has no equivalent qualification in this path; the
-  exact VT-d/unmap requirements must be checked against the Ironlake PRM
-  before enabling CPU raster access or changing live mappings.
-* Gen6+ entries explicitly set the current `0x02` cache-control value, which
-  the source comments identify as L3-cacheable.
-* The aperture mapper first requests write-combining CPU memory. If that
-  fails, it retries with the default mapping, but now reports the fallback
-  attribute so the CPU raster engine remains disabled.
+Volume 1 Part 2 section 3.3.1 also states that CPU accesses to graphics
+memory are not snooped after GTT translation and warns that cacheable GTT
+pages are not coherent with CPU cache state. Accordingly, Iron Lake CPU
+raster remains disabled and the aperture is not advertised as write-combined.
+The 965 mapping-type encoding is not evidence for Iron Lake SNBT semantics.
 
-These are not interchangeable cache modes. Gen4 now uses the 965 PRM's
-non-snooped PTE mapping with non-reserved framebuffer pages and requires a
-write-combining CPU aperture. Gen2/Gen3 must still be checked against their
-respective chipset manuals, and Gen5 needs its own PRM confirmation. The CPU
-renderer must not infer a safe policy from the current fallback behavior.
+Iron Lake has an additional teardown gate. Linux i915 contains an
+Ironlake-M-specific GPU-idle workaround for GTT unmapping when VT-d is active.
+Haiku does not currently have an equivalent verified IOMMU-state query and
+ordering protocol. Do not enable WC, change live GTT mappings, or release
+GPU-visible allocations on the assumption that ordinary CPU unmap is
+sufficient.
+
+The Iron Lake command ring is also not qualified for reclamation. Its PRM
+requires ring pages to be Main Memory (uncached) and translated through the
+global GTT. Haiku disables the ring and retains its backing allocation, but
+does not yet implement a verified Render-CS Stop-Rings/Rings-Idle handshake.
+The render MI_MODE register definition has not been located; the VCS and BCS
+MI_MODE registers are different engines and are not valid substitutes.
 
 Memory/cache-coherency blocker
 ------------------------------

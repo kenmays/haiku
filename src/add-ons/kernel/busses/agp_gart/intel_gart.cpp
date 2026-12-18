@@ -275,7 +275,7 @@ struct intel_info {
 	size_t		gtt_entries;
 	size_t		gtt_stolen_entries;
 
-	vuint32*	registers;
+	uint8*		registers;
 	area_id		registers_area;
 
 	addr_t		aperture_base;

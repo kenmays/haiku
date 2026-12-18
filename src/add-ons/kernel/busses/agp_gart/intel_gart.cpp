@@ -817,7 +817,13 @@ intel_map(intel_info &info)
 	// The GTT window must fit inside the PCI resource that exposes it.
 	// Gen3 uses BAR3; 965 and G4x/Ironlake use offsets within GTTMMADR.
 	if (info.type->Generation() == 3) {
-		if (info.display.u.h0.base_register_sizes[3] < gttSize) {
+		uint64 gttBarSize = info.display.u.h0.base_register_sizes[3];
+		if ((info.display.u.h0.base_register_flags[3] & PCI_address_type)
+				== PCI_address_type_64) {
+			gttBarSize |= (uint64)
+				info.display.u.h0.base_register_sizes[4] << 32;
+		}
+		if (gttBarSize < gttSize) {
 			ERROR("Gen3 GTT BAR3 is smaller than the configured GTT.\n");
 			return B_BAD_DATA;
 		}

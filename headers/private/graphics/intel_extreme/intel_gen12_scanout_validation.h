@@ -535,6 +535,65 @@ struct intel_adlp_wm_result {
 	uint32 minimumDdbBlocks;
 };
 
+// Calculate and select the two SKL-family watermark methods for the
+// Display IP 13 policy. All rates are pixels/second; latency and line time
+// are microseconds; block size is bytes; planeBlocksPerLine is unsigned
+// 16.16. This deliberately accepts measured/caller-derived geometry and
+// latency rather than embedding unverified ADL-P platform values.
+inline bool
+intel_adlp_select_wm_method(uint32 planePixelRate, uint32 cpp,
+	uint32 latencyUs, uint32 dbufBlockSize, uint32 pipeHtotal,
+	uint32 planeBytesPerLine, uint32 planeBlocksPerLine16_16,
+	uint32 lineTimeUs, bool yTiled, uint32 yTileMinimum16_16,
+	uint32& selectedResult16_16)
+{
+	if (planePixelRate == 0 || cpp == 0 || latencyUs == 0
+		|| dbufBlockSize == 0 || pipeHtotal == 0
+		|| planeBytesPerLine == 0 || planeBlocksPerLine16_16 == 0
+		|| lineTimeUs == 0) {
+		return false;
+	}
+
+	uint64 method1Numerator = (uint64)latencyUs * planePixelRate;
+	if (method1Numerator > UINT64_MAX / cpp)
+		return false;
+	method1Numerator *= cpp;
+	if (method1Numerator > (UINT64_MAX >> 16))
+		return false;
+	method1Numerator <<= 16;
+	uint64 method1Denominator = (uint64)1000 * dbufBlockSize;
+	uint64 method1 = method1Numerator / method1Denominator;
+	// Display version 10+ adds one block to Method 1.
+	method1 += 1u << 16;
+	if (method1 > UINT32_MAX)
+		return false;
+
+	uint64 method2Numerator = (uint64)latencyUs * planePixelRate;
+	uint64 method2Denominator = (uint64)pipeHtotal * 1000;
+	uint64 lineCount = method2Numerator / method2Denominator;
+	if (method2Numerator % method2Denominator != 0)
+		lineCount++;
+	if (lineCount > UINT32_MAX
+		|| lineCount * planeBlocksPerLine16_16 > UINT32_MAX) {
+		return false;
+	}
+	uint32 method2 = (uint32)(lineCount * planeBlocksPerLine16_16);
+
+	if (yTiled) {
+		selectedResult16_16 = method2 > yTileMinimum16_16
+			? method2 : yTileMinimum16_16;
+	} else if (((uint64)cpp * pipeHtotal / dbufBlockSize < 1)
+		&& (planeBytesPerLine / dbufBlockSize < 1)) {
+		selectedResult16_16 = method2;
+	} else if (latencyUs >= lineTimeUs) {
+		selectedResult16_16 = method2;
+	} else {
+		selectedResult16_16 = (uint32)method1;
+	}
+	return selectedResult16_16 != 0;
+}
+
+
 inline bool
 intel_adlp_compute_wm_result(uint32 selectedResult16_16,
 	uint32 planeBlocksPerLine16_16, uint32 yMinScanlines,
@@ -542,7 +601,7 @@ intel_adlp_compute_wm_result(uint32 selectedResult16_16,
 	intel_adlp_wm_result& result)
 {
 	if (selectedResult16_16 == 0 || planeBlocksPerLine16_16 == 0
-		|| (yTiled && (yMinScanlines == 0 || yMinScanlines > 128))) {
+		|| (yTiled && yMinScanlines == 0)) {
 		return false;
 	}
 
@@ -564,9 +623,13 @@ intel_adlp_compute_wm_result(uint32 selectedResult16_16,
 
 	if (yTiled) {
 		uint32 remainder = lines % yMinScanlines;
-		uint32 extraLines = remainder == 0 ? yMinScanlines
-			: yMinScanlines * 2 - remainder;
+		uint64 extraLines = remainder == 0 ? yMinScanlines
+			: (uint64)yMinScanlines * 2 - remainder;
 		uint64 tiledLines = (uint64)lines + extraLines;
+		if (tiledLines > (UINT64_MAX - 0xffff)
+			/ planeBlocksPerLine16_16) {
+			return false;
+		}
 		uint64 tiledBlocks = (tiledLines * planeBlocksPerLine16_16
 			+ 0xffff) >> 16;
 		if (tiledBlocks > UINT32_MAX)
@@ -586,9 +649,13 @@ intel_adlp_compute_wm_result(uint32 selectedResult16_16,
 	uint64 minimum = blocks;
 	if (yTiled) {
 		uint32 remainder = lines % yMinScanlines;
-		uint32 extraLines = remainder == 0 ? yMinScanlines
-			: yMinScanlines * 2 - remainder;
+		uint64 extraLines = remainder == 0 ? yMinScanlines
+			: (uint64)yMinScanlines * 2 - remainder;
 		uint64 tiledLines = (uint64)lines + extraLines;
+		if (tiledLines > (UINT64_MAX - 0xffff)
+			/ planeBlocksPerLine16_16) {
+			return false;
+		}
 		uint64 tiledMinimum = (tiledLines * planeBlocksPerLine16_16
 			+ 0xffff) >> 16;
 		if (tiledMinimum > minimum)

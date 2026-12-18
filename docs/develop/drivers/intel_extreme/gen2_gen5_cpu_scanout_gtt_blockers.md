@@ -68,19 +68,24 @@ flush.
 Gen3 (915/945/G33/Pineview)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Gen3 is not one GTT PTE format. Linux's maintained Intel AGP/GTT driver
-selects the 32-bit i830-format writer for 915/945, but selects the i965-format
-writer for G33 and Pineview. The latter encodes physical address bits 35:28
-in PTE bits 11:4. Haiku previously applied the 32-bit path to every Gen3
-device; the GART now adds the high-address encoding for G33/Pineview while
-leaving 915/945 on the 32-bit path.
+Gen3 is not one GTT PTE format or one GTT BAR layout. Linux's maintained
+Intel AGP/GTT driver selects the 32-bit i830-format writer for 915/945, but
+selects the i965-format writer for G33 and Pineview. The latter encodes
+physical address bits 35:28 in PTE bits 11:4. Haiku now applies that high
+address encoding only to G33/Pineview and leaves 915/945 on the 32-bit path.
 
-This corrects a real address-translation defect, but does not yet qualify
-Gen3 CPU scanout. The 915/945 documentation describes a write-combining
-graphics aperture and GTT-backed system-memory mapping. That is not proof
-that every GTT PTE cache mode or physical page arrangement is coherent for
-CPU writes. The Gen3 scanout path also still needs chipset-specific plane
-readback validation and a documented chipset flush/invalidation sequence.
+The same Linux driver identifies the Gen3 GTT modification window as PCI
+BAR3 (I915_PTE_BAR), rather than a fixed offset from the MMIO BAR. Haiku now
+uses the enumerated BAR3 for all Gen3 chipsets and rejects an unassigned BAR.
+The previous implementation used BAR3 only for 915 and guessed MMIO + 2 MB
+for 945/G33/Pineview. This fixes a second address-translation risk.
+
+These changes correct GTT programming, but do not yet qualify Gen3 CPU
+scanout. The 915/945 documentation describes a write-combining graphics
+aperture and GTT-backed system-memory mapping. That is not proof that every
+GTT PTE cache mode or physical page arrangement is coherent for CPU writes.
+The Gen3 scanout path still needs chipset-specific plane readback validation
+and a fully verified chipset flush/invalidation sequence.
 
 Gen3 and Gen4 tiled objects can involve physical-page-dependent swizzling.
 The CPU renderer must therefore require an untiled/linear display surface and
@@ -108,9 +113,11 @@ The 965 PRM's GTT PTE definition assigns mapping type 00 to non-snooped main
 memory and type 11 to cacheable main memory with processor-bus snooping.
 Haiku's Gen4 PTE writer leaves bits 2:1 clear, while the CPU aperture is
 explicitly write-combined. The implementation therefore avoids CPU cache
-lines for these framebuffer accesses. This remains subject to physical
-hardware qualification; the PRM's PTE definition does not replace testing
-on each supported chipset revision.
+lines for these framebuffer accesses. The GTTADDR alias offset is chipset
+specific: Linux's i965 GTT setup uses MMIO + 512 KB for 965, while G4x and
+Ironlake use MMIO + 2 MB. Haiku now follows those distinct offsets. This
+remains subject to physical hardware qualification; the PRM's PTE definition
+does not replace testing on each supported chipset revision.
 
 Gen5 (Ironlake)
 ~~~~~~~~~~~~~~~

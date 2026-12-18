@@ -112,7 +112,7 @@ read_adlp_sagv_block_time(intel_info& info, uint32* blockTimeUs)
 		return B_ERROR;
 
 	uint32 value = read32(info, INTEL_TGL_GT_MAILBOX_DATA_LOW);
-	if (value == 0 || value > 0xffff)
+	if (value > 0xffff)
 		return B_BAD_DATA;
 	*blockTimeUs = value;
 	return B_OK;
@@ -449,7 +449,8 @@ device_ioctl(void* data, uint32 op, void* buffer, size_t bufferLength)
 
 			if (status != B_OK)
 				return status;
-			if (op == INTEL_PCODE_READ_WM_LATENCIES
+			if ((op == INTEL_PCODE_READ_WM_LATENCIES
+				|| op == INTEL_PCODE_READ_SAGV_BLOCK_TIME)
 				&& user_memcpy(buffer, &request, sizeof(request)) < B_OK) {
 				return B_BAD_ADDRESS;
 			}

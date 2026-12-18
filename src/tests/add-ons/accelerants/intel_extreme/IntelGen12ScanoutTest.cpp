@@ -21,6 +21,14 @@ main()
 	CHECK(alderLake.InGroup(INTEL_GROUP_ALD));
 	CHECK(!alderLake.InGroup(INTEL_GROUP_TGL));
 	CHECK(alderLake.Generation() == 12);
+	CHECK(alderLake.DisplayIPVersion() == 1300);
+
+	// Tiger Lake is Gen12 graphics with display IP 12. Alder Lake-P is
+	// also Gen12 graphics, but uses the distinct display IP 13.
+	DeviceType tigerLake(INTEL_MODEL_TGLM);
+	CHECK(tigerLake.Generation() == 12);
+	CHECK(tigerLake.DisplayIPVersion() == 1200);
+	CHECK(tigerLake.DisplayIPVersion() != alderLake.DisplayIPVersion());
 
 	DeviceType xe3(INTEL_MODEL_XE3);
 	CHECK(xe3.InGroup(INTEL_GROUP_XE3));

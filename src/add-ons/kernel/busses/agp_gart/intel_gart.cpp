@@ -716,8 +716,8 @@ set_gtt_entry(intel_info &info, uint32 offset, phys_addr_t physicalAddress)
 	} else if (info.type->InGroup(INTEL_GROUP_Gxx)
 			|| info.type->InGroup(INTEL_GROUP_PIN)) {
 		// Linux i915's G33 and Pineview GTT implementations use the
-		// i965-format PTE writer: physical address bits 35:28 are encoded
-		// in PTE bits 11:4. The 915/945 path remains the 32-bit i830
+		// i965-format PTE writer: physical address bits 35:32 are encoded
+		// in PTE bits 7:4. The 915/945 path remains the 32-bit i830
 		// format. Keep this chipset distinction explicit; generation 3
 		// alone does not select a single PTE layout.
 		uint32 encodedAddress;

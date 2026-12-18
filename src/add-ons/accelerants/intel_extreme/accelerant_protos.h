@@ -20,8 +20,7 @@ extern "C" {
 void spin(bigtime_t delay);
 
 // Alder Lake-P PCODE memory latency; caller holds accelerant_lock.
-status_t intel_adlp_read_wm_latencies(uint32 numLevels,
-	bool adjustLevel0, uint32* latencies);
+status_t intel_adlp_read_wm_latencies(uint32* latencies);
 
 // Tiger Lake display voltage/frequency switching
 status_t intel_tgl_request_display_voltage_before_frequency_change(void);

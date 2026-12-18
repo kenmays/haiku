@@ -1433,3 +1433,27 @@ The previously identified AUX race is now addressed in the accelerant source:
 The implementation intentionally uses the existing sleepable accelerant lock primitive rather than a spinlock because AUX paths include bounded waits and `snooze()`. The channel is derived from the VBT AUX mapping and indexes the shared lock array.
 
 Validation status: source changes were reviewed against the current call graph and initialization/cleanup paths, but no Haiku build, automated concurrency test, or physical AUX/EDID hardware test was run in this continuation. The existing AUX2 power-well setup is a separate shared-register power sequencing path and remains subject to its own serialization audit.
+
+## 48. AUX2 shared power-well serialization (2026-12-18)
+
+The Gen11+ AUX2 power-well setup path was audited separately from per-channel
+protocol serialization. `ICL_PWR_WELL_CTL_AUX2` is shared state: two ports can
+otherwise race the request-bit read/modify/write or observe the state bit while
+another caller is still performing the transition.
+
+The accelerant now has a dedicated sleepable `aux_power_well_lock` in
+`intel_shared_info`, initialized and destroyed with the per-channel AUX locks.
+`Port::_SetupDpAuxI2c()` holds it across the register read, request-bit update,
+and bounded 1000-us state acknowledgement poll. The lock is shared by clones
+and is distinct from per-channel protocol locks; no nesting with a channel lock
+is introduced by this setup path.
+
+This change serializes the software request/poll sequence. It does not establish
+that the AUX2 well requires no additional force-wake, runtime-PM, or platform
+power-domain reference; those requirements remain to be checked against the
+applicable Display Engine PRM/BSpec and the driver's power-well ownership model.
+The existing 1000-us bound is retained, not generalized to other power wells.
+
+Validation: source-level initialization/rollback and call-path review only.
+No build, automated concurrency test, or physical Gen11+ AUX hardware test was
+run. CI reports no status checks for the latest branch commit.

@@ -183,8 +183,23 @@ main()
 			transition));
 	}
 
-	// Alder Lake-P Display IP 13 DBUF slice table. Masks are S1..S4
-	// in bits 0..3. Only single-pipe A/B configurations have joined-MBUS
+	// Display 13 DBUF slice IDs are zero-based, while the register
+	// addresses retain the older S1..S4 physical ordering.
+	{
+		uint32 offset = 0;
+		CHECK(intel_adlp_dbuf_ctl_register_offset(0, offset)
+			&& offset == 0x45008);
+		CHECK(intel_adlp_dbuf_ctl_register_offset(1, offset)
+			&& offset == 0x44fe8);
+		CHECK(intel_adlp_dbuf_ctl_register_offset(2, offset)
+			&& offset == 0x44300);
+		CHECK(intel_adlp_dbuf_ctl_register_offset(3, offset)
+			&& offset == 0x44304);
+		CHECK(!intel_adlp_dbuf_ctl_register_offset(4, offset));
+	}
+
+	// Alder Lake-P Display IP 13 DBUF slice table. Masks are zero-based
+	// S0..S3 in bits 0..3. Only single-pipe A/B configurations have joined-MBUS
 	// entries; all unsupported join/configuration pairs fail closed.
 	// Match i915's active-pipe -> MBUS topology selection. Joined mode is
 	// selected only for a lone A or B pipe; all other known combinations

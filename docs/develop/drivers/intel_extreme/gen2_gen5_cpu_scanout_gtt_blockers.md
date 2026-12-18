@@ -718,3 +718,36 @@ The Gen5 mobile VT-d workaround remains a separate requirement: a GPU-idle
 operation for ordinary teardown must not be assumed to implement the
 Iron Lake-M + IOMMU-specific ordering unless its conditions and required
 scope are verified.
+
+
+Accelerant-to-device shutdown trace (2026-12-17)
+------------------------------------------------
+
+The lifecycle trace narrows the missing quiesce contract:
+
+* `intel_uninit_accelerant()` in
+  `src/add-ons/accelerants/intel_extreme/accelerant.cpp` deletes the mode
+  list, destroys the primary accelerant locks, and uninitializes the primary
+  ring buffer. It does not explicitly disable primary display planes or
+  request a hardware-idle acknowledgement before tearing down the ring.
+* `device_close()` in
+  `src/add-ons/kernel/drivers/graphics/intel_extreme/device.cpp` is currently
+  a no-op. The final `device_free()` decrements `open_count`; when the final
+  reference is released it calls `intel_extreme_uninit()`.
+* `intel_extreme_uninit()` removes interrupt handling and calls the GART
+  unmap routine. No explicit plane-disable or GPU-idle sequence appears
+  between the final device reference and GART unmapping in the reviewed
+  functions.
+
+This confirms that the GART teardown concern is not resolved by an explicit
+shutdown sequence in these functions. It does not establish whether a
+higher-level app_server or accelerant lifecycle invariant guarantees that
+scanout and GPU access have already stopped. That external contract must be
+verified before choosing where to add a quiesce handshake. The implementation
+must also handle cloned accelerants and outstanding device references without
+allowing the final device-free path to race active display users.
+
+Do not destroy the ring buffer or release GTT-backed resources on the
+assumption that clearing the accelerant locks idles the hardware. A lock
+prevents concurrent software operations; it is not a hardware completion
+fence.

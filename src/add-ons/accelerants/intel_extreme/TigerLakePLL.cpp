@@ -184,16 +184,10 @@ ComputeHdmiDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco)
  * This also would allow to use a "spread spectrum" clock, reducing interferences without degrading
  * picture quality.
  *
- * Here we just set it to the isecond lowest predefined frequency of 2.7GHz, which will be enough
- * for displays up to full HD, and a little more.
- *
- * TODO decide when we have to use one of the higher frequencies. See "DisplayPort Mode PLL values"
- * in IHD-OS-TGL-Vol 12-12.21, page 178. However, my machine uses a slightly different value than
- * what's in Intel datasheets (with Intel values, bestdco should be 8100 and not 8090). I'm not
- * sure why that is so, possibly they shift the fractional value in the CFGR0 register by 9 bits
- * instead of 10? But replicating what my BIOS does here allows me to skip the PLL
- * programming, a good idea, because it seems we don't yet know how to properly disable and
- * re-train displayport once it is switched off.
+ * The current supported profile is HBR (2.7 Gbit/s). Intel's Tiger Lake PRM Vol. 12,
+ * "DisplayPort Mode PLL Values", specifies a 8.1 GHz DCO for this rate, with P=3,
+ * K=2, and Q disabled. Higher rates require selecting their own PRM table entries
+ * and completing the corresponding DisplayPort link-training sequence.
  */
 bool
 ComputeDisplayPortDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco)
@@ -206,7 +200,7 @@ ComputeDisplayPortDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco
 	*Pdiv = 3;
 	*Qdiv = 1;
 	*Kdiv = 2;
-	*bestdco = 8090;
+	*bestdco = 8100;
 
 	return true;
 }
@@ -221,14 +215,13 @@ ComputeDisplayPortDpll(int freq, int* Pdiv, int* Qdiv, int* Kdiv, float* bestdco
 // DPLL status transitions are hardware handshakes. Never let a failed or
 // partially initialized display block hang the accelerant indefinitely.
 static bool
-wait_for_dpll_state(uint32 registerAddress, uint32 mask, uint32 expected)
+wait_for_dpll_state(uint32 registerAddress, uint32 mask, uint32 expected,
+	uint32 timeoutUs)
 {
-	// 10,000 x 10 us gives each hardware handshake a bounded 100 ms timeout.
-	// A timeout is preferable to blocking the app_server forever.
-	for (uint32 attempt = 0; attempt < 10000; attempt++) {
+	for (uint32 elapsedUs = 0; elapsedUs < timeoutUs; elapsedUs++) {
 		if ((read32(registerAddress) & mask) == expected)
 			return true;
-		spin(10);
+		spin(1);
 	}
 
 	return false;
@@ -342,20 +335,32 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 			TRACE("DPLL already configured at the right frequency, no changes needed\n");
 			return B_OK;
 		}
+
+		// The PRM requires the DDI clock to be turned off before disabling a
+		// PLL. This routine has no port ownership/clock-routing context, so it
+		// must never reprogram a locked PLL behind an active DDI.
+		return B_NOT_SUPPORTED;
 	}
 
-	// Before we start, disable the PLL and wait for the lock state to clear.
-	write32(DPLL_ENABLE, read32(DPLL_ENABLE) & ~TGL_DPLL_ENABLE);
-	if (!wait_for_dpll_state(DPLL_ENABLE, TGL_DPLL_LOCK, 0)) {
-		ERROR("Timed out waiting for DPLL %d to unlock\n", which);
-		return B_TIMED_OUT;
+	// Do not take over a PLL that is powered, enabled, or in transition.
+	// The port's firmware configuration remains untouched in that case.
+	if ((initialState & (TGL_DPLL_ENABLE | TGL_DPLL_POWER_ENABLE
+			| TGL_DPLL_POWER_STATE)) != 0) {
+		return B_NOT_SUPPORTED;
 	}
-	TRACE("PLL is unlocked\n");
 
-	// Enable PLL power and wait for the power-state acknowledgement.
+	// A frequency increase above 270 MHz may require the PRM's GT voltage
+	// frequency-switching handshake. That mailbox sequence is not implemented;
+	// only program a cold PLL at or below the documented 270 MHz DP profile.
+	float symbolClockMHz = dco / (5.0f * Pdiv * Qdiv * Kdiv);
+	if (symbolClockMHz > 270.0f)
+		return B_NOT_SUPPORTED;
+
+	// Enable PLL power. The PRM says the power-state acknowledgement should
+	// complete immediately; use a conservative 10 us software timeout.
 	write32(DPLL_ENABLE, read32(DPLL_ENABLE) | TGL_DPLL_POWER_ENABLE);
 	if (!wait_for_dpll_state(DPLL_ENABLE, TGL_DPLL_POWER_STATE,
-			TGL_DPLL_POWER_STATE)) {
+			TGL_DPLL_POWER_STATE, 10)) {
 		ERROR("Timed out waiting for DPLL %d power-up\n", which);
 		write32(DPLL_ENABLE, read32(DPLL_ENABLE) & ~TGL_DPLL_POWER_ENABLE);
 		read32(DPLL_ENABLE);
@@ -386,10 +391,15 @@ ProgramPLL(int which, int Pdiv, int Qdiv, int Kdiv, float dco)
 
 	// Wait for the PLL lock acknowledgement. On timeout, leave the PLL
 	// disabled so callers can retain the firmware-configured display path.
-	if (!wait_for_dpll_state(DPLL_ENABLE, TGL_DPLL_LOCK, TGL_DPLL_LOCK)) {
+	if (!wait_for_dpll_state(DPLL_ENABLE, TGL_DPLL_LOCK, TGL_DPLL_LOCK, 50)) {
 		ERROR("Timed out waiting for DPLL %d to lock\n", which);
 		write32(DPLL_ENABLE, read32(DPLL_ENABLE) & ~TGL_DPLL_ENABLE);
-		read32(DPLL_ENABLE);
+		if (wait_for_dpll_state(DPLL_ENABLE, TGL_DPLL_LOCK, 0, 1)) {
+			write32(DPLL_ENABLE,
+				read32(DPLL_ENABLE) & ~TGL_DPLL_POWER_ENABLE);
+			read32(DPLL_ENABLE);
+			wait_for_dpll_state(DPLL_ENABLE, TGL_DPLL_POWER_STATE, 0, 10);
+		}
 		return B_TIMED_OUT;
 	}
 	TRACE("PLL is locked\n");

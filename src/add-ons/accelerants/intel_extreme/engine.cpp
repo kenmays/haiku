@@ -977,26 +977,25 @@ cpu_framebuffer_is_valid(uint8** _frameBuffer,
 	if (!supportedScanout)
 		return false;
 
-	// Iron Lake's CPU display engine uses the same surface, stride, and
-	// linear-offset register layout, but has its own mandatory trickle-feed
-	// control bit. Scanout validation is separate from the aperture policy;
-	// the desktop path below requires an explicitly uncached CPU mapping.
+	// Iron Lake has a separate primary-plane trickle-feed requirement.
+	// Plane validation alone does not authorize CPU writes: the global SNBT
+	// PTE field definition is still missing from the reviewed Intel PRM set.
 	if (ironLakeDisplay
 		&& !gen4plus_scanout_is_linear(info,
 			(info.bits_per_pixel == 15 ? 2 : info.bits_per_pixel / 8),
 			false)) {
 		return false;
 	}
-	// Linux i915 only disables WC for Iron Lake when VT-d maps the GPU;
-	// the driver cannot query that state here. Use an uncached CPU aperture
-	// and restrict initial enablement to desktop Iron Lake, for which the
-	// mobile-specific idle-before-unbind workaround does not apply. The
-	// mobile path remains fail-closed until Haiku can detect VT-d and idle
-	// the GPU before every affected GTT unbind.
+	// The Iron Lake SNBT Range chapter containing the global PTE bit
+	// definitions is not present in the reviewed public Intel PRM set.
+	// Do not enable even desktop CPU raster from Linux's corroborating PTE
+	// writer alone. Mobile additionally needs the VT-d idle-before-unbind
+	// workaround. The fourth predicate is deliberately false until Intel's
+	// authoritative global-PTE policy is available and reviewed.
 	if (ironLakeDisplay
 		&& !intel_ironlake_cpu_aperture_is_valid(ironLakeDesktop,
 			info.graphics_memory_uncached,
-			info.graphics_memory_gtt_flush_page)) {
+			info.graphics_memory_gtt_flush_page, false)) {
 		return false;
 	}
 

@@ -50,6 +50,15 @@ datasheet documents ATTBASE and the aperture address translation table, but
 does not provide the full GTT PTE mapping-type bit definition needed to
 qualify CPU coherency.
 
+Linux's maintained Intel GTT driver explicitly reports write-combined aperture
+mapping as unsupported for Gen2 (`intel_gtt_can_wc()` returns false for
+Generations 1 and 2). Haiku now maps the Gen2 aperture without
+`B_WRITE_COMBINING_MEMORY` and publishes the mapping as non-WC. Since the CPU
+raster engine requires a confirmed WC mapping, this keeps Gen2 CPU raster
+disabled rather than relying on an unsupported memory attribute. A separate
+safe Gen2 CPU mapping/cache policy is still required before software raster
+can be enabled on the aperture.
+
 The 855/865 group uses the legacy GTT entry format in `set_gtt_entry()`.
 Before enabling CPU rendering, determine from each supported GMCH datasheet
 the aperture mapping attributes, GTT PTE valid/cache bits, stolen-memory
@@ -151,8 +160,9 @@ is enabled before allowing writes.
 The exact current Haiku GTT implementation adds another important
 qualification:
 
-* Gen2/Gen3 entries are currently written as the physical page address plus
-  the valid bit; no explicit cache-control field is programmed.
+* Gen2 and 915/945 entries use the 32-bit legacy physical-page address plus
+  valid bit. G33/Pineview use the i965-format extended-address encoding;
+  neither path currently programs an explicit cache-control field.
 * Gen4 entries add the address-extension bits and leave PTE mapping-type
   bits 2:1 clear. The 965 PRM defines this as non-snooped main memory.
 * Gen5 currently uses the same legacy PTE writer. Linux also carries an

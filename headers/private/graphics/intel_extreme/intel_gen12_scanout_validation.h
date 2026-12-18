@@ -316,7 +316,7 @@ intel_gen12_scanout_is_valid(const intel_gen12_scanout_plane& plane,
 	uint32 height = (plane.size >> 16) + 1;
 	uint64 xBytes = (uint64)x * bytesPerPixel;
 	uint64 rowBytes = (uint64)width * bytesPerPixel;
-	if (xBytes >= pitch || rowBytes > pitch
+	if (xBytes >= pitch || rowBytes > pitch - xBytes
 		|| (uint64)y + height > UINT32_MAX
 		|| (uint64)y * pitch + xBytes >= surfaceSize)
 		return false;

@@ -53,6 +53,16 @@ intel_ironlake_cpu_aperture_is_valid(bool isDesktop, bool isUncached,
 }
 
 
+
+// The 965/G35/G45 display PRM requires linear primary-plane strides to be
+// 64-byte aligned. Keep this independent of register state for direct tests.
+inline bool
+intel_legacy_linear_stride_is_valid(uint32 stride)
+{
+	return stride != 0 && (stride & 63) == 0;
+}
+
+
 // Validate the complete primary-plane fetch for the pre-Gen8 surface +
 // linear-offset register model. This is deliberately a pure helper so its
 // arithmetic and register assumptions can be tested without MMIO.
@@ -66,7 +76,8 @@ intel_legacy_scanout_is_valid(const intel_legacy_scanout_plane* planes,
 	uint64 surfaceSize)
 {
 	if (planes == 0 || planeCount == 0 || bytesPerPixel == 0
-		|| expectedStride == 0 || virtualWidth == 0 || virtualHeight == 0
+				|| !intel_legacy_linear_stride_is_valid(expectedStride)
+		|| virtualWidth == 0 || virtualHeight == 0
 		|| displayWidth == 0 || displayHeight == 0 || surfaceSize == 0
 		|| displayX > virtualWidth || displayWidth > virtualWidth - displayX
 		|| displayY > virtualHeight || displayHeight > virtualHeight - displayY)

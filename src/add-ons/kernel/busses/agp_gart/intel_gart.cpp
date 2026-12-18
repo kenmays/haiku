@@ -766,7 +766,7 @@ intel_map(intel_info &info)
 	}
 	if (info.type->InGroup(INTEL_GROUP_83x)
 			&& barSize < 0x3014) {
-		ERROR("i830 MMIO BAR is too small for local-memory topology register.\\n");
+		ERROR("i830 MMIO BAR is too small for local-memory topology register.\n");
 		return B_BAD_DATA;
 	}
 

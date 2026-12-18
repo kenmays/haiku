@@ -214,14 +214,13 @@ wait_for_adlp_pcode_mailbox_idle(uint32 timeoutUs)
 // accelerant cannot interleave the two reads with its GT voltage requests.
 // Firmware/other GT clients are handled by mailbox busy and completion checks.
 status_t
-intel_adlp_read_wm_latencies(uint32 numLevels, bool adjustLevel0,
-	uint32* latencies)
+intel_adlp_read_wm_latencies(uint32* latencies)
 {
 	if (gInfo == NULL || gInfo->shared_info == NULL
 		|| !gInfo->shared_info->device_type.InGroup(INTEL_GROUP_ALD)) {
 		return B_NOT_SUPPORTED;
 	}
-	if (latencies == NULL || (numLevels != 6 && numLevels != 8))
+	if (latencies == NULL)
 		return B_BAD_VALUE;
 
 	uint32 response[2] = {};
@@ -248,7 +247,7 @@ intel_adlp_read_wm_latencies(uint32 numLevels, bool adjustLevel0,
 	}
 
 	return intel_adlp_decode_wm_latencies(response[0], response[1],
-		numLevels, 3, adjustLevel0, latencies) ? B_OK : B_BAD_VALUE;
+		6, 3, false, latencies) ? B_OK : B_BAD_VALUE;
 }
 
 

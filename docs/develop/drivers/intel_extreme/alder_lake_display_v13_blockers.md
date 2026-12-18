@@ -1102,3 +1102,16 @@ References:
   https://kernel.googlesource.com/pub/scm/linux/kernel/git/mricon/linux/+/refs/heads/b4/docs-pgp-guide/drivers/gpu/drm/i915/intel_pm.c
 * QEMU VFIO IGD DBUF slice-count notes distinguishing ADL-P from TGL/RKL/ADL-S:
   https://github.com/qemu/qemu/blob/master/hw/vfio/igd.c
+
+
+## 39. DBUF request/state handshake validation
+
+The DBUF power handshake must distinguish the software request bit (POWER_REQUEST, bit 31) from hardware status (POWER_STATE, bit 30). Upstream i915 updates POWER_REQUEST with a read-modify-write, performs a posting read, waits 10 microseconds, and checks POWER_STATE. QEMU documents a firmware handoff hazard where POWER_STATE can remain set while POWER_REQUEST is clear; relying on STATE alone can skip re-requesting power and lead to FIFO underrun and corrupted scanout.
+
+Added pure helpers to encode the request-bit change while preserving other DBUF_CTL fields and to accept a completed transition only when REQUEST and STATE both match the target. Regression tests cover enabled, disabled, stale-state, missing-state, and request-only combinations. These helpers do not perform MMIO, posting reads, delays, polling, or recovery. The i915 10-microsecond delay is corroborating implementation evidence, not Intel ADL-P PRM authority; do not treat it as a validated Haiku timeout until confirmed against the platform PRM and tested on the target hardware.
+
+References:
+* i915 DBUF request/posting-read/delay/state check:
+  https://code.googlesource.com/linux/torvalds/linux/+/9f7853d7609d59172eecfc5e7ccf503bc1b690bd/drivers/gpu/drm/i915/display/intel_display_power.c
+* QEMU firmware handoff stale-state quirk:
+  https://github.com/qemu/qemu/blob/master/hw/vfio/igd.c

@@ -1079,7 +1079,8 @@ unmap_aperture(aperture_id id)
 static status_t
 get_aperture_info(aperture_id id, aperture_info *info)
 {
-	Aperture *aperture = get_aperture(id);
+	Autolock globalLock(sLock);
+	Aperture *aperture = sApertureHashTable.Lookup(id);
 	if (aperture == NULL)
 		return B_ENTRY_NOT_FOUND;
 
@@ -1095,7 +1096,8 @@ allocate_memory(aperture_id id, size_t size, size_t alignment, uint32 flags,
 	if ((flags & ~APERTURE_PUBLIC_FLAGS_MASK) != 0 || _apertureBase == NULL)
 		return B_BAD_VALUE;
 
-	Aperture *aperture = get_aperture(id);
+	Autolock globalLock(sLock);
+	Aperture *aperture = sApertureHashTable.Lookup(id);
 	if (aperture == NULL)
 		return B_ENTRY_NOT_FOUND;
 
@@ -1139,7 +1141,8 @@ allocate_memory(aperture_id id, size_t size, size_t alignment, uint32 flags,
 static status_t
 free_memory(aperture_id id, addr_t base)
 {
-	Aperture *aperture = get_aperture(id);
+	Autolock globalLock(sLock);
+	Aperture *aperture = sApertureHashTable.Lookup(id);
 	if (aperture == NULL)
 		return B_ENTRY_NOT_FOUND;
 
@@ -1155,7 +1158,8 @@ free_memory(aperture_id id, addr_t base)
 static status_t
 reserve_aperture(aperture_id id, size_t size, addr_t *_apertureBase)
 {
-	Aperture *aperture = get_aperture(id);
+	Autolock globalLock(sLock);
+	Aperture *aperture = sApertureHashTable.Lookup(id);
 	if (aperture == NULL)
 		return B_ENTRY_NOT_FOUND;
 
@@ -1166,7 +1170,8 @@ reserve_aperture(aperture_id id, size_t size, addr_t *_apertureBase)
 static status_t
 unreserve_aperture(aperture_id id, addr_t apertureBase)
 {
-	Aperture *aperture = get_aperture(id);
+	Autolock globalLock(sLock);
+	Aperture *aperture = sApertureHashTable.Lookup(id);
 	if (aperture == NULL)
 		return B_ENTRY_NOT_FOUND;
 
@@ -1178,7 +1183,8 @@ static status_t
 bind_aperture(aperture_id id, area_id area, addr_t base, size_t size,
 	size_t alignment, addr_t reservedBase, addr_t *_apertureBase)
 {
-	Aperture *aperture = get_aperture(id);
+	Autolock globalLock(sLock);
+	Aperture *aperture = sApertureHashTable.Lookup(id);
 	if (aperture == NULL)
 		return B_ENTRY_NOT_FOUND;
 
@@ -1236,7 +1242,8 @@ bind_aperture(aperture_id id, area_id area, addr_t base, size_t size,
 static status_t
 unbind_aperture(aperture_id id, addr_t base)
 {
-	Aperture *aperture = get_aperture(id);
+	Autolock globalLock(sLock);
+	Aperture *aperture = sApertureHashTable.Lookup(id);
 	if (aperture == NULL)
 		return B_ENTRY_NOT_FOUND;
 
@@ -1293,6 +1300,9 @@ agp_uninit(void)
 {
 	TRACE("bus manager uninit\\n");
 
+	// Block new lookups and preserve the global-lock -> aperture-lock order
+	// while draining the table.
+	Autolock globalLock(sLock);
 	ApertureHashTable::Iterator iterator = sApertureHashTable.GetIterator();
 	while (iterator.HasNext()) {
 		Aperture *aperture = iterator.Next();

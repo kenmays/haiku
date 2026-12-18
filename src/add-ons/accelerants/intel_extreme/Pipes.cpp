@@ -181,34 +181,6 @@ wait_for_tgl_status(uint32 registerAddress, uint32 mask, uint32 timeoutUs)
 }
 
 
-static bool
-wait_for_adlp_pcode_mailbox_idle(uint32 timeoutUs)
-{
-	uint32 elapsed = 0;
-	while (elapsed < timeoutUs && elapsed < 500) {
-		if ((read32(INTEL_TGL_GT_MAILBOX_INTERFACE)
-				& INTEL_TGL_GT_MAILBOX_BUSY) == 0) {
-			return true;
-		}
-		spin(1);
-		elapsed++;
-	}
-
-	while (elapsed < timeoutUs) {
-		if ((read32(INTEL_TGL_GT_MAILBOX_INTERFACE)
-				& INTEL_TGL_GT_MAILBOX_BUSY) == 0) {
-			return true;
-		}
-		uint32 delay = timeoutUs - elapsed < 100
-			? timeoutUs - elapsed : 100;
-		snooze(delay);
-		elapsed += delay;
-	}
-	return (read32(INTEL_TGL_GT_MAILBOX_INTERFACE)
-		& INTEL_TGL_GT_MAILBOX_BUSY) == 0;
-}
-
-
 // Read both PCODE memory-latency response words for Alder Lake-P.
 // The shared accelerant lock serializes this reader with this accelerant's
 // display-voltage mailbox requests. Busy checks detect an already-active
@@ -224,50 +196,17 @@ intel_adlp_read_wm_latencies(uint32* latencies)
 	if (latencies == NULL)
 		return B_BAD_VALUE;
 
-	Autolock mailboxLocker(gInfo->shared_info->accelerant_lock);
+	intel_pcode_request request = {};
+	request.magic = INTEL_PRIVATE_DATA_MAGIC;
+	status_t status = ioctl(gInfo->device, INTEL_PCODE_READ_WM_LATENCIES,
+		&request, sizeof(request));
+	if (status != B_OK)
+		return status;
 
-	uint32 response[2] = {};
-	for (uint32 selector = 0; selector < 2; selector++) {
-		// Linux i915 allows 500us fast polling followed by a 20ms
-		// completion timeout. This bounded accelerant wait is deliberately
-		// conservative and fails closed if PCODE does not respond.
-		if (!wait_for_adlp_pcode_mailbox_idle(20500))
-			return B_TIMED_OUT;
-
-		write32(INTEL_TGL_GT_MAILBOX_DATA_LOW, selector);
-		write32(INTEL_TGL_GT_MAILBOX_DATA_HIGH, 0);
-		write32(INTEL_TGL_GT_MAILBOX_INTERFACE,
-			INTEL_TGL_GT_MAILBOX_READ_MEM_LATENCY);
-
-		if (!wait_for_adlp_pcode_mailbox_idle(20500))
-			return B_TIMED_OUT;
-
-		uint32 mailboxStatus = read32(INTEL_TGL_GT_MAILBOX_INTERFACE);
-		if ((mailboxStatus & 0xff) != 0)
-			return B_ERROR;
-
-		response[selector] = read32(INTEL_TGL_GT_MAILBOX_DATA_LOW);
-	}
-
-	return intel_adlp_decode_wm_latencies(response[0], response[1],
-		6, 3, false, latencies) ? B_OK : B_BAD_VALUE;
+	return intel_adlp_decode_wm_latencies(request.response[0],
+		request.response[1], 6, 3, false, latencies) ? B_OK : B_BAD_VALUE;
 }
 
-
-// The GT mailbox is shared with other GT power-controller clients. Never
-// overwrite a command while the interface busy bit is set.
-static bool
-wait_for_tgl_mailbox_idle(uint32 timeoutUs)
-{
-	for (uint32 elapsed = 0; elapsed < timeoutUs; elapsed++) {
-		if ((read32(INTEL_TGL_GT_MAILBOX_INTERFACE)
-				& INTEL_TGL_GT_MAILBOX_BUSY) == 0) {
-			return true;
-		}
-		spin(1);
-	}
-	return false;
-}
 
 
 status_t
@@ -276,36 +215,12 @@ intel_tgl_request_display_voltage_before_frequency_change(void)
 	if (!gInfo->shared_info->device_type.InGroup(INTEL_GROUP_TGL))
 		return B_OK;
 
-	// The DPLL/modeset caller already holds accelerant_lock. Do not
-	// recursively acquire it here.
-
-	// Intel Tiger Lake PRM Vol. 12, page 195. Request maximum voltage,
-	// then retry until PCU acknowledges bit 0 in Data Low. A timeout means
-	// the caller must not change any display clock.
-	uint32 elapsed = 0;
-	if (!wait_for_tgl_mailbox_idle(150))
-		return B_TIMED_OUT;
-	while (elapsed < 3000) {
-		write32(INTEL_TGL_GT_MAILBOX_DATA_LOW, 3);
-		write32(INTEL_TGL_GT_MAILBOX_DATA_HIGH, 0);
-		write32(INTEL_TGL_GT_MAILBOX_INTERFACE,
-			INTEL_TGL_GT_MAILBOX_DISPLAY_VOLTAGE);
-		if (!wait_for_tgl_mailbox_idle(150))
-			return B_TIMED_OUT;
-		elapsed += 150;
-		if ((read32(INTEL_TGL_GT_MAILBOX_DATA_LOW) & 1) != 0)
-			return B_OK;
-
-		// PCU firmware may need at least 500 us before retrying. Do not
-		// exceed the PRM's 3 ms total retry window.
-		uint32 retryDelay = elapsed + 500 > 3000
-			? 3000 - elapsed : 500;
-		spin(retryDelay);
-		elapsed += retryDelay;
-	}
-	return B_TIMED_OUT;
+	// The kernel driver serializes all mailbox users across accelerant clones.
+	intel_pcode_request request = {};
+	request.magic = INTEL_PRIVATE_DATA_MAGIC;
+	return ioctl(gInfo->device, INTEL_PCODE_DISPLAY_VOLTAGE_BEFORE,
+		&request, sizeof(request));
 }
-
 
 status_t
 intel_tgl_request_display_voltage_after_frequency_change(uint32 level)
@@ -315,20 +230,12 @@ intel_tgl_request_display_voltage_after_frequency_change(uint32 level)
 	if (level > 3)
 		return B_BAD_VALUE;
 
-	// The DPLL/modeset caller already holds accelerant_lock. Do not
-	// recursively acquire it here.
-
-	// Per the PRM, the after-change request is asynchronous. Wait only for
-	// a prior mailbox transaction to finish; do not wait for voltage settling.
-	if (!wait_for_tgl_mailbox_idle(150))
-		return B_TIMED_OUT;
-	write32(INTEL_TGL_GT_MAILBOX_DATA_LOW, level);
-	write32(INTEL_TGL_GT_MAILBOX_DATA_HIGH, 0);
-	write32(INTEL_TGL_GT_MAILBOX_INTERFACE,
-		INTEL_TGL_GT_MAILBOX_DISPLAY_VOLTAGE);
-	return B_OK;
+	intel_pcode_request request = {};
+	request.magic = INTEL_PRIVATE_DATA_MAGIC;
+	request.level = level;
+	return ioctl(gInfo->device, INTEL_PCODE_DISPLAY_VOLTAGE_AFTER,
+		&request, sizeof(request));
 }
-
 
 status_t
 enable_tgl_power_wells_for_assigned_pipes()

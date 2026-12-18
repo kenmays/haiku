@@ -45,6 +45,9 @@ extern "C" status_t
 get_memory_map(const void* address, ulong numBytes, physical_entry* table,
 	long numEntries)
 {
+	if (table == NULL || numEntries < 1)
+		return B_BAD_VALUE;
+
 	sGetMemoryMapCalls++;
 	if (sGetMemoryMapCalls == sFailGetMemoryMapCall)
 		return B_ERROR;
@@ -66,7 +69,7 @@ gart_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 	dprintf("  gart_create_aperture(%d.%d.%d, %lu bytes)\n", bus, device,
 		function, size);
 
-	sApertureBase = memalign(65536, B_PAGE_SIZE);
+	sApertureBase = memalign(65536, 65536);
 	if (sApertureBase == NULL)
 		return B_NO_MEMORY;
 

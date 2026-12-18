@@ -436,10 +436,15 @@ intel_set_display_mode(display_mode* mode)
 	uint32 framebufferAllocationFlags = 0;
 	size_t framebufferAlignment = 0;
 	if (sharedInfo.device_type.InGroup(INTEL_GROUP_96x)
-		|| sharedInfo.device_type.InGroup(INTEL_GROUP_G4x)) {
+		|| sharedInfo.device_type.InGroup(INTEL_GROUP_G4x)
+		|| sharedInfo.device_type.InGroup(INTEL_GROUP_ILK)) {
+		// Keep CPU-raster framebuffers in ordinary system memory rather
+		// than BIOS-reserved stolen memory on the legacy GTT path.
 		framebufferAllocationFlags = B_APERTURE_NON_RESERVED;
-		// The 965/G45 linear DSPASURF base must be 128 KB aligned.
-		framebufferAlignment = 128 * 1024;
+		if (!sharedInfo.device_type.InGroup(INTEL_GROUP_ILK)) {
+			// The 965/G45 linear DSPASURF base must be 128 KB aligned.
+			framebufferAlignment = 128 * 1024;
+		}
 	}
 
 	addr_t base;
@@ -460,9 +465,9 @@ intel_set_display_mode(display_mode* mode)
 		return B_NO_MEMORY;
 	}
 
-	// Clear before publishing the surface to the display engine. The
-	// aperture is write-combined; drain those stores before programming
-	// the plane base and enabling scanout.
+	// Clear before publishing the surface to the display engine. Drain
+	// CPU stores before programming the plane base and enabling scanout.
+	// Gen4 uses a WC mapping; Iron Lake desktop uses an uncached mapping.
 	memset((uint8*)base, 0, bytesPerRow * target.virtual_height);
 	asm volatile("sfence" ::: "memory");
 	sharedInfo.frame_buffer = base;

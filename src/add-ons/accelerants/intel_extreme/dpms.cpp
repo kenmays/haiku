@@ -26,16 +26,29 @@
 static void
 enable_all_pipes(bool enable)
 {
-	// Go over each port and enable pipe/plane
-	for (uint32 i = 0; i < gInfo->port_count; i++) {
-		if (gInfo->ports[i] == NULL)
-			continue;
-		if (!gInfo->ports[i]->IsConnected())
-			continue;
-		if (gInfo->ports[i]->GetPipe() == NULL)
-			continue;
+	// Gen4 must stop every active primary-plane fetch before a framebuffer
+	// allocation is released. A disconnected or EDID-less port can still
+	// have a firmware-enabled pipe, so port connectivity is not a safe
+	// criterion for the DPMS-off/quiesce path.
+	bool gen4 = gInfo->shared_info->device_type.InGroup(INTEL_GROUP_96x)
+		|| gInfo->shared_info->device_type.InGroup(INTEL_GROUP_G4x);
+	if (!enable && gen4) {
+		for (uint32 i = 0; i < gInfo->pipe_count; i++) {
+			if (gInfo->pipes[i] != NULL && gInfo->pipes[i]->IsEnabled())
+				gInfo->pipes[i]->Enable(false);
+		}
+	} else {
+		// Go over each connected port and enable its assigned pipe/plane.
+		for (uint32 i = 0; i < gInfo->port_count; i++) {
+			if (gInfo->ports[i] == NULL)
+				continue;
+			if (!gInfo->ports[i]->IsConnected())
+				continue;
+			if (gInfo->ports[i]->GetPipe() == NULL)
+				continue;
 
-		gInfo->ports[i]->Power(enable);
+			gInfo->ports[i]->Power(enable);
+		}
 	}
 
 	read32(INTEL_DISPLAY_A_BASE);

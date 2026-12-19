@@ -305,6 +305,7 @@ test_gart()
 	sFailUnbindPageCall1 = sUnbindPageCalls + 1;
 	sFailUnbindPageCall2 = sUnbindPageCalls + 2;
 	sFailUnbindPageCall3 = sUnbindPageCalls + 3;
+	int32 bindRollbackFlushesBefore = sFlushCalls;
 	addr_t failureBase = 0;
 	status = sGART->bind_aperture(aperture, -1, (addr_t)failureBuffer,
 		2 * B_PAGE_SIZE, 0, 0, &failureBase);
@@ -312,6 +313,8 @@ test_gart()
 		status < B_OK ? "observed" : "NOT OBSERVED");
 	if (status >= B_OK)
 		debugger("GART partial-bind failure injection did not fail!\n");
+	if (sFlushCalls != bindRollbackFlushesBefore + 1)
+		debugger("GART partial-bind rollback did not flush exactly once!\n");
 
 	status = sGART->unmap_aperture(aperture);
 	printf("Injected teardown failure: %s\n",
@@ -350,6 +353,7 @@ test_gart()
 	sFailUnbindPageCall1 = sUnbindPageCalls + 1;
 	sFailUnbindPageCall2 = sUnbindPageCalls + 2;
 	sFailUnbindPageCall3 = sUnbindPageCalls + 3;
+	int32 mapRollbackFlushesBefore = sFlushCalls;
 	failureBase = 0;
 	status = sGART->bind_aperture(aperture, -1, (addr_t)failureBuffer,
 		2 * B_PAGE_SIZE, 0, 0, &failureBase);
@@ -357,6 +361,8 @@ test_gart()
 		status < B_OK ? "observed" : "NOT OBSERVED");
 	if (status >= B_OK)
 		debugger("GART get_memory_map failure injection did not fail!\n");
+	if (sFlushCalls != mapRollbackFlushesBefore + 1)
+		debugger("GART physical-map rollback did not flush exactly once!\n");
 
 	status = sGART->unmap_aperture(aperture);
 	printf("Injected map rollback teardown failure: %s\n",

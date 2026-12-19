@@ -144,10 +144,15 @@ typedef struct cta_info {
 
 
 // DisplayID data block
+// DisplayID Type I detailed timing records (20-byte descriptors).
+// Six records fit in the maximum 121-byte DisplayID payload after its
+// three-byte data-block header.
 typedef struct displayid_info {
 	uint8 tag;
 	uint8 version;
 	uint8 extension_count;
+	edid1_detailed_timing detailed_timing[6];
+	uint8 num_detailed_timings;
 } displayid_info;
 
 // EDID data block

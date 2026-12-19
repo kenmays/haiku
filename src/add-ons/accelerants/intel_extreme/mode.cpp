@@ -731,6 +731,9 @@ intel_get_preferred_mode(display_mode* preferredMode)
 status_t
 intel_get_edid_info(void* info, size_t size, uint32* _version)
 {
+	if (info == NULL || _version == NULL)
+		return B_BAD_VALUE;
+
 	if (!gInfo->has_edid)
 		return B_ERROR;
 	if (size < sizeof(struct edid1_info))
@@ -790,6 +793,8 @@ intel_set_brightness(float brightness)
 
 	if (gInfo->shared_info->pch_info >= INTEL_PCH_CNP) {
 		uint32_t period = read32(intel_get_backlight_register(true));
+		if (period == 0)
+			return B_ERROR;
 
 		uint32_t duty = (uint32_t)(period * brightness);
 		duty = std::max(duty, (uint32_t)gInfo->shared_info->min_brightness);
@@ -807,6 +812,8 @@ intel_set_brightness(float brightness)
 			}
 		}
 		uint32_t period = read32(intel_get_backlight_register(true)) >> 16;
+		if (period == 0)
+			return B_ERROR;
 
 		uint32_t duty = (uint32_t)(period * brightness) & 0xffff;
 		duty = std::max(duty, (uint32_t)gInfo->shared_info->min_brightness);

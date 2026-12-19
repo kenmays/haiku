@@ -100,25 +100,38 @@ to validity. It must not be merged field-by-field with the dedicated 64-bit
 CHV GGTT format in Volume 5. In particular, the Volume 2e bit-1 coherency
 meaning does not supersede Volume 5's CHV GGTT R/W requirement.
 
-There remains a real implementation discrepancy: the reviewed generic
-Linux Gen8 GGTT encoder appears to set Present without setting R/W. That
-implementation is useful corroboration but is not a substitute for the CHV
-Volume 5 normative text. Before writing the encoder, trace the exact CHV
-call path and PTE constants in a pinned i915 revision, including any
-platform-specific post-encoding modifications, and reconcile that with the
-PRM. If the resulting path still writes bit 1 clear, obtain a matching
-stepping erratum/BSpec clarification or controlled hardware validation.
-Haiku must not copy the generic encoder by assumption. The current fail-closed
-CHV guard remains necessary until the complete 64-bit PTE and update path is
-validated.
+The discrepancy is confirmed in a pinned upstream Linux revision,
+rather than inferred from a generic helper in isolation. In Linux commit
+d97ae6474ca0411bb8c2696e5764ec946dba43d0:
+
+* `gen8_ggtt_pte_encode()` initializes the 64-bit PTE as
+  `addr | GEN8_PAGE_PRESENT` and adds no bit-1 R/W flag
+  (`intel_ggtt.c`, lines 247-257).
+* The CHV probe selects that same encoder for CHV; there is no CHV-specific
+  PTE post-encoding step in this path (lines 965-1017).
+* The code explicitly says Gen8+ does not support read-only GGTT mappings
+  (lines 501-509), while the CHV PRM says bit 0 AND bit 1 define validity.
+* The same revision explicitly enables the stop-machine insertion wrappers
+  for CHV (lines 983-1002), confirming that this concurrency workaround is
+  part of the CHV GGTT path rather than a BXT-only conditional.
+
+This leaves a normative-PRM-versus-shipping-driver discrepancy: Intel's CHV
+Volume 5 says both bits are required, while the pinned i915 CHV path writes
+only Present. The source evidence does not authorize Haiku to silently
+override the PRM or to copy i915 without qualification. The next resolution
+step is a CHV stepping-specific erratum/BSpec clarification or controlled
+hardware validation that tests both encodings and read/write behavior.
+Until then, the CHV PTE encoder and aperture must remain disabled.
 
 Primary source: Intel CHV/BSW Volume 5, Doc Ref
 IHD-OS-CHV-BSW-Vol 5-10.15, printed pages 32-33:
 https://kiwitree.net/~lina/intel-gfx-docs/prm/chv/intel-gfx-bspec-osrc-chv-bsw-vol05-memory-views.pdf
 
 Corroborating implementation: Linux i915
-`drivers/gpu/drm/i915/gt/intel_ggtt.c`, generic Gen8 GGTT PTE encoder:
-https://android.googlesource.com/kernel/common/+/805c6d3c19210c90c109107d189744e960eae025/drivers/gpu/drm/i915/gt/intel_ggtt.c
+`drivers/gpu/drm/i915/gt/intel_ggtt.c`, pinned commit
+`d97ae6474ca0411bb8c2696e5764ec946dba43d0`, including the CHV-specific
+probe, PTE encoder selection, and stop-machine wrappers:
+https://code.googlesource.com/linux/torvalds/linux/+/d97ae6474ca0411bb8c2696e5764ec946dba43d0/drivers/gpu/drm/i915/gt/intel_ggtt.c
 
 Kernel synchronization audit (Haiku implementation)
 --------------------------------------------------

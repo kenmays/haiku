@@ -1166,7 +1166,7 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 	// Refuse aperture setup before mapping or modifying the live GGTT.
 	if (sInfo.type != NULL && sInfo.type->Generation() >= 8) {
 		ERROR("Gen8+ GGTT is not supported by this 32-bit GART provider; "
-			"refusing unsafe PTE updates.\\n");
+			"refusing unsafe PTE updates.\n");
 		return B_NOT_SUPPORTED;
 	}
 

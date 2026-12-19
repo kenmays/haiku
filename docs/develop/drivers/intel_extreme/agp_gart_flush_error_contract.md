@@ -119,3 +119,55 @@ References:
   `src/add-ons/kernel/bus_managers/agp_gart/agp_gart.cpp`.
 * Linux i915 GGTT invalidation implementation:
   https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/8a0224da5f808694b1fd0d00e26f0c8dcad179b5/drivers/gpu/drm/i915/gt/intel_ggtt.c
+
+Provider and loader migration audit
+-----------------------------------
+
+The complete branch tree contains one production provider in
+`src/add-ons/kernel/busses/agp_gart/intel_gart.cpp`. It registers only
+`busses/agp_gart/intel/v0`. The generic manager enumerates the
+`busses/agp_gart` module list and currently casts every successfully loaded
+provider to the v0 structure. A v1 provider cannot simply be added without
+teaching the manager to identify and validate the version before accessing
+version-specific members.
+
+The provider's current flush routine is also not a valid v1 implementation
+merely by changing its return type. It reads the final GTT entry, orders
+writes with `sfence`, and either writes the legacy flush page or executes
+`wbinvd`. It has no status-returning hardware completion poll, timeout,
+power-domain validation, or generation-specific Gen8+/Gen12 invalidation.
+Returning `B_OK` from a wrapper around this routine would falsely convert
+an unverified operation into a success contract.
+
+The existing `gart_tester.cpp` registers a synthetic v0 provider. It tests
+partial-bind rollback and retryable teardown by injecting bind, physical-map,
+and unbind failures, but its flush callback is void and cannot inject or
+assert flush failure. The test therefore does not cover the central new v1
+contract.
+
+Migration constraints
+----------------------
+
+* Keep `busses/agp_gart/intel/v0` and the v0 structure unchanged for now.
+* Add version-aware discovery before introducing any v1 provider. The
+  manager must inspect the loaded module's advertised name/version while it
+  still has only a `module_info*`, then cast to the matching structure.
+* Do not reinterpret an unknown future version as v0. Release the module
+  reference and continue discovery or return a clear unsupported status.
+* Keep the Intel provider on v0 until its actual platform-specific
+  invalidation routine can return a verified completion status. A v1
+  callback must not be a cosmetic signature change.
+* Extend the GART test provider with a v1 implementation and injected flush
+  failures before relying on the new manager state transitions.
+* Add tests for partial unbind followed by flush, rollback flush failure,
+  successful bind only after flush completion, and retained backing memory
+  after invalidation failure.
+* Review the provider/module loader's locking and module reference lifetime
+  when implementing version dispatch. The current manager keeps the loaded
+  module reference in the aperture object and releases it in the destructor;
+  that lifetime rule must remain true for either interface version.
+
+No provider or manager code is changed by this audit update. The safe next
+implementation step is the manager-side version-dispatch and state-machine
+change, accompanied by v1 fault-injection tests; hardware-specific Intel v1
+registration remains blocked until its flush completion semantics are proven.

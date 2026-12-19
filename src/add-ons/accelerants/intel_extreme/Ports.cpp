@@ -767,11 +767,15 @@ Port::_DpAuxSendReceiveSegment(uint32 segmentAddress, uint8 segment,
 	if (!auxLock.IsLocked())
 		return B_ERROR;
 
+	// Keep the segment pointer, EDID offset, and data read in one logical
+	// I2C-over-AUX transaction. MOT holds the I2C transaction open between
+	// messages; zero-byte address-only requests are not required here.
 	auto transferI2C = [this](dp_aux_msg& message) -> status_t {
 		for (int attempt = 0; attempt < 7; attempt++) {
 			status_t status = _DpAuxTransfer(&message);
 			if (status != B_OK)
 				return status;
+
 			switch (message.reply & DP_AUX_I2C_REPLY_MASK) {
 				case DP_AUX_I2C_REPLY_ACK:
 					return B_OK;
@@ -787,48 +791,40 @@ Port::_DpAuxSendReceiveSegment(uint32 segmentAddress, uint8 segment,
 		return B_TIMED_OUT;
 	};
 
+	uint8 value = segment;
 	dp_aux_msg message;
 	memset(&message, 0, sizeof(message));
-	message.request = DP_AUX_I2C_WRITE | DP_AUX_I2C_MOT;
-	message.size = 0;
 	message.address = segmentAddress;
+	message.buffer = &value;
+	message.request = DP_AUX_I2C_WRITE | DP_AUX_I2C_MOT;
+	message.size = 1;
 	status_t status = transferI2C(message);
 	if (status != B_OK)
 		return status;
-	message.buffer = &segment;
-	message.size = 1;
-	status = transferI2C(message);
-	if (status != B_OK)
-		return status;
+	if (message.size != 1)
+		return B_IO_ERROR;
 
+	value = offset;
+	memset(&message, 0, sizeof(message));
 	message.address = slaveAddress;
-	message.buffer = NULL;
-	message.size = 0;
+	message.buffer = &value;
 	message.request = DP_AUX_I2C_WRITE | DP_AUX_I2C_MOT;
-	status = transferI2C(message);
-	if (status != B_OK)
-		return status;
-	message.buffer = &offset;
 	message.size = 1;
 	status = transferI2C(message);
 	if (status != B_OK)
 		return status;
-
-	message.address = slaveAddress;
-	message.buffer = NULL;
-	message.size = 0;
-	message.request = DP_AUX_I2C_READ | DP_AUX_I2C_MOT;
-	status = transferI2C(message);
-	if (status != B_OK)
-		return status;
+	if (message.size != 1)
+		return B_IO_ERROR;
 
 	for (size_t done = 0; done < readLength;) {
+		memset(&message, 0, sizeof(message));
 		message.address = slaveAddress;
 		message.buffer = readBuffer + done;
 		message.size = min_c((size_t)16, readLength - done);
 		message.request = DP_AUX_I2C_READ;
 		if (done + message.size < readLength)
 			message.request |= DP_AUX_I2C_MOT;
+
 		status = transferI2C(message);
 		if (status != B_OK)
 			return status;
@@ -836,9 +832,9 @@ Port::_DpAuxSendReceiveSegment(uint32 segmentAddress, uint8 segment,
 			return B_IO_ERROR;
 		done += message.size;
 	}
+
 	return B_OK;
 }
-
 
 status_t
 Port::_DpAuxSendReceiveSegmentHook(const struct i2c_bus *bus,

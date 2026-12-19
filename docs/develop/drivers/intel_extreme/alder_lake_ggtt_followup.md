@@ -277,3 +277,31 @@ this step. The following inputs remain necessary for a correct provider:
 This step is a source/API contract audit only. The Gen8+ guard remains
 active. No Gen8+ PTE writer was added, and no build or hardware test is
 claimed.
+
+
+GART caller ordering audit
+--------------------------
+
+The generic consumer in
+`src/add-ons/kernel/bus_managers/agp_gart/agp_gart.cpp` confirms the
+existing callback ordering:
+
+* `Aperture::BindMemory()` invokes `bind_page()` once per page and calls
+  `flush_tlbs()` after the complete successful batch.
+* On a bind failure, it attempts to unbind pages already installed, calls
+  `flush_tlbs()`, and returns the original bind error. A rollback failure
+  is tracked by retaining the bound-state flag.
+* The unbind path calls `unbind_page()` for each page and then calls
+  `flush_tlbs()`.
+
+Therefore, the existing interface does provide a natural synchronous
+batch boundary at the flush callback. A Gen8+ provider can invalidate once
+per batch, but its void flush callback must internally wait for the
+hardware-defined completion condition. The interface cannot report an
+invalidation timeout or failure to the caller; this is a residual API
+limitation that must be handled by a safe provider policy (for example,
+leave the device path disabled and emit a diagnostic rather than silently
+claiming successful translation changes). The 32-bit byte offset remains
+sufficient only while every accepted aperture offset is representable
+without truncation; the provider and generic caller need explicit bounds
+checks for that contract.

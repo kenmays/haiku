@@ -321,8 +321,8 @@ private:
 		glScalef(scale, scale, scale);
 
 		// Translucent bell: layered latitude strips create a soft, luminous dome.
-		glBegin(GL_QUAD_STRIP);
 		for (int ring = 0; ring < 10; ++ring) {
+			glBegin(GL_QUAD_STRIP);
 			float a0 = (kPi * 0.5f) * ring / 10.0f;
 			float a1 = (kPi * 0.5f) * (ring + 1) / 10.0f;
 			for (int side = 0; side <= 48; ++side) {
@@ -338,8 +338,8 @@ private:
 						radius * std::sin(a));
 				}
 			}
+			glEnd();
 		}
-		glEnd();
 
 		// Fine luminous rim and eight independently undulating tentacles.
 		glLineWidth(2.0f);

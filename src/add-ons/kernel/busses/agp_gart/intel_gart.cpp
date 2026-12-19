@@ -1155,14 +1155,18 @@ intel_create_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 			|| function != sInfo.display.function))
 		return B_BAD_VALUE;
 
-	// Cherryview's Intel PRM Volume 5 specifies 64-bit GGTT PTEs
-	// (8 bytes per 4 KB page), a platform-specific GGTT size, and
-	// serialized GGTT updates. This legacy GART path uses 32-bit entries
-	// and does not implement the required CHV update synchronization.
+	// This provider stores the GGTT base as uint32* and writes one 32-bit
+	// word per 4 KB page in set_gtt_entry(). Gen8+ GGTTs use 64-bit PTEs
+	// (8 bytes per page), so allowing any Gen8+ device through this path
+	// would overwrite only half of each entry and use the wrong stride.
+	// Cherryview additionally requires platform-specific sizing and
+	// serialized updates. Gen8+ must remain rejected until a dedicated
+	// 64-bit writer, correct BAR/window sizing, and generation-specific
+	// invalidation/completion path are implemented.
 	// Refuse aperture setup before mapping or modifying the live GGTT.
-	if (sInfo.type != NULL && sInfo.type->InGroup(INTEL_GROUP_CHV)) {
-		ERROR("Cherryview GGTT is not supported by this GART implementation; "
-			"refusing unsafe 32-bit PTE updates.\n");
+	if (sInfo.type != NULL && sInfo.type->Generation() >= 8) {
+		ERROR("Gen8+ GGTT is not supported by this 32-bit GART provider; "
+			"refusing unsafe PTE updates.\\n");
 		return B_NOT_SUPPORTED;
 	}
 

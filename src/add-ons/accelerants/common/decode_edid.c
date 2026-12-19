@@ -248,52 +248,140 @@ decode_detailed_monitor(edid1_detailed_monitor *monitor,
 }
 
 
+typedef struct cta_vic_timing {
+	uint8 vic;
+	uint16 pixel_clock;
+	uint16 h_active;
+	uint16 h_total;
+	uint16 h_sync_start;
+	uint16 h_sync_end;
+	uint16 v_active;
+	uint16 v_total;
+	uint16 v_sync_start;
+	uint16 v_sync_end;
+	bool interlaced;
+	bool positive_sync;
+} cta_vic_timing;
+
+
+// CTA-861 VICs with fixed standardized timings. Pixel clocks use 10 kHz units.
+static const cta_vic_timing kCtaVicTimings[] = {
+	{1, 2517, 640, 800, 656, 752, 480, 525, 490, 492, false, false},
+	{2, 2700, 720, 858, 736, 798, 480, 525, 489, 495, false, false},
+	{4, 7425, 1280, 1650, 1390, 1430, 720, 750, 725, 730, false, true},
+	{5, 7425, 1920, 2200, 2008, 2052, 1080, 1125, 1084, 1089, true, true},
+	{16, 14850, 1920, 2200, 2008, 2052, 1080, 1125, 1084, 1089, false, true},
+	{17, 2700, 720, 864, 732, 796, 576, 625, 581, 586, false, false},
+	{19, 7425, 1280, 1980, 1720, 1760, 720, 750, 725, 730, false, true},
+	{20, 7425, 1920, 2640, 2448, 2492, 1080, 1125, 1084, 1089, true, true},
+	{31, 14850, 1920, 2640, 2448, 2492, 1080, 1125, 1084, 1089, false, true},
+	{32, 7425, 1920, 2750, 2558, 2602, 1080, 1125, 1084, 1089, false, true},
+	{33, 7425, 1920, 2640, 2448, 2492, 1080, 1125, 1084, 1089, false, true},
+	{34, 7425, 1920, 2200, 2008, 2052, 1080, 1125, 1084, 1089, false, true},
+	{93, 29700, 3840, 5500, 5116, 5204, 2160, 2250, 2168, 2178, false, true},
+	{94, 29700, 3840, 5280, 4896, 4984, 2160, 2250, 2168, 2178, false, true},
+	{95, 29700, 3840, 4400, 4016, 4104, 2160, 2250, 2168, 2178, false, true},
+	{96, 59400, 3840, 5280, 4896, 4984, 2160, 2250, 2168, 2178, false, true},
+	{97, 59400, 3840, 4400, 4016, 4104, 2160, 2250, 2168, 2178, false, true}
+};
+
+
+static bool
+decode_cta_vic(edid1_detailed_timing* timing, uint8 vic)
+{
+	for (uint32 i = 0; i < sizeof(kCtaVicTimings) / sizeof(kCtaVicTimings[0]);
+			i++) {
+		const cta_vic_timing& v = kCtaVicTimings[i];
+		if (v.vic != vic)
+			continue;
+		memset(timing, 0, sizeof(*timing));
+		timing->pixel_clock = v.pixel_clock;
+		timing->h_active = v.h_active;
+		timing->h_blank = v.h_total - v.h_active;
+		timing->h_sync_off = v.h_sync_start - v.h_active;
+		timing->h_sync_width = v.h_sync_end - v.h_sync_start;
+		timing->v_active = v.v_active;
+		timing->v_blank = v.v_total - v.v_active;
+		timing->v_sync_off = v.v_sync_start - v.v_active;
+		timing->v_sync_width = v.v_sync_end - v.v_sync_start;
+		timing->sync = 3;
+		timing->misc = v.positive_sync ? 3 : 0;
+		timing->interlaced = v.interlaced;
+		return true;
+	}
+	return false;
+}
+
+
 static void
 decode_cta_block(edid1_info *edid, const cta_raw *raw)
 {
-	unsigned int i, j;
+	unsigned int i;
 	unsigned int dataEnd = raw->offset == 0 ? 127 : raw->offset;
-	edid->cta_block.tag = raw->tag;
-	edid->cta_block.revision = raw->revision;
-	edid->cta_block.num_native_detailed = raw->num_native_detailed;
-	edid->cta_block.ycbcr422_supported = raw->ycbcr422;
-	edid->cta_block.ycbcr444_supported = raw->ycbcr444;
-	edid->cta_block.audio_supported = raw->audio;
-	edid->cta_block.underscan = raw->underscan;
-	edid->cta_block.num_data_blocks = 0;
+	cta_info* cta = &edid->cta_block;
+	cta->tag = raw->tag;
+	cta->revision = raw->revision;
+	cta->num_native_detailed = raw->num_native_detailed;
+	cta->ycbcr422_supported = raw->ycbcr422;
+	cta->ycbcr444_supported = raw->ycbcr444;
+	cta->audio_supported = raw->audio;
+	cta->underscan = raw->underscan;
+	cta->num_data_blocks = 0;
+	cta->num_detailed_timings = 0;
 
 	if (raw->offset != 0 && (raw->offset < 4 || raw->offset > 127))
 		return;
+
+	// Parse bounded data blocks and translate supported Video Data Block
+	// Short Video Descriptors into their fixed CTA-861 timings.
 	for (i = 4; i < dataEnd;) {
 		const cta_data_block* block
 			= (const cta_data_block*)&((const uint8*)raw)[i];
 		unsigned int blockSize = (unsigned int)block->length + 1;
-		if (blockSize > dataEnd - i
-			|| edid->cta_block.num_data_blocks
-				>= sizeof(edid->cta_block.data_blocks)
-					/ sizeof(edid->cta_block.data_blocks[0]))
+		if (blockSize > dataEnd - i)
 			break;
-		memcpy(&edid->cta_block.data_blocks[edid->cta_block.num_data_blocks++],
-			block, blockSize);
+
+		if (cta->num_data_blocks < sizeof(cta->data_blocks)
+				/ sizeof(cta->data_blocks[0])) {
+			memcpy(&cta->data_blocks[cta->num_data_blocks++], block,
+				blockSize);
+		}
+
+		if (block->tag_code == 2) {
+			for (unsigned int j = 0; j < block->length; j++) {
+				uint8 vic = block->video.vic0;
+				if (j != 0)
+					vic = block->video.vic[j - 1];
+				vic &= 0x7f; // SVD native flag is not part of the VIC
+				if (vic == 0 || cta->num_detailed_timings
+						>= sizeof(cta->detailed_timing)
+							/ sizeof(cta->detailed_timing[0]))
+					continue;
+				if (decode_cta_vic(&cta->detailed_timing[
+						cta->num_detailed_timings], vic)) {
+					cta->num_detailed_timings++;
+				}
+			}
+		}
 		i += blockSize;
 	}
+
 	if (raw->offset == 0)
 		return;
 
-	for (i = raw->offset, j = 0;
-		i + sizeof(edid1_detailed_timing_raw) <= 127
-			&& j < sizeof(edid->cta_block.detailed_timing)
-				/ sizeof(edid->cta_block.detailed_timing[0]);
-		i += sizeof(edid1_detailed_timing_raw)) {
+	// Append CTA detailed timing descriptors after SVD-derived modes.
+	for (i = raw->offset; i + sizeof(edid1_detailed_timing_raw) <= 127;
+			i += sizeof(edid1_detailed_timing_raw)) {
 		const edid1_detailed_timing_raw* timing =
 			(const edid1_detailed_timing_raw*)&((const uint8*)raw)[i];
-		if (timing->pixel_clock == 0)
+		if (timing->pixel_clock == 0 || cta->num_detailed_timings
+				>= sizeof(cta->detailed_timing)
+					/ sizeof(cta->detailed_timing[0]))
 			continue;
-		decode_detailed_timing(&edid->cta_block.detailed_timing[j], timing);
-		j++;
+		decode_detailed_timing(
+			&cta->detailed_timing[cta->num_detailed_timings++], timing);
 	}
 }
-
 
 static void
 decode_displayid_block(edid1_info *edid, const displayid_raw *raw)

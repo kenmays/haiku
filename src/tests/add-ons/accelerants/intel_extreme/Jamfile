@@ -69,7 +69,7 @@ SEARCH on [ FGristFiles TigerLakePLL.cpp ] = [
 
 SimpleTest DisplayIDTimingTest :
 	DisplayIDTimingTest.cpp
-	$(HAIKU_TOP)/src/add-ons/accelerants/common/decode_edid.c
+	decode_edid.c
 	:
 	;
 

@@ -149,6 +149,7 @@ void
 ddc2_init_timing(i2c_bus *bus)
 {
 	bus->send_receive = NULL;
+	bus->send_receive_segment = NULL;
 
 	i2c_get100k_timing(&bus->timing);
 

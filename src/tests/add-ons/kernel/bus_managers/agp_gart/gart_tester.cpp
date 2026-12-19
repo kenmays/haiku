@@ -16,6 +16,7 @@ static pci_module_info sPCI;
 static void* sApertureBase;
 static int32 sBindPageCalls;
 static int32 sUnbindPageCalls;
+static int32 sFlushCalls;
 static int32 sGetMemoryMapCalls;
 static int32 sFailBindPageCall;
 static int32 sFailGetMemoryMapCall;
@@ -137,6 +138,7 @@ gart_unbind_page(void *aperture, uint32 offset)
 void
 gart_flush_tlbs(void *aperture)
 {
+	sFlushCalls++;
 	dprintf("  gart_flush_tlbs(%p)\n", aperture);
 }
 
@@ -255,6 +257,37 @@ test_gart()
 	sGART->unbind_aperture(aperture, base[3]);
 	sGART->unbind_aperture(aperture, base[4]);
 //	sGART->deallocate_memory(aperture, base[0]);
+
+	// A failed page unbind must not prevent attempts on the remaining pages.
+	// The manager must flush all PTE changes and retain the bound allocation
+	// so that the caller can retry cleanup.
+	void* unbindFailureBuffer = memalign(B_PAGE_SIZE, 3 * B_PAGE_SIZE);
+	if (unbindFailureBuffer == NULL) {
+		printf("Could not allocate GART unbind-failure buffer.\n");
+		return;
+	}
+	addr_t unbindFailureBase = 0;
+	status = sGART->bind_aperture(aperture, -1,
+		(addr_t)unbindFailureBuffer, 3 * B_PAGE_SIZE, 0, 0,
+		&unbindFailureBase);
+	if (status != B_OK) {
+		printf("Could not bind GART unbind-failure buffer.\n");
+		free(unbindFailureBuffer);
+		return;
+	}
+	int32 unbindCallsBefore = sUnbindPageCalls;
+	int32 flushCallsBefore = sFlushCalls;
+	sFailUnbindPageCall1 = unbindCallsBefore + 1;
+	status = sGART->unbind_aperture(aperture, unbindFailureBase);
+	if (status >= B_OK || sUnbindPageCalls != unbindCallsBefore + 3
+		|| sFlushCalls != flushCallsBefore + 1) {
+		debugger("GART partial-unbind did not attempt all pages and flush!\n");
+	}
+	sFailUnbindPageCall1 = 0;
+	status = sGART->unbind_aperture(aperture, unbindFailureBase);
+	if (status != B_OK)
+		debugger("GART partial-unbind cleanup retry failed!\n");
+	free(unbindFailureBuffer);
 
 	free(buffer);
 	delete_area(area);

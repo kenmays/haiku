@@ -66,3 +66,12 @@ SimpleTest TigerLakePllTest :
 
 SEARCH on [ FGristFiles TigerLakePLL.cpp ] = [
 	FDirName $(HAIKU_TOP) src add-ons accelerants intel_extreme ] ;
+
+SimpleTest DisplayIDTimingTest :
+	DisplayIDTimingTest.cpp
+	$(HAIKU_TOP)/src/add-ons/accelerants/common/decode_edid.c
+	:
+	;
+
+SEARCH on [ FGristFiles decode_edid.c ] = [
+	FDirName $(HAIKU_TOP) src add-ons accelerants common ] ;

@@ -58,6 +58,7 @@ typedef struct i2c_bus {
 	i2c_get_signals get_signals;	// callback to detect signals
 	// high-level
 	i2c_send_receive send_receive;
+	i2c_send_receive_segment send_receive_segment;
 } i2c_bus;
 
 
@@ -69,6 +70,9 @@ extern "C" {
 status_t i2c_send_receive_callback(const i2c_bus *bus, uint32 slave_address,
 	const uint8 *writeBuffer, size_t writeLength, uint8 *readBuffer,
 	size_t readLength);
+status_t i2c_send_receive_segment_callback(const i2c_bus *bus,
+	uint32 segment_address, uint8 segment, uint32 slave_address,
+	uint8 offset, uint8 *readBuffer, size_t readLength);
 
 // fill <timing> with standard 100kHz bus timing
 void i2c_get100k_timing(i2c_timing *timing);

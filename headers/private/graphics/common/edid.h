@@ -136,7 +136,8 @@ typedef struct cta_info {
 	bool ycbcr444_supported;
 	bool audio_supported;
 	bool underscan;
-	edid1_detailed_timing detailed_timing[6];
+	edid1_detailed_timing detailed_timing[32];
+	uint8 num_detailed_timings;
 	uint8 num_data_blocks;
 	cta_data_block data_blocks[8];
 } cta_info;

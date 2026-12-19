@@ -234,6 +234,70 @@ protocol for every aperture access, or the kernel would need an equivalent
 system-wide mechanism. Until that contract exists, PTE updates can race CPU
 framebuffer reads/writes and must remain disabled.
 
+Haiku SMP API audit: why the existing rendezvous calls are insufficient
+-------------------------------------------------------------------------
+
+A direct source audit of this branch's `src/system/kernel/smp.cpp` and
+`headers/private/kernel/smp.h` confirms that Haiku has several SMP building
+blocks, but none is a drop-in stop-machine operation for a live GGTT update:
+
+* `smp_cpu_rendezvous(uint32*)` is a reusable counter barrier only when all
+  participating CPUs independently reach the same call. It does not send
+  IPIs, stop arbitrary CPUs, or guarantee that unrelated CPUs have stopped
+  accessing the aperture. Its counter must not be reset until a second
+  rendezvous proves every participant has exited.
+* `smp_trap_non_boot_cpus()` is a boot-time one-way trap. Non-boot CPUs spin
+  on the global `sBootCPUSpin` until `smp_wake_up_non_boot_cpus()` sets it.
+  It is not a nestable runtime stop/resume facility and cannot be repurposed
+  by a graphics driver.
+* `smp_broadcast_ici(..., SMP_MSG_FLAG_SYNC)` waits for each callback to
+  return. A callback that parks its CPU until the GGTT writer releases it
+  therefore deadlocks the synchronous sender: the sender waits for callback
+  completion while the callback waits for the sender's release.
+* `smp_multicast_ici()` requires the calling thread to be pinned to its CPU.
+  Its callbacks execute through the ICI interrupt path. The asynchronous
+  variant avoids the synchronous-callback deadlock only if the initiating CPU
+  is excluded from the parked callback set; it does not by itself establish
+  a safe protocol for CPUs with interrupts disabled, nested ICI activity,
+  timeouts, CPU topology changes, or callbacks interrupted while kernel locks
+  are held.
+
+A possible kernel design is a dedicated, kernel-owned rendezvous API with
+explicit `begin`/`end` and a narrowly defined critical-section contract.
+The initiator would pin itself, acquire a global rendezvous serialization
+primitive, snapshot the participating online CPUs, dispatch a non-allocating
+IPI callback to every other participant, and wait with a bounded timeout for
+all acknowledgements. The callback would acknowledge arrival and spin only
+on an atomic release state; it must not acquire ordinary locks, allocate,
+sleep, or touch the aperture. The initiator would then perform only the
+pre-approved non-blocking GGTT writes and required posted-write drain, publish
+release, and wait for every callback to leave before dropping serialization.
+Failure to obtain every acknowledgement must abort before the first PTE write.
+This is a design outline, not an implementation: architecture interrupt
+semantics, CPU hotplug, debugger/NMI behavior, watchdog policy, and all
+kernel-lock interactions require a kernel review.
+
+Even such a rendezvous only excludes CPUs while it is held. It does not
+automatically make the generic aperture safe. The GART interface currently
+has per-page `bind_page`/`unbind_page` callbacks and a separate
+`flush_tlbs` callback; it has no begin/end transaction hooks. The Intel
+accelerant's direct CPU raster accesses likewise do not acquire a common
+kernel-owned aperture access gate. A complete solution must define ownership
+and lifetime for every mapping of the aperture, provide an access protocol
+used by every CPU raster reader/writer, and prevent new accesses while a
+GGTT update transaction is active. A lock in the GART provider alone cannot
+establish that property.
+
+Implementation decision
+-----------------------
+
+Do not implement the proposed IPI parking protocol in the Intel driver, and
+do not use the boot-time rendezvous functions as a workaround. The change
+belongs in the kernel SMP API and graphics/GART ownership contract, with
+architecture review and stress tests. Until that kernel API exists and all
+aperture access paths use it, the existing Cherryview aperture rejection is
+the only defensible behavior.
+
 Display-engine findings and remaining blockers
 ----------------------------------------------
 

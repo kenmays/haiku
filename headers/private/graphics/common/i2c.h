@@ -45,6 +45,9 @@ typedef status_t (*i2c_get_signals)(void *cookie, int *clock, int *data);
 typedef status_t (*i2c_send_receive)(const struct i2c_bus *bus, uint32 slave_address,
 		const uint8 *writeBuffer, size_t writeLength, uint8 *readBuffer,
 		size_t readLength);
+typedef status_t (*i2c_send_receive_segment)(const struct i2c_bus *bus,
+		uint32 segment_address, uint8 segment, uint32 slave_address,
+		uint8 offset, uint8 *readBuffer, size_t readLength);
 
 // i2c bus definition
 typedef struct i2c_bus {

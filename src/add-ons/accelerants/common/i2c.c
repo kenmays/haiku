@@ -447,6 +447,61 @@ err:
 }
 
 
+//! Read an EDID block using the E-DDC segment pointer in one I2C transaction.
+status_t
+i2c_send_receive_segment_callback(const i2c_bus *bus, uint32 segmentAddress,
+	uint8 segment, uint32 slaveAddress, uint8 offset, uint8 *readBuffer,
+	size_t readLength)
+{
+	if (bus == NULL || bus->set_signals == NULL || bus->get_signals == NULL
+		|| (readLength != 0 && readBuffer == NULL)) {
+		return B_BAD_VALUE;
+	}
+
+	segmentAddress <<= 1;
+	slaveAddress <<= 1;
+	if (segmentAddress > 0xff || slaveAddress > 0xff)
+		return B_BAD_VALUE;
+
+	status_t status = send_start_condition(bus);
+	if (status != B_OK)
+		return status;
+
+	status = send_slave_address(bus, segmentAddress, true);
+	if (status != B_OK)
+		goto err;
+	status = send_byte(bus, segment, true);
+	if (status != B_OK)
+		goto err;
+
+	status = send_start_condition(bus);
+	if (status != B_OK)
+		goto err;
+	status = send_slave_address(bus, slaveAddress, true);
+	if (status != B_OK)
+		goto err;
+	status = send_byte(bus, offset, true);
+	if (status != B_OK)
+		goto err;
+
+	status = send_start_condition(bus);
+	if (status != B_OK)
+		goto err;
+	status = send_slave_address(bus, slaveAddress, false);
+	if (status != B_OK)
+		goto err;
+	status = receive_bytes(bus, readBuffer, readLength);
+	if (status != B_OK)
+		goto err;
+
+	return send_stop_condition(bus);
+
+err:
+	send_stop_condition(bus);
+	return status;
+}
+
+
 void
 i2c_get100k_timing(i2c_timing *timing)
 {

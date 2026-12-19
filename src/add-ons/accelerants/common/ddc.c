@@ -224,8 +224,8 @@ ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid,
 
 	// Restore segment zero so a subsequent base-block read on this bus
 	// cannot accidentally address extension block 2 or later.
-	uint8 baseSegment = 0;
-	call_send_receive(bus, 0x30, &baseSegment, 1, NULL, 0);
+	uint8 restoreSegment = 0;
+	call_send_receive(bus, 0x30, &restoreSegment, 1, NULL, 0);
 
 	// A failed extension must not invalidate a checksum-valid base block.
 	raw[0].num_sections = validExtensions;

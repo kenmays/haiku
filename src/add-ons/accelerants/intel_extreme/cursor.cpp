@@ -23,8 +23,10 @@ intel_set_cursor_shape(uint16 width, uint16 height, uint16 hotX, uint16 hotY,
 	if (gInfo->shared_info->device_type.Generation() >= 12)
 		return B_NOT_SUPPORTED;
 
-	if (width > 64 || height > 64)
+	if (width > 64 || height > 64 || andMask == NULL || xorMask == NULL
+		|| gInfo->shared_info->cursor_memory == NULL) {
 		return B_BAD_VALUE;
+	}
 
 	write32(INTEL_CURSOR_CONTROL, 0);
 		// disable cursor

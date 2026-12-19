@@ -290,8 +290,7 @@ ModeList::AddModes(edid1_info* info)
 	// CTA-861 extension detailed timings are independent of the four
 	// detailed descriptors in the base EDID block. Add the bounded timings
 	// decoded from the first supported CTA extension as well.
-	for (uint32 i = 0; i < sizeof(info->cta_block.detailed_timing)
-			/ sizeof(info->cta_block.detailed_timing[0]); i++) {
+	for (uint32 i = 0; i < info->cta_block.num_detailed_timings; i++) {
 		const edid1_detailed_timing& timing
 			= info->cta_block.detailed_timing[i];
 		if (timing.pixel_clock == 0 || timing.h_active == 0

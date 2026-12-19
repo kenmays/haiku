@@ -433,8 +433,11 @@ decode_displayid_block(edid1_info *edid, const displayid_raw *raw)
 				uint32 pixelClock = (uint32)timingData[0]
 					| ((uint32)timingData[1] << 8)
 					| ((uint32)timingData[2] << 16);
-				uint16 hSync = displayid_read_le16(&timingData[8]);
-				uint16 vSync = displayid_read_le16(&timingData[16]);
+				uint8 options = timingData[3];
+				uint16 hFrontPorch = displayid_read_le16(&timingData[8])
+					& 0x7fff;
+				uint16 vFrontPorch = displayid_read_le16(&timingData[16])
+					& 0x7fff;
 				uint16 hActive = displayid_read_le16(&timingData[4]);
 				uint16 hBlank = displayid_read_le16(&timingData[6]);
 				uint16 hSyncWidth = displayid_read_le16(&timingData[10]);
@@ -449,28 +452,30 @@ decode_displayid_block(edid1_info *edid, const displayid_raw *raw)
 					|| hBlank == 0xffff || hSyncWidth == 0xffff
 					|| vActive == 0xffff || vBlank == 0xffff
 					|| vSyncWidth == 0xffff
-					|| (hSync & 0x7fff) == 0x7fff
-					|| (vSync & 0x7fff) == 0x7fff)
+					|| hFrontPorch == 0x7fff
+					|| vFrontPorch == 0x7fff
+					|| (uint32)hFrontPorch + hSyncWidth + 2 > (uint32)hBlank + 1
+					|| (uint32)vFrontPorch + vSyncWidth + 2 > (uint32)vBlank + 1)
 					continue;
 
 				timing.pixel_clock = (uint16)(pixelClock + 1);
 				timing.h_active = hActive + 1;
 				timing.h_blank = hBlank + 1;
-				timing.h_sync_off = (hSync & 0x7fff) + 1;
+				timing.h_sync_off = hFrontPorch + 1;
 				timing.h_sync_width = hSyncWidth + 1;
 				timing.v_active = vActive + 1;
 				timing.v_blank = vBlank + 1;
-				timing.v_sync_off = (vSync & 0x7fff) + 1;
+				timing.v_sync_off = vFrontPorch + 1;
 				timing.v_sync_width = vSyncWidth + 1;
 				timing.h_size = 0;
 				timing.v_size = 0;
 				timing.h_border = 0;
 				timing.v_border = 0;
-				timing.interlaced = 0;
+				timing.interlaced = (options & 0x10) != 0;
 				timing.stereo = 0;
 				timing.sync = 3;
-				timing.misc = ((hSync & 0x8000) != 0 ? 1 : 0)
-					| ((vSync & 0x8000) != 0 ? 2 : 0);
+				timing.misc = ((timingData[9] & 0x80) != 0 ? 1 : 0)
+					| ((timingData[17] & 0x80) != 0 ? 2 : 0);
 
 				if (pixelClock == 0 || timing.h_active == 0
 					|| timing.v_active == 0 || timing.h_blank == 0

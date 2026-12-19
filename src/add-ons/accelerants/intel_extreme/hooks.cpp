@@ -50,11 +50,17 @@ get_accelerant_hook(uint32 feature, void* data)
 
 		/* laptop panel backlight */
 		case B_SET_BRIGHTNESS:
-			if (gInfo->shared_info->device_type.IsMobile())
+			if (gInfo->shared_info->device_type.IsMobile()
+				&& gInfo->shared_info->device_type.Generation() < 12) {
 				return (void*)intel_set_brightness;
+			}
+			return NULL;
 		case B_GET_BRIGHTNESS:
-			if (gInfo->shared_info->device_type.IsMobile())
+			if (gInfo->shared_info->device_type.IsMobile()
+				&& gInfo->shared_info->device_type.Generation() < 12) {
 				return (void*)intel_get_brightness;
+			}
+			return NULL;
 
 			return NULL;
 #endif

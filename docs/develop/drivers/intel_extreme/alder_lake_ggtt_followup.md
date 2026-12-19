@@ -305,3 +305,54 @@ claiming successful translation changes). The 32-bit byte offset remains
 sufficient only while every accepted aperture offset is representable
 without truncation; the provider and generic caller need explicit bounds
 checks for that contract.
+
+
+Gen6/7 versus Gen8+ GTTMMADR layout cross-check
+------------------------------------------------
+
+The source now has a clearer generation boundary than the earlier generic
+"later generation" description:
+
+* The Intel i915 GGTT source explicitly documents a 4 MB GTTMMADR resource
+  and GTTADR at +2 MB for Gen6, versus a 16 MB GTTMMADR resource and GTTADR
+  at +8 MB for Gen8. This is corroborating implementation evidence, not the
+  hardware authority.
+* Intel's 5th-generation desktop datasheet (Volume 2, section 3.2.10)
+  specifies the 16 MB combined resource, 2 MB MMIO, 6 MB reserved, and
+  8 MB GTT modification aperture at +8 MB. Intel's 8th-generation
+  S-platform datasheet (Volume 2, section 4.10) independently specifies
+  the same 16 MB/+8 MB arrangement.
+* The 8th/9th-generation Core-family datasheet independently confirms
+  that the aperture is a PTE-write alias and prohibits direct PTE writes
+  into backing GTT memory.
+* Intel FSP Coffee Lake and Tiger Lake configuration definitions describe
+  a GTT aperture-size selection of 2 MB, 4 MB, or 8 MB and reserve the
+  combined 2 MB MMIO + 6 MB reserved + selected GTT-size range. FSP is
+  useful platform-integration corroboration; it is not a substitute for
+  the matching graphics PRM/datasheet.
+
+The current Haiku source's intel_map() correctly uses +2 MB for the
+pre-Gen8 legacy layout but its final generic branch still says "G4x and
+later" and selects +2 MB. Because intel_create_aperture() rejects Gen8+
+before intel_map() today, this is contained rather than an active Gen8+
+write. It must be corrected as part of the replacement provider, not by
+broadening the current branch and not by simply changing the shared legacy
+offset: Gen6/7 and Gen8+ have different resource layouts.
+
+For a 64-bit PTE modification aperture, the addressable GGTT page count is
+aperture_bytes / 8, and the represented virtual-address span at 4 KB
+granularity is (aperture_bytes / 8) * 4096. Thus the commonly configured
+2 MB, 4 MB, and 8 MB PTE apertures represent 1 GB, 2 GB, and 4 GB,
+respectively. These are arithmetic capacities, not a claim that every
+platform or firmware configuration exposes all three sizes. The provider
+must read and validate the actual platform configuration and BAR bounds.
+
+Evidence boundaries:
+* The Intel datasheets above directly establish the cited platforms'
+  16 MB/+8 MB arrangement.
+* The i915 source corroborates the Gen6-versus-Gen8 split.
+* Coffee Lake/Tiger Lake FSP definitions corroborate selectable aperture
+  sizes, but the exact Alder Lake-S and Alder Lake-P register and BAR
+  semantics still require their matching Intel platform documentation.
+* No new platform has been enabled by this audit; the Gen8+ admission guard
+  remains in force.

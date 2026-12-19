@@ -313,6 +313,84 @@ private:
 		glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 0.0f);
 	}
 
+	void _DrawJellyfish(float x, float y, float z, float scale, float phase)
+	{
+		glPushMatrix();
+		glTranslatef(x, y + 0.055f * std::sin(fTime * 0.65f + phase), z);
+		glRotatef(7.0f * std::sin(fTime * 0.42f + phase), 0.0f, 0.0f, 1.0f);
+		glScalef(scale, scale, scale);
+
+		// Translucent bell: layered latitude strips create a soft, luminous dome.
+		glBegin(GL_QUAD_STRIP);
+		for (int ring = 0; ring < 10; ++ring) {
+			float a0 = (kPi * 0.5f) * ring / 10.0f;
+			float a1 = (kPi * 0.5f) * (ring + 1) / 10.0f;
+			for (int side = 0; side <= 48; ++side) {
+				float a = 2.0f * kPi * side / 48.0f;
+				for (int edge = 0; edge < 2; ++edge) {
+					float angle = edge == 0 ? a0 : a1;
+					float radius = 0.235f * std::sin(angle);
+					float height = 0.255f * std::cos(angle);
+					float glow = 0.5f + 0.5f * std::cos(angle);
+					glColor4f(0.28f + 0.30f * glow,
+						0.68f + 0.22f * glow, 1.0f, 0.035f + 0.15f * glow);
+					glVertex3f(radius * std::cos(a), height,
+						radius * std::sin(a));
+				}
+			}
+		}
+		glEnd();
+
+		// Fine luminous rim and eight independently undulating tentacles.
+		glLineWidth(2.0f);
+		glBegin(GL_LINE_LOOP);
+		for (int i = 0; i < 64; ++i) {
+			float a = 2.0f * kPi * i / 64.0f;
+			glColor4f(0.55f, 0.88f, 1.0f, 0.55f);
+			glVertex3f(0.238f * std::cos(a), 0.0f,
+				0.238f * std::sin(a));
+		}
+		glEnd();
+		glLineWidth(1.35f);
+		for (int strand = 0; strand < 8; ++strand) {
+			float angle = 2.0f * kPi * strand / 8.0f;
+			float length = 0.30f + 0.09f * (strand % 3);
+			glBegin(GL_LINE_STRIP);
+			for (int step = 0; step <= 18; ++step) {
+				float t = step / 18.0f;
+				float sway = 0.045f * std::sin(fTime * 1.15f + phase
+					+ strand * 0.8f + t * 3.0f) * t;
+				float r = 0.13f + 0.075f * t;
+				float a = angle + sway * 2.0f;
+				glColor4f(0.35f, 0.72f, 1.0f, 0.48f * (1.0f - 0.72f * t));
+				glVertex3f(r * std::cos(a), -length * t,
+					r * std::sin(a));
+			}
+			glEnd();
+		}
+		glLineWidth(1.0f);
+		glPopMatrix();
+	}
+
+	void _DrawJellyfish()
+	{
+		// Keep the drifting creatures in the surrounding water, outside the
+		// glass silhouette; the depth buffer naturally hides them behind wax.
+		glDisable(GL_LIGHTING);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+		glDepthMask(GL_FALSE);
+		_DrawJellyfish(-0.91f, 0.48f + 0.13f * std::sin(fTime * 0.31f),
+			-0.72f, 0.78f, 0.4f);
+		_DrawJellyfish(0.91f, -0.34f + 0.16f * std::sin(fTime * 0.27f + 2.0f),
+			-0.82f, 0.64f, 2.1f);
+		_DrawJellyfish(-0.88f, -0.67f + 0.11f * std::sin(fTime * 0.36f + 1.0f),
+			-0.95f, 0.48f, 4.0f);
+		glDepthMask(GL_TRUE);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glEnable(GL_LIGHTING);
+	}
+
 	void _Render()
 	{
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -343,6 +421,9 @@ private:
 		glEnd();
 		glDepthMask(GL_TRUE);
 		glEnable(GL_LIGHTING);
+
+		// Bioluminescent jellyfish drift through the dark water around the lamp.
+		_DrawJellyfish();
 
 		// Dark metallic pedestal and cap.
 		glColor4f(0.10f, 0.12f, 0.20f, 1.0f);

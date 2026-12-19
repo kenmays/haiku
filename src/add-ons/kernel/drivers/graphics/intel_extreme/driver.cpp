@@ -269,7 +269,8 @@ intel_device_requires_firmware_fallback(uint32 deviceID)
 		case 0x3582:
 		case 0x358e:
 
-		// Gen3: 915/945/965/G33 families and Pineview.
+		// Gen3: 915/945 families and Pineview. 965/G33 are Gen4 and stay on
+		// the Intel path when their Gen4 validator accepts the active surface.
 		case 0x2582:
 		case 0x258a:
 		case 0x2592:
@@ -277,15 +278,6 @@ intel_device_requires_firmware_fallback(uint32 deviceID)
 		case 0x2772:
 		case 0x27a2:
 		case 0x27ae:
-		case 0x2972:
-		case 0x2982:
-		case 0x2992:
-		case 0x29a2:
-		case 0x2a02:
-		case 0x2a12:
-		case 0x29b2:
-		case 0x29c2:
-		case 0x29d2:
 		case 0xa001:
 		case 0xa002:
 		case 0xa011:

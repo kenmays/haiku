@@ -86,11 +86,30 @@ conflict that must be resolved before writing a CHV PTE encoder:
   _PAGE_RW, but that is a different page-table use and is not proof that the
   GGTT must be encoded the same way.
 
-Therefore the PRM table's field labels, its prose, and the i915 GGTT writer
-do not all agree. A CHV encoder must not silently choose either bit pattern.
-The ambiguity needs a matching silicon stepping erratum/BSpec clarification
-or controlled hardware validation with an aperture mapping test. The
-current Haiku fail-closed CHV guard remains necessary.
+The normative CHV Volume 5 prose is explicit about the required access
+semantics: for a usable GGTT mapping, bit 0 (Present) and bit 1 (R/W) must
+both be set. The nearby "Ignored - R/W" label describes the access-right
+field's treatment for the aperture/display clients; it does not authorize
+clearing bit 1. The PRM's final summary sentence removes any reasonable
+interpretation that bit 1 is optional for a usable mapping.
+
+The separate Volume 2e GTT Table Entry diagram is a different 32-bit
+entry-format description: it assigns bits 2:1 to coherency control and bit 0
+to validity. It must not be merged field-by-field with the dedicated 64-bit
+CHV GGTT format in Volume 5. In particular, the Volume 2e bit-1 coherency
+meaning does not supersede Volume 5's CHV GGTT R/W requirement.
+
+There remains a real implementation discrepancy: the reviewed generic
+Linux Gen8 GGTT encoder appears to set Present without setting R/W. That
+implementation is useful corroboration but is not a substitute for the CHV
+Volume 5 normative text. Before writing the encoder, trace the exact CHV
+call path and PTE constants in a pinned i915 revision, including any
+platform-specific post-encoding modifications, and reconcile that with the
+PRM. If the resulting path still writes bit 1 clear, obtain a matching
+stepping erratum/BSpec clarification or controlled hardware validation.
+Haiku must not copy the generic encoder by assumption. The current fail-closed
+CHV guard remains necessary until the complete 64-bit PTE and update path is
+validated.
 
 Primary source: Intel CHV/BSW Volume 5, Doc Ref
 IHD-OS-CHV-BSW-Vol 5-10.15, printed pages 32-33:
@@ -247,8 +266,13 @@ References
 ----------
 
 * Intel, *Intel Open Source HD Graphics PRM, Cherry Trail/Braswell,
+  Volume 5: Memory Views*, October 2015, Rev. 1.1,
+  IHD-OS-CHV-BSW-Vol 5-10.15, especially pp. 32-33 (GGTT PTE semantics).
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/chv/intel-gfx-bspec-osrc-chv-bsw-vol05-memory-views.pdf
+
+* Intel, *Intel Open Source HD Graphics PRM, Cherry Trail/Braswell,
   Volume 5: Memory Views*, June 2015, Rev. 1.0,
-  IHD-OS-CHV-BSW-Vol 5-06.15, especially pp. 23-33 (GGTT and 64-bit PTEs).
+  IHD-OS-CHV-BSW-Vol 5-06.15, pp. 23-33.
   https://www.x.org/docs/intel/CHV/intel-gfx-prm-osrc-chv-bsw-vol05-memory-views.pdf
 
 * Intel, *Intel Open Source HD Graphics PRM, Cherry Trail/Braswell,

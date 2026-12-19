@@ -1019,9 +1019,24 @@ map_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 		if (read_next_module_name(iterator, name, &nameLength) != B_OK)
 			break;
 
-		agp_gart_bus_module_info *module;
-		if (get_module(name, (module_info **)&module) == B_OK) {
-			void *privateAperture;
+		module_info *moduleInfo;
+		if (get_module(name, &moduleInfo) != B_OK)
+			continue;
+
+		// The provider ABI is selected by the module's versioned name.
+		// Inspect only the common module_info header before interpreting the
+		// provider-specific structure. In particular, never cast an unknown
+		// future version to the v0 callback layout.
+		const char *version = strrchr(name, '/');
+		if (moduleInfo->name == NULL || strcmp(moduleInfo->name, name) != 0
+			|| version == NULL || strcmp(version + 1, "v0") != 0) {
+			put_module(name);
+			continue;
+		}
+
+		agp_gart_bus_module_info *module
+			= (agp_gart_bus_module_info *)moduleInfo;
+		void *privateAperture;
 			status = module->create_aperture(bus, device, function, size,
 				&privateAperture);
 			if (status < B_OK) {

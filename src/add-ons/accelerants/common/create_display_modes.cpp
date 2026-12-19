@@ -300,16 +300,28 @@ ModeList::AddModes(edid1_info* info)
 			continue;
 		}
 
+		uint32 hSyncStart = (uint32)timing.h_active + timing.h_sync_off;
+		uint32 hSyncEnd = hSyncStart + timing.h_sync_width;
+		uint32 hTotal = (uint32)timing.h_active + timing.h_blank;
+		uint32 vSyncStart = (uint32)timing.v_active + timing.v_sync_off;
+		uint32 vSyncEnd = vSyncStart + timing.v_sync_width;
+		uint32 vTotal = (uint32)timing.v_active + timing.v_blank;
+		if (hTotal > 0xffff || vTotal > 0xffff
+			|| hSyncStart > hTotal || hSyncEnd > hTotal
+			|| vSyncStart > vTotal || vSyncEnd > vTotal) {
+			continue;
+		}
+
 		display_mode mode;
 		mode.timing.pixel_clock = timing.pixel_clock * 10;
 		mode.timing.h_display = timing.h_active;
-		mode.timing.h_sync_start = timing.h_active + timing.h_sync_off;
-		mode.timing.h_sync_end = mode.timing.h_sync_start + timing.h_sync_width;
-		mode.timing.h_total = timing.h_active + timing.h_blank;
+		mode.timing.h_sync_start = hSyncStart;
+		mode.timing.h_sync_end = hSyncEnd;
+		mode.timing.h_total = hTotal;
 		mode.timing.v_display = timing.v_active;
-		mode.timing.v_sync_start = timing.v_active + timing.v_sync_off;
-		mode.timing.v_sync_end = mode.timing.v_sync_start + timing.v_sync_width;
-		mode.timing.v_total = timing.v_active + timing.v_blank;
+		mode.timing.v_sync_start = vSyncStart;
+		mode.timing.v_sync_end = vSyncEnd;
+		mode.timing.v_total = vTotal;
 		mode.timing.flags = 0;
 		if (timing.sync == 3) {
 			if (timing.misc & 1)

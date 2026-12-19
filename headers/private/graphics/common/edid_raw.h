@@ -557,6 +557,7 @@ typedef struct _PACKED {
 	uint8 product_type;
 	uint8 extension_count;
 	uint8 data[122];
+	uint8 check_sum;
 } displayid_raw;									// total: 128 bytes
 
 #endif

@@ -1989,16 +1989,14 @@ mark_block_unbusy_reading(block_cache* cache, cached_block* block)
 static void
 wait_for_busy_reading_block(block_cache* cache, cached_block* block)
 {
-	while (block->busy_reading) {
-		// wait for at least the specified block to be read in
-		ConditionVariableEntry entry;
-		cache->busy_reading_condition.Add(&entry);
-		block->busy_reading_waiters = true;
+	// wait for at least the specified block to be read in
+	ConditionVariableEntry entry;
+	cache->busy_reading_condition.Add(&entry);
+	block->busy_reading_waiters = true;
 
-		rw_lock_write_unlock(&cache->lock);
-		entry.Wait();
-		rw_lock_write_lock(&cache->lock);
-	}
+	rw_lock_write_unlock(&cache->lock);
+	entry.Wait();
+	rw_lock_write_lock(&cache->lock);
 }
 
 
@@ -2212,6 +2210,8 @@ retry:
 			block->current_data, blockSize);
 
 		rw_lock_write_lock(&cache->lock);
+		mark_block_unbusy_reading(cache, block);
+
 		if (bytesRead < blockSize) {
 			cache->RemoveBlock(block);
 			TB(Error(cache, blockNumber, "read failed", bytesRead));
@@ -2224,8 +2224,6 @@ retry:
 			return error;
 		}
 		TB(Read(cache, block));
-
-		mark_block_unbusy_reading(cache, block);
 	}
 
 	block->ref_count++;

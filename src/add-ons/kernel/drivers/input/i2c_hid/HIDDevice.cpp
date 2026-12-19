@@ -262,8 +262,10 @@ HIDDevice::MaybeScheduleTransfer(HIDReport *report)
 	if (!fPolling)
 		return B_OK;
 
-	status_t status = _FetchBuffer((uint8*)&fDescriptor.wInputRegister,
-		sizeof(fDescriptor.wInputRegister), fTransferBuffer, fDescriptor.wMaxInputLength);
+	// polling: we might get the same report again.
+	snooze(10000);
+
+	status_t status = _FetchBuffer(NULL, 0, fTransferBuffer, fDescriptor.wMaxInputLength);
 	if (status != B_OK) {
 		atomic_set(&fTransferScheduled, 0);
 		ERROR("failed to fetch HID report\n");
@@ -271,6 +273,7 @@ HIDDevice::MaybeScheduleTransfer(HIDReport *report)
 	}
 
 	uint16 actualLength = fTransferBuffer[0] | (fTransferBuffer[1] << 8);
+	TRACE("HIDDevice::MaybeScheduleTransfer() %u\n", actualLength);
 
 	if (actualLength <= 2 || actualLength == 0xffff)
 		actualLength = 0;
@@ -362,8 +365,6 @@ HIDDevice::_Reset()
 	if (status != B_OK)
 		return status;
 
-	snooze(10000);
-
 	uint8 cmd[] = {
 		(uint8)(fDescriptor.wCommandRegister & 0xff),
 		(uint8)(fDescriptor.wCommandRegister >> 8),
@@ -377,7 +378,15 @@ HIDDevice::_Reset()
 		return status;
 	}
 
-	snooze(10000);
+	// 7.2.1 A device must respond to the RESET Command in less than 5 seconds
+	uint8 buf[2] = { 0xff, 0xff };
+	for (int32 i = 0; i < 50; i++) {
+		snooze(100000);
+		status = _ExecCommand(I2C_OP_READ_STOP, NULL, 0, buf, sizeof(buf));
+		if (status == B_OK && buf[0] == 0 && buf[1] == 0)
+			break;
+	}
+
 	return B_OK;
 }
 
@@ -464,6 +473,7 @@ HIDDevice::_FetchReport(uint8 type, uint8 id, size_t reportSize)
 	status_t status = _FetchBuffer(cmd, cmdLength, fTransferBuffer,
 		bufferLength);
 	if (status != B_OK) {
+		ERROR("_FetchReport failed\n");
 		atomic_set(&fTransferScheduled, 0);
 		return status;
 	}
@@ -517,8 +527,7 @@ HIDDevice::_HandleInterrupt(void *data)
 int32
 HIDDevice::_InterruptCallback()
 {
-	status_t status = _FetchBuffer((uint8*)&fDescriptor.wInputRegister,
-		sizeof(fDescriptor.wInputRegister), fTransferBuffer, fDescriptor.wMaxInputLength);
+	status_t status = _FetchBuffer(NULL, 0, fTransferBuffer, fDescriptor.wMaxInputLength);
 	if (status != B_OK) {
 		atomic_set(&fTransferScheduled, 0);
 		ERROR("failed to fetch HID report\n");

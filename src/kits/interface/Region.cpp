@@ -25,9 +25,9 @@ const static int32 kDataBlockSize = 8;
 BRegion::BRegion()
 	:
 	fCount(0),
-	fDataSize(0),
+	fDataSize(1),
 	fBounds((clipping_rect){ 0, 0, 0, 0 }),
-	fData(NULL)
+	fData(&fBounds)
 {
 }
 
@@ -429,10 +429,7 @@ BRegion::Exclude(clipping_rect clipping)
 	// use private clipping_rect constructor which avoids malloc()
 	BRegion temp(clipping);
 
-	BRegion result;
-	Support::XSubtractRegion(this, &temp, &result);
-
-	_AdoptRegionData(result);
+	Exclude(&temp);
 }
 
 
@@ -551,7 +548,7 @@ BRegion::_SetSize(int32 newSize)
 			fData = (clipping_rect*)malloc(newSize * sizeof(clipping_rect));
 			if (fData != NULL)
 				fData[0] = fBounds;
-		} else if (fData) {
+		} else if (fData != NULL) {
 			clipping_rect* resizedData = (clipping_rect*)realloc(fData,
 				newSize * sizeof(clipping_rect));
 			if (!resizedData) {
@@ -569,7 +566,7 @@ BRegion::_SetSize(int32 newSize)
 		return true;
 	}
 
-	if (!fData) {
+	if (fData == NULL) {
 		// allocation actually failed
 		fDataSize = 0;
 		MakeEmpty();

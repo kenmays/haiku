@@ -12,7 +12,6 @@
 #include <ByteOrder.h>
 #include <bus/PCI.h>
 
-
 #include "pch_i2c.h"
 
 
@@ -139,11 +138,10 @@ exec_command(i2c_bus_cookie cookie, i2c_op op, i2c_addr slaveAddress,
 	// wait_lock
 
 	if (cmdLength > 0) {
-		uint16 txLimit = bus->tx_fifo_depth
-			- read32(bus->registers + PCH_IC_TXFLR);
+		uint16 txLimit = bus->tx_fifo_depth - read32(bus->registers + PCH_IC_TXFLR);
 		if (cmdLength > txLimit) {
-			ERROR("exec_command can't write, cmd too long %" B_PRIuSIZE
-				" (max %d)\n", cmdLength, txLimit);
+			ERROR("exec_command can't write, cmd too long %" B_PRIuSIZE " (max %d)\n",
+				cmdLength, txLimit);
 			bus->busy = 0;
 			return B_BAD_VALUE;
 		}
@@ -191,10 +189,12 @@ exec_command(i2c_bus_cookie cookie, i2c_op op, i2c_addr slaveAddress,
 			uint32 rxBytes = read32(bus->registers + PCH_IC_RXFLR);
 			if (rxBytes == 0) {
 				// sleep until wake up by intr handler
-				if (waiter.Wait(B_RELATIVE_TIMEOUT, 500000L) != B_OK)
-					ERROR("exec_command timed out waiting for read. Raw intr stat %08x TX ABORT SOURCE %08x\n",
+				if (waiter.Wait(B_RELATIVE_TIMEOUT, 500000L) != B_OK) {
+					ERROR("exec_command timed out waiting for read. Raw intr stat %08x "
+						"TX ABORT SOURCE %08x\n",
 						read32(bus->registers + PCH_IC_RAW_INTR_STAT),
 						read32(bus->registers + PCH_IC_TX_ABRT_SOURCE));
+				}
 
 				rxBytes = read32(bus->registers + PCH_IC_RXFLR);
 				if (rxBytes == 0) {
@@ -224,11 +224,11 @@ exec_command(i2c_bus_cookie cookie, i2c_op op, i2c_addr slaveAddress,
 	status_t err = B_OK;
 	if (IS_STOP_OP(op) && IS_WRITE_OP(op)) {
 		while (bus->busy) {
-			write32(bus->registers + PCH_IC_INTR_MASK,
-				PCH_IC_INTR_STAT_STOP_DET);
-
 			ConditionVariableEntry waiter;
 			bus->wait_busy.Add(&waiter);
+
+			write32(bus->registers + PCH_IC_INTR_MASK,
+				PCH_IC_INTR_STAT_STOP_DET);
 
 			if (!bus->busy)
 				break;
@@ -406,11 +406,7 @@ init_bus(device_node* node, void** bus_cookie)
 		(void **)&bus->registers);
 
 	// Initialize the bus
-	// TODO this register doesn't seem to exist in Intel 500 series documentation?
-	uint32 version = read32(bus->registers + PCH_IC_COMP_VERSION);
-	TRACE_ALWAYS("version 0x%" B_PRIx32 "\n", version);
-
-	if (bus->version >= PCH_SKYLAKE) {
+	if (bus->version >= PCH_SPT) {
 		// According to Intel we should tell the device about its own physical address
 		write32(bus->registers + PCH_SUP_REMAP_ADDR_LO, bus->base_addr);
 		write32(bus->registers + PCH_SUP_REMAP_ADDR_HI, bus->base_addr >> 32);
@@ -429,6 +425,8 @@ init_bus(device_node* node, void** bus_cookie)
 		write32(bus->registers + PCH_SUP_RESETS, 0);
 		write32(bus->registers + PCH_SUP_RESETS, PCH_SUP_RESETS_FUNC | PCH_SUP_RESETS_IDMA);
 	}
+	// TODO this register doesn't seem to exist in Intel 500 series documentation?
+	TRACE_ALWAYS("version 0x%" B_PRIx32 "\n", read32(bus->registers + PCH_IC_COMP_VERSION));
 
 	if (bus->ss_hcnt == 0)
 		bus->ss_hcnt = read32(bus->registers + PCH_IC_SS_SCL_HCNT);

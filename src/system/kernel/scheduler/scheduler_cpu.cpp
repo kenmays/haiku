@@ -472,8 +472,6 @@ CoreEntry::AddCPU(CPUEntry* cpu)
 	fIdleCPUCount++;
 	if (fCPUCount++ == 0) {
 		// core has been reenabled
-		fLoad = 0;
-		fCurrentLoad = 0;
 		fHighLoad = false;
 		gCoreLoadHeap.Insert(this, 0);
 
@@ -613,6 +611,8 @@ CoreEntry::_UnassignThread(Thread* thread, void* data)
 {
 	CoreEntry* core = static_cast<CoreEntry*>(data);
 	ThreadData* threadData = thread->scheduler_data;
+	if (threadData == NULL)
+		return;
 
 	if (!threadData->IsEnqueued() && threadData->Core() == core && thread->pinned_to_cpu == 0)
 		threadData->UnassignCore();

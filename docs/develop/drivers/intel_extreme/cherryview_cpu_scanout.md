@@ -204,18 +204,30 @@ reservation controls:
   discrepancy against a matching CHV silicon BSpec/errata revision or
   validated firmware configuration first. All reserved encodings must be
   rejected.
-* GMS is bits 7:3. The CHV decode is not the generic SNB 32 MB multiplier:
-  values 0x00-0x10 select 0-512 MB in 32 MB increments; values 0x11-0x1d
-  select 8 MB plus 4 MB for each increment above 0x11 (through 56 MB).
-  Values above 0x1d are reserved/unsupported. The Linux i915 CHV stolen-size
-  implementation and its original bring-up review corroborate this
-  platform-specific decode.
+* GMS is bits 7:3. The CHV decode is not the generic SNB 32 MB multiplier.
+  The pinned Linux i915 `chv_get_stolen_size()` implementation uses this
+  piecewise mapping:
+  - 0x00-0x10: code * 32 MB (0-512 MB).
+  - 0x11-0x16: (code - 0x11 + 2) * 4 MB (8-28 MB).
+  - 0x17-0x1d: (code - 0x17 + 9) * 4 MB (36-60 MB).
+  - Above 0x1d: reserved/unsupported.
+  The discontinuity from 28 MB to 36 MB is present in the Linux decode and
+  must not be smoothed into a single linear 4 MB progression. This is
+  implementation corroboration, not yet a matching CHV stepping erratum or
+  independent normative Intel table confirmation.
 * The GGC register alone does not supply the physical base of stolen memory.
   The display function's stolen-memory base register and the platform's
   top-of-low-memory rules must also be validated before computing a usable
   range. The GGTT allocation and required guard/popup reservation must be
   subtracted from the total stolen region; subtracting only the legacy 4 KB
   popup, as the current generic helper does, is not sufficient for CHV.
+
+
+The GMS decode above corrects the earlier draft's 0x11-0x1d range: that
+range is not a continuous 8 MB-to-56 MB sequence. The maintained i915
+piecewise helper returns 8-28 MB for 0x11-0x16 and 36-60 MB for 0x17-0x1d.
+The 8 MB discontinuity at 0x17 is an observable property of the source
+implementation and must be retained in any source-derived test vectors.
 
 For the Gen8-style GTTMMADR resource, Linux i915 documents a 16 MB BAR with
 the GGTT page-table window at the 8 MB midpoint. Its CHV table size is

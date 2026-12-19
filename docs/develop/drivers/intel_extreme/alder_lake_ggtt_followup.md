@@ -407,3 +407,42 @@ Datasheet Volume 2, section 4.10, which defines GTTMMADR as a combined
 resource with a GTT modification aperture at +8 MB for the cited platform.
 This is a source audit only; no PCI hardware enumeration or runtime mapping
 test was performed.
+
+
+Additional Intel PRM authority boundary for PTE format
+------------------------------------------------------
+
+The public Haswell Memory Views PRM (IHD-OS-HSW, Volume 4) describes the
+GTT and PPGTT as arrays of DWord PTEs, one DWord per 4 KB graphics page,
+and specifies that the global GTT is programmed through GTTADR. This is
+useful primary-source evidence for the pre-Gen8 Haswell format; it must not
+be extrapolated to Broadwell or later.
+
+The public Broxton Memory Views PRM (IHD-OS-BXT, Volume 4) documents the
+GTTMMADR/GTTADR alias and separately identifies GSM as the backing store
+for GGTT entries. It confirms that software writes PTEs through the alias,
+not directly into GSM. Its memory-view description does not, by itself,
+settle every PTE field or the required CPU store width for every Gen9
+platform variant.
+
+The 8th-generation S-platform datasheet, section 4.10, independently
+specifies the 16 MB GTTMMADR resource and +8 MB GTTADR offset, and explicitly
+states that the alias is the required PTE write path. It does not provide a
+complete PTE bit-field definition in that section. Consequently, the Gen8+
+provider still requires the matching graphics PRM/BSpec PTE definition and
+invalidation details before a writer can be implemented safely. Linux i915
+64-bit PTE definitions remain corroboration, not the authority used to
+close this gap.
+
+Primary references:
+* Intel Haswell Graphics PRM, Volume 4, Memory Views, PPGTT Table Entries
+  and Graphics Translation Tables:
+  https://cdrdv2-public.intel.com/690966/intel-gfx-prm-osrc-hsw-memory-views.pdf
+* Intel Broxton Graphics PRM, Volume 4, Memory Views:
+  https://cdrdv2-public.intel.com/685501/intel-gfx-prm-osrc-bxt-vol04-memory-views.pdf
+* Intel 8th Generation S-platform Processor Datasheet, Volume 2,
+  section 4.10, GTTMMADR:
+  https://www.intel.com/content/dam/www/public/us/en/documents/datasheets/8th-gen-processor-family-s-platform-datasheet-vol-2.pdf
+
+This authority review does not enable any additional generation and does
+not alter the Gen8+ admission guard.

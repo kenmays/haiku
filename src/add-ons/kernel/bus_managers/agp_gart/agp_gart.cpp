@@ -644,14 +644,21 @@ Aperture::UnbindMemory(aperture_memory *memory)
 
 	// Use the non-reserved portion computed above. memory->size may also
 	// include pages in the reserved aperture, which must not be unmapped here.
+	// An unbind_page() failure does not imply that earlier or later PTE
+	// updates were not applied. Attempt the entire range and flush once so
+	// that every successful update is made visible before returning.
+	status_t firstError = B_OK;
 	for (addr_t offset = 0; offset < size; offset += B_PAGE_SIZE) {
 		status_t status = fModule->unbind_page(fPrivateAperture, start + offset);
-		if (status < B_OK)
-			return status;
+		if (status < B_OK && firstError == B_OK)
+			firstError = status;
 	}
 
-	memory->flags &= ~BIND_APERTURE;
 	fModule->flush_tlbs(fPrivateAperture);
+	if (firstError < B_OK)
+		return firstError;
+
+	memory->flags &= ~BIND_APERTURE;
 	return B_OK;
 }
 

@@ -198,11 +198,11 @@ ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid,
 		0xff, 0xff, 0xff, 0x00};
 	if (memcmp(base.header.pad, kEDIDHeader, sizeof(kEDIDHeader)) != 0) {
 		TRACE("%s: invalid EDID header\n", __func__);
-		return B_BAD_DATA;
+		return B_ERROR;
 	}
 	if (base.version.version != 1 || base.version.revision > 4) {
 		TRACE("%s: EDID version or revision out of range\n", __func__);
-		return B_BAD_DATA;
+		return B_ERROR;
 	}
 
 	size_t blockCount = (size_t)base.num_sections + 1;

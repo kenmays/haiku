@@ -422,6 +422,10 @@ i2c_send_receive_callback(const i2c_bus *bus, uint32 slaveAddress, const uint8 *
 	if (status != B_OK)
 		goto err;
 
+	// E-DDC writes the segment pointer as a write-only transaction.
+	if (readLength == 0)
+		return send_stop_condition(bus);
+
 	status = send_start_condition(bus);
 	if (status != B_OK)
 		return status;

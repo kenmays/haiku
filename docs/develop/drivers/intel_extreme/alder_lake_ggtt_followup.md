@@ -123,3 +123,34 @@ Status
 This is a source/documentation audit only. It does not claim a completed
 Alder Lake implementation, successful build, or physical hardware validation.
 Intel Alder Lake PRMs/BSpec and platform errata remain the authority.
+
+
+Concrete Haiku provider finding
+-------------------------------
+
+The source audit located the shared provider at
+`src/add-ons/kernel/busses/agp_gart/intel_gart.cpp`. Its current data model
+stores the mapped GGTT as `uint32*`, computes one entry per 4 KB page, and
+`set_gtt_entry()` writes exactly one 32-bit word at
+`gtt_base + (offset >> GTT_PAGE_SHIFT)`. The same provider's
+`intel_flush_tlbs()` performs a legacy chipset flush-page access (or
+`wbinvd` fallback); it does not implement the Gen12 GGTT invalidation
+register/GuC command sequence described above.
+
+This is a concrete incompatibility, not merely missing Alder Lake
+qualification: Gen8+ GGTT PTEs are 64-bit and occupy eight bytes per 4 KB
+page. The present writer therefore uses the wrong entry width and stride.
+Cherryview was already explicitly rejected, but the guard was too narrow.
+A commit now rejects **all Gen8+ devices** in `intel_create_aperture()`
+before mapping or modifying the live GGTT. The rejection remains until a
+dedicated 64-bit writer, correct table sizing/window validation, and
+generation-specific invalidation with completion semantics are implemented.
+
+This changes the earlier conditional-admission assessment: Broadwell and
+later platforms must not be considered operationally enabled through this
+shared legacy GART provider merely because display-side validators exist.
+The platform-specific display work remains useful, but cannot make the
+underlying GGTT mapping safe.
+
+The fix is a fail-closed containment change, not Gen8+ enablement. No build,
+automated test, or physical hardware test has been run for this source change.

@@ -88,10 +88,11 @@ conflict that must be resolved before writing a CHV PTE encoder:
 
 The normative CHV Volume 5 prose is explicit about the required access
 semantics: for a usable GGTT mapping, bit 0 (Present) and bit 1 (R/W) must
-both be set. The nearby "Ignored - R/W" label describes the access-right
-field's treatment for the aperture/display clients; it does not authorize
-clearing bit 1. The PRM's final summary sentence removes any reasonable
-interpretation that bit 1 is optional for a usable mapping.
+both be set. The same section labels the R/W field "Ignored - R/W", then
+states that both Present and writable are required and concludes that bit 0
+AND bit 1 define validity for aperture/display usage. These statements must
+be preserved together; the final explicit validity rule does not permit a
+driver to clear bit 1.
 
 The separate Volume 2e GTT Table Entry diagram is a different 32-bit
 entry-format description: it assigns bits 2:1 to coherency control and bit 0

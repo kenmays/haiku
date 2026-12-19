@@ -79,15 +79,25 @@ get_accelerant_hook(uint32 feature, void* data)
 
 		/* cursor managment */
 		case B_SET_CURSOR_SHAPE:
-			if (gInfo->shared_info->cursor_memory != NULL)
-				return (void*)intel_set_cursor_shape;
 		case B_MOVE_CURSOR:
-			if (gInfo->shared_info->cursor_memory != NULL)
-				return (void*)intel_move_cursor;
 		case B_SHOW_CURSOR:
-			if (gInfo->shared_info->cursor_memory != NULL)
-				return (void*)intel_show_cursor;
+			// Gen12+ uses the universal cursor plane and ARGB surface
+			// programming model. The legacy two-color cursor routines below
+			// must not be advertised: returning no hook makes app_server use
+			// its software cursor instead.
+			if (gInfo->shared_info->device_type.Generation() >= 12
+				|| gInfo->shared_info->cursor_memory == NULL) {
+				return NULL;
+			}
 
+			switch (feature) {
+				case B_SET_CURSOR_SHAPE:
+					return (void*)intel_set_cursor_shape;
+				case B_MOVE_CURSOR:
+					return (void*)intel_move_cursor;
+				case B_SHOW_CURSOR:
+					return (void*)intel_show_cursor;
+			}
 			return NULL;
 
 		/* engine/synchronization */

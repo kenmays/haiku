@@ -433,19 +433,35 @@ decode_displayid_block(edid1_info *edid, const displayid_raw *raw)
 				uint32 pixelClock = (uint32)timingData[0]
 					| ((uint32)timingData[1] << 8)
 					| ((uint32)timingData[2] << 16);
-				uint16 hSync = displayid_read_le16(&timingData[10]);
+				uint16 hSync = displayid_read_le16(&timingData[8]);
 				uint16 vSync = displayid_read_le16(&timingData[16]);
+				uint16 hActive = displayid_read_le16(&timingData[4]);
+				uint16 hBlank = displayid_read_le16(&timingData[6]);
+				uint16 hSyncWidth = displayid_read_le16(&timingData[10]);
+				uint16 vActive = displayid_read_le16(&timingData[12]);
+				uint16 vBlank = displayid_read_le16(&timingData[14]);
+				uint16 vSyncWidth = displayid_read_le16(&timingData[18]);
 
-				// DisplayID values are encoded as value minus one.
+				// DisplayID values are encoded as value minus one. The
+				// Haiku timing structure uses 16-bit fields, so reject values
+				// that cannot be represented after decoding.
+				if (pixelClock >= 0xffff || hActive == 0xffff
+					|| hBlank == 0xffff || hSyncWidth == 0xffff
+					|| vActive == 0xffff || vBlank == 0xffff
+					|| vSyncWidth == 0xffff
+					|| (hSync & 0x7fff) == 0x7fff
+					|| (vSync & 0x7fff) == 0x7fff)
+					continue;
+
 				timing.pixel_clock = (uint16)(pixelClock + 1);
-				timing.h_active = displayid_read_le16(&timingData[4]) + 1;
-				timing.h_blank = displayid_read_le16(&timingData[6]) + 1;
+				timing.h_active = hActive + 1;
+				timing.h_blank = hBlank + 1;
 				timing.h_sync_off = (hSync & 0x7fff) + 1;
-				timing.h_sync_width = displayid_read_le16(&timingData[12]) + 1;
-				timing.v_active = displayid_read_le16(&timingData[14]) + 1;
-				timing.v_blank = displayid_read_le16(&timingData[8]) + 1;
+				timing.h_sync_width = hSyncWidth + 1;
+				timing.v_active = vActive + 1;
+				timing.v_blank = vBlank + 1;
 				timing.v_sync_off = (vSync & 0x7fff) + 1;
-				timing.v_sync_width = displayid_read_le16(&timingData[18]) + 1;
+				timing.v_sync_width = vSyncWidth + 1;
 				timing.h_size = 0;
 				timing.v_size = 0;
 				timing.h_border = 0;

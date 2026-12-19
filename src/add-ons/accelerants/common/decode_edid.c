@@ -312,6 +312,8 @@ void
 edid_decode(edid1_info *edid, const edid1_raw *raw)
 {
 	int i;
+	bool ctaDecoded = false;
+	bool displayIDDecoded = false;
 	memset(edid, 0, sizeof(edid1_info));
 
 	decode_vendor(&edid->vendor, &raw->vendor);
@@ -329,17 +331,18 @@ edid_decode(edid1_info *edid, const edid1_raw *raw)
 
 	edid->num_sections = raw->num_sections;
 
-	bool ctaDecoded = false;
-	bool displayIDDecoded = false;
 	for (i = 1; i < 1 + edid->num_sections; i++) {
 		const uint8* extension = (const uint8*)&raw[i];
 		switch (extension[0]) {
-			case 0x02:
-				if (!ctaDecoded) {
-					decode_cta_block(edid, (const cta_raw*)extension);
+			case 0x02: {
+				const cta_raw* cta = (const cta_raw*)extension;
+				if (!ctaDecoded && (cta->offset == 0
+						|| (cta->offset >= 4 && cta->offset <= 127))) {
+					decode_cta_block(edid, cta);
 					ctaDecoded = true;
 				}
 				break;
+			}
 			case 0x70:
 				if (!displayIDDecoded) {
 					decode_displayid_block(edid, (const displayid_raw*)extension);

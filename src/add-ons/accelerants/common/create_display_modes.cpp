@@ -339,6 +339,58 @@ ModeList::AddModes(edid1_info* info)
 		_AddMode(mode);
 	}
 
+	// DisplayID 1.x Type I detailed timings use the same 10 kHz clock
+	// units as EDID detailed timings. Records have already been length- and
+	// range-checked by the decoder; validate derived totals before use.
+	for (uint32 i = 0; i < info->displayid_block.num_detailed_timings; i++) {
+		const edid1_detailed_timing& timing
+			= info->displayid_block.detailed_timing[i];
+		if (timing.pixel_clock == 0 || timing.h_active == 0
+			|| timing.v_active == 0 || timing.h_blank == 0
+			|| timing.v_blank == 0) {
+			continue;
+		}
+
+		uint32 hSyncStart = (uint32)timing.h_active + timing.h_sync_off;
+		uint32 hSyncEnd = hSyncStart + timing.h_sync_width;
+		uint32 hTotal = (uint32)timing.h_active + timing.h_blank;
+		uint32 vSyncStart = (uint32)timing.v_active + timing.v_sync_off;
+		uint32 vSyncEnd = vSyncStart + timing.v_sync_width;
+		uint32 vTotal = (uint32)timing.v_active + timing.v_blank;
+		if (hTotal > 0xffff || vTotal > 0xffff
+			|| hSyncStart > hTotal || hSyncEnd > hTotal
+			|| vSyncStart > vTotal || vSyncEnd > vTotal) {
+			continue;
+		}
+
+		display_mode mode;
+		mode.timing.pixel_clock = timing.pixel_clock * 10;
+		mode.timing.h_display = timing.h_active;
+		mode.timing.h_sync_start = hSyncStart;
+		mode.timing.h_sync_end = hSyncEnd;
+		mode.timing.h_total = hTotal;
+		mode.timing.v_display = timing.v_active;
+		mode.timing.v_sync_start = vSyncStart;
+		mode.timing.v_sync_end = vSyncEnd;
+		mode.timing.v_total = vTotal;
+		mode.timing.flags = 0;
+		if (timing.sync == 3) {
+			if (timing.misc & 1)
+				mode.timing.flags |= B_POSITIVE_HSYNC;
+			if (timing.misc & 2)
+				mode.timing.flags |= B_POSITIVE_VSYNC;
+		}
+		if (timing.interlaced)
+			mode.timing.flags |= B_TIMING_INTERLACED;
+		mode.space = B_RGB32;
+		mode.virtual_width = timing.h_active;
+		mode.virtual_height = timing.v_active;
+		mode.h_display_start = 0;
+		mode.v_display_start = 0;
+		mode.flags = MODE_FLAGS;
+		_AddMode(mode);
+	}
+
 	// Add other modes from the base list that satisfy the display's
 	// requirements
 

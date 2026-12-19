@@ -154,3 +154,51 @@ underlying GGTT mapping safe.
 
 The fix is a fail-closed containment change, not Gen8+ enablement. No build,
 automated test, or physical hardware test has been run for this source change.
+
+
+Gen8+ GTTMMADR window audit
+---------------------------
+
+The Gen8+ mapping cannot reuse the legacy `+2 MB` GTTADR calculation.
+Intel's 8th/9th Generation Core Processor Families Datasheet, Volume 2,
+section 4.10 (GTTMMADR, document page 98 in the published PDF), specifies
+a 16 MB combined GTTMMADR resource. MMIO occupies the first 2 MB, the
+region from +2 MB through +8 MB is reserved, and GTTADR begins at +8 MB.
+The GGTT alias is an aperture through which software writes PTE values;
+software must not write the backing GSM table directly.
+
+Intel's Broxton Memory Views PRM, Volume 4, section "Graphics Memory
+Address Spaces" (IHD-OS-BXT-Vol 4-05.17), independently describes a 16 MB
+GTTMMADR BAR with 2 MB MMIO, 6 MB reserved, and an 8 MB GGTT aperture.
+It also distinguishes the GSM backing store from the CPU-visible GTT
+modification aperture.
+
+This exposes two additional errors in the legacy provider if it were allowed
+to admit Gen8+:
+
+* Its generic later-generation branch calculates GTTADR as GTTMMADR + 2 MB,
+  which is not the Gen8+ layout documented above.
+* It computes `gtt_entries = gttSize / 4096`, assuming one 4 KB table
+  aperture slot per virtual page. With 64-bit PTEs, each 4 KB GGTT page
+  consumes an 8-byte PTE in the modification aperture; the number of
+  entries is derived from aperture bytes divided by eight, not by 4096.
+  The current 32-bit writer also uses a 4-byte stride.
+
+The datasheet and PRM evidence establish the window layout for the cited
+platform families, but they do not establish one universal Gen8+ layout for
+every Intel device. The new 32-bit-provider admission guard therefore stays
+in place. A replacement must select the exact per-platform BAR resource
+length, GTTADR offset, aperture size, PTE format, and cache/invalidation
+method from the matching PRM/datasheet, rather than generalizing the cited
+16 MB layout to all Gen8+ devices.
+
+References:
+* Intel, 8th and 9th Generation Intel Core Processor Families and Intel
+  Xeon E Processor Family, Datasheet Volume 2, section 4.10, GTTMMADR:
+  https://www.intel.ca/content/dam/www/public/us/en/documents/datasheets/8th-gen-core-family-datasheet-vol-2.pdf
+* Intel, Broxton PRM, Volume 4, Memory Views, IHD-OS-BXT-Vol 4-05.17:
+  https://cdrdv2-public.intel.com/685501/intel-gfx-prm-osrc-bxt-vol04-memory-views.pdf
+* Intel FSP Coffee Lake update definitions document GTT size choices
+  (2 MB, 4 MB, 8 MB) and the temporary GTTMMADR allocation layout:
+  https://github.com/intel/FSP/blob/master/CoffeeLakeFspBinPkg/Include/FspmUpd.h
+

@@ -165,14 +165,27 @@ ddc2_init_timing(i2c_bus *bus)
 static status_t
 ddc2_read_extension(const i2c_bus *bus, uint32 block, uint8 *buffer)
 {
-	uint8 segment = block / 2;
 	uint8 offset = (block & 1) != 0 ? 128 : 0;
-	if (block >= 2) {
-		status_t status = call_send_receive(bus, 0x30, &segment, 1, NULL, 0);
+	if (block < 2)
+		return ddc2_read(bus, offset, buffer, 128);
+
+	uint8 segment = block / 2;
+	status_t status = B_ERROR;
+	for (int attempt = 0; attempt < READ_RETRIES; attempt++) {
+		if (bus->send_receive_segment != NULL) {
+			status = bus->send_receive_segment(bus, 0x30, segment, 0x50,
+				offset, buffer, 128);
+		} else {
+			status = i2c_send_receive_segment_callback(bus, 0x30, segment,
+				0x50, offset, buffer, 128);
+		}
 		if (status != B_OK)
-			return status;
+			continue;
+		status = verify_checksum(buffer, 128);
+		if (status == B_OK)
+			return B_OK;
 	}
-	return ddc2_read(bus, offset, buffer, 128);
+	return status;
 }
 
 

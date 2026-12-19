@@ -202,3 +202,78 @@ References:
   (2 MB, 4 MB, 8 MB) and the temporary GTTMMADR allocation layout:
   https://github.com/intel/FSP/blob/master/CoffeeLakeFspBinPkg/Include/FspmUpd.h
 
+
+
+AGP/GART interface and 64-bit store audit
+-----------------------------------------
+
+The public-private Haiku AGP bus-provider contract is declared in
+`headers/private/graphics/AGP.h`. It currently provides:
+
+* `bind_page(void* aperture, uint32 offset, phys_addr_t physicalAddress)`;
+* `unbind_page(void* aperture, uint32 offset)`; and
+* `flush_tlbs(void* aperture)`, which returns no status.
+
+The 32-bit page offset limits a single provider operation to a 4 GiB byte
+offset range, but it does not by itself prevent representing a 4 GiB GGTT
+virtual aperture. It is not the primary Gen8+ blocker. The interface also
+does not expose an explicit batch-begin/batch-end or invalidation-completion
+result. A provider can still perform a synchronous invalidation internally,
+but it must propagate bind failures and must not return from the flush
+callback until the documented hardware completion condition is met. The
+callers must be audited to establish their bind/flush ordering and error
+handling before changing the provider.
+
+The current Intel provider's `intel_info::gtt_base` is `uint32*`. The
+mapping size is currently interpreted as PTE count times 4096, and the
+write expression indexes the base by page number. For a 64-bit GGTT
+implementation, the internal base must represent 64-bit PTE slots and the
+mapping must cover the PTE modification aperture, not the GSM backing store.
+Entry count must be derived from the exact platform aperture bytes divided
+by eight, with overflow and BAR-bound checks before mapping or writing.
+
+The audited Haiku headers expose the generic `map_physical_memory()`
+mapping API but no dedicated x86 `write64()`/MMIO-qword helper in the
+examined kernel export or x86 CPU headers. This does not prove that a
+properly aligned `volatile uint64` store is unusable on x86-64; it means
+the driver must establish the compiler access width, alignment, memory
+type, ordering, and device-side acceptance requirements explicitly. Do not
+assume that two 32-bit writes are equivalent to one 64-bit PTE update, or
+that a C-level 64-bit assignment alone proves the required hardware
+atomicity.
+
+The current `intel_map()` still has a generic G4x-and-later branch that
+sets the GTT mapping address to MMIO BAR base +2 MB, maps the configured
+GTT size at that address, and computes entries as `gttSize / 4096`.
+The separate Gen8+ aperture guard prevents this path from being used on
+Gen8+ devices. The legacy GTT flush-page and `wbinvd` fallback are not a
+substitute for Gen8--11 GTCR invalidation or the Gen12 invalidation
+mechanism and completion sequence.
+
+Implementation decision
+-----------------------
+
+Do not remove the Gen8+ guard or introduce a speculative qword writer in
+this step. The following inputs remain necessary for a correct provider:
+
+1. Per-platform PCI resource and GTTADR offset/length evidence for each
+   intended Gen8+ family, including Broadwell, Skylake/Kaby/Coffee,
+   Broxton/Gemini Lake, Ice/Comet/Jasper/Tiger Lake, Alder Lake-S, and
+   Alder Lake-P. The 8th/9th-generation desktop datasheet and Broxton PRM
+   are family-specific evidence, not a universal selector.
+2. Matching Intel PRM/BSpec definitions for each PTE format, address bits,
+   valid bit, cache attributes, local-memory selector applicability, and
+   required store width/alignment.
+3. Matching Intel PRM/BSpec invalidation register definitions, ordering,
+   polling/completion and power-domain requirements for Gen8--11 and Gen12.
+4. An audit of all AGP/GART provider callers to determine whether bind
+   failures and flush ordering are handled correctly under the existing
+   callback contract.
+5. Unit tests for PTE encoding, address bounds, entry stride/count,
+   aperture resource bounds and invalidation state transitions, followed
+   by a real Haiku build and hardware validation on representative
+   platforms.
+
+This step is a source/API contract audit only. The Gen8+ guard remains
+active. No Gen8+ PTE writer was added, and no build or hardware test is
+claimed.

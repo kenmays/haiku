@@ -287,6 +287,47 @@ ModeList::AddModes(edid1_info* info)
 		_AddMode(mode);
 	}
 
+	// CTA-861 extension detailed timings are independent of the four
+	// detailed descriptors in the base EDID block. Add the bounded timings
+	// decoded from the first supported CTA extension as well.
+	for (uint32 i = 0; i < sizeof(info->cta_block.detailed_timing)
+			/ sizeof(info->cta_block.detailed_timing[0]); i++) {
+		const edid1_detailed_timing& timing
+			= info->cta_block.detailed_timing[i];
+		if (timing.pixel_clock == 0 || timing.h_active == 0
+			|| timing.v_active == 0 || timing.h_blank == 0
+			|| timing.v_blank == 0) {
+			continue;
+		}
+
+		display_mode mode;
+		mode.timing.pixel_clock = timing.pixel_clock * 10;
+		mode.timing.h_display = timing.h_active;
+		mode.timing.h_sync_start = timing.h_active + timing.h_sync_off;
+		mode.timing.h_sync_end = mode.timing.h_sync_start + timing.h_sync_width;
+		mode.timing.h_total = timing.h_active + timing.h_blank;
+		mode.timing.v_display = timing.v_active;
+		mode.timing.v_sync_start = timing.v_active + timing.v_sync_off;
+		mode.timing.v_sync_end = mode.timing.v_sync_start + timing.v_sync_width;
+		mode.timing.v_total = timing.v_active + timing.v_blank;
+		mode.timing.flags = 0;
+		if (timing.sync == 3) {
+			if (timing.misc & 1)
+				mode.timing.flags |= B_POSITIVE_HSYNC;
+			if (timing.misc & 2)
+				mode.timing.flags |= B_POSITIVE_VSYNC;
+		}
+		if (timing.interlaced)
+			mode.timing.flags |= B_TIMING_INTERLACED;
+		mode.space = B_RGB32;
+		mode.virtual_width = timing.h_active;
+		mode.virtual_height = timing.v_active;
+		mode.h_display_start = 0;
+		mode.v_display_start = 0;
+		mode.flags = MODE_FLAGS;
+		_AddMode(mode);
+	}
+
 	// Add other modes from the base list that satisfy the display's
 	// requirements
 

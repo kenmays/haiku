@@ -356,3 +356,54 @@ Evidence boundaries:
   semantics still require their matching Intel platform documentation.
 * No new platform has been enabled by this audit; the Gen8+ admission guard
   remains in force.
+
+
+PCI BAR enumeration and GTTMMADR resource audit
+-----------------------------------------------
+
+The Haiku PCI bus manager's generic-header BAR path was inspected in
+`src/add-ons/kernel/bus_managers/pci/pci.cpp`, in
+`PCI::_ReadHeaderInfo()` and `PCI::_GetBarInfo()`:
+
+* The generic-header enumerator walks all six BAR slots and advances by two
+  slots when a BAR is 64-bit.
+* `_GetBarInfo()` reads the low BAR, writes all ones to obtain the size mask,
+  restores the original value, and performs the same operation on the high
+  BAR half for a 64-bit memory BAR.
+* It combines the high and low address and size into 64-bit intermediates,
+  computes the BAR size, and stores the high address and high size in the
+  adjacent slots of the public `pci_info` structure.
+* The Intel GART mapper reconstructs the 64-bit MMIO BAR address and size
+  from those slots before calling `AreaKeeper::Map()`. Thus the PCI
+  enumeration interface is capable of representing a 64-bit GTTMMADR BAR;
+  no new PCI-info ABI is justified by this audit alone.
+
+The GART provider's current Gen8+ guard prevents the legacy mapper from
+using the wrong subwindow. The existing legacy bounds check is limited to
+Gen3 BAR3 and the pre-Gen8 965/G4x/Iron Lake groups. A replacement Gen8+
+provider must explicitly validate all of the following against the actual
+enumerated MMIO BAR resource before mapping:
+
+1. The BAR is a memory BAR and has the expected 64-bit or 32-bit type for
+   the documented platform.
+2. The complete GTTMMADR resource length is sufficient for the platform's
+   documented MMIO, reserved, and GTT modification-aperture regions.
+3. The selected GTTADR offset plus the configured aperture length does not
+   overflow and is wholly contained in the enumerated BAR size.
+4. The configured aperture size is decoded from the matching platform
+   configuration register, not inferred from the BAR's total length.
+5. Address and size reconstruction uses both BAR halves without narrowing
+   before the containment check and mapping call.
+
+This audit found no basis for changing the PCI bus manager's BAR enumeration
+for Gen8+ GGTT support. It did find that the provider's future Gen8+ resource
+validation must be explicit and platform-specific; the current legacy
+bounds check must not be treated as covering Gen8+.
+
+Evidence: Haiku PCI bus manager source, `PCI::_ReadHeaderInfo()` and
+`PCI::_GetBarInfo()`; Haiku's `pci_info` BAR arrays in
+`headers/os/drivers/PCI.h`; and the Intel 8th/9th Generation Core-family
+Datasheet Volume 2, section 4.10, which defines GTTMMADR as a combined
+resource with a GTT modification aperture at +8 MB for the cited platform.
+This is a source audit only; no PCI hardware enumeration or runtime mapping
+test was performed.

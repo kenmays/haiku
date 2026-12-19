@@ -161,35 +161,70 @@ ddc2_init_timing(i2c_bus *bus)
 }
 
 
-//! Read EDID and VDIF from monitor via ddc2
+//! Read one E-EDID extension block using the E-DDC segment pointer.
+static status_t
+ddc2_read_extension(const i2c_bus *bus, uint32 block, uint8 *buffer)
+{
+	uint8 segment = block / 2;
+	uint8 offset = (block & 1) != 0 ? 128 : 0;
+	if (block >= 2) {
+		status_t status = call_send_receive(bus, 0x30, &segment, 1, NULL, 0);
+		if (status != B_OK)
+			return status;
+	}
+	return ddc2_read(bus, offset, buffer, 128);
+}
+
+
+//! Read EDID and advertised extension blocks via DDC2/E-DDC.
 status_t
 ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid,
 	void **vdif, size_t *vdifLength)
 {
-	edid1_raw raw;
-	status_t status = ddc2_read(bus, 0, (uint8 *)&raw, sizeof(raw));
+	if (bus == NULL || edid == NULL)
+		return B_BAD_VALUE;
+
+	edid1_raw base;
+	status_t status = ddc2_read(bus, 0, (uint8 *)&base, sizeof(base));
 	if (status != B_OK)
 		return status;
 
-	if (raw.version.version != 1 || raw.version.revision > 4) {
-		TRACE("%s: EDID version or revision out of range\n", __func__);
-		return B_ERROR;
+	static const uint8 kEDIDHeader[8] = {0x00, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0x00};
+	if (memcmp(base.header.pad, kEDIDHeader, sizeof(kEDIDHeader)) != 0) {
+		TRACE("%s: invalid EDID header\\n", __func__);
+		return B_BAD_DATA;
+	}
+	if (base.version.version != 1 || base.version.revision > 4) {
+		TRACE("%s: EDID version or revision out of range\\n", __func__);
+		return B_BAD_DATA;
 	}
 
-	edid_decode(edid, &raw);
+	size_t blockCount = (size_t)base.num_sections + 1;
+	edid1_raw *raw = (edid1_raw *)malloc(blockCount * sizeof(edid1_raw));
+	if (raw == NULL)
+		return B_NO_MEMORY;
+	memcpy(&raw[0], &base, sizeof(base));
+
+	uint32 validExtensions = 0;
+	for (uint32 block = 1; block <= base.num_sections; block++) {
+		status = ddc2_read_extension(bus, block, (uint8 *)&raw[block]);
+		if (status != B_OK) {
+			TRACE("%s: unable to read E-EDID extension block %lu\\n",
+				__func__, block);
+			break;
+		}
+		validExtensions++;
+	}
+
+	// A failed extension must not invalidate a checksum-valid base block.
+	raw[0].num_sections = validExtensions;
+	edid_decode(edid, raw);
+	free(raw);
 
 	if (vdif != NULL)
 		*vdif = NULL;
 	if (vdifLength != NULL)
 		*vdifLength = 0;
-
-	// skip vdif as long as it's not tested	
-#if 0	
-	status = ddc2_read_vdif(bus, sizeof(raw) * (edid->num_sections + 1),
-		vdif, vdifLength);
-	if (status != B_OK)
-		return status;
-#endif
-
 	return B_OK;
 }

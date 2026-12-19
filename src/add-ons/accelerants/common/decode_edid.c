@@ -291,22 +291,22 @@ decode_cta_vic(edid1_detailed_timing* timing, uint8 vic)
 {
 	for (uint32 i = 0; i < sizeof(kCtaVicTimings) / sizeof(kCtaVicTimings[0]);
 			i++) {
-		const cta_vic_timing& v = kCtaVicTimings[i];
-		if (v.vic != vic)
+		const cta_vic_timing* v = &kCtaVicTimings[i];
+		if (v->vic != vic)
 			continue;
 		memset(timing, 0, sizeof(*timing));
-		timing->pixel_clock = v.pixel_clock;
-		timing->h_active = v.h_active;
-		timing->h_blank = v.h_total - v.h_active;
-		timing->h_sync_off = v.h_sync_start - v.h_active;
-		timing->h_sync_width = v.h_sync_end - v.h_sync_start;
-		timing->v_active = v.v_active;
-		timing->v_blank = v.v_total - v.v_active;
-		timing->v_sync_off = v.v_sync_start - v.v_active;
-		timing->v_sync_width = v.v_sync_end - v.v_sync_start;
+		timing->pixel_clock = v->pixel_clock;
+		timing->h_active = v->h_active;
+		timing->h_blank = v->h_total - v->h_active;
+		timing->h_sync_off = v->h_sync_start - v->h_active;
+		timing->h_sync_width = v->h_sync_end - v->h_sync_start;
+		timing->v_active = v->v_active;
+		timing->v_blank = v->v_total - v->v_active;
+		timing->v_sync_off = v->v_sync_start - v->v_active;
+		timing->v_sync_width = v->v_sync_end - v->v_sync_start;
 		timing->sync = 3;
-		timing->misc = v.positive_sync ? 3 : 0;
-		timing->interlaced = v.interlaced;
+		timing->misc = v->positive_sync ? 3 : 0;
+		timing->interlaced = v->interlaced;
 		return true;
 	}
 	return false;

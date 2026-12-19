@@ -315,25 +315,34 @@ private:
 
 	void _DrawJellyfish(float x, float y, float z, float scale, float phase)
 	{
+		float pulse = 0.5f + 0.5f * std::sin(fTime * 1.35f + phase);
+		float bellWidth = 1.0f + 0.075f * pulse;
+		float bellHeight = 1.0f - 0.055f * pulse;
+		float hue = 0.5f + 0.5f * std::sin(fTime * 0.22f + phase);
+		float cyan = 0.72f + 0.20f * hue;
+		float blue = 0.82f + 0.18f * (1.0f - hue);
+
 		glPushMatrix();
 		glTranslatef(x, y + 0.055f * std::sin(fTime * 0.65f + phase), z);
 		glRotatef(7.0f * std::sin(fTime * 0.42f + phase), 0.0f, 0.0f, 1.0f);
 		glScalef(scale, scale, scale);
 
-		// Translucent bell: layered latitude strips create a soft, luminous dome.
+		// The bell gently contracts and expands like a swimming medusa.
+		// A slight radial scallop gives its rim a softer organic silhouette.
 		for (int ring = 0; ring < 10; ++ring) {
 			glBegin(GL_QUAD_STRIP);
 			float a0 = (kPi * 0.5f) * ring / 10.0f;
 			float a1 = (kPi * 0.5f) * (ring + 1) / 10.0f;
 			for (int side = 0; side <= 48; ++side) {
 				float a = 2.0f * kPi * side / 48.0f;
+				float scallop = 1.0f + 0.035f * std::cos(a * 8.0f + phase);
 				for (int edge = 0; edge < 2; ++edge) {
 					float angle = edge == 0 ? a0 : a1;
-					float radius = 0.235f * std::sin(angle);
-					float height = 0.255f * std::cos(angle);
+					float radius = 0.235f * std::sin(angle) * bellWidth * scallop;
+					float height = 0.255f * std::cos(angle) * bellHeight;
 					float glow = 0.5f + 0.5f * std::cos(angle);
-					glColor4f(0.28f + 0.30f * glow,
-						0.68f + 0.22f * glow, 1.0f, 0.035f + 0.15f * glow);
+					glColor4f(0.24f + 0.28f * glow,
+						cyan, blue, 0.035f + 0.16f * glow);
 					glVertex3f(radius * std::cos(a), height,
 						radius * std::sin(a));
 				}
@@ -341,28 +350,36 @@ private:
 			glEnd();
 		}
 
-		// Fine luminous rim and eight independently undulating tentacles.
+		// A pulsing rim makes the contraction readable even at small scale.
 		glLineWidth(2.0f);
 		glBegin(GL_LINE_LOOP);
 		for (int i = 0; i < 64; ++i) {
 			float a = 2.0f * kPi * i / 64.0f;
-			glColor4f(0.55f, 0.88f, 1.0f, 0.55f);
-			glVertex3f(0.238f * std::cos(a), 0.0f,
-				0.238f * std::sin(a));
+			float scallop = 1.0f + 0.035f * std::cos(a * 8.0f + phase);
+			glColor4f(0.56f, cyan, 1.0f, 0.42f + 0.20f * pulse);
+			glVertex3f(0.238f * bellWidth * scallop * std::cos(a), 0.0f,
+				0.238f * bellWidth * scallop * std::sin(a));
 		}
 		glEnd();
+
+		// Ten tapered, independently phased tentacles trail below the bell.
+		// Their compound waves travel toward the tips rather than moving as rods.
 		glLineWidth(1.35f);
-		for (int strand = 0; strand < 8; ++strand) {
-			float angle = 2.0f * kPi * strand / 8.0f;
-			float length = 0.30f + 0.09f * (strand % 3);
+		for (int strand = 0; strand < 10; ++strand) {
+			float angle = 2.0f * kPi * strand / 10.0f;
+			float length = 0.29f + 0.10f * (strand % 4);
+			float strandPhase = phase + strand * 1.713f;
 			glBegin(GL_LINE_STRIP);
-			for (int step = 0; step <= 18; ++step) {
-				float t = step / 18.0f;
-				float sway = 0.045f * std::sin(fTime * 1.15f + phase
-					+ strand * 0.8f + t * 3.0f) * t;
-				float r = 0.13f + 0.075f * t;
+			for (int step = 0; step <= 22; ++step) {
+				float t = step / 22.0f;
+				float wave = std::sin(fTime * 1.18f + strandPhase - t * 3.2f);
+				float ripple = std::sin(fTime * 0.73f + strandPhase * 1.7f
+					- t * 6.0f);
+				float sway = (0.026f * wave + 0.012f * ripple) * t;
+				float r = 0.125f + 0.080f * t + 0.012f * wave * t;
 				float a = angle + sway * 2.0f;
-				glColor4f(0.35f, 0.72f, 1.0f, 0.48f * (1.0f - 0.72f * t));
+				float alpha = 0.52f * (1.0f - 0.76f * t);
+				glColor4f(0.32f + 0.12f * hue, cyan, 1.0f, alpha);
 				glVertex3f(r * std::cos(a), -length * t,
 					r * std::sin(a));
 			}

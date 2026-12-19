@@ -192,11 +192,11 @@ ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid,
 	static const uint8 kEDIDHeader[8] = {0x00, 0xff, 0xff, 0xff,
 		0xff, 0xff, 0xff, 0x00};
 	if (memcmp(base.header.pad, kEDIDHeader, sizeof(kEDIDHeader)) != 0) {
-		TRACE("%s: invalid EDID header\\n", __func__);
+		TRACE("%s: invalid EDID header\n", __func__);
 		return B_BAD_DATA;
 	}
 	if (base.version.version != 1 || base.version.revision > 4) {
-		TRACE("%s: EDID version or revision out of range\\n", __func__);
+		TRACE("%s: EDID version or revision out of range\n", __func__);
 		return B_BAD_DATA;
 	}
 
@@ -210,7 +210,7 @@ ddc2_read_edid1(const i2c_bus *bus, edid1_info *edid,
 	for (uint32 block = 1; block <= base.num_sections; block++) {
 		status = ddc2_read_extension(bus, block, (uint8 *)&raw[block]);
 		if (status != B_OK) {
-			TRACE("%s: unable to read E-EDID extension block %u\\n",
+			TRACE("%s: unable to read E-EDID extension block %u\n",
 				__func__, block);
 			break;
 		}

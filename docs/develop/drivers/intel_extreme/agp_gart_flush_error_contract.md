@@ -171,3 +171,45 @@ No provider or manager code is changed by this audit update. The safe next
 implementation step is the manager-side version-dispatch and state-machine
 change, accompanied by v1 fault-injection tests; hardware-specific Intel v1
 registration remains blocked until its flush completion semantics are proven.
+
+Intel documentation cross-check
+-------------------------------
+
+The Intel documentation confirms that GTT update and translation visibility
+are platform-defined contracts, not generic properties that can be inferred
+from the callback name:
+
+* Haswell Graphics PRM, Memory Views, "Graphics Translation Tables" and
+  "GTTADR": the global GTT is updated through the GTTADR alias; the documented
+  entry format is one DWord per 4 KB page for that platform. This is not a
+  Gen8+ PTE format.
+* 8th Generation Intel Core Processor Family S-platform Datasheet, Volume 2,
+  section 4.10: the documented GTTMMADR allocation is 16 MB, with GTTADR at
+  GTTMMADR + 8 MB. The document requires PTE writes through the alias and
+  states that the device snoops those writes to invalidate cached
+  translations. This establishes the alias and snooping behavior for the
+  specified platform family; it does not prove a universal Gen8+ register
+  layout or define a software-visible timeout/status result.
+* 10th Generation Intel Processor Datasheet, Volume 2, section 4.1.12:
+  likewise documents an alias for PTE writes and device snooping for cached
+  translation invalidation. It is corroborating platform documentation, not
+  a substitute for the Tiger Lake or Alder Lake PRMs.
+
+The datasheets' statement that the device snoops GTTADR writes must not be
+overstated as a provider-level success guarantee. The documentation cited
+here does not define a status register/polling protocol by which Haiku can
+prove that all relevant translation clients have completed invalidation,
+nor does it define how a timed-out or power-gated client should be reported.
+That missing completion/error contract is why the manager's v0 callback
+cannot safely be promoted to a synchronous v1 contract by signature alone.
+
+Official reference index:
+
+* Intel Graphics for Linux Programmer's Reference Manuals landing page:
+  https://www.intel.com/content/www/us/en/docs/graphics-for-linux/developer-reference/1-0/overview.html
+* Haswell Graphics PRM, Memory Views:
+  https://cdrdv2-public.intel.com/690966/intel-gfx-prm-osrc-hsw-memory-views.pdf
+* 8th Generation Intel Core Processor Family S-platform Datasheet, Volume 2:
+  https://www.intel.com/content/dam/www/public/us/en/documents/datasheets/8th-gen-processor-family-s-platform-datasheet-vol-2.pdf
+* 10th Generation Intel Processor Datasheet, Volume 2:
+  https://www.intel.com/content/dam/www/public/us/en/documents/datasheets/10th-gen-core-families-datasheet-vol-2-datasheet.pdf

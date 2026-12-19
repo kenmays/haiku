@@ -605,6 +605,7 @@ Port::_SetupDpAuxI2c(i2c_bus *bus)
 	ddc2_init_timing(bus);
 	bus->cookie = this;
 	bus->send_receive = &_DpAuxSendReceiveHook;
+	bus->send_receive_segment = &_DpAuxSendReceiveSegmentHook;
 
 	if (gInfo->shared_info->device_type.Generation() >= 11) {
 		// AUX2 is a shared power well. Serialize its request/state RMW and
@@ -747,6 +748,106 @@ nextRead:
 	}
 
 	return B_OK;
+}
+
+
+status_t
+Port::_DpAuxSendReceiveSegment(uint32 segmentAddress, uint8 segment,
+	uint32 slaveAddress, uint8 offset, uint8* readBuffer, size_t readLength)
+{
+	if (segmentAddress > 0x7f || slaveAddress > 0x7f
+		|| (readLength != 0 && readBuffer == NULL)) {
+		return B_BAD_VALUE;
+	}
+
+	aux_channel channel = _DpAuxChannel();
+	if (channel < AUX_CH_A || channel > AUX_CH_I)
+		return B_BAD_VALUE;
+	Autolock auxLock(gInfo->shared_info->aux_channel_locks[channel]);
+	if (!auxLock.IsLocked())
+		return B_ERROR;
+
+	auto transferI2C = [this](dp_aux_msg& message) -> status_t {
+		for (int attempt = 0; attempt < 7; attempt++) {
+			status_t status = _DpAuxTransfer(&message);
+			if (status != B_OK)
+				return status;
+			switch (message.reply & DP_AUX_I2C_REPLY_MASK) {
+				case DP_AUX_I2C_REPLY_ACK:
+					return B_OK;
+				case DP_AUX_I2C_REPLY_NACK:
+					return B_IO_ERROR;
+				case DP_AUX_I2C_REPLY_DEFER:
+					snooze(400);
+					break;
+				default:
+					return B_ERROR;
+			}
+		}
+		return B_TIMED_OUT;
+	};
+
+	dp_aux_msg message;
+	memset(&message, 0, sizeof(message));
+	message.request = DP_AUX_I2C_WRITE | DP_AUX_I2C_MOT;
+	message.size = 0;
+	message.address = segmentAddress;
+	status_t status = transferI2C(message);
+	if (status != B_OK)
+		return status;
+	message.buffer = &segment;
+	message.size = 1;
+	status = transferI2C(message);
+	if (status != B_OK)
+		return status;
+
+	message.address = slaveAddress;
+	message.buffer = NULL;
+	message.size = 0;
+	message.request = DP_AUX_I2C_WRITE | DP_AUX_I2C_MOT;
+	status = transferI2C(message);
+	if (status != B_OK)
+		return status;
+	message.buffer = &offset;
+	message.size = 1;
+	status = transferI2C(message);
+	if (status != B_OK)
+		return status;
+
+	message.address = slaveAddress;
+	message.buffer = NULL;
+	message.size = 0;
+	message.request = DP_AUX_I2C_READ | DP_AUX_I2C_MOT;
+	status = transferI2C(message);
+	if (status != B_OK)
+		return status;
+
+	for (size_t done = 0; done < readLength;) {
+		message.address = slaveAddress;
+		message.buffer = readBuffer + done;
+		message.size = min_c((size_t)16, readLength - done);
+		message.request = DP_AUX_I2C_READ;
+		if (done + message.size < readLength)
+			message.request |= DP_AUX_I2C_MOT;
+		status = transferI2C(message);
+		if (status != B_OK)
+			return status;
+		if (message.size == 0)
+			return B_IO_ERROR;
+		done += message.size;
+	}
+	return B_OK;
+}
+
+
+status_t
+Port::_DpAuxSendReceiveSegmentHook(const struct i2c_bus *bus,
+	uint32 segmentAddress, uint8 segment, uint32 slaveAddress, uint8 offset,
+	uint8* readBuffer, size_t readLength)
+{
+	Port* port = (Port*)bus->cookie;
+	return port->_DpAuxSendReceiveSegment(segmentAddress, segment,
+		slaveAddress, offset, readBuffer, readLength);
 }
 
 

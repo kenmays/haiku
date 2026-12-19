@@ -398,10 +398,11 @@ decode_displayid_block(edid1_info *edid, const displayid_raw *raw)
 	unsigned int offset = 0;
 	unsigned int dataLength = raw->length;
 
-	displayID->tag = raw->tag;
-	displayID->version = raw->version;
-	displayID->extension_count = raw->extension_count;
-	displayID->num_detailed_timings = 0;
+	if (displayID->tag == 0) {
+		displayID->tag = raw->tag;
+		displayID->version = raw->version;
+		displayID->extension_count = raw->extension_count;
+	}
 
 	// DisplayID 1.x has a five-byte extension header followed by the
 	// declared payload and checksum. Never walk beyond that payload.
@@ -501,7 +502,6 @@ edid_decode(edid1_info *edid, const edid1_raw *raw)
 {
 	int i;
 	bool ctaDecoded = false;
-	bool displayIDDecoded = false;
 	memset(edid, 0, sizeof(edid1_info));
 
 	decode_vendor(&edid->vendor, &raw->vendor);
@@ -532,10 +532,7 @@ edid_decode(edid1_info *edid, const edid1_raw *raw)
 				break;
 			}
 			case 0x70:
-				if (!displayIDDecoded) {
-					decode_displayid_block(edid, (const displayid_raw*)extension);
-					displayIDDecoded = true;
-				}
+				decode_displayid_block(edid, (const displayid_raw*)extension);
 				break;
 			default:
 				break;

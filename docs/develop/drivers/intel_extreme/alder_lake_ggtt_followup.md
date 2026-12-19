@@ -446,3 +446,84 @@ Primary references:
 
 This authority review does not enable any additional generation and does
 not alter the Gen8+ admission guard.
+
+
+Platform PRM PTE comparison: Broadwell, Kaby Lake, Tiger Lake
+-------------------------------------------------------------
+
+The public Intel graphics PRMs now provide direct primary-source GGTT PTE
+format evidence for three separated generations. This narrows the blocker:
+the basic 64-bit GGTT slot format is no longer undocumented for these
+specific platforms, but it is not one universal low-bit encoding.
+
+Broadwell (Gen8), IHD-OS-BDW-Vol 5-05.15, Volume 5, Memory Views,
+section "Gen8 Global GTT", pages 53-55:
+
+* The PRM specifies 2^20 GGTT entries for the 4 GB global VA, with each
+  4 KB page represented by an 8-byte PTE.
+* The GTTADR alias is the required CPU PTE write path; the backing GSM
+  table is not the location software should write directly.
+* The MI_UPDATE_GTT page address is shifted to bits 22:3 to select the
+  QWord position in the GGTT.
+* The PTE diagram and accompanying text specify the Broadwell validity
+  treatment as requiring bit 0 AND bit 1. The PRM's PTE diagram labels
+  other fields as ignored or reserved; reserved fields must not be
+  populated speculatively.
+
+Kaby Lake (Gen9), IHD-OS-KBL-Vol 5-1.17, Volume 5, Memory Views,
+section "Global GTT", page 75:
+
+* The PRM specifies 2^20 8-byte entries for the 4 GB GGTT.
+* The PTE has the physical address in bits (HAW-1):12, bits 11:1 ignored,
+  and bit 0 Present. HAW is 39 for client and 46 for server.
+* GGTT entries are accessed by the GPU as uncacheable.
+* The GTTADR alias is required for CPU PTE writes; direct writes into the
+  backing global GTT memory are prohibited.
+
+Tiger Lake (Gen12), IHD-OS-TGL-Vol 6-5.23, Volume 6, Memory Views,
+section "Global GTT", pages 24-25:
+
+* The PRM specifies a flat 4 GB GGTT with 4 KB pages and 8-byte entries.
+* The address field is (HAW-1):12, with HAW=39 for client and 46 for
+  server. Bit 0 is Present; the table explicitly describes bit 1 as
+  ignored. GGTT table entries are accessed by the GPU as uncacheable.
+* The manual states that GGTT entries may be updated through GTTMMADR
+  or MI_UPDATE_GTT.
+
+Important limits and implementation consequences:
+
+1. A common 64-bit slot size and 4 KB page granularity are now documented
+   for these three platform manuals, but the PTE low-bit policy differs:
+   Broadwell's published validity rule uses bits 0 AND 1, while Kaby Lake
+   and Tiger Lake specify bit 0 Present and bit 1 ignored. Do not reuse
+   a single low-bit mask across these platforms.
+2. Tiger Lake's cited PRM is not proof for Alder Lake-S or Alder Lake-P.
+   The Tiger Lake PTE's bit-1-ignored description does not disprove a
+   platform-specific local-memory selector on a different Gen12 product.
+   ADL-S and ADL-P still need their own applicable graphics PRM/BSpec.
+3. The PRMs establish the GTTADR alias and the QWord index used by
+   MI_UPDATE_GTT. They do not, in the cited passages, fully specify the
+   compiler-level CPU store primitive, atomicity guarantees for concurrent
+   readers, or Haiku's required MMIO mapping attributes. Those remain
+   explicit implementation and architecture questions; do not infer that
+   two DWord stores are equivalent to a single QWord transaction.
+4. The manuals' uncacheable GGTT table-walk property is not a substitute
+   for defining CPU-side cacheability of the GTTADR mapping, posted-write
+   ordering, or the TLB invalidation completion sequence.
+5. A safe implementation should use separate platform PTE encoders with
+   tests for valid/invalid encodings, address-width limits, reserved bits,
+   and entry offset calculation. It must still keep Gen8+ admission closed
+   until the CPU update transaction, invalidation protocol, and BAR window
+   validation are implemented and tested.
+
+Primary Intel PRM references:
+* Broadwell, IHD-OS-BDW-Vol 5-05.15, Volume 5, pages 53-55:
+  https://www.x.org/docs/intel/BDW/intel-gfx-prm-osrc-bdw-vol05-memory_views_0.pdf
+* Kaby Lake, IHD-OS-KBL-Vol 5-1.17, Volume 5, page 75:
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/kbl/intel-gfx-prm-osrc-kbl-vol05-memory_views.pdf
+* Tiger Lake, IHD-OS-TGL-Vol 6-5.23, Volume 6, pages 24-25:
+  https://kiwitree.net/~lina/intel-gfx-docs/prm/tgl/intel-gfx-prm-osrc-tgl-vol06-memory_views-rev2.pdf
+
+No code admission change is made by this documentation update. Gen8+ stays
+rejected by the shared legacy provider. This is a PRM review and source
+documentation change only; no build or hardware test was run.

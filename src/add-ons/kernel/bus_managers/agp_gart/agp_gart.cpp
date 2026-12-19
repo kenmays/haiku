@@ -1037,34 +1037,33 @@ map_aperture(uint8 bus, uint8 device, uint8 function, size_t size,
 		agp_gart_bus_module_info *module
 			= (agp_gart_bus_module_info *)moduleInfo;
 		void *privateAperture;
-			status = module->create_aperture(bus, device, function, size,
-				&privateAperture);
-			if (status < B_OK) {
-				put_module(name);
-				continue;
-			}
-
-			aperture = new(std::nothrow) Aperture(module, privateAperture);
-			if (aperture == NULL) {
-				// The provider aperture and module reference were acquired
-				// successfully, but the manager object could not be allocated.
-				module->delete_aperture(privateAperture);
-				put_module(name);
-				status = B_NO_MEMORY;
-			} else {
-				status = aperture->InitCheck();
-				if (status == B_OK) {
-					if (_apertureBase != NULL)
-						*_apertureBase = aperture->Base();
-
-					sApertureHashTable.Insert(aperture);
-				} else {
-					delete aperture;
-					aperture = NULL;
-				}
-			}
-			break;
+		status = module->create_aperture(bus, device, function, size,
+			&privateAperture);
+		if (status < B_OK) {
+			put_module(name);
+			continue;
 		}
+
+		aperture = new(std::nothrow) Aperture(module, privateAperture);
+		if (aperture == NULL) {
+			// The provider aperture and module reference were acquired
+			// successfully, but the manager object could not be allocated.
+			module->delete_aperture(privateAperture);
+			put_module(name);
+			status = B_NO_MEMORY;
+		} else {
+			status = aperture->InitCheck();
+			if (status == B_OK) {
+				if (_apertureBase != NULL)
+					*_apertureBase = aperture->Base();
+
+				sApertureHashTable.Insert(aperture);
+			} else {
+				delete aperture;
+				aperture = NULL;
+			}
+		}
+		break;
 	}
 
 	close_module_list(iterator);

@@ -20,6 +20,9 @@
 #include <OS.h>
 #include <PCI.h>
 #include <SupportDefs.h>
+#include <boot_item.h>
+#include <frame_buffer_console.h>
+#include <vesa_info.h>
 
 
 #define TRACE_DRIVER
@@ -250,6 +253,91 @@ agp_gart_module_info* gGART;
 mutex gLock;
 
 
+// These devices do not yet have a completed, source-validated CPU
+// framebuffer/scanout path in the Intel accelerant. Prefer Haiku's existing
+// firmware framebuffer drivers when the bootloader supplied a framebuffer.
+// Do not reject Intel outright when no firmware framebuffer exists: in that
+// case neither VESA nor the generic framebuffer driver can provide fallback.
+static bool
+intel_device_requires_firmware_fallback(uint32 deviceID)
+{
+	switch (deviceID) {
+		// Gen2: 830/845/855/865.
+		case 0x3577:
+		case 0x2562:
+		case 0x2572:
+		case 0x3582:
+		case 0x358e:
+
+		// Gen3: 915/945/965/G33 families and Pineview.
+		case 0x2582:
+		case 0x258a:
+		case 0x2592:
+		case 0x2792:
+		case 0x2772:
+		case 0x27a2:
+		case 0x27ae:
+		case 0x2972:
+		case 0x2982:
+		case 0x2992:
+		case 0x29a2:
+		case 0x2a02:
+		case 0x2a12:
+		case 0x29b2:
+		case 0x29c2:
+		case 0x29d2:
+		case 0xa001:
+		case 0xa002:
+		case 0xa011:
+		case 0xa012:
+
+		// Gen5 Iron Lake: SNB translation semantics are not established.
+		case 0x0042:
+		case 0x0046:
+
+		// Gen8 Cherryview/Braswell: VLV-derived display and 64-bit GGTT.
+		case 0x22b1:
+
+		// Alder Lake display IP differs from the validated Tiger Lake path.
+		case 0x46a6:
+		case 0x46a8:
+		case 0x46d1:
+
+		// Xe3 is outside the currently implemented Gen12 scanout validator.
+		case 0xb080:
+		case 0xb081:
+		case 0xb082:
+		case 0xb083:
+		case 0xb084:
+		case 0xb085:
+		case 0xb086:
+		case 0xb087:
+		case 0xb08f:
+		case 0xb090:
+		case 0xb091:
+		case 0xb092:
+		case 0xb0a0:
+		case 0xb0a1:
+		case 0xb0a2:
+		case 0xb0b0:
+		case 0xfd80:
+		case 0xfd81:
+			return true;
+	}
+
+	return false;
+}
+
+
+static bool
+firmware_framebuffer_fallback_available()
+{
+	// VESA requires both boot items; the generic framebuffer driver requires
+	// the framebuffer item and the absence of VESA mode information.
+	return get_boot_item(FRAME_BUFFER_BOOT_INFO, NULL) != NULL;
+}
+
+
 static status_t
 get_next_intel_extreme(int32* _cookie, pci_info &info, uint32 &type)
 {
@@ -268,6 +356,24 @@ get_next_intel_extreme(int32* _cookie, pci_info &info, uint32 &type)
 		for (uint32 i = 0; i < sizeof(kSupportedDevices)
 				/ sizeof(kSupportedDevices[0]); i++) {
 			if (info.device_id == kSupportedDevices[i].device_id) {
+				if (intel_device_requires_firmware_fallback(info.device_id)
+					&& firmware_framebuffer_fallback_available()) {
+					if (get_boot_item(VESA_MODES_BOOT_INFO, NULL) != NULL) {
+						ERROR("%s: device 0x%04x deferred to VESA firmware modes\n",
+							__func__, info.device_id);
+					} else {
+						ERROR("%s: device 0x%04x deferred to firmware framebuffer\n",
+							__func__, info.device_id);
+					}
+					break;
+				}
+
+				if (intel_device_requires_firmware_fallback(info.device_id)) {
+					ERROR("%s: device 0x%04x lacks a firmware framebuffer fallback; "
+						"keeping Intel enumeration to avoid disabling the only display path\n",
+						__func__, info.device_id);
+				}
+
 				type = i;
 				*_cookie = index + 1;
 				ERROR("%s: Intel gfx deviceID: 0x%04x\n", __func__, info.device_id);

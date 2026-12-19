@@ -421,7 +421,7 @@ decode_displayid_block(edid1_info *edid, const displayid_raw *raw)
 
 		// DisplayID 1.3 Type I detailed timings use 20-byte records.
 		// Other timing block types/revisions are deliberately not guessed.
-		if (tag == 0x03 && revision == 0x01
+		if (tag == 0x03 && (revision & 0x07) == 0x01
 			&& blockLength != 0 && blockLength % 20 == 0) {
 			unsigned int count = blockLength / 20;
 			for (i = 0; i < count

@@ -151,7 +151,7 @@ typedef struct displayid_info {
 	uint8 tag;
 	uint8 version;
 	uint8 extension_count;
-	edid1_detailed_timing detailed_timing[6];
+	edid1_detailed_timing detailed_timing[5];
 	uint8 num_detailed_timings;
 } displayid_info;
 

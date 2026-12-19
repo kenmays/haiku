@@ -383,12 +383,91 @@ decode_cta_block(edid1_info *edid, const cta_raw *raw)
 	}
 }
 
+static uint16
+displayid_read_le16(const uint8* data)
+{
+	return (uint16)data[0] | ((uint16)data[1] << 8);
+}
+
+
 static void
 decode_displayid_block(edid1_info *edid, const displayid_raw *raw)
 {
-	edid->displayid_block.tag = raw->tag;
-	edid->displayid_block.version = raw->version;
-	edid->displayid_block.extension_count = raw->extension_count;
+	displayid_info* displayID = &edid->displayid_block;
+	const uint8* data = raw->data;
+	unsigned int offset = 0;
+	unsigned int dataLength = raw->length;
+
+	displayID->tag = raw->tag;
+	displayID->version = raw->version;
+	displayID->extension_count = raw->extension_count;
+	displayID->num_detailed_timings = 0;
+
+	// DisplayID 1.x has a five-byte extension header followed by the
+	// declared payload and checksum. Never walk beyond that payload.
+	if (raw->version < 0x12 || raw->version > 0x13 || dataLength > 121)
+		return;
+
+	while (offset + 3 <= dataLength) {
+		uint8 tag = data[offset];
+		uint8 revision = data[offset + 1];
+		unsigned int blockLength = data[offset + 2];
+		const uint8* payload = &data[offset + 3];
+		unsigned int i;
+
+		offset += 3;
+		if (blockLength > dataLength - offset)
+			break;
+
+		// DisplayID 1.3 Type I detailed timings use 20-byte records.
+		// Other timing block types/revisions are deliberately not guessed.
+		if (tag == 0x03 && revision == 0x01
+			&& blockLength != 0 && blockLength % 20 == 0) {
+			unsigned int count = blockLength / 20;
+			for (i = 0; i < count
+					&& displayID->num_detailed_timings
+						< sizeof(displayID->detailed_timing)
+							/ sizeof(displayID->detailed_timing[0]); i++) {
+				const uint8* timingData = &payload[i * 20];
+				edid1_detailed_timing timing;
+				uint32 pixelClock = (uint32)timingData[0]
+					| ((uint32)timingData[1] << 8)
+					| ((uint32)timingData[2] << 16);
+				uint16 hSync = displayid_read_le16(&timingData[10]);
+				uint16 vSync = displayid_read_le16(&timingData[16]);
+
+				// DisplayID values are encoded as value minus one.
+				timing.pixel_clock = (uint16)(pixelClock + 1);
+				timing.h_active = displayid_read_le16(&timingData[4]) + 1;
+				timing.h_blank = displayid_read_le16(&timingData[6]) + 1;
+				timing.h_sync_off = (hSync & 0x7fff) + 1;
+				timing.h_sync_width = displayid_read_le16(&timingData[12]) + 1;
+				timing.v_active = displayid_read_le16(&timingData[14]) + 1;
+				timing.v_blank = displayid_read_le16(&timingData[8]) + 1;
+				timing.v_sync_off = (vSync & 0x7fff) + 1;
+				timing.v_sync_width = displayid_read_le16(&timingData[18]) + 1;
+				timing.h_size = 0;
+				timing.v_size = 0;
+				timing.h_border = 0;
+				timing.v_border = 0;
+				timing.interlaced = 0;
+				timing.stereo = 0;
+				timing.sync = 3;
+				timing.misc = ((hSync & 0x8000) != 0 ? 1 : 0)
+					| ((vSync & 0x8000) != 0 ? 2 : 0);
+
+				if (pixelClock == 0 || timing.h_active == 0
+					|| timing.v_active == 0 || timing.h_blank == 0
+					|| timing.v_blank == 0)
+					continue;
+
+				displayID->detailed_timing[
+					displayID->num_detailed_timings++] = timing;
+			}
+		}
+
+		offset += blockLength;
+	}
 }
 
 

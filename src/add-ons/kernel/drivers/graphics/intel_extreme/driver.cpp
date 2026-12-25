@@ -36,6 +36,12 @@
 #define MAX_CARDS 4
 
 
+// Intel display PCI IDs are maintained against the upstream i915 device table.
+// X.Org's generic modesetting driver is KMS-device based and does not maintain
+// a separate Intel PCI-ID list; it supports hardware exposed by a KMS driver.
+// Keep entries here limited to generations with a matching Haiku DeviceType
+// and display-register implementation. Recognizing an ID alone is not support.
+//
 // list of supported devices
 const struct supported_device {
 	uint32		device_id;
@@ -81,8 +87,6 @@ const struct supported_device {
 
 	{0x0042, INTEL_MODEL_ILKG, "IronLake Desktop"},
 	{0x0046, INTEL_MODEL_ILKGM, "IronLake Mobile"},
-	{0x0046, INTEL_MODEL_ILKGM, "IronLake Mobile"},
-	{0x0046, INTEL_MODEL_ILKGM, "IronLake Mobile"},
 
 	{0x0102, INTEL_MODEL_SNBG, "SandyBridge Desktop GT1"},
 	{0x0112, INTEL_MODEL_SNBG, "SandyBridge Desktop GT2"},
@@ -108,14 +112,16 @@ const struct supported_device {
 	{0x0a2e, INTEL_MODEL_HASM, "Haswell ULT GT3 Mobile"},
 	{0x0d26, INTEL_MODEL_HASM, "Haswell CRW GT3 Mobile"},
 
-#if 0
-	{0x0f30, INTEL_MODEL_VLVM, "ValleyView Mobile"},
-	{0x0f31, INTEL_MODEL_VLVM, "ValleyView Mobile"},
-	{0x0f32, INTEL_MODEL_VLVM, "ValleyView Mobile"},
-	{0x0f33, INTEL_MODEL_VLVM, "ValleyView Mobile"},
+	// ValleyView (Gen7) and CherryView/Braswell (Gen8) IDs from i915.
+	{0x0f30, INTEL_MODEL_VLV,  "ValleyView"},
+	{0x0f31, INTEL_MODEL_VLV,  "ValleyView"},
+	{0x0f32, INTEL_MODEL_VLV,  "ValleyView"},
+	{0x0f33, INTEL_MODEL_VLV,  "ValleyView"},
 
-	{0x22b1, INTEL_MODEL_CHVM, "Braswell GT1"},
-#endif
+	{0x22b0, INTEL_MODEL_CHVM, "CherryView/Braswell"},
+	{0x22b1, INTEL_MODEL_CHVM, "CherryView/Braswell"},
+	{0x22b2, INTEL_MODEL_CHVM, "CherryView/Braswell"},
+	{0x22b3, INTEL_MODEL_CHVM, "CherryView/Braswell"},
 
 	{0x1606, INTEL_MODEL_BDWM, "Broadwell GT1 ULT"},
 	{0x160b, INTEL_MODEL_BDWM, "Broadwell GT1 Iris"},

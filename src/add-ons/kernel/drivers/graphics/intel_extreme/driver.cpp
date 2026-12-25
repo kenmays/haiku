@@ -100,7 +100,6 @@ const struct supported_device {
 	{0x0162, INTEL_MODEL_IVBG, "IvyBridge Desktop GT2"},
 	{0x0156, INTEL_MODEL_IVBGM, "IvyBridge Mobile GT1"},
 	{0x0166, INTEL_MODEL_IVBGM, "IvyBridge Mobile GT2"},
-	{0x0152, INTEL_MODEL_IVBGS, "IvyBridge Server"},
 	{0x015a, INTEL_MODEL_IVBGS, "IvyBridge Server GT1"},
 	{0x016a, INTEL_MODEL_IVBGS, "IvyBridge Server GT2"},
 
@@ -112,11 +111,47 @@ const struct supported_device {
 	{0x0a2e, INTEL_MODEL_HASM, "Haswell ULT GT3 Mobile"},
 	{0x0d26, INTEL_MODEL_HASM, "Haswell CRW GT3 Mobile"},
 
+	// Additional Haswell GT1/GT2/GT3 IDs from i915_pciids.h.
+	{0x0a02, INTEL_MODEL_HAS, "Haswell ULT GT1"},
+	{0x0a0a, INTEL_MODEL_HAS, "Haswell ULT GT1 Server"},
+	{0x0a0e, INTEL_MODEL_HASM, "Haswell ULX GT1"},
+	{0x0402, INTEL_MODEL_HAS, "Haswell GT1"},
+	{0x0406, INTEL_MODEL_HASM, "Haswell GT1 Mobile"},
+	{0x040a, INTEL_MODEL_HAS, "Haswell GT1 Server"},
+	{0x0c02, INTEL_MODEL_HAS, "Haswell SDV GT1"},
+	{0x0c06, INTEL_MODEL_HASM, "Haswell SDV GT1 Mobile"},
+	{0x0c0a, INTEL_MODEL_HAS, "Haswell SDV GT1 Server"},
+	{0x0d02, INTEL_MODEL_HAS, "Haswell CRW GT1"},
+	{0x0d06, INTEL_MODEL_HASM, "Haswell CRW GT1 Mobile"},
+	{0x0d0a, INTEL_MODEL_HAS, "Haswell CRW GT1 Server"},
+	{0x0a12, INTEL_MODEL_HAS, "Haswell ULT GT2"},
+	{0x0a1a, INTEL_MODEL_HAS, "Haswell ULT GT2 Server"},
+	{0x0a1e, INTEL_MODEL_HASM, "Haswell ULX GT2"},
+	{0x0c12, INTEL_MODEL_HAS, "Haswell SDV GT2"},
+	{0x0c16, INTEL_MODEL_HASM, "Haswell SDV GT2 Mobile"},
+	{0x0c1a, INTEL_MODEL_HAS, "Haswell SDV GT2 Server"},
+	{0x0d12, INTEL_MODEL_HAS, "Haswell CRW GT2"},
+	{0x0d16, INTEL_MODEL_HASM, "Haswell CRW GT2 Mobile"},
+	{0x0d1a, INTEL_MODEL_HAS, "Haswell CRW GT2 Server"},
+	{0x0a22, INTEL_MODEL_HAS, "Haswell ULT GT3"},
+	{0x0a26, INTEL_MODEL_HASM, "Haswell ULT GT3 Mobile"},
+	{0x0a2a, INTEL_MODEL_HAS, "Haswell ULT GT3 Server"},
+	{0x0422, INTEL_MODEL_HAS, "Haswell GT3"},
+	{0x0426, INTEL_MODEL_HASM, "Haswell GT3 Mobile"},
+	{0x042a, INTEL_MODEL_HAS, "Haswell GT3 Server"},
+	{0x0c22, INTEL_MODEL_HAS, "Haswell SDV GT3"},
+	{0x0c26, INTEL_MODEL_HASM, "Haswell SDV GT3 Mobile"},
+	{0x0c2a, INTEL_MODEL_HAS, "Haswell SDV GT3 Server"},
+	{0x0d22, INTEL_MODEL_HAS, "Haswell CRW GT3"},
+	{0x0d2a, INTEL_MODEL_HAS, "Haswell CRW GT3 Server"},
+
 	// ValleyView (Gen7) and CherryView/Braswell (Gen8) IDs from i915.
-	{0x0f30, INTEL_MODEL_VLV,  "ValleyView"},
-	{0x0f31, INTEL_MODEL_VLV,  "ValleyView"},
-	{0x0f32, INTEL_MODEL_VLV,  "ValleyView"},
-	{0x0f33, INTEL_MODEL_VLV,  "ValleyView"},
+	{0x0f30, INTEL_MODEL_VLVM, "ValleyView"},
+	{0x0f31, INTEL_MODEL_VLVM, "ValleyView"},
+	{0x0f32, INTEL_MODEL_VLVM, "ValleyView"},
+	{0x0f33, INTEL_MODEL_VLVM, "ValleyView"},
+	{0x0155, INTEL_MODEL_VLVM, "ValleyView"},
+	{0x0157, INTEL_MODEL_VLVM, "ValleyView"},
 
 	{0x22b0, INTEL_MODEL_CHVM, "CherryView/Braswell"},
 	{0x22b1, INTEL_MODEL_CHVM, "CherryView/Braswell"},
@@ -158,6 +193,21 @@ const struct supported_device {
 	{0x192a, INTEL_MODEL_SKYS, "Skylake GT3"},
 	{0x192b, INTEL_MODEL_SKY,  "Skylake GT3"},
 
+	{0x0a84, INTEL_MODEL_KBYM, "Apollo Lake"},
+	{0x1a84, INTEL_MODEL_KBYM, "Apollo Lake"},
+	{0x1a85, INTEL_MODEL_KBYM, "Apollo Lake"},
+	// Additional shipping Skylake IDs from i915_pciids.h.
+	{0x1913, INTEL_MODEL_SKYM, "Skylake ULT GT1.5"},
+	{0x1915, INTEL_MODEL_SKYM, "Skylake ULX GT1.5"},
+	{0x1917, INTEL_MODEL_SKY, "Skylake Desktop GT1.5"},
+	{0x1923, INTEL_MODEL_SKYM, "Skylake ULT GT3"},
+	{0x1927, INTEL_MODEL_SKYM, "Skylake ULT GT3e"},
+	{0x192d, INTEL_MODEL_SKYS, "Skylake Server GT3e"},
+	{0x1932, INTEL_MODEL_SKY, "Skylake Desktop GT4"},
+	{0x193a, INTEL_MODEL_SKYS, "Skylake Server GT4"},
+	{0x193b, INTEL_MODEL_SKY, "Skylake Halo GT4"},
+	{0x193d, INTEL_MODEL_SKYS, "Skylake Workstation GT4"},
+
 	{0x5a84, INTEL_MODEL_KBYM, "Apollo Lake GT1.5"},
 	{0x5a85, INTEL_MODEL_KBYM, "Apollo Lake GT1"},
 
@@ -173,6 +223,18 @@ const struct supported_device {
 	{0x591d, INTEL_MODEL_KBY,  "Kabylake WKS GT2"},
 	{0x5926, INTEL_MODEL_KBYM,  "Kabylake ULT GT3"},
 	{0x5927, INTEL_MODEL_KBY,  "Kabylake ULT GT3"},
+
+	// Additional Kaby Lake IDs from i915_pciids.h.
+	{0x5913, INTEL_MODEL_KBYM, "Kabylake ULT GT1.5"},
+	{0x590e, INTEL_MODEL_KBYM, "Kabylake ULX GT1"},
+	{0x5915, INTEL_MODEL_KBYM, "Kabylake ULX GT1.5"},
+	{0x5908, INTEL_MODEL_KBY, "Kabylake Halo GT1"},
+	{0x590a, INTEL_MODEL_KBY, "Kabylake Server GT1"},
+	{0x590b, INTEL_MODEL_KBY, "Kabylake Halo GT1"},
+	{0x591a, INTEL_MODEL_KBY, "Kabylake Server GT2"},
+	{0x5923, INTEL_MODEL_KBYM, "Kabylake ULT GT3"},
+	{0x593b, INTEL_MODEL_KBY, "Kabylake Halo GT4"},
+	{0x87c0, INTEL_MODEL_KBYM, "Kabylake ULX GT2"},
 
 	{0x3185, INTEL_MODEL_KBYM, "GeminiLake GT1"},	// Same device id for desktop and mobile.
 	{0x3184, INTEL_MODEL_KBYM, "GeminiLake GT1.5"},	// Same device id for desktop and mobile.
@@ -223,9 +285,7 @@ const struct supported_device {
 
 	{0x46a6, INTEL_MODEL_ALDM,  "Alder Lake-P GT2"},
 	{0x46d1, INTEL_MODEL_ALDM,  "Alder Lake-N"},
-#if 0
 	{0x46a8, INTEL_MODEL_ALDM,  "Alder Lake-UP3 GT2"},
-#endif
 
 };
 

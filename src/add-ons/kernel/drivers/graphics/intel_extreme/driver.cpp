@@ -150,7 +150,7 @@ const struct supported_device {
 	{0x0f31, INTEL_MODEL_VLVM, "ValleyView"},
 	{0x0f32, INTEL_MODEL_VLVM, "ValleyView"},
 	{0x0f33, INTEL_MODEL_VLVM, "ValleyView"},
-	{0x0155, INTEL_MODEL_VLVM, "ValleyView"},
+	{0x0155, INTEL_MODEL_VLV,  "ValleyView Desktop"},
 	{0x0157, INTEL_MODEL_VLVM, "ValleyView"},
 
 	{0x22b0, INTEL_MODEL_CHVM, "CherryView/Braswell"},
@@ -251,12 +251,23 @@ const struct supported_device {
 	{0x3ea5, INTEL_MODEL_CFL,  "CoffeeLake GT3"},
 	{0x3ea6, INTEL_MODEL_CFL,  "CoffeeLake GT3"},
 
-	{0x8a56, INTEL_MODEL_CFLM, "IceLake GT1"},
-	{0x8a5c, INTEL_MODEL_CFLM, "IceLake GT1.5"},
-	{0x8a5a, INTEL_MODEL_CFLM, "IceLake GT1.5"},
-	{0x8a51, INTEL_MODEL_CFLM, "IceLake GT2"},
-	{0x8a52, INTEL_MODEL_CFLM, "IceLake GT2"},
-	{0x8a53, INTEL_MODEL_CFLM, "IceLake GT2"},
+	{0x8a56, INTEL_MODEL_ICLM, "IceLake GT1"},
+	{0x8a5c, INTEL_MODEL_ICLM, "IceLake GT1.5"},
+	{0x8a5a, INTEL_MODEL_ICLM, "IceLake GT1.5"},
+	{0x8a51, INTEL_MODEL_ICLM, "IceLake GT2"},
+	{0x8a52, INTEL_MODEL_ICLM, "IceLake GT2"},
+	{0x8a53, INTEL_MODEL_ICLM, "IceLake GT2"},
+
+	// Ice Lake Gen11 PCI IDs from upstream i915.
+	{0x8a50, INTEL_MODEL_ICLM, "IceLake GT1"},
+	{0x8a54, INTEL_MODEL_ICLM, "IceLake GT2"},
+	{0x8a57, INTEL_MODEL_ICLM, "IceLake GT1"},
+	{0x8a58, INTEL_MODEL_ICLM, "IceLake-Y GT1"},
+	{0x8a59, INTEL_MODEL_ICLM, "IceLake-Y GT1"},
+	{0x8a5b, INTEL_MODEL_ICLM, "IceLake GT1.5"},
+	{0x8a5d, INTEL_MODEL_ICLM, "IceLake GT2"},
+	{0x8a70, INTEL_MODEL_ICLM, "IceLake GT1"},
+	{0x8a71, INTEL_MODEL_ICLM, "IceLake GT1"},
 
 	{0x9ba4, INTEL_MODEL_CML,	"CometLake GT1"},
 	{0x9ba8, INTEL_MODEL_CML,	"CometLake GT1"},

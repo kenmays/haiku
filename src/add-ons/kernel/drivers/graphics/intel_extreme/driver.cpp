@@ -174,8 +174,8 @@ const struct supported_device {
 	{0x192a, INTEL_MODEL_SKYS, "Skylake GT3"},
 	{0x192b, INTEL_MODEL_SKY,  "Skylake GT3"},
 
-	{0x5a84, INTEL_MODEL_KBYM, "Apollo Lake GT1.5"},
-	{0x5a85, INTEL_MODEL_KBYM, "Apollo Lake GT1"},
+	{0x5a84, INTEL_MODEL_APL, "Apollo Lake GT1.5"},
+	{0x5a85, INTEL_MODEL_APL, "Apollo Lake GT1"},
 
 	{0x5906, INTEL_MODEL_KBY,  "Kabylake ULT GT1"},
 	{0x5902, INTEL_MODEL_KBY,  "Kabylake DT GT1"},
@@ -201,9 +201,9 @@ const struct supported_device {
 	{0x193b, INTEL_MODEL_SKY, "Skylake Halo GT4e"},
 	{0x193d, INTEL_MODEL_SKYS, "Skylake Workstation GT4e"},
 	{0x192d, INTEL_MODEL_SKYS, "Skylake Server GT3e"},
-	{0x0a84, INTEL_MODEL_KBYM, "Broxton"},
-	{0x1a84, INTEL_MODEL_KBYM, "Broxton"},
-	{0x1a85, INTEL_MODEL_KBYM, "Broxton"},
+	{0x0a84, INTEL_MODEL_BXT, "Broxton"},
+	{0x1a84, INTEL_MODEL_BXT, "Broxton"},
+	{0x1a85, INTEL_MODEL_BXT, "Broxton"},
 	{0x590e, INTEL_MODEL_KBYM, "Kaby Lake ULX GT1"},
 	{0x5913, INTEL_MODEL_KBYM, "Kaby Lake ULT GT1.5"},
 	{0x5915, INTEL_MODEL_KBYM, "Kaby Lake ULX GT1.5"},
@@ -227,12 +227,9 @@ const struct supported_device {
 	{0x3ea8, INTEL_MODEL_CFLM, "Coffee Lake U GT3"},
 	{0x3ea0, INTEL_MODEL_CFLM, "Whiskey Lake U GT2"},
 	{0x3ea1, INTEL_MODEL_CFLM, "Whiskey Lake U GT1"},
-	{0x3ea2, INTEL_MODEL_CFLM, "Whiskey Lake U GT3"},
-	{0x3ea3, INTEL_MODEL_CFLM, "Whiskey Lake U GT2"},
-	{0x3ea4, INTEL_MODEL_CFLM, "Whiskey Lake U GT1"},
 
-	{0x3185, INTEL_MODEL_KBYM, "GeminiLake GT1"},	// Same device id for desktop and mobile.
-	{0x3184, INTEL_MODEL_KBYM, "GeminiLake GT1.5"},	// Same device id for desktop and mobile.
+	{0x3185, INTEL_MODEL_GLK, "GeminiLake GT1"},	// Same device id for desktop and mobile.
+	{0x3184, INTEL_MODEL_GLK, "GeminiLake GT1.5"},	// Same device id for desktop and mobile.
 
 	{0x3e90, INTEL_MODEL_CFL,  "CoffeeLake GT1"},
 	{0x3e93, INTEL_MODEL_CFL,  "CoffeeLake GT1"},
@@ -242,7 +239,6 @@ const struct supported_device {
 	{0x3e98, INTEL_MODEL_CFL,  "CoffeeLake GT2"},
 	{0x3e9a, INTEL_MODEL_CFL,  "CoffeeLake GT2"},
 	{0x3e9b, INTEL_MODEL_CFLM, "CoffeeLake Halo GT2"},
-	{0x3eab, INTEL_MODEL_CFLM, "CoffeeLake Halo GT2"},
 	{0x3ea5, INTEL_MODEL_CFL,  "CoffeeLake GT3"},
 	{0x3ea6, INTEL_MODEL_CFL,  "CoffeeLake GT3"},
 

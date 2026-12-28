@@ -56,6 +56,9 @@
 #define INTEL_GROUP_JSL		(INTEL_FAMILY_LAKE | 0x0100)  // JasperLake
 #define INTEL_GROUP_TGL		(INTEL_FAMILY_LAKE | 0x0200)  // TigerLake
 #define INTEL_GROUP_ALD		(INTEL_FAMILY_LAKE | 0x0400)  // AlderLake
+#define INTEL_GROUP_CNL		(INTEL_FAMILY_LAKE | 0x0800)  // Cannon Lake (Gen10)
+#define INTEL_GROUP_ICL		(INTEL_FAMILY_LAKE | 0x1000)  // Ice Lake (Gen11)
+#define INTEL_GROUP_EHL		(INTEL_FAMILY_LAKE | 0x2000)  // Elkhart Lake (Gen11)
 // models
 #define INTEL_TYPE_SERVER	0x0004
 #define INTEL_TYPE_MOBILE	0x0008
@@ -239,13 +242,15 @@ struct DeviceType {
 			return 7;
 		if (InGroup(INTEL_GROUP_CHV) || InGroup(INTEL_GROUP_BDW))
 			return 8;
-		if (InGroup(INTEL_GROUP_JSL) || InGroup(INTEL_GROUP_ICL)
-				|| InGroup(INTEL_GROUP_EHL))
+		// Gen11 platforms are explicit so they are not caught by the Gen9 fallback.
+		if (InGroup(INTEL_GROUP_ICL) || InGroup(INTEL_GROUP_EHL)
+				|| InGroup(INTEL_GROUP_JSL))
 			return 11;
 		if (InGroup(INTEL_GROUP_CNL))
 			return 10;
 		if (InGroup(INTEL_GROUP_TGL) || InGroup(INTEL_GROUP_ALD))
 			return 12;
+		// Comet Lake is Gen9.5; the integer generation API reports Gen9.
 		if (InFamily(INTEL_FAMILY_LAKE))
 			return 9;
 

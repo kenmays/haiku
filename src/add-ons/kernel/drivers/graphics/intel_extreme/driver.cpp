@@ -227,6 +227,9 @@ const struct supported_device {
 	{0x3ea8, INTEL_MODEL_CFLM, "Coffee Lake U GT3"},
 	{0x3ea0, INTEL_MODEL_CFLM, "Whiskey Lake U GT2"},
 	{0x3ea1, INTEL_MODEL_CFLM, "Whiskey Lake U GT1"},
+	{0x3ea2, INTEL_MODEL_CFLM, "Whiskey Lake U GT3"},
+	{0x3ea3, INTEL_MODEL_CFLM, "Whiskey Lake U GT2"},
+	{0x3ea4, INTEL_MODEL_CFLM, "Whiskey Lake U GT1"},
 
 	{0x3185, INTEL_MODEL_GLK, "GeminiLake GT1"},	// Same device id for desktop and mobile.
 	{0x3184, INTEL_MODEL_GLK, "GeminiLake GT1.5"},	// Same device id for desktop and mobile.

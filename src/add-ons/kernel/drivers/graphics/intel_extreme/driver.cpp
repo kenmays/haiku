@@ -138,7 +138,7 @@ const struct supported_device {
 	{0x22b0, INTEL_MODEL_CHVM, "CherryView"},
 	{0x22b1, INTEL_MODEL_CHVM, "CherryView"},
 	{0x22b2, INTEL_MODEL_CHVM, "CherryView"},
-	{0x22b3, INTEL_MODEL_CHVM, "CherryView"}
+	{0x22b3, INTEL_MODEL_CHVM, "CherryView"},
 
 	{0x1606, INTEL_MODEL_BDWM, "Broadwell GT1 ULT"},
 	{0x160b, INTEL_MODEL_BDWM, "Broadwell GT1 Iris"},

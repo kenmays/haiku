@@ -52,7 +52,7 @@
 #define INTEL_GROUP_SKY		(INTEL_FAMILY_LAKE | 0x0010)  // SkyLake
 #define INTEL_GROUP_KBY		(INTEL_FAMILY_LAKE | 0x0020)  // KabyLake
 #define INTEL_GROUP_CFL		(INTEL_FAMILY_LAKE | 0x0040)  // CoffeeLake
-#define INTEL_GROUP_CML		(INTEL_FAMILY_LAKE | 0x0080)  // CometLake
+#define INTEL_GROUP_CML		(INTEL_FAMILY_LAKE | 0x0080)  // Comet Lake (Gen9 LP)
 #define INTEL_GROUP_JSL		(INTEL_FAMILY_LAKE | 0x0100)  // JasperLake
 #define INTEL_GROUP_TGL		(INTEL_FAMILY_LAKE | 0x0200)  // TigerLake
 #define INTEL_GROUP_ALD		(INTEL_FAMILY_LAKE | 0x0400)  // AlderLake
@@ -250,7 +250,7 @@ struct DeviceType {
 			return 10;
 		if (InGroup(INTEL_GROUP_TGL) || InGroup(INTEL_GROUP_ALD))
 			return 12;
-		// Comet Lake is Gen9.5; the integer generation API reports Gen9.
+		// Comet Lake uses Gen9 LP graphics; the integer API reports Gen9.
 		if (InFamily(INTEL_FAMILY_LAKE))
 			return 9;
 

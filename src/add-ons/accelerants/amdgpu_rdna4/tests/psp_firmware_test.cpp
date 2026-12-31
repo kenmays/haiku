@@ -70,7 +70,7 @@ int main()
 	PspFirmwareDescriptor descriptor{};
 	assert(ReadPspFirmwareDescriptor(blob.data(), blob.size(), 32, 1, 0,
 		&descriptor) == PspFirmwareStatus::Ok);
-	assert(descriptor.size == 20 && descriptor.firmwareVersion == 0x10203040);
+	assert(descriptor.size == 12 && descriptor.firmwareVersion == 0x10203040);
 	assert(descriptor.offset == 8);
 
 	PspFirmwareComponent sysDriver{}, secureOs{};

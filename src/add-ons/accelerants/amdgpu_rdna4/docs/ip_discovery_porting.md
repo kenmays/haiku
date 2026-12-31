@@ -86,9 +86,10 @@ Selection order:
 
 The resolver distinguishes VRAM from system memory, validates overflow and
 range sizes, and checks scratch ranges against the reported VRAM size when
-applicable. It does not perform the required IFWI-ready polling, read
-`RCC_CONFIG_MEMSIZE` or `DRIVER_SCRATCH_0/1/2`, issue PSP mailbox requests,
-reserve the TMR, or copy from VRAM. The ACPI mapping operation is implemented
+applicable. The resolver itself does not perform IFWI-ready polling, issue PSP mailbox
+requests, reserve the TMR, or copy from VRAM. The separate global-register
+reader now handles IFWI polling, memory-size and scratch-register reads. The
+ACPI mapping operation is implemented
 separately by `HaikuSystemMemoryTmrReader` as a read-only, page-aligned
 `map_physical_memory()` area; that adapter does not implement VRAM or
 scratch-register reservation. The synthetic tests validate the resolver only;
@@ -109,6 +110,6 @@ The interface is deliberately platform-neutral. Haiku's
 ACPI-reserved fallback only. Its VRAM read and TMR reservation operations
 intentionally fail until the GPU memory aperture, PSP ownership and exact
 Navi48 scratch-register sequence are implemented. The probe-only driver does
-not yet invoke the acquisition coordinator. The fake-reader test validates
-coordinator rollback only; the ACPI mapper has a kernel syntax check but no
-physical firmware-region validation.
+not yet instantiate the global-register reader or acquisition coordinator.
+The fake-reader test validates coordinator rollback only; the ACPI mapper has
+a kernel syntax check but no physical firmware-region validation.

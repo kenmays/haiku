@@ -46,7 +46,7 @@ public:
 	// This never writes a PSP command or starts firmware.
 	status_t ReadPspMailboxSnapshot(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t mp0Instance,
-		PspV14MailboxSnapshot* snapshot);
+		amd::rdna4::PspV14MailboxSnapshot* snapshot);
 	status_t InitializeAuxFromDiscovery(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t displayIpInstance, uint8_t auxInstance);
 	status_t InitializeAux(uint8_t auxInstance,

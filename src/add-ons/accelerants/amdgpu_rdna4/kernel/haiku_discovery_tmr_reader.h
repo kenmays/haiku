@@ -1,0 +1,46 @@
+/*
+ * Copyright 2026, Haiku, Inc.
+ * Distributed under the terms of the MIT License.
+ *
+ * Haiku implementation of AMD discovery TMR read/mapping operations.
+ */
+#ifndef HAIKU_AMDGPU_RDNA4_HAIKU_DISCOVERY_TMR_READER_H
+#define HAIKU_AMDGPU_RDNA4_HAIKU_DISCOVERY_TMR_READER_H
+
+#include <KernelExport.h>
+#include <SupportDefs.h>
+
+#include "discovery_acquire.h"
+#include "haiku_vram_index_io.h"
+
+namespace amdgpu_rdna4 {
+
+class HaikuTmrReservationOps {
+public:
+	virtual ~HaikuTmrReservationOps() {}
+	virtual bool ReserveTmr(const DiscoveryTmrLocation& location) = 0;
+	virtual void ReleaseTmr(const DiscoveryTmrLocation& location) = 0;
+};
+
+class HaikuDiscoveryTmrReader : public DiscoveryTmrReader {
+public:
+	HaikuDiscoveryTmrReader(volatile uint8_t* mmioBase, size_t mmioSize,
+		HaikuTmrReservationOps* reservationOps);
+
+	bool IsValid() const;
+
+	bool ReserveTmr(const DiscoveryTmrLocation& location);
+	void ReleaseTmr(const DiscoveryTmrLocation& location);
+	bool ReadVram(uint64_t offset, uint8_t* destination, size_t size);
+	bool MapSystemMemory(uint64_t physicalAddress, size_t size,
+		const uint8_t** address, void** cookie);
+	void UnmapSystemMemory(void* cookie, const uint8_t* address, size_t size);
+
+private:
+	HaikuVramIndexRegisterIo fVramIo;
+	HaikuTmrReservationOps* fReservationOps;
+};
+
+} // namespace amdgpu_rdna4
+
+#endif

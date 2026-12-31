@@ -97,8 +97,6 @@ HaikuRdna4Device::AcquireDiscoveryTable(bool isVirtualFunction,
 	status_t readerStatus = InitializeTmrReader(reservationOps);
 	if (readerStatus != B_OK)
 		return readerStatus;
-	inputs.defaultVramSignatureValid
-		= IsDefaultVramTmrSignatureValid(*fTmrReader, inputs.vramSizeBytes);
 	inputs.hasAcpiTmr = hasAcpiTmr;
 	inputs.acpiTmrBase = acpiTmrBase;
 	inputs.acpiTmrSize = acpiTmrSize;

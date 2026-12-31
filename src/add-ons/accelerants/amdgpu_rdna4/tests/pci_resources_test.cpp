@@ -48,7 +48,7 @@ main()
 	assert(GetDcn401RegisterBar(bars, 6, &result)
 		== PciResourceStatus::InvalidAlignment);
 	bars[5].size = 0x1000;
-	bars[5].base = UINT64_MAX - 0x7ff;
+	bars[5].base = UINT64_MAX - 0x7fe;
 	assert(GetDcn401RegisterBar(bars, 6, &result)
 		== PciResourceStatus::InvalidAlignment);
 	bars[5].base = UINT64_MAX - 0xfff;

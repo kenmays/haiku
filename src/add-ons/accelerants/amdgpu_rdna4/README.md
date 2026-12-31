@@ -18,8 +18,11 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 - `display/dp21/dcn401_aux_mmio.h/.cpp`: register-index-level DCN401 AUX0
   engine implementation using the verified DCN 4.1.0 AUX0 indices and masks
   for ownership, reset, FIFO submission, completion and reply extraction.
-  The platform must still implement the exact index-to-BAR translation,
-  AUXN/AUXP calibration, board AUX routing, pad mux and HPD integration.
+- `Dcn401AuxMmioWindow` implements the checked register-index translation
+  `(dcnRegOffsets[baseIndex] + registerIndex) * 4` into a mapped BAR window,
+  with bounds checks and ordered volatile 32-bit accesses. The kernel must still
+  supply the Navi48 IP-discovery base-offset array, mapped BAR, platform lock/
+  delay hooks, AUXN/AUXP calibration, board AUX routing, pad mux and HPD.
 - `display/dp21/dp21_training.h/.cpp`: decodes UHBR lane symbol-lock and
   channel-EQ status, EQ/CDS interlane alignment, training-failure indication,
   per-lane TX FFE requests, and the DPCD 0x2216 training interval. The

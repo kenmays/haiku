@@ -20,7 +20,7 @@ int
 main()
 {
 	uint8_t pixels[4 * 4 * 4] = {};
-	Surface surface = {pixels, 4, 4, 16, PixelFormat::RGBA8888};
+	Surface surface = {pixels, 4, 4, 16, sizeof(pixels), PixelFormat::RGBA8888};
 	assert(ValidateSurface(surface) == RenderStatus::Ok);
 
 	assert(FillRect(surface, {-1, -1, 3, 3}, {10, 20, 30, 255})
@@ -53,8 +53,8 @@ main()
 
 	uint8_t sourcePixels[4] = {255, 0, 0, 128};
 	uint8_t destinationPixels[4] = {0, 0, 255, 255};
-	Surface source = {sourcePixels, 1, 1, 4, PixelFormat::RGBA8888};
-	Surface destination = {destinationPixels, 1, 1, 4,
+	Surface source = {sourcePixels, 1, 1, 4, sizeof(sourcePixels), PixelFormat::RGBA8888};
+	Surface destination = {destinationPixels, 1, 1, 4, sizeof(destinationPixels),
 		PixelFormat::RGBA8888};
 	assert(BlendRect(destination, 0, 0, source, {0, 0, 1, 1}, 255)
 		== RenderStatus::Ok);
@@ -68,14 +68,14 @@ main()
 		== RenderStatus::InvalidArgument);
 
 	uint8_t bgraPixels[4] = {0, 0, 255, 255};
-	Surface bgra = {bgraPixels, 1, 1, 4, PixelFormat::BGRA8888};
+	Surface bgra = {bgraPixels, 1, 1, 4, sizeof(bgraPixels), PixelFormat::BGRA8888};
 	assert(FillRect(bgra, {0, 0, 1, 1}, {20, 40, 60, 80})
 		== RenderStatus::Ok);
 	assert(bgraPixels[0] == 60 && bgraPixels[1] == 40
 		&& bgraPixels[2] == 20 && bgraPixels[3] == 80);
 
 	uint8_t opaquePixels[4] = {255, 0, 0, 0};
-	Surface opaque = {opaquePixels, 1, 1, 4,
+	Surface opaque = {opaquePixels, 1, 1, 4, sizeof(opaquePixels),
 		PixelFormat::BGRA8888Opaque};
 	assert(BlendRect(opaque, 0, 0, source, {0, 0, 1, 1}, 255)
 		== RenderStatus::Ok);
@@ -86,16 +86,19 @@ main()
 
 	// Copy clips against both source and destination bounds.
 	uint8_t copyPixels[16] = {};
-	Surface copy = {copyPixels, 2, 2, 8, PixelFormat::RGBA8888};
+	Surface copy = {copyPixels, 2, 2, 8, sizeof(copyPixels), PixelFormat::RGBA8888};
 	assert(FillRect(surface, {0, 0, 2, 2}, {7, 8, 9, 255})
 		== RenderStatus::Ok);
 	assert(CopyRect(copy, -1, -1, surface, {0, 0, 2, 2})
 		== RenderStatus::Ok);
 	assert(Get(copy, 0, 0).red == 7);
 
-	Surface invalid = {pixels, 4, 4, 8, PixelFormat::RGBA8888};
+	Surface invalid = {pixels, 4, 4, 8, sizeof(pixels), PixelFormat::RGBA8888};
 	assert(ValidateSurface(invalid) == RenderStatus::InvalidArgument);
 	assert(FillRect(invalid, {0, 0, 1, 1}, {0, 0, 0, 0})
 		== RenderStatus::InvalidArgument);
+	Surface undersized = {pixels, 4, 4, 16, sizeof(pixels) - 1,
+		PixelFormat::RGBA8888};
+	assert(ValidateSurface(undersized) == RenderStatus::InvalidArgument);
 	return 0;
 }

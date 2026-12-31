@@ -12,6 +12,7 @@
 #include "haiku_discovery_registers.h"
 #include "haiku_discovery_tmr_reader.h"
 #include "discovery_acquire.h"
+#include "psp_platform.h"
 
 namespace amdgpu_rdna4 {
 
@@ -41,6 +42,11 @@ public:
 		HaikuTmrReservationOps* reservationOps, uint8_t* buffer,
 		size_t bufferCapacity, IpDiscoveryInfo* info);
 	bool HasDiscoveryTable() const;
+	// Read-only PSP mailbox diagnostics after IP Discovery has been acquired.
+	// This never writes a PSP command or starts firmware.
+	status_t ReadPspMailboxSnapshot(const IpDiscoveryInfo& info,
+		uint8_t dieId, uint8_t mp0Instance,
+		PspV14MailboxSnapshot* snapshot);
 	status_t InitializeAuxFromDiscovery(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t displayIpInstance, uint8_t auxInstance);
 	status_t InitializeAux(uint8_t auxInstance,

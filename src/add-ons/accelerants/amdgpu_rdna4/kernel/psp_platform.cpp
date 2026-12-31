@@ -146,6 +146,128 @@ GetPspV14MailboxRegisterByteOffset(uint32_t mp0BaseDwordOffset,
 }
 
 
+PspV14MmioMailboxReader::PspV14MmioMailboxReader()
+	:
+	fMmioBase(nullptr),
+	fMmioSize(0),
+	fC2pmsg35Offset(0),
+	fC2pmsg36Offset(0),
+	fC2pmsg81Offset(0),
+	fInitialized(false)
+{
+}
+
+
+bool
+PspV14MmioMailboxReader::Initialize(volatile uint8_t* mmioBase,
+	size_t mmioSize, uint32_t mp0BaseDwordOffset)
+{
+	if (mmioBase == nullptr
+		|| ((uintptr_t)mmioBase & (sizeof(uint32_t) - 1)) != 0) {
+		return false;
+	}
+
+	size_t c2pmsg35 = 0;
+	size_t c2pmsg36 = 0;
+	size_t c2pmsg81 = 0;
+	if (!GetPspV14MailboxRegisterByteOffset(mp0BaseDwordOffset,
+			PspV14MailboxRegister::C2pmsg35, mmioSize, &c2pmsg35)
+		|| !GetPspV14MailboxRegisterByteOffset(mp0BaseDwordOffset,
+			PspV14MailboxRegister::C2pmsg36, mmioSize, &c2pmsg36)
+		|| !GetPspV14MailboxRegisterByteOffset(mp0BaseDwordOffset,
+			PspV14MailboxRegister::C2pmsg81, mmioSize, &c2pmsg81)) {
+		return false;
+	}
+
+	fMmioBase = mmioBase;
+	fMmioSize = mmioSize;
+	fC2pmsg35Offset = c2pmsg35;
+	fC2pmsg36Offset = c2pmsg36;
+	fC2pmsg81Offset = c2pmsg81;
+	fInitialized = true;
+	return true;
+}
+
+
+void
+PspV14MmioMailboxReader::Shutdown()
+{
+	fMmioBase = nullptr;
+	fMmioSize = 0;
+	fC2pmsg35Offset = 0;
+	fC2pmsg36Offset = 0;
+	fC2pmsg81Offset = 0;
+	fInitialized = false;
+}
+
+
+bool
+PspV14MmioMailboxReader::IsInitialized() const
+{
+	return fInitialized;
+}
+
+
+PspV14MailboxIo
+PspV14MmioMailboxReader::Io()
+{
+	PspV14MailboxIo io = {};
+	if (fInitialized) {
+		io.context = this;
+		io.readRegister = ReadRegisterCallback;
+		// Deliberately leave writeRegister and delayMilliseconds null:
+		// this transport is diagnostic/read-only, not a bootloader path.
+	}
+	return io;
+}
+
+
+bool
+PspV14MmioMailboxReader::ReadRegisterCallback(void* context,
+	PspV14MailboxRegister reg, uint32_t* value)
+{
+	return context != nullptr
+		&& static_cast<PspV14MmioMailboxReader*>(context)->ReadRegister(reg,
+			value);
+}
+
+
+bool
+PspV14MmioMailboxReader::ReadRegister(PspV14MailboxRegister reg,
+	uint32_t* value) const
+{
+	if (!fInitialized || fMmioBase == nullptr || value == nullptr)
+		return false;
+
+	size_t offset = 0;
+	switch (reg) {
+		case PspV14MailboxRegister::C2pmsg35:
+			offset = fC2pmsg35Offset;
+			break;
+		case PspV14MailboxRegister::C2pmsg36:
+			offset = fC2pmsg36Offset;
+			break;
+		case PspV14MailboxRegister::C2pmsg81:
+			offset = fC2pmsg81Offset;
+			break;
+		default:
+			return false;
+	}
+	if (offset > fMmioSize
+		|| fMmioSize - offset < sizeof(uint32_t)) {
+		return false;
+	}
+
+	__sync_synchronize();
+	const volatile uint32_t* address
+		= (const volatile uint32_t*)(fMmioBase + offset);
+	const uint32_t result = *address;
+	__sync_synchronize();
+	*value = result;
+	return true;
+}
+
+
 bool
 ReadPspV14MailboxSnapshot(const PspV14MailboxIo& mailbox,
 	PspV14MailboxSnapshot* snapshot)

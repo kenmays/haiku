@@ -63,7 +63,8 @@ static bool WriteMailbox(void* context, PspV14MailboxRegister reg,
 	switch (reg) {
 		case PspV14MailboxRegister::C2pmsg64:
 			ringRegister = PspV14KmRingRegister::C2pmsg64;
-			f.msg64 = value;
+			// Model the PSP response-ready bit after a create/destroy command.
+			f.msg64 = kPspV14KmRingReadyMask;
 			break;
 		case PspV14MailboxRegister::C2pmsg67:
 			ringRegister = PspV14KmRingRegister::C2pmsg67;

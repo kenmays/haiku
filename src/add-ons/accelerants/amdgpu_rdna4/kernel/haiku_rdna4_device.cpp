@@ -210,7 +210,7 @@ HaikuRdna4Device::InitializeAux(uint8_t auxInstance,
 {
 	if (!fLease.IsAcquired() || !fLease.IsMapped())
 		return B_NOT_ALLOWED;
-	if (fAux.IsInitialized())
+	if (fAux.HasPendingCleanup())
 		return B_BUSY;
 
 	return fAux.InitializeMapped(fLease.MmioBase(),

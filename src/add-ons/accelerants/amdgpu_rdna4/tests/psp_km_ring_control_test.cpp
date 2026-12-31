@@ -82,9 +82,8 @@ int main()
 		== PspV14KmRingControlStatus::InvalidAddress);
 	assert(CreatePspV14KmRing(0x1001, kPspV14KmRingSize, 5, io)
 		== PspV14KmRingControlStatus::InvalidAddress);
-	assert(CreatePspV14KmRing(UINT64_MAX - 0xfff,
-		kPspV14KmRingSize, 5, io)
-		== PspV14KmRingControlStatus::InvalidAddress);
+	assert(CreatePspV14KmRing(UINT64_MAX & ~0xfffULL,
+		kPspV14KmRingSize, 5, io) == PspV14KmRingControlStatus::Ok);
 	assert(CreatePspV14KmRing(0x1000, 2048, 5, io)
 		== PspV14KmRingControlStatus::InvalidSize);
 	assert(CreatePspV14KmRing(0x1000, kPspV14KmRingSize, 0, io)

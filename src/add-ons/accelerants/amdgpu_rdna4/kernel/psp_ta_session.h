@@ -34,7 +34,7 @@ public:
 
 	PspV14TaSessionStatus Load(uint64_t taGpuAddress, uint32_t taSize,
 		uint64_t sharedBufferGpuAddress, uint32_t sharedBufferSize,
-		bool loadAsd, const PspV14TaCommandTransport& transport);
+		const PspV14TaCommandTransport& transport);
 	PspV14TaSessionStatus Invoke(uint32_t taCommandId,
 		const PspV14TaCommandTransport& transport);
 	PspV14TaSessionStatus Unload(

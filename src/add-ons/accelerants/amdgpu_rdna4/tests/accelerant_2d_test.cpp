@@ -50,5 +50,7 @@ main()
 		== RenderStatus::InvalidArgument);
 	assert(ScreenToScreenBlitList(surface, nullptr, 1)
 		== RenderStatus::InvalidArgument);
+	assert(FillSpanList(surface, 0, spans, UINT32_MAX / 3 + 1)
+		== RenderStatus::InvalidArgument);
 	return 0;
 }

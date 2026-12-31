@@ -44,6 +44,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   Only `7550` is marked a display candidate; `7551` and `7590` remain
   probe-only until their board/display paths are independently validated.
   PCI IDs are cross-checked against the pciutils `pci.ids` database.
+- `display/hdmi/scdc.h/.cpp`: portable SCDC register access for sink/source
+  versions, TMDS scrambling, FRL rate/FFE configuration, update acknowledgements,
+  status flags, and all four per-lane LTP requests. A real DDC transport and the
+  FRL training/PHY state machine remain unimplemented.
 - The helper accepts normalized source and sink capabilities. Register-level
   SCDC parsing, DCN401 PHY programming, FRL training, FEC enablement, and video
   packet scheduling are separate future layers.
@@ -72,7 +76,7 @@ Navi 44 remains gated on exact display IP and board validation.
 
 Standalone host tests cover DP 2.1 capabilities/link selection, native AUX and
 E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL selection,
-HDMI Forum VSDB parsing, CPU renderer clipping/copy/blend behavior, ABI version/size validation, and PCI ID classification. The portable test suite includes twelve standalone programs and is run in GitHub Actions using strict host
+HDMI Forum VSDB parsing, SCDC register handling, CPU renderer clipping/copy/blend behavior, ABI version/size validation, and PCI ID classification. The portable test suite includes thirteen standalone programs and is run in GitHub Actions using strict host
 compilation with `-Wall -Wextra -Werror`: https://github.com/kenmays/haiku/actions/runs/52889193640.
 These helpers are intentionally not added to the legacy RadeonHD Jamfile.
 A dedicated AMDGPU/RDNA4 kernel driver and accelerant build target must be

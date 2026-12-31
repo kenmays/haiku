@@ -121,6 +121,13 @@ int main()
 	assert(fake.delayMs == 20 && fake.changedWaits == 1);
 	assert(fake.lockCalls == 1 && fake.unlockCalls == 1);
 
+	Fake missingSys;
+	PspV14BootFirmware missingSysFirmware = fw;
+	missingSysFirmware.sysDriver = {};
+	assert(RunPspV14Bootloader(missingSysFirmware, 0x12000000, 100,
+		MakeOps(missingSys)) == PspV14BootStatus::InvalidFirmwareSize);
+	assert(missingSys.commands.empty());
+
 	Fake lockFailure;
 	lockFailure.lockSucceeds = false;
 	assert(RunPspV14Bootloader(fw, 0x12000000, 100,

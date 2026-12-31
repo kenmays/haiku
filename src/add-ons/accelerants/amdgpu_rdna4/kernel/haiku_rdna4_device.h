@@ -52,6 +52,9 @@ public:
 		const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mp0Instance,
 		bool kickerFirmware);
 	const amd::rdna4::PspV14FirmwareBundle* PspFirmwareBundle() const;
+	status_t ReadPspKmRingSnapshot(const IpDiscoveryInfo& info,
+		uint8_t dieId, uint8_t mp0Instance,
+		amd::rdna4::PspV14KmRingMailboxSnapshot* snapshot);
 	status_t ReadPspMailboxSnapshot(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t mp0Instance,
 		amd::rdna4::PspV14MailboxSnapshot* snapshot);

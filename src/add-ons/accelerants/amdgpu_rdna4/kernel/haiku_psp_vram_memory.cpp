@@ -147,6 +147,7 @@ HaikuPspVramMemoryProvider::SyncForDevice(void* context,
 		static_cast<size_t>(size));
 	if (status != B_OK)
 		return false;
+	// Order MM_INDEX data writes before the subsequent PSP ring-pointer write.
 	memory_write_barrier();
 	return true;
 }
@@ -169,9 +170,13 @@ HaikuPspVramMemoryProvider::SyncForCpu(void* context,
 		|| size > std::numeric_limits<size_t>::max()) {
 		return false;
 	}
+	if (provider->fVramAccess.Read(handle->vramOffset + offset,
+			handle->cpuShadow + offset, static_cast<size_t>(size)) != B_OK) {
+		return false;
+	}
+	// Make the MM_INDEX readback visible before the caller parses the shadow.
 	memory_read_barrier();
-	return provider->fVramAccess.Read(handle->vramOffset + offset,
-		handle->cpuShadow + offset, static_cast<size_t>(size)) == B_OK;
+	return true;
 }
 
 } // namespace amdgpu_rdna4

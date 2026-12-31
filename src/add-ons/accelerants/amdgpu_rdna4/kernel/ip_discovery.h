@@ -26,7 +26,6 @@ struct DiscoveredIp {
 	uint8_t revision;
 	uint8_t subRevision;
 	uint8_t variant;
-	uint8_t harvest;
 	uint8_t baseAddressCount;
 	uint64_t baseAddresses[kIpDiscoveryMaxBaseAddresses];
 };

@@ -1,7 +1,7 @@
 # RDNA4 portable display tests
 
 Compile and run the helpers on a host before integrating them into Haiku. A
-GitHub Actions workflow builds and runs all seven portable test programs.
+GitHub Actions workflow builds and runs all eight portable test programs.
 
 ```sh
 c++ -std=c++17 -Wall -Wextra -Werror \

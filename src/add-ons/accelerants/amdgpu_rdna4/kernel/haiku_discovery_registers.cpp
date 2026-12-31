@@ -123,7 +123,7 @@ HaikuDcn401DiscoveryRegisters::ApplyTmrSnapshot(
 			snapshot.vramSizeBytes - kDiscoveryTmrOffset,
 			&signature, sizeof(signature));
 		if (readStatus == VramReadStatus::Ok)
-			inputs->defaultVramSignatureValid = signature == 0x28211407;
+			inputs->defaultVramSignatureValid = signature == kIpDiscoveryBinarySignature;
 	}
 	return Dcn401DiscoveryRegisterStatus::Ok;
 }

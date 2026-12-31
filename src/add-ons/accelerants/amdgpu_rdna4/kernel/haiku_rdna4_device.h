@@ -14,6 +14,7 @@
 #include "discovery_acquire.h"
 #include "psp_platform.h"
 #include "psp_firmware.h"
+#include "psp_firmware_handoff.h"
 #include "psp_device_memory.h"
 #include "psp_boot_firmware.h"
 #include "psp_dma_staging.h"
@@ -58,6 +59,13 @@ public:
 	status_t AcquirePspFirmware(const amd::rdna4::PspV14FirmwareProvider& provider,
 		const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mp0Instance,
 		bool kickerFirmware);
+	// Copies an already kernel-owned handoff view into device-owned storage.
+	// The caller must hold the probe-device staging lock while the view is live.
+	// Firmware is revalidated and matched to the discovered MP0 IP revision;
+	// no PSP command or hardware activation occurs.
+	status_t AdoptStagedPspFirmware(
+		const amd::rdna4::PspFirmwareHandoffView& view,
+		const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mp0Instance);
 	const amd::rdna4::PspV14FirmwareBundle* PspFirmwareBundle() const;
 	// Uses the same VRAM allocator/TMR reservation object passed to
 	// AcquireDiscoveryTable(). The provider must be queried before use and

@@ -43,6 +43,13 @@ HaikuDcn401VramAccess::IsValid() const
 }
 
 
+uint64_t
+HaikuDcn401VramAccess::TotalSize() const
+{
+	return fAllocator.TotalSize();
+}
+
+
 status_t
 HaikuDcn401VramAccess::Read(uint64_t offset, void* destination, size_t size)
 {

@@ -90,11 +90,11 @@ HaikuDiscoveryTmrReader::MapSystemMemory(uint64_t physicalAddress,
 }
 
 
-void
+bool
 HaikuDiscoveryTmrReader::UnmapSystemMemory(void* cookie,
 	const uint8_t* address, size_t size)
 {
-	fSystemMemoryReader.UnmapSystemMemory(cookie, address, size);
+	return fSystemMemoryReader.UnmapSystemMemory(cookie, address, size);
 }
 
 

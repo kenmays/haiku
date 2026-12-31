@@ -96,6 +96,37 @@ separate path: it submits LOAD_SOSDRV and waits for C2PMSG_81 to change after
 the mailbox handshake. Linux treats a nonzero C2PMSG_81 as the sOS sign of
 life. These are reference semantics, not yet a Haiku hardware implementation.
 
+### MP0 / MPASP register-index cross-check
+
+The matching Linux register-definition header is
+`drivers/gpu/drm/amd/include/asic_reg/mp/mp_14_0_2_offset.h`. It defines the
+following MPASP register indices for the PSP 14.0.2/14.0.3 path used by
+`psp_v14_0.c`:
+
+| Register | Register index | BASE_IDX |
+|---|---:|---:|
+| `MPASP_SMN_C2PMSG_35` | `0x0063` | `0` |
+| `MPASP_SMN_C2PMSG_36` | `0x0064` | `0` |
+| `MPASP_SMN_C2PMSG_81` | `0x0091` | `0` |
+
+These values are generated SOC15 register indices, **not PCI BAR byte
+offsets** and must not be added directly to a mapped BAR pointer. Linux accesses
+them through `SOC15_REG_OFFSET(MP0, 0, ...)` and the MP0 register accessors.
+The Haiku implementation still needs a verified Navi 48 MP0 register-window
+mapping and the correct SOC15/SMN access path before a transport can be
+implemented. In particular, do not infer that the BAR5 framebuffer/aperture
+mapping is the MP0 register window. Until that mapping is independently
+confirmed against the Navi 48 register specification and Haiku PCI resource
+layout, the adapter remains callback-only and the read-only mailbox snapshot
+must only be used with a separately verified transport.
+
+The current `psp_platform.*` layer exposes that read-only snapshot: it reads
+C2PMSG_35 and C2PMSG_81, derives the ready and secure-OS-alive flags, and
+leaves the caller's output unchanged if either read fails. The adapter tests
+also verify that the snapshot path performs no writes. This is useful for
+bring-up diagnostics only; it does not establish that a real hardware register
+transport is present.
+
 The common firmware header exposes a single SOS descriptor for PSP firmware
 v1.0. The PSP TA v1.0 header contains five fixed legacy descriptors (XGMI,
 RAS, HDCP, DTM and Secure Display). Linux's TA v1 parser applies distinct
@@ -134,8 +165,9 @@ IP-key-manager driver, SOS), skips absent optional stages, validates the
 1 MiB-aligned staging GPU address and 1 MiB firmware-size ceiling, clears the
 full staging area before each copy, requires an explicit device-visibility
 sync callback before each mailbox submission, bounds ready/sign-of-life waits
-through platform callbacks, and applies the 20 ms pre-sOS-ready delay. It does not perform MMIO or allocate the staging
-buffer; the callbacks and DMA memory provider remain unimplemented on Haiku.
+through platform callbacks, and applies the 20 ms pre-sOS-ready delay. It does not perform MMIO. A Haiku DMA staging-area provider and composite
+platform callback adapter now exist, but neither is wired into driver startup
+or the PSP boot path.
 
 ## Upstream references
 
@@ -163,9 +195,11 @@ platform must explicitly synchronize CPU writes for device visibility before
 the mailbox doorbell. The callback contract is tested, but there is no Haiku
 DMA allocator, cache-maintenance implementation, MMIO adapter, or hardware
 mailbox write path yet.
-No DMA staging-buffer provider, SMU/GFX/SDMA firmware boot, DMUB initialization,
-or physical Navi 44/Navi 48 validation is implemented yet. The
-current Haiku kernel add-on remains probe-only.
+The DMA staging-buffer provider and PSP callback adapter exist as isolated
+components, but are not integrated into driver startup and do not issue
+mailbox MMIO. SMU/GFX/SDMA firmware boot, DMUB initialization, scanout, and
+physical Navi 44/Navi 48 validation are not implemented. The current Haiku
+kernel add-on remains probe-only.
 
 
 ## Haiku PSP staging allocation boundary

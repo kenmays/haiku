@@ -152,7 +152,7 @@ WritePixel(uint8_t* pixel, PixelFormat format, uint8_t red,
 }
 
 
-static uint8_t
+static uint32_t
 Divide255(uint32_t value)
 {
 	return (uint8_t)((value + 127) / 255);

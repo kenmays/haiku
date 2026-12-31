@@ -168,19 +168,22 @@ physical hardware validation also remain outstanding.
 
 ## Implementation gate
 
-Before adding a concrete `Dcn401AuxHardware`:
+Before enabling this path on hardware:
 
-- Port the exact `AUX_COMMON_REG_LIST0_RI` register fields and the DCN 4.1.0
-  offset/mask/shift definitions.
-- Resolve the generated register-index to BAR/MMIO address mapping using the
-  same DCN401 integration layer, not by arithmetic guesswork.
+- Acquire the Navi48 IP Discovery TMR through the real PSP/scratch/VRAM or
+  firmware-reserved-memory path and feed its parsed `dcn_reg_offsets[]` to
+  `HaikuDcn401AuxDevice::Initialize()`.
+- Reserve the PCI function and establish the required memory-space decode
+  before calling `MapDcn401RegisterBar()`; the probe-only driver currently
+  does not reserve or map hardware.
 - Verify instance-to-connector/AUX-channel mapping from AtomBIOS board data.
-- Implement engine acquire/release, software-done acknowledgement, FIFO
-  programming, completion decode, timeout, HPD-low handling, and reset.
-  Preserve the DCN401-specific absence of AUXN/AUXP calibration registers; do
-  not add the DCE110 calibration sequence to this generation.
-- Test with a register mock first, then validate on a Navi 48 board with
-  captured AUX transactions and monitor EDID reads.
+- Add board-specific GPIO/pad mux, HPD and interrupt handling.
+- Validate the already implemented engine ownership, software-done
+  acknowledgement, FIFO programming, completion decode, timeout, HPD-low
+  handling, and reset against captured Navi48 AUX transactions and monitor
+  EDID reads.
+- Preserve the DCN401-specific absence of AUXN/AUXP calibration registers;
+  do not add the DCE110 calibration sequence to this generation.
 
 ## Upstream references
 
@@ -243,6 +246,7 @@ indices), not byte offsets into BAR5.
 
 The AUX reset mask is `0x10` for all four instances. These values were
 cross-checked against `dcn_4_1_0_offset.h` and
-`dcn_4_1_0_sh_mask.h`; the portable test checks all four maps. The kernel
-must still translate the selected segment base through the discovered
-`dcn_reg_offsets[]` array and then into the mapped BAR5 window.
+`dcn_4_1_0_sh_mask.h`; the portable test checks all four maps. The caller
+must provide the selected segment base through the discovered
+`dcn_reg_offsets[]` array; `Dcn401AuxMmioWindow` then applies the checked
+base-index translation into the mapped BAR5 window.

@@ -92,6 +92,12 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   lease that reserves the function, maps validated BAR5, and unmaps before
   unreserving. It does not enable bus mastering or alter PCI command bits, and
   is not yet called by the probe-only driver.
+- `kernel/discovery_registers.h/.cpp`: reads Navi48's global
+  `RCC_CONFIG_MEMSIZE`, `RCC_HW_DEBUG`, `MP0_SMN_C2PMSG_33`, and
+  `DRIVER_SCRATCH_0/1/2` registers through a zero-base MMIO window. It
+  implements the bounded IFWI-ready poll, MiB-to-byte conversion, VF fallback,
+  and scratch TMR snapshot; it does not read the VRAM signature or reserve/read
+  the TMR itself.
 - `kernel/haiku_discovery_tmr.h/.cpp`: read-only page-aligned mapping of
   ACPI-reserved system-memory TMR regions. PSP scratch/VRAM TMR reservation and
   VRAM aperture reads intentionally return unsupported until their hardware

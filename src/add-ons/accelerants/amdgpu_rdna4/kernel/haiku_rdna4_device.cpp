@@ -269,6 +269,16 @@ HaikuRdna4Device::IsPciAcquired() const
 }
 
 
+bool
+HaikuRdna4Device::HasPendingCleanup() const
+{
+	return fAux.HasPendingCleanup() || fLease.HasPendingCleanup()
+		|| fTmrReader != nullptr || fHasDiscoveryTable
+		|| fAcquiredDiscovery.tmrReserved
+		|| fAcquiredDiscovery.systemMemoryMapped;
+}
+
+
 volatile uint8_t*
 HaikuRdna4Device::MmioBase() const
 {

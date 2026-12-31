@@ -20,6 +20,7 @@ static const size_t kIpDiscoveryMaxEntries = 128;
 
 struct DiscoveredIp {
 	uint16_t hardwareId;
+	uint8_t dieId;
 	uint8_t instance;
 	uint8_t major;
 	uint8_t minor;
@@ -63,6 +64,14 @@ enum class IpDiscoveryStatus : uint8_t {
 
 IpDiscoveryStatus ParseIpDiscoveryV4(const uint8_t* binary,
 	size_t binarySize, IpDiscoveryInfo* result);
+
+bool FindDiscoveredIp(const IpDiscoveryInfo& info, uint16_t hardwareId,
+	uint8_t dieId, uint8_t instance, DiscoveredIp* result);
+
+// Linux maps the logical DCE_HWIP block to the DMU hardware ID.
+static const uint16_t kDcn401DisplayHardwareId = 271;
+bool FindDcn401DisplayIp(const IpDiscoveryInfo& info, uint8_t dieId,
+	uint8_t instance, DiscoveredIp* result);
 
 } // namespace amdgpu_rdna4
 

@@ -41,7 +41,10 @@ The probe node now accepts two additional ioctls:
 
 The request is capped at a 32-byte header plus two 16 MiB blobs. The kernel
 never retains user pointers. Failed copies or validation leave the previous
-staged pair intact. The driver releases staged memory on unload. This is only
+staged pair intact. The probe node is exclusive-open, preventing two userland
+clients from replacing or clearing each other's staged pair. Closing the node
+releases the open lease; the staged pair remains until explicitly cleared or
+the driver unloads. This is only
 firmware staging: there is no ioctl to execute firmware, no PSP boot, and no
 DMA or bus-mastering permission is granted. The staged pair is not yet wired
 into `HaikuRdna4Device` or a real boot transaction.

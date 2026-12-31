@@ -51,28 +51,39 @@ UnmapDcn401RegisterBar(area_id mappedArea)
 
 
 HaikuDcn401AuxMmioPlatformOps::HaikuDcn401AuxMmioPlatformOps()
+	:
+	fLock(create_sem(1, "amdgpu_rdna4 DCN401 AUX MMIO"))
 {
-	mutex_init(&fLock, "amdgpu_rdna4 DCN401 AUX MMIO");
 }
 
 
 HaikuDcn401AuxMmioPlatformOps::~HaikuDcn401AuxMmioPlatformOps()
 {
-	mutex_destroy(&fLock);
+	if (fLock >= B_OK)
+		delete_sem(fLock);
 }
 
 
 bool
 HaikuDcn401AuxMmioPlatformOps::Lock()
 {
-	return mutex_lock(&fLock) == B_OK;
+	return fLock >= B_OK && acquire_sem(fLock) == B_OK;
 }
 
 
 void
 HaikuDcn401AuxMmioPlatformOps::Unlock()
 {
-	mutex_unlock(&fLock);
+	if (fLock >= B_OK)
+		release_sem(fLock);
+}
+
+
+
+bool
+HaikuDcn401AuxMmioPlatformOps::IsValid() const
+{
+	return fLock >= B_OK;
 }
 
 

@@ -10,6 +10,7 @@
 #include "haiku_pci_device.h"
 #include "haiku_aux_device.h"
 #include "haiku_discovery_registers.h"
+#include "haiku_discovery_tmr_reader.h"
 #include "discovery_acquire.h"
 
 namespace amdgpu_rdna4 {
@@ -28,6 +29,8 @@ public:
 	Dcn401DiscoveryRegisterStatus ApplyTmrSnapshot(
 		const Dcn401DiscoveryTmrSnapshot& snapshot,
 		DiscoveryTmrInputs* inputs) const;
+	status_t InitializeTmrReader(HaikuTmrReservationOps* reservationOps);
+	HaikuDiscoveryTmrReader* TmrReader() const;
 	status_t AcquireDiscoveryTable(bool isVirtualFunction,
 		bool defaultVramSignatureValid, bool hasAcpiTmr,
 		uint64_t acpiTmrBase, uint64_t acpiTmrSize,
@@ -54,6 +57,7 @@ private:
 
 	HaikuDcn401DeviceLease fLease;
 	HaikuDcn401DiscoveryRegisters fDiscoveryRegisters;
+	HaikuDiscoveryTmrReader* fTmrReader;
 	HaikuDcn401AuxDevice fAux;
 	Dcn401RegisterBar fRegisterBar;
 	AcquiredIpDiscovery fAcquiredDiscovery;

@@ -22,7 +22,10 @@ enum class PspFirmwareStatus {
 	InvalidDescriptorTable,
 	InvalidDescriptorRange,
 	InvalidDescriptorIndex,
-	InvalidComponentLayout
+	InvalidComponentLayout,
+	InvalidProvider,
+	FirmwareUnavailable,
+	UnsupportedFirmwareVariant
 };
 
 struct PspFirmwareDescriptor {
@@ -69,6 +72,25 @@ struct PspV14TaV2Component {
 	PspFirmwareComponent firmware;
 };
 
+struct PspV14FirmwareProvider {
+	void* context;
+	bool (*load)(void* context, const char* path, const uint8_t** data,
+		size_t* size, void** token);
+	void (*release)(void* context, void* token);
+};
+
+struct PspV14FirmwareBundle {
+	const uint8_t* sosData;
+	size_t sosSize;
+	const uint8_t* taData;
+	size_t taSize;
+	void* sosToken;
+	void* taToken;
+	void* providerContext;
+	void (*release)(void* context, void* token);
+	bool acquired;
+};
+
 struct PspV14FirmwareNames {
 	const char* sos;
 	const char* ta;
@@ -83,6 +105,15 @@ enum class PspV14FirmwareSelectionStatus : uint8_t {
 
 // Exact PSP firmware selection. Does not fall back between IP revisions or
 // standard/kicker variants.
+// Acquires and structurally validates a matched SOS/TA pair. The provider
+// must return a non-null token for each successful load; the bundle owns both
+// tokens until ReleasePspV14FirmwareBundle() is called. No hardware I/O occurs.
+PspFirmwareStatus AcquirePspV14FirmwareBundle(
+	const PspV14FirmwareProvider& provider, uint8_t ipMajor,
+	uint8_t ipMinor, uint8_t ipRevision, bool kickerFirmware,
+	PspV14FirmwareBundle* bundle);
+void ReleasePspV14FirmwareBundle(PspV14FirmwareBundle* bundle);
+
 PspV14FirmwareSelectionStatus SelectPspV14FirmwareNames(uint8_t ipMajor,
 	uint8_t ipMinor, uint8_t ipRevision, bool kickerFirmware,
 	PspV14FirmwareNames* names);

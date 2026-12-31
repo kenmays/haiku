@@ -15,6 +15,7 @@ public:
 		fI2cDeferCount(0),
 		fI2cNack(false),
 		fSawSegmentOne(false),
+		fSegmentValue(0xff),
 		fCalls(0),
 		fDelays(0),
 		fLastRequest(0),
@@ -52,8 +53,10 @@ public:
 			return 0;
 		}
 		if (message.address == 0x30 && message.size == 1
-			&& message.buffer != nullptr && message.buffer[0] == 1) {
-			fSawSegmentOne = true;
+			&& message.buffer != nullptr) {
+			fSegmentValue = message.buffer[0];
+			if (fSegmentValue == 1)
+				fSawSegmentOne = true;
 		}
 		if (fDeferCount > 0) {
 			--fDeferCount;
@@ -90,6 +93,7 @@ public:
 	uint32_t fI2cDeferCount;
 	bool fI2cNack;
 	bool fSawSegmentOne;
+	uint8_t fSegmentValue;
 	uint32_t fCalls;
 	uint32_t fDelays;
 	uint8_t fLastRequest;
@@ -135,6 +139,11 @@ main()
 	backend.fEdidByte = 0;
 	assert(aux.ReadEdidBlock(2, edid) == DpAuxStatus::Ok);
 	assert(backend.fSawSegmentOne);
+	assert(backend.fSegmentValue == 1);
+	// Reading a block in segment zero must actively reset the retained
+	// E-DDC segment pointer after a previous high-segment access.
+	assert(aux.ReadEdidBlock(0, edid) == DpAuxStatus::Ok);
+	assert(backend.fSegmentValue == 0);
 
 	uint8_t fullEdid[256] = {};
 	size_t bytesRequired = 0;

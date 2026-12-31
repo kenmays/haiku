@@ -24,6 +24,18 @@ struct PspV14MailboxIo {
 	void (*delayMilliseconds)(void* context, uint32_t milliseconds);
 };
 
+struct PspV14MailboxSnapshot {
+	uint32_t c2pmsg35;
+	uint32_t c2pmsg81;
+	bool bootloaderReady;
+	bool secureOsAlive;
+};
+
+// Read-only diagnostic: reads the ready/status and sign-of-life registers.
+// This function never writes to the mailbox or starts firmware.
+bool ReadPspV14MailboxSnapshot(const PspV14MailboxIo& mailbox,
+	PspV14MailboxSnapshot* snapshot);
+
 // Combines the DMA staging callbacks with an independently supplied mailbox
 // transport. The transport is deliberately abstract: no register offsets or
 // MMIO mapping are assumed by this layer.

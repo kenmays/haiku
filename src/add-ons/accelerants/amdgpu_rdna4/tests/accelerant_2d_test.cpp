@@ -48,7 +48,7 @@ main()
 		0, 0, 255, 255, 255, 0, 0, 255,
 		0, 255, 0, 255, 0, 0, 0, 255
 	};
-	Surface overlap = {overlapPixels, 4, 1, 16,
+	Surface overlap = {overlapPixels, 4, 1, 16, sizeof(overlapPixels),
 		PixelFormat::BGRA8888Opaque};
 	Rdna4BlitParams transparentBlit = {0, 0, 1, 0, 2, 0};
 	assert(TransparentBlitList(overlap, 0x000000ff,

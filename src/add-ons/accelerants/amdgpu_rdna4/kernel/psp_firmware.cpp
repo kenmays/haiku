@@ -101,17 +101,38 @@ ValidatePspFirmwareContainer(const void* data, size_t dataSize,
 }
 
 
+namespace {
+
+PspFirmwareStatus
+ValidatePspV14LegacyContainer(const void* data, size_t dataSize,
+	uint32_t expectedHeaderSize, uint32_t descriptorCount,
+	PspFirmwareInfo* info)
+{
+	if (data == nullptr)
+		return PspFirmwareStatus::NullData;
+	if (dataSize < 8)
+		return PspFirmwareStatus::Truncated;
+	const uint8_t* bytes = static_cast<const uint8_t*>(data);
+	if (ReadLe32(bytes + 4) != expectedHeaderSize)
+		return PspFirmwareStatus::InvalidHeaderSize;
+	return ValidatePspFirmwareContainer(data, dataSize, 14, 0, 32,
+		descriptorCount, info);
+}
+
+} // namespace
+
+
 PspFirmwareStatus
 ValidatePspV14Sos(const void* data, size_t dataSize, PspFirmwareInfo* info)
 {
-	return ValidatePspFirmwareContainer(data, dataSize, 14, 0, 32, 1, info);
+	return ValidatePspV14LegacyContainer(data, dataSize, 44, 1, info);
 }
 
 
 PspFirmwareStatus
 ValidatePspV14Ta(const void* data, size_t dataSize, PspFirmwareInfo* info)
 {
-	return ValidatePspFirmwareContainer(data, dataSize, 14, 0, 32, 5, info);
+	return ValidatePspV14LegacyContainer(data, dataSize, 92, 5, info);
 }
 
 

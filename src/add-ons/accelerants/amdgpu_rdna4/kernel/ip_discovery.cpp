@@ -90,7 +90,7 @@ ParseIpDiscoveryV4(const uint8_t* binary, size_t binarySize,
 	const size_t tableOffset = ReadLe16(tableInfo);
 	const uint16_t tableChecksum = ReadLe16(tableInfo + 2);
 	const size_t infoTableSize = ReadLe16(tableInfo + 4);
-	if (tableOffset == 0 || infoTableSize == 0)
+	if (tableOffset == 0)
 		return IpDiscoveryStatus::MissingTable;
 	if (!RangeIsValid(tableOffset, 80, declaredBinarySize))
 		return IpDiscoveryStatus::InvalidTableRange;
@@ -102,7 +102,7 @@ ParseIpDiscoveryV4(const uint8_t* binary, size_t binarySize,
 	const size_t tableSize = ReadLe16(header + 6);
 	if (tableVersion != 4)
 		return IpDiscoveryStatus::UnsupportedTableVersion;
-	if (tableSize < 80 || tableSize != infoTableSize
+	if (tableSize < 80 || (infoTableSize != 0 && tableSize != infoTableSize)
 		|| !RangeIsValid(tableOffset, tableSize, declaredBinarySize)) {
 		return IpDiscoveryStatus::InvalidTableRange;
 	}

@@ -29,6 +29,13 @@ HaikuDiscoveryTmrReader::IsValid() const
 }
 
 
+HaikuVramIndexRegisterIo&
+HaikuDiscoveryTmrReader::VramIo()
+{
+	return fVramIo;
+}
+
+
 bool
 HaikuDiscoveryTmrReader::ReserveTmr(const DiscoveryTmrLocation& location)
 {

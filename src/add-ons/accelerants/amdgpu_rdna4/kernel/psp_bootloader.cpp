@@ -50,8 +50,8 @@ LoadComponent(const PspV14FirmwareComponent& component, uint32_t command,
 } // namespace
 
 
-PspV14BootStatus
-RunPspV14Bootloader(const PspV14BootFirmware& firmware,
+static PspV14BootStatus
+RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 	uint64_t stagingGpuAddress, uint32_t timeoutMs,
 	const PspV14BootloaderOps& ops)
 {
@@ -153,3 +153,19 @@ RunPspV14Bootloader(const PspV14BootFirmware& firmware,
 }
 
 } // namespace amd::rdna4
+
+
+PspV14BootStatus
+RunPspV14Bootloader(const PspV14BootFirmware& firmware,
+	uint64_t stagingGpuAddress, uint32_t timeoutMs,
+	const PspV14BootloaderOps& ops)
+{
+	if (ops.lockMailbox == nullptr || ops.unlockMailbox == nullptr)
+		return PspV14BootStatus::InvalidArgument;
+	if (!ops.lockMailbox(ops.context))
+		return PspV14BootStatus::IoError;
+	PspV14BootStatus status = RunPspV14BootloaderLocked(firmware,
+		stagingGpuAddress, timeoutMs, ops);
+	ops.unlockMailbox(ops.context);
+	return status;
+}

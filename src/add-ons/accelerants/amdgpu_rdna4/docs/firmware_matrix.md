@@ -166,3 +166,22 @@ mailbox write path yet.
 No DMA staging-buffer provider, SMU/GFX/SDMA firmware boot, DMUB initialization,
 or physical Navi 44/Navi 48 validation is implemented yet. The
 current Haiku kernel add-on remains probe-only.
+
+
+## Haiku PSP staging allocation boundary
+
+The kernel-side staging provider now allocates a 2 MiB `B_32_BIT_CONTIGUOUS`
+area, obtains its physical map, translates the base and selected 1 MiB-aligned
+subrange through the PCI module's `ram_address()`, and verifies that the
+selected 1 MiB buffer fits entirely inside the allocation. It rejects a
+non-contiguous/incomplete map, address overflow, failed translation, or a
+GPU address that cannot be represented by the PSP C2PMSG36 MiB-address field.
+The address field is checked in MiB units (32-bit field), not incorrectly
+restricted to a 32-bit byte address.
+
+The provider exposes clear/copy/sync callbacks compatible with the portable
+bootloader. On the supported x86_64 coherent-PCIe target, sync uses Haiku's
+`memory_write_barrier()` to order CPU stores before mailbox submission. This
+is not a generic cache-maintenance implementation for non-coherent platforms.
+The allocator is not wired into driver startup, PCI bus mastering remains
+disabled, and no PSP MMIO command is issued.

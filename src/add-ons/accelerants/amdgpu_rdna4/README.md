@@ -13,6 +13,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   FRL16/20/24 sink codes are capped at FRL12 by this implementation.
 - `display/dp21/dp21_caps.h/.cpp`: DisplayPort 2.1b UHBR10/UHBR13.5/UHBR20
   capability intersection across source, sink and reported cable capability.
+- `display/dp21/dcn401_aux_backend.h/.cpp`: bounded AUX engine transaction
+  adapter with poll timeout, invalid reply-length rejection, and engine reset
+  on hardware error/timeout. A register-level `Dcn401AuxHardware` implementation
+  remains required; no DCN401 offsets or masks are guessed.
 - `display/dp21/dp_aux.h/.cpp`: backend-neutral native AUX and I2C-over-AUX
   transfers with 16-byte chunking, bounded DEFER retries, NACK/short-transfer
   rejection, STOP cleanup, and checksummed 128-byte E-EDID block reads and full declared extension acquisition.

@@ -31,8 +31,10 @@ LoadComponent(const PspV14FirmwareComponent& component, uint32_t command,
 
 	if (!ops.waitForBootloaderReady(ops.context, timeoutMs))
 		return PspV14BootStatus::Timeout;
-	if (!ops.copyToStagingBuffer(ops.context, component.data, component.size))
+	if (!ops.clearStagingBuffer(ops.context)
+		|| !ops.clearStagingBuffer || !ops.copyToStagingBuffer(ops.context, component.data, component.size)) {
 		return PspV14BootStatus::IoError;
+	}
 	if (!ops.writeC2pmsg36(ops.context,
 		static_cast<uint32_t>(stagingGpuAddress >> 20))) {
 		return PspV14BootStatus::IoError;
@@ -127,8 +129,9 @@ RunPspV14Bootloader(const PspV14BootFirmware& firmware,
 		return PspV14BootStatus::AlreadyRunning;
 	if (!ops.waitForBootloaderReady(ops.context, timeoutMs))
 		return PspV14BootStatus::Timeout;
-	if (!ops.copyToStagingBuffer(ops.context, firmware.secureOs.data,
-		firmware.secureOs.size)) {
+	if (!ops.clearStagingBuffer(ops.context)
+		|| !ops.copyToStagingBuffer(ops.context, firmware.secureOs.data,
+			firmware.secureOs.size)) {
 		return PspV14BootStatus::IoError;
 	}
 	if (!ops.writeC2pmsg36(ops.context,

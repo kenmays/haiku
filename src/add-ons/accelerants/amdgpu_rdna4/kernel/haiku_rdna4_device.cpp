@@ -138,6 +138,8 @@ HaikuRdna4Device::InitializeTmrReader(
 {
 	if (!fLease.IsMapped())
 		return B_NOT_ALLOWED;
+	if (reservationOps == nullptr)
+		return B_BAD_VALUE;
 	if (fTmrReader != nullptr)
 		return fTmrReservationOps == reservationOps ? B_OK : B_BUSY;
 

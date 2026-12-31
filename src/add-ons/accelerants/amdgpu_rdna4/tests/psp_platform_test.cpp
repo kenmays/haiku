@@ -70,6 +70,13 @@ int main()
 	assert(BuildPspV14BootloaderOps(&context, &ops));
 	assert(ops.context == &context);
 
+	PspV14MailboxSnapshot snapshot{};
+	assert(ReadPspV14MailboxSnapshot(context.mailbox, &snapshot));
+	assert(snapshot.bootloaderReady && !snapshot.secureOsAlive);
+	assert(snapshot.c2pmsg35 == kPspV14C2pmsg35Ready);
+	assert(snapshot.c2pmsg81 == 0);
+	assert(fake.writes.empty());
+
 	uint32_t value = 0;
 	assert(ops.readSosSignOfLife(ops.context, &value) && value == 0);
 	assert(fake.reads.back() == PspV14MailboxRegister::C2pmsg81);
@@ -98,6 +105,12 @@ int main()
 	assert(!ops.waitForSosSignOfLifeChange(ops.context, 7, 2));
 	fake.failRead = true;
 	assert(!ops.readSosSignOfLife(ops.context, &value));
+
+	PspV14MailboxSnapshot unchanged{};
+	unchanged.c2pmsg35 = 0x1234;
+	fake.failRead = true;
+	assert(!ReadPspV14MailboxSnapshot(context.mailbox, &unchanged));
+	assert(unchanged.c2pmsg35 == 0x1234);
 
 	PspV14PlatformContext incomplete{};
 	assert(!BuildPspV14BootloaderOps(&incomplete, &ops));

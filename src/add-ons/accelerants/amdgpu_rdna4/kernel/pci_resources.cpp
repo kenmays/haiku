@@ -11,6 +11,11 @@ GetDcn401RegisterBar(const PciBarResource* bars, size_t barCount,
 	if (barCount <= 5)
 		return PciResourceStatus::MissingResource;
 
+	// A 64-bit BAR4 consumes BAR5 as its upper half, so BAR5 is not
+	// an independent register resource in that configuration.
+	if ((bars[4].flags & PCI_BAR_64BIT) != 0)
+		return PciResourceStatus::InvalidBarWidth;
+
 	const PciBarResource& bar = bars[5];
 	if ((bar.flags & PCI_BAR_IO) != 0
 		|| (bar.flags & PCI_BAR_MEMORY) == 0) {

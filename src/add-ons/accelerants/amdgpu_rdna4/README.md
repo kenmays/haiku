@@ -17,6 +17,9 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   adapter with poll timeout, invalid reply-length rejection, and engine reset
   on hardware error/timeout. A register-level `Dcn401AuxHardware` implementation
   remains required; no DCN401 offsets or masks are guessed.
+- `display/dp21/dp21_training.h/.cpp`: decodes UHBR lane symbol-lock and
+  channel-EQ status, EQ/CDS interlane alignment, training-failure indication,
+  per-lane TX FFE requests, and the DPCD 0x2216 training interval.
 - `display/dp21/dp_aux.h/.cpp`: backend-neutral native AUX and I2C-over-AUX
   transfers with 16-byte chunking, bounded DEFER retries, NACK/short-transfer
   rejection, STOP cleanup, and checksummed 128-byte E-EDID block reads and full declared extension acquisition.

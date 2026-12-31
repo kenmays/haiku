@@ -20,6 +20,8 @@ HaikuRdna4Device::HaikuRdna4Device()
 	fAcquiredDiscovery(),
 	fTmrReservationOps(nullptr),
 	fPspFirmwareBundle{},
+	fPspDmaStagingBuffer{},
+	fPspDmaStagingBufferInitialized(false),
 	fVramAccess(nullptr),
 	fPspVramMemoryProvider(nullptr),
 	fPspMailboxTransport(nullptr),
@@ -286,16 +288,68 @@ HaikuRdna4Device::InitializePspMailboxTransport(const IpDiscoveryInfo& info,
 
 
 status_t
+HaikuRdna4Device::InitializePspDmaStagingBuffer(pci_module_info* pci)
+{
+	if (!fLease.IsMapped())
+		return B_NOT_ALLOWED;
+	if (fPspDmaStagingBufferInitialized)
+		return B_BUSY;
+	status_t status = amd::rdna4::CreatePspDmaStagingBuffer(pci,
+		&fPspDmaStagingBuffer);
+	if (status == B_OK)
+		fPspDmaStagingBufferInitialized = true;
+	return status;
+}
+
+
+status_t
+HaikuRdna4Device::GetPspDmaStagingBusAddress(uint64_t* address) const
+{
+	if (address == nullptr)
+		return B_BAD_VALUE;
+	if (!fPspDmaStagingBufferInitialized)
+		return B_NOT_ALLOWED;
+	*address = fPspDmaStagingBuffer.busAddress;
+	return B_OK;
+}
+
+
+status_t
+HaikuRdna4Device::BuildPspBootFirmware(
+	amd::rdna4::PspV14SosFirmwareSet firmwareSet,
+	amd::rdna4::PspV14BootFirmware* firmware) const
+{
+	if (firmware == nullptr)
+		return B_BAD_VALUE;
+	if (!fPspFirmwareBundle.acquired)
+		return B_NOT_ALLOWED;
+	const amd::rdna4::PspFirmwareStatus status
+		= amd::rdna4::BuildPspV14BootFirmware(&fPspFirmwareBundle,
+			firmwareSet, firmware);
+	return status == amd::rdna4::PspFirmwareStatus::Ok
+		? B_OK : B_BAD_DATA;
+}
+
+
+status_t
 HaikuRdna4Device::BuildPspBootloaderOps(
 	amd::rdna4::PspV14PlatformContext* context,
 	amd::rdna4::PspV14BootloaderOps* ops) const
 {
 	if (context == nullptr || ops == nullptr)
 		return B_BAD_VALUE;
-	if (fPspMailboxTransport == nullptr
+	if (!fPspDmaStagingBufferInitialized
+		|| fPspMailboxTransport == nullptr
 		|| !fPspMailboxTransport->IsInitialized()) {
 		return B_NOT_ALLOWED;
 	}
+
+	context->stagingContext = const_cast<amd::rdna4::PspDmaStagingBuffer*>(
+		&fPspDmaStagingBuffer);
+	context->clearStagingBuffer = amd::rdna4::PspDmaStagingClearCallback;
+	context->copyToStagingBuffer = amd::rdna4::PspDmaStagingCopyCallback;
+	context->syncStagingBufferForDevice
+		= amd::rdna4::PspDmaStagingSyncCallback;
 	context->mailbox = fPspMailboxTransport->Io();
 	return amd::rdna4::BuildPspV14BootloaderOps(context, ops)
 		? B_OK : B_BAD_VALUE;
@@ -463,6 +517,13 @@ HaikuRdna4Device::Shutdown()
 	}
 	delete fVramAccess;
 	fVramAccess = nullptr;
+	if (fPspDmaStagingBufferInitialized) {
+		status_t stagingStatus = amd::rdna4::DestroyPspDmaStagingBuffer(
+			&fPspDmaStagingBuffer);
+		if (stagingStatus != B_OK)
+			return stagingStatus;
+		fPspDmaStagingBufferInitialized = false;
+	}
 	if (fPspMailboxTransport != nullptr) {
 		status_t mailboxStatus = fPspMailboxTransport->Shutdown();
 		if (mailboxStatus != B_OK)

@@ -57,10 +57,10 @@ enum class PspV14KmRingStatus {
 	BufferTooSmall
 };
 
-// Builds the 64-byte GPCOM frame. The command buffer must be 4 KiB aligned;
-// the fence address must be naturally 4-byte aligned.
-PspV14KmRingStatus BuildPspV14KmRingFrame(uint64_t commandBufferGpuAddress,
-	uint64_t fenceGpuAddress, uint32_t fenceValue,
+// Builds the 64-byte GPCOM frame using PSP-visible memory-controller addresses.
+// The command buffer must be 4 KiB aligned; the fence must be 4-byte aligned.
+PspV14KmRingStatus BuildPspV14KmRingFrame(uint64_t commandBufferMcAddress,
+	uint64_t fenceMcAddress, uint32_t fenceValue,
 	PspV14KmRingFrame* frame);
 
 // Converts the PSP's dword write pointer into a byte offset for a ring made
@@ -70,10 +70,11 @@ PspV14KmRingStatus GetPspV14KmRingFrameOffset(uint32_t writePointerDwords,
 	uint32_t ringSizeBytes, size_t* frameOffset,
 	uint32_t* nextWritePointerDwords);
 
-// Builds zero-filled 1 KiB PSP GPCOM command buffers. Addresses are GPU
-// addresses; no DMA mapping, cache maintenance, ring submission or MMIO occurs.
-PspV14KmRingStatus BuildPspV14LoadTaCommand(uint64_t taGpuAddress,
-	uint32_t taSize, uint64_t sharedBufferGpuAddress,
+// Builds zero-filled 1 KiB PSP GPCOM command buffers. Addresses are PSP-visible
+// memory-controller addresses from VRAM/GTT allocations, not GPU virtual addresses.
+// No DMA mapping, cache maintenance, ring submission or MMIO occurs.
+PspV14KmRingStatus BuildPspV14LoadTaCommand(uint64_t taMcAddress,
+	uint32_t taSize, uint64_t sharedBufferMcAddress,
 	uint32_t sharedBufferSize, bool loadAsd,
 	PspV14GfxCommandBuffer* command);
 PspV14KmRingStatus BuildPspV14UnloadTaCommand(uint32_t sessionId,

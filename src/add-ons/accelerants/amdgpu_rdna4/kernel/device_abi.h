@@ -14,7 +14,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define RDNA4_ABI_MAGIC 0x344E4452U /* "RDNA4" */
+#define RDNA4_ABI_MAGIC 0x344E4452U /* "RDN4" in little-endian bytes */
 #define RDNA4_ABI_MAJOR 1
 #define RDNA4_ABI_MINOR 1
 

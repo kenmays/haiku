@@ -143,12 +143,20 @@ Navi 44 remains gated on exact display IP and board validation.
 
 ## Build integration
 
-Standalone host tests cover DP 2.1 capabilities/link selection, native AUX and
-E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL selection,
-HDMI Forum VSDB parsing, SCDC register handling and bounded FRL training, CPU renderer clipping/copy/blend behavior, ABI version/size validation, and PCI ID classification. The portable test suite includes twenty-four standalone programs and is run in GitHub Actions using strict host
-compilation with `-Wall -Wextra -Werror`: https://github.com/kenmays/haiku/actions/runs/52906182644.
+Standalone host tests cover DP 2.1 capabilities/link selection, native AUX
+and E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL and
+SCDC handling, CPU renderer and Haiku hook adapters, ABI validation, PCI
+classification/BAR validation, AMD IP Discovery and TMR acquisition, and
+DCN401 AUX MMIO. The portable suite includes twenty-four programs and runs
+with `-Wall -Wextra -Werror`. GitHub Actions also syntax-checks the Haiku
+probe driver, BAR5 mapping adapter, AUX device composition and protocol
+sources against Haiku headers:
+https://github.com/kenmays/haiku/actions/runs/52906966882.
+
 The probe-only AMDGPU/RDNA4 kernel driver has its own Jamfile and is wired into
-the graphics driver build. A userspace accelerant target, full kernel/device
-ownership lifecycle, and hardware initialization remain gated on the completed
-ABI, PSP/TMR acquisition, display resource and validation work. No GPU hardware
+the graphics driver build. The Haiku AUX wrapper composes the mapped BAR5,
+discovery-derived offsets and DP AUX channel, but neither is activated by the
+probe driver. A userspace accelerant target, full PCI ownership/device
+lifecycle, PSP/TMR hardware acquisition, VRAM/GTT management, display resource
+construction and hardware initialization remain unfinished. No GPU hardware
 initialization is performed by the current probe driver.

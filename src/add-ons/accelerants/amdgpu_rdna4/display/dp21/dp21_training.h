@@ -1,0 +1,50 @@
+/*
+ * Copyright 2026, Haiku, Inc.
+ * Distributed under the terms of the MIT License.
+ *
+ * DisplayPort UHBR 128b/132b link-training status helpers.
+ */
+#ifndef HAIKU_AMDGPU_RDNA4_DP21_TRAINING_H
+#define HAIKU_AMDGPU_RDNA4_DP21_TRAINING_H
+
+#include <stdint.h>
+
+namespace amdgpu_rdna4 {
+
+static const uint8_t kDp21LaneCountMax = 4;
+static const uint8_t kDp21LinkStatusSize = 6;
+
+struct Dp21TrainingStatus {
+	bool linkTrainingFailed;
+	bool eqInterlaneAlignDone;
+	bool cdsInterlaneAlignDone;
+	bool laneSymbolLocked[kDp21LaneCountMax];
+	bool laneChannelEqDone[kDp21LaneCountMax];
+	uint8_t requestedFfePreset[kDp21LaneCountMax];
+};
+
+enum class Dp21TrainingStatusCode : uint8_t {
+	Ok,
+	InvalidArgument,
+	LinkTrainingFailed
+};
+
+// linkStatus is the six-byte DPCD status window beginning at 0x202.
+// FFE requests are decoded from the two lane-adjust request bytes.
+Dp21TrainingStatusCode DecodeDp21TrainingStatus(const uint8_t* linkStatus,
+	uint8_t laneCount, Dp21TrainingStatus* status);
+
+bool IsDp21UhbrClockRecoveryComplete(const Dp21TrainingStatus& status,
+	uint8_t laneCount);
+bool IsDp21UhbrChannelEqualizationComplete(const Dp21TrainingStatus& status,
+	uint8_t laneCount);
+bool IsDp21UhbrCdsComplete(const Dp21TrainingStatus& status,
+	uint8_t laneCount);
+
+// DPCD 0x2216 interval: (value + 1) * 1ms when bit 7 is set,
+// otherwise (value + 1) * 2ms. The zero value is the 400us special case.
+uint32_t DecodeDp21TrainingAuxIntervalUs(uint8_t dpcdValue);
+
+} // namespace amdgpu_rdna4
+
+#endif

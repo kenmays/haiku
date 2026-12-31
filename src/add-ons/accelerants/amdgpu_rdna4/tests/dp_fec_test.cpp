@@ -33,7 +33,10 @@ public:
 				if (address == kDpFecCapabilityAddress)
 					message.buffer[i] = fCapability;
 				else if (address == kDpFecStatusAddress) {
-					if (fAutoDetect && fSinkReady && fSourceEnabled)
+					if (fContradictoryStatus) {
+						fStatus = kDpFecDecodeEnabledDetected
+							| kDpFecDecodeDisabledDetected;
+					} else if (fAutoDetect && fSinkReady && fSourceEnabled)
 						fStatus |= kDpFecDecodeEnabledDetected;
 					if (fAutoDetect && !fSinkReady && !fSourceEnabled)
 						fStatus |= kDpFecDecodeDisabledDetected;
@@ -69,6 +72,7 @@ public:
 	bool fFailRead;
 	bool fFailWrite;
 	bool fAutoDetect = true;
+	bool fContradictoryStatus = false;
 	bool fSourceEnabled = false;
 	uint32_t fReadCount;
 	uint32_t fWriteCount;
@@ -130,6 +134,14 @@ main()
 	DpFecController sourceErrorFec(sourceErrorAux, sourceError);
 	assert(sourceErrorFec.Enable() == DpFecResult::SourceError);
 	assert(!sourceErrorBackend.fSinkReady);
+
+	FakeDpFecAux invalidStatusBackend;
+	DpAuxChannel invalidStatusAux(invalidStatusBackend);
+	FakeDpFecSource invalidStatusSource(invalidStatusBackend);
+	invalidStatusBackend.fContradictoryStatus = true;
+	DpFecController invalidStatusFec(invalidStatusAux, invalidStatusSource);
+	assert(invalidStatusFec.Enable() == DpFecResult::InvalidStatus);
+	assert(!invalidStatusSource.fEnabled && !invalidStatusBackend.fSinkReady);
 
 	FakeDpFecAux auxErrorBackend;
 	DpAuxChannel auxErrorAux(auxErrorBackend);

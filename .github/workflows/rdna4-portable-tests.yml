@@ -258,6 +258,9 @@ jobs:
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_registers.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_index_io.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_tmr_reader.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_tmr.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/ip_discovery.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_acquire.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/vram_mm_index.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dcn401_aux_mmio.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dcn401_aux_backend.cpp \

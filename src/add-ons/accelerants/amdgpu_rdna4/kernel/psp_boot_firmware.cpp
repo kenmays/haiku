@@ -140,8 +140,9 @@ BuildPspV14BootFirmware(const PspV14FirmwareBundle* bundle,
 				// mailbox stages in the current PSP 14.x sequence.
 				break;
 			case PspV14SosFirmwareType::SpdmDriver:
-				// There is no validated SPDM command in this bootloader ABI.
-				return PspFirmwareStatus::UnsupportedFirmwareVariant;
+				// Linux's PSP 14.0 function table has no SPDM bootloader
+				// callback, so this parsed descriptor is not a load stage.
+				break;
 			case PspV14SosFirmwareType::Unknown:
 			case PspV14SosFirmwareType::AuxSystemDriver:
 			case PspV14SosFirmwareType::AuxSecureOs:

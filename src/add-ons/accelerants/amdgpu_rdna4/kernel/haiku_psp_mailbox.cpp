@@ -38,7 +38,7 @@ HaikuPspMailboxTransport::HaikuPspMailboxTransport()
 
 HaikuPspMailboxTransport::~HaikuPspMailboxTransport()
 {
-	Shutdown();
+	(void)Shutdown();
 }
 
 
@@ -73,16 +73,18 @@ HaikuPspMailboxTransport::Initialize(volatile uint8_t* mmioBase,
 }
 
 
-void
+status_t
 HaikuPspMailboxTransport::Shutdown()
 {
 	// The device owner must stop new mailbox clients before teardown.
 	// Wait for any transaction already in progress before deleting the lock.
 	if (fLock >= B_OK) {
-		if (acquire_sem(fLock) == B_OK) {
-			release_sem(fLock);
-			delete_sem(fLock);
-		}
+		if (acquire_sem(fLock) != B_OK)
+			return B_ERROR;
+		release_sem(fLock);
+		status_t status = delete_sem(fLock);
+		if (status != B_OK)
+			return status;
 	}
 	fLock = B_BAD_SEM_ID;
 	fMmioBase = nullptr;
@@ -90,6 +92,7 @@ HaikuPspMailboxTransport::Shutdown()
 	for (size_t i = 0; i < 8; ++i)
 		fOffsets[i] = 0;
 	fInitialized = false;
+	return B_OK;
 }
 
 

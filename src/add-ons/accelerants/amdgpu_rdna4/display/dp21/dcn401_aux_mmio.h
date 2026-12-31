@@ -71,8 +71,10 @@ private:
 	Dcn401AuxMmioPlatformOps& fPlatformOps;
 };
 
-// Verified AUX0 register indices from Linux DCN 4.1.0 generated headers.
-// These are register indices, not byte offsets into the PCI BAR.
+// Verified AUX0-AUX3 register indices from Linux DCN 4.1.0 generated
+// headers. These are register indices, not PCI BAR byte offsets.
+bool Dcn401Navi48AuxRegisterMap(uint8_t instance,
+	Dcn401AuxRegisterMap* registerMap);
 Dcn401AuxRegisterMap Dcn401Navi48Aux0RegisterMap();
 
 class Dcn401AuxMmioHardware : public Dcn401AuxHardware {

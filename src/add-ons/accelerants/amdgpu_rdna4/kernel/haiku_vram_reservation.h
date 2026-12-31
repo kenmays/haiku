@@ -28,6 +28,7 @@ public:
 	status_t Free(uint64_t offset, uint64_t size);
 	bool IsRangeReserved(uint64_t offset, uint64_t size);
 	uint64_t FreeSize();
+	uint64_t TotalSize() const;
 	bool IsInitialized() const;
 
 private:

@@ -39,6 +39,16 @@ struct PspFirmwareComponent {
 	uint32_t firmwareVersion;
 };
 
+enum class PspV14TaComponentIndex : uint8_t {
+	Xgmi = 0,
+	Ras = 1,
+	Hdcp = 2,
+	Dtm = 3,
+	SecureDisplay = 4
+};
+
+constexpr uint32_t kPspV14TaComponentCount = 5;
+
 struct PspFirmwareInfo {
 	uint32_t fileSize;
 	uint32_t firmwareVersion;
@@ -70,6 +80,12 @@ PspFirmwareStatus ValidatePspV14Ta(const void* data, size_t dataSize,
 PspFirmwareStatus ResolvePspV14SosComponents(const void* data,
 	size_t dataSize, PspFirmwareComponent* sysDriver,
 	PspFirmwareComponent* secureOs);
+
+// Resolves the five legacy TA v1 components using Linux's component-specific
+// relationships. Empty optional components are returned as {nullptr, 0}.
+PspFirmwareStatus ResolvePspV14TaComponents(const void* data,
+	size_t dataSize, PspFirmwareComponent* components,
+	size_t componentCapacity);
 
 // Reads validated descriptor metadata without interpreting component-relative
 // offsets. PSP SOS and legacy TA v1 use different offset relationships.

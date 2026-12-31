@@ -32,6 +32,37 @@ RangeFits(size_t offset, size_t length, size_t limit)
 } // namespace
 
 
+PspV14FirmwareSelectionStatus
+SelectPspV14FirmwareNames(uint8_t ipMajor, uint8_t ipMinor,
+	uint8_t ipRevision, bool kickerFirmware, PspV14FirmwareNames* names)
+{
+	if (names == nullptr)
+		return PspV14FirmwareSelectionStatus::InvalidArgument;
+	PspV14FirmwareNames selected{};
+	if (ipMajor != 14 || ipMinor != 0)
+		return PspV14FirmwareSelectionStatus::UnsupportedIpVersion;
+
+	if (ipRevision == 2) {
+		if (kickerFirmware)
+			return PspV14FirmwareSelectionStatus::UnsupportedKickerVariant;
+		selected.sos = "amdgpu/psp_14_0_2_sos.bin";
+		selected.ta = "amdgpu/psp_14_0_2_ta.bin";
+	} else if (ipRevision == 3) {
+		selected.sos = kickerFirmware
+			? "amdgpu/psp_14_0_3_sos_kicker.bin"
+			: "amdgpu/psp_14_0_3_sos.bin";
+		selected.ta = kickerFirmware
+			? "amdgpu/psp_14_0_3_ta_kicker.bin"
+			: "amdgpu/psp_14_0_3_ta.bin";
+	} else {
+		return PspV14FirmwareSelectionStatus::UnsupportedIpVersion;
+	}
+
+	*names = selected;
+	return PspV14FirmwareSelectionStatus::Ok;
+}
+
+
 PspFirmwareStatus
 ValidatePspFirmwareContainer(const void* data, size_t dataSize,
 	uint16_t expectedIpMajor, uint16_t expectedIpMinor,

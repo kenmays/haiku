@@ -79,6 +79,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   already-acquired discovery binary; PSP, TMR/VRAM acquisition and board-level
   register-map validation are not implemented. See
   `docs/ip_discovery_porting.md`.
+- `kernel/haiku_aux_device.h/.cpp`: composes the mapped BAR5 window,
+  IP-discovery-derived register offsets, selected AUX0–AUX3 engine, hardware
+  transaction adapter and native DP AUX channel with ordered teardown. It is
+  available for integration but is not activated by the probe-only driver.
 - `kernel/haiku_mmio_platform.h/.cpp`: Haiku kernel adapter for mapping
   the validated BAR5 aperture and providing mutex/delay operations to the
   DCN401 AUX engine. The probe-only driver does not invoke the mapping helper.

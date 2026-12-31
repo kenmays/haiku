@@ -59,11 +59,29 @@ static bool WriteMailbox(void* context, PspV14MailboxRegister reg,
 	uint32_t value)
 {
 	auto& f = *static_cast<Fake*>(context);
-	if (reg == PspV14MailboxRegister::C2pmsg64) f.msg64 = value;
-	if (reg == PspV14MailboxRegister::C2pmsg67) f.msg67 = value;
-	f.writes.push_back(static_cast<PspV14KmRingRegister>(
-		static_cast<uint8_t>(reg) - static_cast<uint8_t>(
-			PspV14MailboxRegister::C2pmsg64)));
+	PspV14KmRingRegister ringRegister;
+	switch (reg) {
+		case PspV14MailboxRegister::C2pmsg64:
+			ringRegister = PspV14KmRingRegister::C2pmsg64;
+			f.msg64 = value;
+			break;
+		case PspV14MailboxRegister::C2pmsg67:
+			ringRegister = PspV14KmRingRegister::C2pmsg67;
+			f.msg67 = value;
+			break;
+		case PspV14MailboxRegister::C2pmsg69:
+			ringRegister = PspV14KmRingRegister::C2pmsg69;
+			break;
+		case PspV14MailboxRegister::C2pmsg70:
+			ringRegister = PspV14KmRingRegister::C2pmsg70;
+			break;
+		case PspV14MailboxRegister::C2pmsg71:
+			ringRegister = PspV14KmRingRegister::C2pmsg71;
+			break;
+		default:
+			return false;
+	}
+	f.writes.push_back(ringRegister);
 	f.values.push_back(value);
 	return true;
 }

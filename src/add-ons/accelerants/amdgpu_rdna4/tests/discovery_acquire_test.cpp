@@ -149,8 +149,10 @@ main()
 	assert(ResolveDiscoveryTmr(inputs, &directLocation)
 		== DiscoveryTmrStatus::Ok);
 	assert(directLocation.size == kDiscoveryTmrSize);
-	assert(ParseIpDiscoveryV4(reader.fMemory, sizeof(reader.fMemory), &info)
-		== IpDiscoveryStatus::Ok);
+	const IpDiscoveryStatus directParse = ParseIpDiscoveryV4(reader.fMemory,
+		sizeof(reader.fMemory), &info);
+	if (directParse != IpDiscoveryStatus::Ok)
+		return 200 + (int)directParse;
 	const DiscoveryAcquireStatus firstAcquire = AcquireIpDiscovery(inputs,
 		reader, buffer, sizeof(buffer), &info, &acquired);
 	if (firstAcquire != DiscoveryAcquireStatus::Ok)

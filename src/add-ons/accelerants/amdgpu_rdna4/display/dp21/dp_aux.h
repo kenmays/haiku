@@ -54,7 +54,8 @@ enum class DpAuxStatus : uint8_t {
 	I2cNack,
 	RetryLimit,
 	ShortTransfer,
-	BadEdidChecksum
+	BadEdidChecksum,
+	BufferTooSmall
 };
 
 class DpAuxChannel {
@@ -69,6 +70,8 @@ public:
 	DpAuxStatus I2cRead(uint8_t address, uint8_t* buffer, size_t size,
 		bool more);
 	DpAuxStatus ReadEdidBlock(uint8_t blockNumber, uint8_t block[128]);
+	DpAuxStatus ReadEdid(uint8_t* buffer, size_t capacity,
+		size_t* bytesRequired);
 
 private:
 	DpAuxStatus TransferNative(uint8_t request, uint32_t address,

@@ -241,7 +241,123 @@ ValidatePspV14LegacyContainer(const void* data, size_t dataSize,
 PspFirmwareStatus
 ValidatePspV14Sos(const void* data, size_t dataSize, PspFirmwareInfo* info)
 {
-	return ValidatePspV14LegacyContainer(data, dataSize, 44, 1, info);
+	if (data == nullptr)
+		return PspFirmwareStatus::NullData;
+	if (dataSize < 32)
+		return PspFirmwareStatus::Truncated;
+
+	const uint8_t* bytes = static_cast<const uint8_t*>(data);
+	const uint32_t fileSize = ReadLe32(bytes);
+	const uint32_t headerSize = ReadLe32(bytes + 4);
+	const uint16_t major = ReadLe16(bytes + 8);
+	const uint16_t minor = ReadLe16(bytes + 10);
+	const uint16_t ipMajor = ReadLe16(bytes + 12);
+	const uint16_t ipMinor = ReadLe16(bytes + 14);
+	const uint32_t firmwareVersion = ReadLe32(bytes + 16);
+	const uint32_t payloadSize = ReadLe32(bytes + 20);
+	const uint32_t payloadOffset = ReadLe32(bytes + 24);
+
+	if (fileSize != dataSize)
+		return PspFirmwareStatus::FileSizeMismatch;
+	if (major == 1) {
+		size_t minimumHeaderSize = 0;
+		switch (minor) {
+			case 0: minimumHeaderSize = 44; break;
+			case 1:
+			case 2: minimumHeaderSize = 68; break;
+			case 3: minimumHeaderSize = 116; break;
+			default: return PspFirmwareStatus::UnsupportedHeaderVersion;
+		}
+		if (headerSize < minimumHeaderSize || headerSize > fileSize)
+			return PspFirmwareStatus::InvalidHeaderSize;
+	} else if (major == 2) {
+		if (minor > 1)
+			return PspFirmwareStatus::UnsupportedHeaderVersion;
+		const size_t fixedSize = minor == 1 ? 40 : 36;
+		if (headerSize < fixedSize || headerSize > fileSize)
+			return PspFirmwareStatus::InvalidHeaderSize;
+		const uint32_t count = ReadLe32(bytes + 32);
+		if (count >= 26 || !RangeFits(fixedSize,
+			static_cast<size_t>(count) * 16, headerSize)) {
+			return PspFirmwareStatus::InvalidDescriptorTable;
+		}
+	} else {
+		return PspFirmwareStatus::UnsupportedHeaderVersion;
+	}
+
+	if (ipMajor != 14 || ipMinor != 0)
+		return PspFirmwareStatus::UnexpectedIpVersion;
+	if (payloadSize == 0 || payloadOffset < headerSize
+		|| !RangeFits(payloadOffset, payloadSize, fileSize)) {
+		return PspFirmwareStatus::InvalidPayloadRange;
+	}
+
+	if (major == 1) {
+		const uint32_t sosOffset = ReadLe32(bytes + 36);
+		const uint32_t sosSize = ReadLe32(bytes + 40);
+		if (sosOffset == 0 || sosSize == 0
+			|| !RangeFits(sosOffset, sosSize, payloadSize)) {
+			return PspFirmwareStatus::InvalidDescriptorRange;
+		}
+		if (minor == 1 || minor == 2) {
+			for (uint32_t i = 0; i < 2; ++i) {
+				const size_t entry = 44 + static_cast<size_t>(i) * 12;
+				const uint32_t offset = ReadLe32(bytes + entry + 4);
+				const uint32_t size = ReadLe32(bytes + entry + 8);
+				if ((size == 0 && offset != 0)
+					|| (size != 0 && !RangeFits(offset, size, sosOffset))) {
+					return PspFirmwareStatus::InvalidDescriptorRange;
+				}
+			}
+		}
+		if (minor == 3) {
+			// v1.3 TOC/KDB/SPL/RL offsets are relative to the ucode array.
+			for (uint32_t i = 0; i < 4; ++i) {
+				const size_t entry = 44 + static_cast<size_t>(i) * 12;
+				const uint32_t offset = ReadLe32(bytes + entry + 4);
+				const uint32_t size = ReadLe32(bytes + entry + 8);
+				if ((size == 0 && offset != 0)
+					|| (size != 0 && !RangeFits(offset, size, payloadSize))) {
+					return PspFirmwareStatus::InvalidDescriptorRange;
+				}
+			}
+		}
+	} else {
+		const uint32_t count = ReadLe32(bytes + 32);
+		const size_t tableOffset = major == 2 && minor == 1 ? 40 : 36;
+		bool seen[13] = {};
+		for (uint32_t i = 0; i < count; ++i) {
+			const uint8_t* entry = bytes + tableOffset
+				+ static_cast<size_t>(i) * 16;
+			const uint32_t type = ReadLe32(entry);
+			const uint32_t offset = ReadLe32(entry + 8);
+			const uint32_t size = ReadLe32(entry + 12);
+			if ((size == 0 && offset != 0)
+				|| (size != 0 && !RangeFits(offset, size, payloadSize))) {
+				return PspFirmwareStatus::InvalidDescriptorRange;
+			}
+			if (type < 13) {
+				if (seen[type])
+					return PspFirmwareStatus::InvalidDescriptorTable;
+				seen[type] = true;
+			}
+		}
+		if (minor == 1 && ReadLe32(bytes + 36) > count)
+			return PspFirmwareStatus::InvalidDescriptorIndex;
+	}
+
+	if (info != nullptr) {
+		info->fileSize = fileSize;
+		info->firmwareVersion = firmwareVersion;
+		info->headerMajor = major;
+		info->headerMinor = minor;
+		info->ipMajor = ipMajor;
+		info->ipMinor = ipMinor;
+		info->payloadOffset = payloadOffset;
+		info->payloadSize = payloadSize;
+		info->descriptorCount = major == 2 ? ReadLe32(bytes + 32) : 1;
+	}
+	return PspFirmwareStatus::Ok;
 }
 
 
@@ -361,38 +477,143 @@ ResolvePspV14TaV2Components(const void* data, size_t dataSize,
 
 
 PspFirmwareStatus
+ResolvePspV14SosFirmware(const void* data, size_t dataSize,
+	PspV14SosComponent* components, size_t componentCapacity,
+	size_t* componentCount, uint32_t* auxiliaryFirmwareIndex)
+{
+	if (data == nullptr || componentCount == nullptr
+		|| auxiliaryFirmwareIndex == nullptr) {
+		return PspFirmwareStatus::NullData;
+	}
+	PspFirmwareInfo info{};
+	PspFirmwareStatus status = ValidatePspV14Sos(data, dataSize, &info);
+	if (status != PspFirmwareStatus::Ok)
+		return status;
+
+	const uint8_t* bytes = static_cast<const uint8_t*>(data);
+	const uint8_t* payload = bytes + info.payloadOffset;
+	PspV14SosComponent resolved[kPspV14SosMaxDescriptors] = {};
+	size_t count = 0;
+	uint32_t auxiliaryIndex = 0;
+	auto append = [&](PspV14SosFirmwareType type, uint32_t version,
+		uint32_t offset, uint32_t size) -> bool {
+		if (size == 0)
+			return offset == 0;
+		if (count >= kPspV14SosMaxDescriptors
+			|| !RangeFits(offset, size, info.payloadSize))
+			return false;
+		resolved[count].type = type;
+		resolved[count].firmware.data = payload + offset;
+		resolved[count].firmware.size = size;
+		resolved[count].firmware.firmwareVersion = version;
+		++count;
+		return true;
+	};
+
+	if (info.headerMajor == 1) {
+		const uint32_t sosVersion = ReadLe32(bytes + 32);
+		const uint32_t sosOffset = ReadLe32(bytes + 36);
+		const uint32_t sosSize = ReadLe32(bytes + 40);
+		if (!append(PspV14SosFirmwareType::SystemDriver, 0, 0,
+			sosOffset)
+			|| !append(PspV14SosFirmwareType::SecureOs, sosVersion,
+				sosOffset, sosSize)) {
+			return PspFirmwareStatus::InvalidComponentLayout;
+		}
+
+		if (info.headerMinor == 1 || info.headerMinor == 2) {
+			for (uint32_t i = 0; i < 2; ++i) {
+				const size_t entry = 44 + static_cast<size_t>(i) * 12;
+				const uint32_t version = ReadLe32(bytes + entry);
+				const uint32_t offset = ReadLe32(bytes + entry + 4);
+				const uint32_t size = ReadLe32(bytes + entry + 8);
+				const PspV14SosFirmwareType type = i == 0
+					? (info.headerMinor == 1
+						? PspV14SosFirmwareType::TableOfContents
+						: PspV14SosFirmwareType::Unknown)
+					: PspV14SosFirmwareType::KeyDatabase;
+				if (type != PspV14SosFirmwareType::Unknown
+					&& !append(type, version, offset, size)) {
+					return PspFirmwareStatus::InvalidComponentLayout;
+				}
+			}
+		}
+		if (info.headerMinor == 3) {
+			const PspV14SosFirmwareType types[] = {
+				PspV14SosFirmwareType::TableOfContents,
+				PspV14SosFirmwareType::KeyDatabase,
+				PspV14SosFirmwareType::SplTable,
+				PspV14SosFirmwareType::RlDriver
+			};
+			for (uint32_t i = 0; i < 4; ++i) {
+				const size_t entry = 44 + static_cast<size_t>(i) * 12;
+				if (!append(types[i], ReadLe32(bytes + entry),
+					ReadLe32(bytes + entry + 4),
+					ReadLe32(bytes + entry + 8))) {
+					return PspFirmwareStatus::InvalidComponentLayout;
+				}
+			}
+		}
+	} else {
+		const uint32_t descriptorCount = ReadLe32(bytes + 32);
+		const size_t tableOffset = info.headerMinor == 1 ? 40 : 36;
+		auxiliaryIndex = info.headerMinor == 1 ? ReadLe32(bytes + 36) : 0;
+		for (uint32_t i = 0; i < descriptorCount; ++i) {
+			const uint8_t* entry = bytes + tableOffset
+				+ static_cast<size_t>(i) * 16;
+			const uint32_t type = ReadLe32(entry);
+			const uint32_t version = ReadLe32(entry + 4);
+			const uint32_t offset = ReadLe32(entry + 8);
+			const uint32_t size = ReadLe32(entry + 12);
+			if (type == 0 || type > 12 || size == 0)
+				continue;
+			if (!append(static_cast<PspV14SosFirmwareType>(type),
+				version, offset, size)) {
+				return PspFirmwareStatus::InvalidComponentLayout;
+			}
+		}
+	}
+
+	if (components == nullptr && count != 0)
+		return PspFirmwareStatus::NullData;
+	if (componentCapacity < count)
+		return PspFirmwareStatus::InvalidDescriptorTable;
+	for (size_t i = 0; i < count; ++i)
+		components[i] = resolved[i];
+	*componentCount = count;
+	*auxiliaryFirmwareIndex = auxiliaryIndex;
+	return PspFirmwareStatus::Ok;
+}
+
+
+PspFirmwareStatus
 ResolvePspV14SosComponents(const void* data, size_t dataSize,
 	PspFirmwareComponent* sysDriver, PspFirmwareComponent* secureOs)
 {
 	if (data == nullptr || sysDriver == nullptr || secureOs == nullptr)
 		return PspFirmwareStatus::NullData;
 
-	PspFirmwareInfo info{};
-	PspFirmwareStatus status = ValidatePspV14Sos(data, dataSize, &info);
+	PspV14SosComponent components[kPspV14SosMaxDescriptors] = {};
+	size_t count = 0;
+	uint32_t auxiliaryIndex = 0;
+	PspFirmwareStatus status = ResolvePspV14SosFirmware(data, dataSize,
+		components, kPspV14SosMaxDescriptors, &count, &auxiliaryIndex);
 	if (status != PspFirmwareStatus::Ok)
 		return status;
-
-	PspFirmwareDescriptor sos{};
-	status = ReadPspFirmwareDescriptor(data, dataSize, 32, 1, 0, &sos);
-	if (status != PspFirmwareStatus::Ok)
-		return status;
-
-	// Linux's PSP v1.0 SOS parser treats the SOS descriptor offset as the
-	// SYS_DRV length; SOS follows SYS_DRV in the same ucode array.
-	if (sos.offset == 0 || sos.size == 0
-		|| !RangeFits(sos.offset, sos.size, info.payloadSize)) {
-		return PspFirmwareStatus::InvalidComponentLayout;
+	const PspV14SosComponent* sys = nullptr;
+	const PspV14SosComponent* sos = nullptr;
+	for (size_t i = 0; i < count; ++i) {
+		if (components[i].type == PspV14SosFirmwareType::SystemDriver)
+			sys = &components[i];
+		if (components[i].type == PspV14SosFirmwareType::SecureOs)
+			sos = &components[i];
 	}
-
-	const uint8_t* payload = static_cast<const uint8_t*>(data)
-		+ info.payloadOffset;
-	sysDriver->data = payload;
-	sysDriver->size = sos.offset;
-	sysDriver->firmwareVersion = 0;
-	secureOs->data = payload + sos.offset;
-	secureOs->size = sos.size;
-	secureOs->firmwareVersion = sos.firmwareVersion;
+	if (sys == nullptr || sos == nullptr)
+		return PspFirmwareStatus::InvalidComponentLayout;
+	*sysDriver = sys->firmware;
+	*secureOs = sos->firmware;
 	return PspFirmwareStatus::Ok;
+
 }
 
 

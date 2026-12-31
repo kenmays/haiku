@@ -22,7 +22,8 @@ static const uint8_t kScdcScramblerStatus = 0x21;
 static const uint8_t kScdcConfig0 = 0x30;
 static const uint8_t kScdcConfig1 = 0x31;
 static const uint8_t kScdcStatusFlags0 = 0x40;
-static const uint8_t kScdcStatusFlags1 = 0x41;
+static const uint8_t kScdcLtpRequest = 0x41;
+static const uint8_t kScdcStatusFlags2 = 0x42;
 
 static const uint8_t kScdcTmdsScramblingEnable = 1 << 0;
 static const uint8_t kScdcTmdsClockRatio40 = 1 << 1;
@@ -31,6 +32,7 @@ static const uint8_t kScdcFfeLevelsMask = 0xf0;
 static const uint8_t kScdcFltReady = 1 << 6;
 static const uint8_t kScdcClockDetect = 1 << 0;
 static const uint8_t kScdcChannelLockMask = 0x1e;
+static const uint8_t kScdcDscDecodeFail = 1 << 7;
 
 enum class ScdcFrlRate : uint8_t {
 	Off = 0,
@@ -62,8 +64,8 @@ struct ScdcStatusFlags {
 	bool clockDetected;
 	bool fltReady;
 	uint8_t channelLockBits;
-	uint8_t evenLaneTrainingPattern;
-	uint8_t oddLaneTrainingPattern;
+	bool dscDecodeFail;
+	uint8_t laneTrainingPattern[4];
 };
 
 class ScdcChannel {

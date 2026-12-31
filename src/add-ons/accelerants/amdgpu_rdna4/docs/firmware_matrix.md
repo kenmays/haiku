@@ -249,6 +249,17 @@ interface structures without activating the ring:
   the upstream response offsets. Callers must only read it after observing
   fence completion.
 
+The ring mailbox registers are the following additional MPASP indices
+from the same Linux PSP 14.0.2 register header:
+
+| Register | Register index | BASE_IDX |
+|---|---:|---:|
+| `MPASP_SMN_C2PMSG_64` | `0x0080` | `0` |
+| `MPASP_SMN_C2PMSG_67` | `0x0083` | `0` |
+| `MPASP_SMN_C2PMSG_69` | `0x0085` | `0` |
+| `MPASP_SMN_C2PMSG_70` | `0x0086` | `0` |
+| `MPASP_SMN_C2PMSG_71` | `0x0087` | `0` |
+
 A callback-driven ring-control state machine now models the non-SR-IOV
 PSP 14 create/destroy handshake: wait for C2PMSG_64 ready, write the ring
 GPU address to C2PMSG_69/70, write the 4 KiB size to C2PMSG_71, issue the KM

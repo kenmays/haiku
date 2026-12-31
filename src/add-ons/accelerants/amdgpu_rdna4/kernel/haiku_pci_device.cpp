@@ -151,6 +151,13 @@ HaikuDcn401DeviceLease::IsMapped() const
 }
 
 
+bool
+HaikuDcn401DeviceLease::HasPendingCleanup() const
+{
+	return fReserved || fMappedArea >= B_OK || fCommandSaved;
+}
+
+
 volatile uint8_t*
 HaikuDcn401DeviceLease::MmioBase() const
 {

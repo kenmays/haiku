@@ -54,9 +54,13 @@ HaikuDcn401VramReservationOps::Initialize(uint64_t totalVramSize)
 	if (fInitialized)
 		return B_BUSY;
 
-	VramRangeStatus status = fAllocator.Initialize(totalVramSize);
-	if (status != VramRangeStatus::Ok)
-		return ToHaikuStatus(status);
+	if (totalVramSize != 0) {
+		VramRangeStatus status = fAllocator.Initialize(totalVramSize);
+		if (status != VramRangeStatus::Ok)
+			return ToHaikuStatus(status);
+	}
+	// A zero-VRAM system can still use the ACPI system-memory TMR path.
+	// No VRAM allocations or VRAM-resident TMR reservations are possible.
 	fInitialized = true;
 	return B_OK;
 }
@@ -69,7 +73,8 @@ HaikuDcn401VramReservationOps::ReserveTmr(
 	// Scratch-register TMR in system RAM requires a physical-memory
 	// reservation provider. This allocator only owns the GPU VRAM address
 	// space and must not pretend to reserve system memory.
-	if (!fInitialized || location.inSystemMemory || fLock < B_OK)
+	if (!fInitialized || !fAllocator.IsInitialized()
+		|| location.inSystemMemory || fLock < B_OK)
 		return false;
 	if (acquire_sem(fLock) != B_OK)
 		return false;

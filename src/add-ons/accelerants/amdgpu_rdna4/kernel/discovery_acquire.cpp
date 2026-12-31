@@ -9,6 +9,26 @@ namespace {
 static bool
 ReleaseOnFailure(DiscoveryTmrReader& reader, AcquiredIpDiscovery* acquired)
 {
+	if (acquired->systemMemoryMapped) {
+		if (!reader.UnmapSystemMemory(acquired->systemMemoryCookie,
+				acquired->systemMemoryAddress, acquired->systemMemorySize))
+			return false;
+		acquired->systemMemoryMapped = false;
+		acquired->systemMemoryCookie = nullptr;
+		acquired->systemMemoryAddress = nullptr;
+		acquired->systemMemorySize = 0;
+	}
+	if (!acquired->tmrReserved)
+		return true;
+	if (acquired->systemMemoryMapped) {
+		if (!reader.UnmapSystemMemory(acquired->systemMemoryCookie,
+				acquired->systemMemoryAddress, acquired->systemMemorySize))
+			return false;
+		acquired->systemMemoryMapped = false;
+		acquired->systemMemoryCookie = nullptr;
+		acquired->systemMemoryAddress = nullptr;
+		acquired->systemMemorySize = 0;
+	}
 	if (!acquired->tmrReserved)
 		return true;
 	if (!reader.ReleaseTmr(acquired->location))
@@ -68,14 +88,25 @@ AcquireIpDiscovery(const DiscoveryTmrInputs& inputs,
 		void* cookie = nullptr;
 		if (!reader.MapSystemMemory(location.offset, location.size,
 				&mappedAddress, &cookie) || mappedAddress == nullptr) {
-			if (mappedAddress != nullptr || cookie != nullptr)
-				reader.UnmapSystemMemory(cookie, mappedAddress, location.size);
+			if (mappedAddress != nullptr || cookie != nullptr) {
+				acquired->systemMemoryMapped = true;
+				acquired->systemMemoryCookie = cookie;
+				acquired->systemMemoryAddress = mappedAddress;
+				acquired->systemMemorySize = location.size;
+				if (!ReleaseOnFailure(reader, acquired))
+					return DiscoveryAcquireStatus::SystemMemoryUnmapFailed;
+			}
 			if (!ReleaseOnFailure(reader, acquired))
 				return DiscoveryAcquireStatus::TmrReleaseFailed;
 			return DiscoveryAcquireStatus::MapFailed;
 		}
+		acquired->systemMemoryMapped = true;
+		acquired->systemMemoryCookie = cookie;
+		acquired->systemMemoryAddress = mappedAddress;
+		acquired->systemMemorySize = location.size;
 		memcpy(buffer, mappedAddress, location.size);
-		reader.UnmapSystemMemory(cookie, mappedAddress, location.size);
+		if (!ReleaseOnFailure(reader, acquired))
+			return DiscoveryAcquireStatus::SystemMemoryUnmapFailed;
 	} else if (!reader.ReadVram(location.offset, buffer, location.size)) {
 		if (!ReleaseOnFailure(reader, acquired))
 			return DiscoveryAcquireStatus::TmrReleaseFailed;

@@ -90,15 +90,19 @@ CreatePspDmaStagingBuffer(pci_module_info* pci, PspDmaStagingBuffer* buffer)
 }
 
 
-void
+status_t
 DestroyPspDmaStagingBuffer(PspDmaStagingBuffer* buffer)
 {
 	if (buffer == nullptr)
-		return;
-	if (buffer->area >= B_OK)
-		delete_area(buffer->area);
+		return B_BAD_VALUE;
+	if (buffer->area >= B_OK) {
+		status_t status = delete_area(buffer->area);
+		if (status != B_OK)
+			return status;
+	}
 	*buffer = {};
 	buffer->area = kInvalidArea;
+	return B_OK;
 }
 
 

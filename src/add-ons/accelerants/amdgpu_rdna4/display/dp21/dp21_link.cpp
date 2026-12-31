@@ -1,5 +1,7 @@
 #include "dp21_link.h"
 
+#include <stddef.h>
+
 namespace amdgpu_rdna4 {
 
 namespace {

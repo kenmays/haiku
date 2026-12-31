@@ -254,4 +254,35 @@ BuildDcn401RegisterOffsets(const IpDiscoveryInfo& info, uint8_t dieId,
 }
 
 
+Mp0RegisterBaseStatus
+BuildMp0RegisterBaseOffset(const IpDiscoveryInfo& info, uint8_t dieId,
+	uint8_t instance, uint32_t* baseOffset)
+{
+	if (baseOffset == nullptr)
+		return Mp0RegisterBaseStatus::InvalidArgument;
+
+	DiscoveredIp mp0 = {};
+	if (!FindDiscoveredIp(info, kMp0HardwareId, dieId, instance, &mp0))
+		return Mp0RegisterBaseStatus::Mp0IpNotFound;
+	if (mp0.baseAddressCount == 0)
+		return Mp0RegisterBaseStatus::NoBaseAddresses;
+
+	const uint64_t base = mp0.baseAddresses[0];
+	uint32_t normalized = 0;
+	if (info.baseAddresses64Bit) {
+		// Match Linux amdgpu_discovery_reg_base_init(): 64-bit
+		// base addresses carry ASIC-specific upper bits; the common
+		// SOC15 register offset retains the low 30 dword-address bits.
+		normalized = static_cast<uint32_t>(base) & 0x3fffffffU;
+	} else {
+		if (base > UINT32_MAX)
+			return Mp0RegisterBaseStatus::InvalidBaseAddress;
+		normalized = static_cast<uint32_t>(base);
+	}
+
+	*baseOffset = normalized;
+	return Mp0RegisterBaseStatus::Ok;
+}
+
+
 } // namespace amdgpu_rdna4

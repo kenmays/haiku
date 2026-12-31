@@ -29,7 +29,8 @@ enum class DpFecResult : uint8_t {
 	AuxError,
 	SourceError,
 	EnableTimeout,
-	DisableTimeout
+	DisableTimeout,
+	InvalidStatus
 };
 
 class DpFecSourceOps {

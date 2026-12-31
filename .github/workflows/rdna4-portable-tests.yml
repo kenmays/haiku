@@ -123,6 +123,14 @@ jobs:
             "$ROOT/display/hdmi/frl_training.cpp" \
             "$ROOT/tests/frl_training_test.cpp" -o /tmp/frl_training_test
           /tmp/frl_training_test
+      - name: Build and run DCN401 AUX MMIO register tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dcn401_aux_mmio.cpp" \
+            "$ROOT/tests/dcn401_aux_mmio_test.cpp" -o /tmp/dcn401_aux_mmio_test
+          /tmp/dcn401_aux_mmio_test
       - name: Build and run HDMI Forum VSDB parser tests
         run: |
           set -eux

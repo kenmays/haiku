@@ -95,10 +95,9 @@ Dcn401DiscoveryRegisterReader::ApplyTmrSnapshot(
 	inputs->scratchOffsetLow = snapshot.scratchOffsetLow;
 	inputs->scratchOffsetHigh = snapshot.scratchOffsetHigh;
 
-	// This reader does not map the VRAM aperture, so it cannot check the
-	// default TMR signature. The resolver still selects scratch when present
-	// and follows the same default-offset fallback when scratch is absent.
-	inputs->defaultVramSignatureValid = false;
+	// This reader does not map the VRAM aperture, so the caller owns the
+	// default-signature result. Preserve it: a verified default signature
+	// takes precedence over scratch registers in AMDGPU.
 	return Dcn401DiscoveryRegisterStatus::Ok;
 }
 

@@ -14,10 +14,11 @@
 #include "discovery_registers.h"
 #include "haiku_mmio_platform.h"
 #include "pci_resources.h"
+#include "vram_mm_index.h"
 
 namespace amdgpu_rdna4 {
 
-class HaikuDcn401DiscoveryRegisters {
+class HaikuDcn401DiscoveryRegisters : public VramIndexRegisterIo {
 public:
 	HaikuDcn401DiscoveryRegisters();
 	~HaikuDcn401DiscoveryRegisters();
@@ -29,6 +30,12 @@ public:
 
 	Dcn401DiscoveryRegisterStatus ReadTmrSnapshot(bool isVirtualFunction,
 		Dcn401DiscoveryTmrSnapshot* snapshot);
+
+	bool Lock();
+	void Unlock();
+	bool ReadRegister(uint32_t index, uint32_t* value);
+	bool WriteRegister(uint32_t index, uint32_t value);
+	VramReadStatus ReadVram(uint64_t offset, void* destination, size_t size);
 
 	Dcn401DiscoveryRegisterStatus ApplyTmrSnapshot(
 		const Dcn401DiscoveryTmrSnapshot& snapshot,

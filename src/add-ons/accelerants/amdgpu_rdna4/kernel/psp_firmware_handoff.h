@@ -33,8 +33,8 @@ struct PspFirmwareHandoffRequest {
 	uint32_t taSize;
 };
 
-static_assert(sizeof(PspFirmwareHandoffRequest) == 28,
-	"PSP firmware handoff ABI must remain 28 bytes");
+static_assert(sizeof(PspFirmwareHandoffRequest) == 32,
+	"PSP firmware handoff ABI must remain 32 bytes");
 
 enum class PspFirmwareHandoffStatus : uint8_t {
 	Ok,

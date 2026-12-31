@@ -1,7 +1,7 @@
 # RDNA4 portable display tests
 
 Compile and run the helpers on a host before integrating them into Haiku. A
-GitHub Actions workflow builds and runs all six portable test programs.
+GitHub Actions workflow builds and runs all seven portable test programs.
 
 ```sh
 c++ -std=c++17 -Wall -Wextra -Werror \
@@ -46,6 +46,6 @@ The HDMI Forum parser accepts one complete CTA vendor-specific data block
 (including its header), validates its declared length and OUI, and caps sink
 FRL capability at the driver's current FRL12 limit.
 
-GitHub Actions run #40 passed all six portable test programs, including strict
+GitHub Actions run #40 passed the previous six-test set; the new mode-policy test is pending CI, including strict
 `-Wall -Wextra -Werror` compilation. Hardware bring-up still requires the
 DCN401 AUX/PHY backend, link training, FEC, and physical validation.

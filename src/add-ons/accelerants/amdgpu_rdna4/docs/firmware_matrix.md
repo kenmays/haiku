@@ -195,12 +195,11 @@ required before activation.
 
 The common firmware header exposes a single SOS descriptor for PSP firmware
 v1.0. The PSP TA v1.0 header contains five fixed legacy descriptors (XGMI,
-RAS, HDCP, DTM and Secure Display). Linux's TA v1 parser applies distinct
-base/relative-offset rules to these entries; a generic descriptor offset
-cannot safely be turned into a payload pointer for every TA component.
-Therefore the Haiku parser currently validates descriptor ranges and reads
-descriptor metadata only. A component-specific resolver must reproduce the
-upstream relationships and validate the final resolved ranges before copying.
+RAS, HDCP, DTM and Secure Display). The Haiku parser validates their ranges
+and now resolves borrowed component views using the same component-specific
+base relationships as Linux. TA v2.0 packed descriptors are validated and
+resolved separately because their 16-byte typed entries use payload-relative
+offsets.
 
 The current upstream bootloader command values are:
 

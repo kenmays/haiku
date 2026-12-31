@@ -1,0 +1,123 @@
+/*
+ * Copyright 2026 Haiku RDNA4 driver contributors.
+ * Distributed under the MIT license.
+ */
+#include "psp_firmware.h"
+
+#include <limits>
+
+namespace amd::rdna4 {
+namespace {
+
+uint16_t
+ReadLe16(const uint8_t* bytes)
+{
+	return static_cast<uint16_t>(bytes[0])
+		| static_cast<uint16_t>(bytes[1]) << 8;
+}
+
+uint32_t
+ReadLe32(const uint8_t* bytes)
+{
+	return static_cast<uint32_t>(bytes[0])
+		| static_cast<uint32_t>(bytes[1]) << 8
+		| static_cast<uint32_t>(bytes[2]) << 16
+		| static_cast<uint32_t>(bytes[3]) << 24;
+}
+
+bool
+RangeFits(size_t offset, size_t length, size_t limit)
+{
+	return offset <= limit && length <= limit - offset;
+}
+
+} // namespace
+
+
+PspFirmwareStatus
+ValidatePspFirmwareContainer(const void* data, size_t dataSize,
+	uint16_t expectedIpMajor, uint16_t expectedIpMinor,
+	size_t descriptorTableOffset, uint32_t descriptorCount,
+	PspFirmwareInfo* info)
+{
+	if (data == nullptr)
+		return PspFirmwareStatus::NullData;
+	if (dataSize < 32)
+		return PspFirmwareStatus::Truncated;
+
+	const uint8_t* bytes = static_cast<const uint8_t*>(data);
+	const uint32_t fileSize = ReadLe32(bytes);
+	const uint32_t headerSize = ReadLe32(bytes + 4);
+	const uint16_t headerMajor = ReadLe16(bytes + 8);
+	const uint16_t headerMinor = ReadLe16(bytes + 10);
+	const uint16_t ipMajor = ReadLe16(bytes + 12);
+	const uint16_t ipMinor = ReadLe16(bytes + 14);
+	const uint32_t firmwareVersion = ReadLe32(bytes + 16);
+	const uint32_t payloadSize = ReadLe32(bytes + 20);
+	const uint32_t payloadOffset = ReadLe32(bytes + 24);
+
+	// Linux AMDGPU's common-header validator requires the declared file size
+	// to equal the actual firmware blob size. Do not accept trailing bytes.
+	if (fileSize != dataSize)
+		return PspFirmwareStatus::FileSizeMismatch;
+	if (headerSize < 32 || headerSize > fileSize)
+		return PspFirmwareStatus::InvalidHeaderSize;
+	if (headerMajor != 1 || headerMinor != 0)
+		return PspFirmwareStatus::UnsupportedHeaderVersion;
+	if (ipMajor != expectedIpMajor || ipMinor != expectedIpMinor)
+		return PspFirmwareStatus::UnexpectedIpVersion;
+	if (payloadSize == 0 || payloadOffset < headerSize
+		|| !RangeFits(payloadOffset, payloadSize, fileSize)) {
+		return PspFirmwareStatus::InvalidPayloadRange;
+	}
+
+	const size_t descriptorBytes = static_cast<size_t>(descriptorCount) * 16;
+	if (descriptorCount == 0
+		|| descriptorCount > std::numeric_limits<size_t>::max() / 16
+		|| descriptorTableOffset < 32
+		|| !RangeFits(descriptorTableOffset, descriptorBytes, headerSize)) {
+		return PspFirmwareStatus::InvalidDescriptorTable;
+	}
+
+	for (uint32_t i = 0; i < descriptorCount; ++i) {
+		const uint8_t* descriptor = bytes + descriptorTableOffset + i * 16;
+		const uint32_t offset = ReadLe32(descriptor + 8);
+		const uint32_t size = ReadLe32(descriptor + 12);
+		if (size == 0 || !RangeFits(offset, size, payloadSize))
+			return PspFirmwareStatus::InvalidDescriptorRange;
+	}
+
+	if (info != nullptr) {
+		info->fileSize = fileSize;
+		info->firmwareVersion = firmwareVersion;
+		info->headerMajor = headerMajor;
+		info->headerMinor = headerMinor;
+		info->ipMajor = ipMajor;
+		info->ipMinor = ipMinor;
+		info->payloadOffset = payloadOffset;
+		info->payloadSize = payloadSize;
+		info->descriptorCount = descriptorCount;
+	}
+	return PspFirmwareStatus::Ok;
+}
+
+
+const char*
+PspFirmwareStatusName(PspFirmwareStatus status)
+{
+	switch (status) {
+		case PspFirmwareStatus::Ok: return "ok";
+		case PspFirmwareStatus::NullData: return "null data";
+		case PspFirmwareStatus::Truncated: return "truncated";
+		case PspFirmwareStatus::FileSizeMismatch: return "file size mismatch";
+		case PspFirmwareStatus::InvalidHeaderSize: return "invalid header size";
+		case PspFirmwareStatus::UnsupportedHeaderVersion: return "unsupported header version";
+		case PspFirmwareStatus::UnexpectedIpVersion: return "unexpected IP version";
+		case PspFirmwareStatus::InvalidPayloadRange: return "invalid payload range";
+		case PspFirmwareStatus::InvalidDescriptorTable: return "invalid descriptor table";
+		case PspFirmwareStatus::InvalidDescriptorRange: return "invalid descriptor range";
+	}
+	return "unknown";
+}
+
+} // namespace amd::rdna4

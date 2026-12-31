@@ -83,7 +83,7 @@ CreatePspDmaStagingBuffer(pci_module_info* pci, PspDmaStagingBuffer* buffer)
 	buffer->allocationBase = allocation;
 	buffer->cpuAddress = static_cast<uint8_t*>(allocation) + offset;
 	buffer->physicalAddress = alignedPhysical;
-	buffer->gpuAddress = verifiedBus;
+	buffer->busAddress = verifiedBus;
 	buffer->allocationSize = kPspV14DmaAllocationSize;
 	buffer->stagingSize = kPspV14StagingBufferSize;
 	return B_OK;

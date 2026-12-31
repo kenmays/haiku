@@ -143,6 +143,31 @@ HaikuRdna4Device::AcquireDiscoveryTable(bool isVirtualFunction,
 }
 
 
+status_t
+HaikuRdna4Device::ReadPspMailboxSnapshot(const IpDiscoveryInfo& info,
+	uint8_t dieId, uint8_t mp0Instance, PspV14MailboxSnapshot* snapshot)
+{
+	if (!fHasDiscoveryTable || !fLease.IsMapped() || snapshot == nullptr)
+		return B_NOT_ALLOWED;
+
+	uint32_t mp0BaseDwordOffset = 0;
+	if (BuildMp0RegisterBaseOffset(info, dieId, mp0Instance,
+			&mp0BaseDwordOffset) != Mp0RegisterBaseStatus::Ok) {
+		return B_BAD_VALUE;
+	}
+
+	PspV14MmioMailboxReader mailboxReader;
+	if (!mailboxReader.Initialize(fLease.MmioBase(), MmioSize(),
+			mp0BaseDwordOffset)) {
+		return B_BAD_VALUE;
+	}
+	if (!ReadPspV14MailboxSnapshot(mailboxReader.Io(), snapshot))
+		return B_ERROR;
+
+	return B_OK;
+}
+
+
 bool
 HaikuRdna4Device::HasDiscoveryTable() const
 {

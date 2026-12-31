@@ -212,4 +212,43 @@ FindDcn401DisplayIp(const IpDiscoveryInfo& info, uint8_t dieId,
 }
 
 
+
+RegisterOffsetStatus
+BuildDcn401RegisterOffsets(const IpDiscoveryInfo& info, uint8_t dieId,
+	uint8_t instance, uint32_t* offsets, size_t offsetCapacity,
+	size_t* offsetCount)
+{
+	if (offsetCount == nullptr)
+		return RegisterOffsetStatus::InvalidArgument;
+	*offsetCount = 0;
+	if (offsets == nullptr && offsetCapacity != 0)
+		return RegisterOffsetStatus::InvalidArgument;
+
+	DiscoveredIp displayIp = {};
+	if (!FindDcn401DisplayIp(info, dieId, instance, &displayIp))
+		return RegisterOffsetStatus::DisplayIpNotFound;
+	if (displayIp.baseAddressCount == 0)
+		return RegisterOffsetStatus::NoBaseAddresses;
+	if (offsetCapacity < displayIp.baseAddressCount)
+		return RegisterOffsetStatus::BufferTooSmall;
+	if (offsets == nullptr)
+		return RegisterOffsetStatus::InvalidArgument;
+
+	for (size_t i = 0; i < displayIp.baseAddressCount; ++i) {
+		const uint64_t base = displayIp.baseAddresses[i];
+		if (info.baseAddresses64Bit) {
+			// Linux AMDGPU stores the low 30 dword-address bits in
+			// reg_offset[]; high address bits use ASIC-specific encoding.
+			offsets[i] = (uint32_t)base & 0x3fffffffU;
+		} else {
+			if (base > UINT32_MAX)
+				return RegisterOffsetStatus::InvalidArgument;
+			offsets[i] = (uint32_t)base;
+		}
+	}
+	*offsetCount = displayIp.baseAddressCount;
+	return RegisterOffsetStatus::Ok;
+}
+
+
 } // namespace amdgpu_rdna4

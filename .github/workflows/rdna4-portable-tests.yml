@@ -184,6 +184,17 @@ jobs:
             "$ROOT/kernel/psp_device_memory.cpp" \
             "$ROOT/tests/psp_device_memory_test.cpp" -o /tmp/psp_device_memory_test
           /tmp/psp_device_memory_test
+      - name: Build and run PSP KM ring transport and fence tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_km_ring.cpp" \
+            "$ROOT/kernel/psp_device_memory.cpp" \
+            "$ROOT/kernel/psp_km_ring_control.cpp" \
+            "$ROOT/kernel/psp_km_ring_transport.cpp" \
+            "$ROOT/tests/psp_km_ring_transport_test.cpp" -o /tmp/psp_km_ring_transport_test
+          /tmp/psp_km_ring_transport_test
       - name: Build and run PSP 14 bootloader sequence tests
         run: |
           set -eux

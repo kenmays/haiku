@@ -1,5 +1,4 @@
 #include "haiku_rdna4_device.h"
-#include "haiku_discovery_bootstrap.h"
 
 #include <string.h>
 
@@ -8,6 +7,7 @@ namespace amdgpu_rdna4 {
 HaikuRdna4Device::HaikuRdna4Device()
 	:
 	fLease(),
+	fDiscoveryRegisters(),
 	fAux(),
 	fRegisterBar()
 {
@@ -28,24 +28,37 @@ HaikuRdna4Device::AcquirePci(pci_module_info* pci, const pci_info& info,
 		return B_BUSY;
 
 	status_t status = fLease.Acquire(pci, info, registerBar);
-	if (status == B_OK)
-		fRegisterBar = registerBar;
+	if (status != B_OK)
+		return status;
+
+	fRegisterBar = registerBar;
+	status = fDiscoveryRegisters.InitializeMapped(fLease.MmioBase(),
+		(size_t)registerBar.size);
+	if (status != B_OK) {
+		(void)fLease.Release();
+		memset(&fRegisterBar, 0, sizeof(fRegisterBar));
+	}
 	return status;
 }
 
 
-status_t
-HaikuRdna4Device::ReadDiscoveryBootstrap(
-	DiscoveryBootstrapRegisters* registers) const
+Dcn401DiscoveryRegisterStatus
+HaikuRdna4Device::ReadTmrSnapshot(bool isVirtualFunction,
+	Dcn401DiscoveryTmrSnapshot* snapshot)
 {
-	if (!fLease.IsMapped() || fRegisterBar.size > SIZE_MAX)
-		return B_NOT_ALLOWED;
-
-	HaikuDiscoveryBootstrapReader reader(fLease.MmioBase(),
-		(size_t)fRegisterBar.size);
-	return reader.Read(registers);
+	if (!fLease.IsMapped() || !fDiscoveryRegisters.IsInitialized())
+		return Dcn401DiscoveryRegisterStatus::InvalidArgument;
+	return fDiscoveryRegisters.ReadTmrSnapshot(isVirtualFunction, snapshot);
 }
 
+
+Dcn401DiscoveryRegisterStatus
+HaikuRdna4Device::ApplyTmrSnapshot(
+	const Dcn401DiscoveryTmrSnapshot& snapshot,
+	DiscoveryTmrInputs* inputs) const
+{
+	return fDiscoveryRegisters.ApplyTmrSnapshot(snapshot, inputs);
+}
 
 status_t
 HaikuRdna4Device::InitializeAux(uint8_t auxInstance,
@@ -81,6 +94,7 @@ status_t
 HaikuRdna4Device::Shutdown()
 {
 	fAux.Shutdown();
+	fDiscoveryRegisters.Shutdown();
 	status_t status = fLease.Release();
 	if (status == B_OK)
 		memset(&fRegisterBar, 0, sizeof(fRegisterBar));

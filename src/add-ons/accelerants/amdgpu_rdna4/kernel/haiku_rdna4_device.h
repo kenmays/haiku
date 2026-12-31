@@ -28,7 +28,7 @@ public:
 		Dcn401DiscoveryTmrSnapshot* snapshot);
 	Dcn401DiscoveryRegisterStatus ApplyTmrSnapshot(
 		const Dcn401DiscoveryTmrSnapshot& snapshot,
-		DiscoveryTmrInputs* inputs) const;
+		DiscoveryTmrInputs* inputs);
 	status_t InitializeTmrReader(HaikuTmrReservationOps* reservationOps);
 	HaikuDiscoveryTmrReader* TmrReader() const;
 	status_t AcquireDiscoveryTable(bool isVirtualFunction,

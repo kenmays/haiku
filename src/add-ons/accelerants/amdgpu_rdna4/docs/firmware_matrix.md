@@ -201,7 +201,15 @@ invoke it automatically, and this method does not stage firmware to PSP.
 caller-owned bundle is zero-initialized, retains both provider tokens until
 `ReleasePspV14FirmwareBundle()`, and is covered by fake-provider tests for
 successful acquisition, partial-load failure, malformed TA cleanup and
-double-acquire rejection. This is a provider abstraction only: the branch
+double-acquire rejection. `HaikuRdna4Device::AcquirePspFirmware()` obtains the MP0
+major/minor/revision from the supplied IP Discovery record and stores the
+validated bundle in the device object. `PspFirmwareBundle()` exposes a
+read-only pointer to later boot stages; `Shutdown()` releases the provider
+tokens. The provider context and callback code must remain alive until
+Shutdown. Acquisition is an explicit caller action and is not invoked by the
+probe driver.
+
+This is a provider abstraction only: the branch
 does not yet contain a concrete Haiku filesystem firmware provider.
 
 This does not authenticate signatures or stage/load/invoke a TA. A verified

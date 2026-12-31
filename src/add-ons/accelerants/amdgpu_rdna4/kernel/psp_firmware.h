@@ -50,6 +50,11 @@ PspFirmwareStatus ValidatePspFirmwareContainer(const void* data,
 	size_t descriptorTableOffset, uint32_t descriptorCount,
 	PspFirmwareInfo* info);
 
+PspFirmwareStatus ValidatePspV14Sos(const void* data, size_t dataSize,
+	PspFirmwareInfo* info);
+PspFirmwareStatus ValidatePspV14Ta(const void* data, size_t dataSize,
+	PspFirmwareInfo* info);
+
 const char* PspFirmwareStatusName(PspFirmwareStatus status);
 
 } // namespace amd::rdna4

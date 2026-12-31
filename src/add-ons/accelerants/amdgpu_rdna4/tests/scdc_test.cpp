@@ -76,6 +76,8 @@ main()
 	assert(update == 0x21);
 	assert(scdc.ClearUpdateFlags(kScdcUpdateFltUpdate) == ScdcStatus::Ok);
 	assert(transport.fRegisters[kScdcUpdate0] == kScdcUpdateFltUpdate);
+	transport.fRegisters[kScdcLtpRequest] = 0x53;
+	transport.fRegisters[kScdcStatusFlags2] = 0x24;
 	uint8_t ltp[4] = {};
 	assert(scdc.ReadLtpRequests(ltp) == ScdcStatus::Ok);
 	assert(ltp[0] == 3 && ltp[1] == 5

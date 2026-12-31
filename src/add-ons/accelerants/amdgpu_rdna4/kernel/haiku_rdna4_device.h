@@ -61,8 +61,10 @@ public:
 		bool kickerFirmware);
 	// Copies an already kernel-owned handoff view into device-owned storage.
 	// The caller must hold the probe-device staging lock while the view is live.
-	// Firmware is revalidated and matched to the discovered MP0 IP revision;
-	// no PSP command or hardware activation occurs.
+	// Firmware is revalidated and the asserted kicker variant is checked for
+	// support on the discovered MP0 IP revision. The handoff has no filename
+	// or signed variant binding, so this does not prove blob identity or
+	// authenticity. No PSP command or hardware activation occurs.
 	status_t AdoptStagedPspFirmware(
 		const amd::rdna4::PspFirmwareHandoffView& view,
 		const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mp0Instance);

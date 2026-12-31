@@ -182,10 +182,16 @@ packaging-count ceiling, header/table bounds, payload ranges and unique known
 types. It returns typed borrowed component views and leaves unknown type IDs
 identifiable for forward-compatible handling.
 
-This does not authenticate signatures or stage/load/invoke a TA. PSP 14.0.2/14.0.3 Linux selects the TA package variant
-based on the firmware kicker mode; the Haiku driver still needs a verified
-firmware-provider and exact IP Discovery patch-version selection before
-activation.
+The strict `SelectPspV14FirmwareNames()` helper now chooses the matching
+14.0.2 or 14.0.3 SOS/TA filenames from the discovered MP0 major/minor/revision
+and kicker mode. It deliberately rejects unsupported IP revisions and does
+not fall back between standard and kicker packages. This matches the current
+linux-firmware manifest: 14.0.2 has standard SOS/TA files, while 14.0.3 has
+both standard and kicker SOS/TA variants.
+
+This does not authenticate signatures or stage/load/invoke a TA. A verified
+firmware-provider and exact hardware-derived kicker-mode decision are still
+required before activation.
 
 The common firmware header exposes a single SOS descriptor for PSP firmware
 v1.0. The PSP TA v1.0 header contains five fixed legacy descriptors (XGMI,

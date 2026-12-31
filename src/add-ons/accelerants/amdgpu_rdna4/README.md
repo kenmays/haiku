@@ -155,7 +155,7 @@ DCN401 AUX MMIO. The portable suite includes twenty-four programs and runs
 with `-Wall -Wextra -Werror`. GitHub Actions also syntax-checks the Haiku
 probe driver, BAR5 mapping adapter, AUX device composition and protocol
 sources against Haiku headers:
-https://github.com/kenmays/haiku/actions/runs/52906966882.
+https://github.com/kenmays/haiku/actions/runs/52907220313.
 
 The probe-only AMDGPU/RDNA4 kernel driver has its own Jamfile and is wired into
 the graphics driver build. The Haiku AUX wrapper composes the mapped BAR5,

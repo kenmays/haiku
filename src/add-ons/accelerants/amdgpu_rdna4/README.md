@@ -65,6 +65,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   CPU renderer. This is a portable fallback/compatibility adapter, not a
   hardware command submission path. See `docs/accelerant_2d_porting.md` for
   inclusive bounds, span layout and current app_server compatibility limits.
+- `kernel/discovery_tmr.h/.cpp`: resolves the AMD discovery TMR location
+  from a valid default VRAM signature, PSP-published driver scratch registers,
+  or ACPI system-memory fallback. It validates address arithmetic and memory
+  bounds but does not read VRAM, map system memory or issue PSP mailbox calls.
 - `kernel/ip_discovery.h/.cpp`: bounds-checked AMD IP Discovery binary
   and table parser for binary header versions 0–2 and IP Discovery table v4.
   It verifies signatures and checksums, validates die/record bounds, and
@@ -118,7 +122,7 @@ Navi 44 remains gated on exact display IP and board validation.
 
 Standalone host tests cover DP 2.1 capabilities/link selection, native AUX and
 E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL selection,
-HDMI Forum VSDB parsing, SCDC register handling and bounded FRL training, CPU renderer clipping/copy/blend behavior, ABI version/size validation, and PCI ID classification. The portable test suite includes twenty-two standalone programs and is run in GitHub Actions using strict host
+HDMI Forum VSDB parsing, SCDC register handling and bounded FRL training, CPU renderer clipping/copy/blend behavior, ABI version/size validation, and PCI ID classification. The portable test suite includes twenty-three standalone programs and is run in GitHub Actions using strict host
 compilation with `-Wall -Wextra -Werror`: https://github.com/kenmays/haiku/actions/runs/52889193640.
 These helpers are intentionally not added to the legacy RadeonHD Jamfile.
 A dedicated AMDGPU/RDNA4 kernel driver and accelerant build target must be

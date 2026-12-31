@@ -51,8 +51,11 @@ boundary for a future persistent-device handoff: it validates the SOS/TA pair
 again, checks that the discovered MP0 IP revision is supported by the exact
 PSP 14.0 firmware selector, copies both blobs into device-owned allocations,
 and installs a matching release callback so `Shutdown()` frees only those
-owned copies. The caller must keep the staging lock held while the borrowed
-handoff view is in use. This method does not activate hardware. The probe
+owned copies. The handoff ABI now carries an explicit, validated kicker
+variant bit; the device-side selector rejects kicker firmware on unsupported
+PSP revisions instead of silently treating it as standard firmware. The caller
+must keep the staging lock held while the borrowed handoff view is in use.
+This method does not activate hardware. The probe
 node's ioctl path is not yet connected to a live `HaikuRdna4Device`; persistent
 per-device discovery and lifecycle wiring remain outstanding.
 

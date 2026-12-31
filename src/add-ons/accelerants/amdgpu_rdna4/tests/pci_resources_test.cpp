@@ -58,6 +58,10 @@ main()
 	bars[5].flags = PCI_BAR_MEMORY | PCI_BAR_64BIT;
 	assert(GetDcn401RegisterBar(bars, 6, &result)
 		== PciResourceStatus::InvalidBarWidth);
+	bars[5].flags = PCI_BAR_MEMORY;
+	bars[4].flags = PCI_BAR_MEMORY | PCI_BAR_64BIT;
+	assert(GetDcn401RegisterBar(bars, 6, &result)
+		== PciResourceStatus::InvalidBarWidth);
 
 	return 0;
 }

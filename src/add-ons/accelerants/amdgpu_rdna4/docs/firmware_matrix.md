@@ -255,7 +255,11 @@ GPU address to C2PMSG_69/70, write the 4 KiB size to C2PMSG_71, issue the KM
 ring create command through C2PMSG_64, delay 20 ms, and wait for the response
 flag. Destroy uses the upstream destroy command and the same bounded response
 wait. C2PMSG_67 read/write helpers validate dword-frame pointer alignment.
-This state machine is tested with fake callbacks only. A separate read-only snapshot now exposes
+This state machine is tested with fake callbacks only. `BuildPspV14KmRingControlIo()` now bridges the generic PSP mailbox callback
+object to the ring-control callbacks, with an explicit C2PMSG register map.
+The mailbox object must outlive the adapter. The only concrete BAR transport
+provided by this branch remains read-only, so this adapter does not make ring
+creation executable on hardware yet. A separate read-only snapshot now exposes
 C2PMSG_64 readiness and the C2PMSG_67 write pointer through the verified
 MP0-base/BAR5 address calculator; the snapshot cannot advance the pointer.
 

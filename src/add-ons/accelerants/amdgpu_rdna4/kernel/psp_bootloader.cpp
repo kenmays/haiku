@@ -84,7 +84,7 @@ RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 			return PspV14BootStatus::InvalidFirmwareSize;
 		}
 	}
-	if (!IsPresent(firmware.secureOs))
+	if (!IsPresent(firmware.sysDriver) || !IsPresent(firmware.secureOs))
 		return PspV14BootStatus::InvalidFirmwareSize;
 
 	uint32_t sosValue = 0;

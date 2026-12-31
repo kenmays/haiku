@@ -102,6 +102,10 @@ int main()
 		== PspV14KmRingControlStatus::Ok);
 	assert(adaptedFake.writes.size() == 4);
 	assert(adaptedFake.writes[0] == PspV14KmRingRegister::C2pmsg69);
+	assert(adaptedFake.values[0] == 0x1000);
+	assert(adaptedFake.values[1] == 0);
+	assert(adaptedFake.values[2] == kPspV14KmRingSize);
+	assert(adaptedFake.values[3] == kPspV14KmRingCreateCommand);
 	PspV14KmRingControlIo incomplete{};
 	PspV14MailboxIo readOnly{&adaptedFake, ReadMailbox, nullptr, DelayMailbox};
 	assert(!BuildPspV14KmRingControlIo(&readOnly, &incomplete));

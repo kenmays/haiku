@@ -12,6 +12,9 @@ public:
 		fDeferCount(0),
 		fShortRead(false),
 		fNack(false),
+		fI2cDeferCount(0),
+		fI2cNack(false),
+		fSawSegmentOne(false),
 		fCalls(0),
 		fDelays(0),
 		fLastRequest(0),
@@ -37,6 +40,19 @@ public:
 		if (fNack) {
 			message.reply = kDpAuxNativeReplyNack;
 			return 0;
+		}
+		if (fI2cNack && (message.request & 0x08) == 0) {
+			message.reply = kDpAuxNativeReplyAck | kDpAuxI2cReplyNack;
+			return 0;
+		}
+		if (fI2cDeferCount > 0 && (message.request & 0x08) == 0) {
+			--fI2cDeferCount;
+			message.reply = kDpAuxNativeReplyAck | kDpAuxI2cReplyDefer;
+			return 0;
+		}
+		if (message.address == 0x30 && message.size == 1
+			&& message.buffer != nullptr && message.buffer[0] == 1) {
+			fSawSegmentOne = true;
 		}
 		if (fDeferCount > 0) {
 			--fDeferCount;
@@ -70,6 +86,9 @@ public:
 	uint32_t fDeferCount;
 	bool fShortRead;
 	bool fNack;
+	uint32_t fI2cDeferCount;
+	bool fI2cNack;
+	bool fSawSegmentOne;
 	uint32_t fCalls;
 	uint32_t fDelays;
 	uint8_t fLastRequest;
@@ -104,7 +123,21 @@ main()
 	assert(backend.fLastAddress == 0x50);
 	assert((backend.fLastRequest & kDpAuxI2cMot) == 0);
 
+	backend.fI2cDeferCount = 2;
+	uint8_t i2cByte = 0x5a;
+	assert(aux.I2cWrite(0x50, &i2cByte, 1, true) == DpAuxStatus::Ok);
+	assert(backend.fDelays >= 4);
+	backend.fI2cNack = true;
+	assert(aux.I2cRead(0x50, data, 1, false) == DpAuxStatus::I2cNack);
+	backend.fI2cNack = false;
+
+	backend.fEdidByte = 0;
+	assert(aux.ReadEdidBlock(2, edid) == DpAuxStatus::Ok);
+	assert(backend.fSawSegmentOne);
+
 	assert(aux.NativeRead(0x100000, data, 1)
+		== DpAuxStatus::InvalidArgument);
+	assert(aux.NativeRead(0xfffff, data, 2)
 		== DpAuxStatus::InvalidArgument);
 	assert(aux.I2cRead(0x80, data, 1, false)
 		== DpAuxStatus::InvalidArgument);

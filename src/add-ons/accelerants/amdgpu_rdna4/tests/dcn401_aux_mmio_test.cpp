@@ -259,6 +259,8 @@ main()
 
 	// Exercise the complete protocol -> transaction adapter -> register
 	// engine stack, not just each layer independently.
+	// The preceding negative test deliberately left DMCU ownership asserted.
+	io.fRegisters[map.auxArbControl] = 0;
 	io.fRegisters[map.auxSwStatus] = 0;
 	io.fReplyCode = 0;
 	io.fAutoComplete = true;

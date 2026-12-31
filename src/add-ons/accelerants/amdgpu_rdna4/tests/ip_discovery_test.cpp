@@ -141,6 +141,35 @@ main()
 	assert(registerOffsets[0] == (0x9abcdef0U & 0x3fffffffU));
 	assert(registerOffsets[1] == (0x87654321U & 0x3fffffffU));
 
+	// MP0 register-base resolution mirrors Linux's MP0_HWID mapping
+	// and the 64-bit base-address normalization used for reg_offset[].
+	IpDiscoveryInfo mp0Info = {};
+	mp0Info.ipCount = 1;
+	mp0Info.ips[0].hardwareId = kMp0HardwareId;
+	mp0Info.ips[0].dieId = 0;
+	mp0Info.ips[0].instance = 0;
+	mp0Info.ips[0].baseAddressCount = 1;
+	mp0Info.ips[0].baseAddresses[0] = 0x00123000;
+	uint32_t mp0Base = 0xdeadbeef;
+	assert(BuildMp0RegisterBaseOffset(mp0Info, 0, 0, &mp0Base)
+		== Mp0RegisterBaseStatus::Ok);
+	assert(mp0Base == 0x00123000);
+	mp0Info.baseAddresses64Bit = true;
+	mp0Info.ips[0].baseAddresses[0] = 0x12345678abcdef01ULL;
+	assert(BuildMp0RegisterBaseOffset(mp0Info, 0, 0, &mp0Base)
+		== Mp0RegisterBaseStatus::Ok);
+	assert(mp0Base == (0xabcdef01U & 0x3fffffffU));
+	mp0Info.ips[0].baseAddressCount = 0;
+	mp0Base = 0xdeadbeef;
+	assert(BuildMp0RegisterBaseOffset(mp0Info, 0, 0, &mp0Base)
+		== Mp0RegisterBaseStatus::NoBaseAddresses);
+	assert(mp0Base == 0xdeadbeef);
+	mp0Info.ips[0].baseAddressCount = 1;
+	assert(BuildMp0RegisterBaseOffset(mp0Info, 0, 1, &mp0Base)
+		== Mp0RegisterBaseStatus::Mp0IpNotFound);
+	assert(BuildMp0RegisterBaseOffset(mp0Info, 0, 0, nullptr)
+		== Mp0RegisterBaseStatus::InvalidArgument);
+
 	// Version 2 uses a counted table list and a table ID in table_info.
 	size = MakeBinary(binary, false, 2);
 	assert(ParseIpDiscoveryV4(binary, size, &info) == IpDiscoveryStatus::Ok);

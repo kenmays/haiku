@@ -20,7 +20,7 @@ class HaikuTmrReservationOps {
 public:
 	virtual ~HaikuTmrReservationOps() {}
 	virtual bool ReserveTmr(const DiscoveryTmrLocation& location) = 0;
-	virtual void ReleaseTmr(const DiscoveryTmrLocation& location) = 0;
+	virtual bool ReleaseTmr(const DiscoveryTmrLocation& location) = 0;
 };
 
 class HaikuDiscoveryTmrReader : public DiscoveryTmrReader {
@@ -33,7 +33,7 @@ public:
 	HaikuVramIndexRegisterIo& VramIo();
 
 	bool ReserveTmr(const DiscoveryTmrLocation& location);
-	void ReleaseTmr(const DiscoveryTmrLocation& location);
+	bool ReleaseTmr(const DiscoveryTmrLocation& location);
 	bool ReadVram(uint64_t offset, uint8_t* destination, size_t size);
 	bool MapSystemMemory(uint64_t physicalAddress, size_t size,
 		const uint8_t** address, void** cookie);

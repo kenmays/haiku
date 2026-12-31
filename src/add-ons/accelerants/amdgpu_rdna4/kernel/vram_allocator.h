@@ -16,6 +16,7 @@ enum class VramRangeStatus : uint8_t {
 	Ok,
 	InvalidArgument,
 	NotInitialized,
+	AlreadyInitialized,
 	OutOfRange,
 	Overlap,
 	OutOfMemory,

@@ -17,7 +17,7 @@ PspV14TaSession::PspV14TaSession()
 PspV14TaSessionStatus
 PspV14TaSession::Load(uint64_t taGpuAddress, uint32_t taSize,
 	uint64_t sharedBufferGpuAddress, uint32_t sharedBufferSize,
-	bool loadAsd, const PspV14TaCommandTransport& transport)
+	const PspV14TaCommandTransport& transport)
 {
 	if (fLoaded)
 		return PspV14TaSessionStatus::InvalidState;
@@ -26,7 +26,7 @@ PspV14TaSession::Load(uint64_t taGpuAddress, uint32_t taSize,
 
 	PspV14GfxCommandBuffer command{};
 	if (BuildPspV14LoadTaCommand(taGpuAddress, taSize,
-			sharedBufferGpuAddress, sharedBufferSize, loadAsd, &command)
+			sharedBufferGpuAddress, sharedBufferSize, false, &command)
 		!= PspV14KmRingStatus::Ok) {
 		return PspV14TaSessionStatus::InvalidArgument;
 	}

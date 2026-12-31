@@ -447,6 +447,16 @@ int main()
 	assert(ValidatePspV14Sos(badSos21.data(), badSos21.size(), nullptr)
 		== PspFirmwareStatus::InvalidDescriptorTable);
 	badSos21 = sos21;
+	// Duplicate a type within the primary window: this must fail.
+	Put32(badSos21, 40 + 16, 1);
+	assert(ValidatePspV14Sos(badSos21.data(), badSos21.size(), nullptr)
+		== PspFirmwareStatus::InvalidDescriptorTable);
+	badSos21 = sos21;
+	// Duplicate a type within the auxiliary window: this must also fail.
+	Put32(badSos21, 40 + 3 * 16, 3);
+	assert(ValidatePspV14Sos(badSos21.data(), badSos21.size(), nullptr)
+		== PspFirmwareStatus::InvalidDescriptorTable);
+	badSos21 = sos21;
 	Put32(badSos21, 40 + 8, 47);
 	assert(ValidatePspV14Sos(badSos21.data(), badSos21.size(), nullptr)
 		== PspFirmwareStatus::InvalidDescriptorRange);

@@ -41,6 +41,19 @@ CPU mapping.
 7. DCN401/DMUB initialization and connector/HPD services.
 8. Versioned device ABI for the accelerant.
 
+## Resource lifetime and unload contract
+
+The Haiku PCI lease and top-level device expose `HasPendingCleanup()` so an
+owner can detect retained PCI reservations, BAR mappings, saved PCI command
+state, AUX objects, and discovery/TMR resources. A failed `Shutdown()` is not
+permission to destroy the owner: keep the device and its PCI/TMR callback
+providers alive and retry shutdown. The destructor is only a best-effort last
+attempt and cannot preserve a kernel reservation cookie after object lifetime
+ends. The current kernel driver remains probe-only and does not instantiate
+these lease objects; its `uninit_driver()` therefore has no live lease to tear
+down. Any future live-device integration must add a persistent per-device
+owner and a tested module-unload policy before acquiring hardware.
+
 ## Safety
 
 No register offsets, PSP command packet layouts, firmware offsets, or DCN401

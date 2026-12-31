@@ -1,4 +1,5 @@
 #include "haiku_discovery_registers.h"
+#include "ip_discovery.h"
 
 #include <new>
 

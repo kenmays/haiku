@@ -139,6 +139,18 @@ HaikuDcn401VramReservationOps::IsRangeReserved(uint64_t offset,
 }
 
 
+bool
+HaikuDcn401VramReservationOps::IsAllocatedRange(uint64_t offset,
+	uint64_t size)
+{
+	if (!fInitialized || fLock < B_OK || acquire_sem(fLock) != B_OK)
+		return false;
+	bool allocated = fAllocator.IsAllocatedRange(offset, size);
+	release_sem(fLock);
+	return allocated;
+}
+
+
 uint64_t
 HaikuDcn401VramReservationOps::FreeSize()
 {

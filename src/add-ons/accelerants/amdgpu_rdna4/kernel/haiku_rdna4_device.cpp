@@ -156,7 +156,7 @@ HaikuRdna4Device::AcquirePspFirmware(
 		return B_BUSY;
 
 	DiscoveredIp mp0{};
-	if (!FindDiscoveredIp(info, amd::rdna4::kMp0HardwareId, dieId,
+	if (!FindDiscoveredIp(info, kMp0HardwareId, dieId,
 			mp0Instance, &mp0)) {
 		return B_BAD_VALUE;
 	}

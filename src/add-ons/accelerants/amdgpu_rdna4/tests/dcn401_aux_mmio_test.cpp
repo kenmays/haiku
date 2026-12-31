@@ -138,9 +138,49 @@ public:
 	uint8_t fRxFifo[16];
 };
 
+
+class FakeMmioPlatformOps : public Dcn401AuxMmioPlatformOps {
+public:
+	FakeMmioPlatformOps() : fLocked(false), fDelays(0) {}
+	bool Lock() { if (fLocked) return false; fLocked = true; return true; }
+	void Unlock() { fLocked = false; }
+	void DelayMicroseconds(uint32_t delay) { fDelays += delay; }
+	bool fLocked;
+	uint32_t fDelays;
+};
+
+static void
+TestMmioWindow()
+{
+	uint32_t words[8192] = {};
+	const uint32_t offsets[3] = {0, 0x100, 0x200};
+	FakeMmioPlatformOps ops;
+	Dcn401AuxMmioWindow window((volatile uint8_t*)words, sizeof(words),
+		offsets, 3, ops);
+
+	const size_t byteOffset = (size_t)(offsets[2] + 0x16b2) * 4;
+	words[byteOffset / 4] = 0x12345678;
+	uint32_t value = 0;
+	assert(window.Read32(2, 0x16b2, &value));
+	assert(value == 0x12345678);
+	assert(window.Write32(2, 0x16b2, 0xaabbccdd));
+	assert(words[byteOffset / 4] == 0xaabbccdd);
+
+	assert(!window.Read32(3, 0x16b2, &value));
+	assert(!window.Write32(2, 0xffffffff, 0));
+	assert(window.Lock());
+	assert(!window.Lock());
+	window.DelayMicroseconds(17);
+	assert(ops.fDelays == 17);
+	window.Unlock();
+	assert(!ops.fLocked);
+}
+
 int
 main()
 {
+	TestMmioWindow();
+
 	const Dcn401AuxRegisterMap map = Dcn401Navi48Aux0RegisterMap();
 	assert(map.baseIndex == 2);
 	assert(map.auxControl == 0x16b2);

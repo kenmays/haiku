@@ -12,17 +12,17 @@ static const uint8_t kScdcPresent = 1 << 7;
 static const uint8_t kMaxFrlRateMask = 0xf0;
 static const uint8_t kMaxFrlRateShift = 4;
 
-static void
+static bool
 DecodeFrlRate(uint8_t code, HdmiForumCapabilities& caps)
 {
 	switch (code) {
 		case 0:
-			break;
+			return true;
 		case 1:
 			caps.maxLaneCount = 3;
 			caps.maxLaneRateGbps = 3;
 			caps.frlSupported = true;
-			break;
+			return true;
 		case 2:
 			caps.maxLaneCount = 3;
 			caps.maxLaneRateGbps = 6;
@@ -44,13 +44,17 @@ DecodeFrlRate(uint8_t code, HdmiForumCapabilities& caps)
 			caps.frlSupported = true;
 			break;
 		case 6:
-		default:
+		case 7:
+		case 8:
+		case 9:
 			// Code 6 is FRL12. Codes 7-9 describe newer 16/20/24
 			// Gbit/s links; this driver intentionally caps at FRL12.
 			caps.maxLaneCount = 4;
 			caps.maxLaneRateGbps = 12;
 			caps.frlSupported = true;
-			break;
+			return true;
+		default:
+			return false;
 	}
 }
 
@@ -86,10 +90,11 @@ ParseHdmiForumVsdb(const uint8_t* block, size_t availableBytes,
 
 	const uint8_t frlCode = (block[7] & kMaxFrlRateMask)
 		>> kMaxFrlRateShift;
-	DecodeFrlRate(frlCode, decoded);
+	const bool validFrlCode = DecodeFrlRate(frlCode, decoded);
 
 	*capabilities = decoded;
-	return HdmiForumStatus::Ok;
+	return validFrlCode ? HdmiForumStatus::Ok
+		: HdmiForumStatus::UnsupportedFrlRateCode;
 }
 
 } // namespace amdgpu_rdna4

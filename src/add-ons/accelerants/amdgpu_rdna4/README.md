@@ -89,6 +89,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   resource type, size, alignment, address overflow and BAR width. It returns
   a checked physical range only; actual reservation and kernel mapping remain
   part of the kernel device lifecycle.
+- `kernel/device_probe_info.h/.cpp`: builds the versioned probe-only
+  device-info ABI from PCI identity and BAR-validation state. It intentionally
+  reports zero display capabilities, VRAM size and heads until hardware
+  discovery succeeds.
 - `kernel/pci_ids.h/.cpp`: PCI vendor/device identification for Navi 48
   `1002:7550`, Navi 48 AI PRO `1002:7551`, and Navi 44 `1002:7590`.
   Only `7550` is marked a display candidate; `7551` and `7590` remain
@@ -127,7 +131,7 @@ Navi 44 remains gated on exact display IP and board validation.
 
 Standalone host tests cover DP 2.1 capabilities/link selection, native AUX and
 E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL selection,
-HDMI Forum VSDB parsing, SCDC register handling and bounded FRL training, CPU renderer clipping/copy/blend behavior, ABI version/size validation, and PCI ID classification. The portable test suite includes twenty-three standalone programs and is run in GitHub Actions using strict host
+HDMI Forum VSDB parsing, SCDC register handling and bounded FRL training, CPU renderer clipping/copy/blend behavior, ABI version/size validation, and PCI ID classification. The portable test suite includes twenty-four standalone programs and is run in GitHub Actions using strict host
 compilation with `-Wall -Wextra -Werror`: https://github.com/kenmays/haiku/actions/runs/52889193640.
 These helpers are intentionally not added to the legacy RadeonHD Jamfile.
 A dedicated AMDGPU/RDNA4 kernel driver and accelerant build target must be

@@ -33,6 +33,12 @@ bool CopyPspDmaStagingBuffer(PspDmaStagingBuffer* buffer,
 	const uint8_t* data, uint32_t size);
 bool SyncPspDmaStagingBufferForDevice(PspDmaStagingBuffer* buffer);
 
+// Adapters matching the PSP bootloader's injected callback signatures.
+bool PspDmaStagingClearCallback(void* context);
+bool PspDmaStagingCopyCallback(void* context, const uint8_t* data,
+	uint32_t size);
+bool PspDmaStagingSyncCallback(void* context);
+
 } // namespace amd::rdna4
 
 #endif

@@ -46,8 +46,15 @@ clients from replacing or clearing each other's staged pair. Closing the node
 releases the open lease; the staged pair remains until explicitly cleared or
 the driver unloads. This is only
 firmware staging: there is no ioctl to execute firmware, no PSP boot, and no
-DMA or bus-mastering permission is granted. The staged pair is not yet wired
-into `HaikuRdna4Device` or a real boot transaction.
+DMA or bus-mastering permission is granted. `HaikuRdna4Device::AdoptStagedPspFirmware()` now provides the ownership
+boundary for a future persistent-device handoff: it validates the SOS/TA pair
+again, checks that the discovered MP0 IP revision is supported by the exact
+PSP 14.0 firmware selector, copies both blobs into device-owned allocations,
+and installs a matching release callback so `Shutdown()` frees only those
+owned copies. The caller must keep the staging lock held while the borrowed
+handoff view is in use. This method does not activate hardware. The probe
+node's ioctl path is not yet connected to a live `HaikuRdna4Device`; persistent
+per-device discovery and lifecycle wiring remain outstanding.
 
 ## Required kernel-side stages
 

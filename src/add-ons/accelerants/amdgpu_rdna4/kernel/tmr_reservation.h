@@ -15,7 +15,7 @@ class HaikuTmrReservationOps {
 public:
 	virtual ~HaikuTmrReservationOps() {}
 	virtual bool ReserveTmr(const DiscoveryTmrLocation& location) = 0;
-	virtual void ReleaseTmr(const DiscoveryTmrLocation& location) = 0;
+	virtual bool ReleaseTmr(const DiscoveryTmrLocation& location) = 0;
 };
 
 // This registry prevents duplicate early-probe claims. It is not a general
@@ -25,7 +25,7 @@ public:
 	HaikuTmrReservationRegistry();
 
 	bool ReserveTmr(const DiscoveryTmrLocation& location);
-	void ReleaseTmr(const DiscoveryTmrLocation& location);
+	bool ReleaseTmr(const DiscoveryTmrLocation& location);
 
 	bool IsReserved() const;
 	bool GetReservedLocation(DiscoveryTmrLocation* location) const;

@@ -56,7 +56,7 @@ PspV14TaSession::Invoke(uint32_t taCommandId,
 {
 	if (!fLoaded)
 		return PspV14TaSessionStatus::InvalidState;
-	if (transport.submitAndWait == nullptr)
+	if (transport.submitAndWait == nullptr || transport.timeoutMs == 0)
 		return PspV14TaSessionStatus::InvalidArgument;
 
 	PspV14GfxCommandBuffer command{};
@@ -64,7 +64,7 @@ PspV14TaSession::Invoke(uint32_t taCommandId,
 		!= PspV14KmRingStatus::Ok) {
 		return PspV14TaSessionStatus::InvalidArgument;
 	}
-	if (!transport.submitAndWait(transport.context, &command))
+	if (!transport.submitAndWait(transport.context, &command, transport.timeoutMs))
 		return PspV14TaSessionStatus::TransportError;
 
 	uint32_t responseStatus = 0;
@@ -84,7 +84,7 @@ PspV14TaSession::Unload(const PspV14TaCommandTransport& transport)
 {
 	if (!fLoaded)
 		return PspV14TaSessionStatus::InvalidState;
-	if (transport.submitAndWait == nullptr)
+	if (transport.submitAndWait == nullptr || transport.timeoutMs == 0)
 		return PspV14TaSessionStatus::InvalidArgument;
 
 	PspV14GfxCommandBuffer command{};
@@ -92,7 +92,7 @@ PspV14TaSession::Unload(const PspV14TaCommandTransport& transport)
 		!= PspV14KmRingStatus::Ok) {
 		return PspV14TaSessionStatus::InvalidArgument;
 	}
-	if (!transport.submitAndWait(transport.context, &command))
+	if (!transport.submitAndWait(transport.context, &command, transport.timeoutMs))
 		return PspV14TaSessionStatus::TransportError;
 
 	uint32_t responseStatus = 0;

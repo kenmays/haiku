@@ -8,6 +8,7 @@
 #ifndef HAIKU_AMDGPU_RDNA4_HDMI_FRL_LINK_H
 #define HAIKU_AMDGPU_RDNA4_HDMI_FRL_LINK_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 namespace amdgpu_rdna4 {

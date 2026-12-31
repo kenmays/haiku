@@ -118,8 +118,8 @@ int main()
 	bundle.sosData = sos20.data(); bundle.sosSize = sos20.size();
 	assert(BuildPspV14BootFirmware(&bundle, PspV14SosFirmwareSet::Primary,
 		&boot) == PspFirmwareStatus::Ok);
-	assert(boot.sysDriver.data == sos20.data() + headerSize + 16);
-	assert(boot.secureOs.data == sos20.data() + headerSize);
+	assert(boot.sysDriver.data == sos20.data() + 100);
+	assert(boot.secureOs.data == sos20.data() + 84);
 	// SPDM is parsed and bounds-checked but is not a PSP 14.0 boot stage.
 	assert(BuildPspV14BootFirmware(&bundle, PspV14SosFirmwareSet::Auxiliary,
 		&boot) == PspFirmwareStatus::UnsupportedFirmwareVariant);

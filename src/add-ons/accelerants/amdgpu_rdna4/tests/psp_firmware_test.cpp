@@ -395,19 +395,19 @@ int main()
 	// Packed SOS v2.0 and v2.1 use 16-byte descriptors. v2.1 adds the
 	// auxiliary split index immediately after the descriptor count.
 	auto makePackedSos = [](uint16_t minor) {
-		const uint32_t count = 3;
+		const uint32_t count = 4;
 		const size_t tableOffset = minor == 1 ? 40 : 36;
 		const size_t headerSize = tableOffset + count * 16;
-		std::vector<uint8_t> b(headerSize + 48, 0);
+		std::vector<uint8_t> b(headerSize + 64, 0);
 		Put32(b, 0, static_cast<uint32_t>(b.size()));
 		Put32(b, 4, static_cast<uint32_t>(headerSize));
 		Put16(b, 8, 2); Put16(b, 10, minor);
 		Put16(b, 12, 14); Put16(b, 14, 0);
 		Put32(b, 16, 0x33440000 + minor);
-		Put32(b, 20, 48); Put32(b, 24, static_cast<uint32_t>(headerSize));
+		Put32(b, 20, 64); Put32(b, 24, static_cast<uint32_t>(headerSize));
 		Put32(b, 32, count);
 		if (minor == 1) Put32(b, 36, 2);
-		const uint32_t types[] = {1, 2, 3};
+		const uint32_t types[] = {1, 2, 3, 4};
 		for (uint32_t i = 0; i < count; ++i) {
 			const size_t o = tableOffset + i * 16;
 			Put32(b, o, types[i]); Put32(b, o + 4, 0x600 + i);
@@ -421,7 +421,7 @@ int main()
 	assert(ResolvePspV14SosFirmware(sos20.data(), sos20.size(),
 		sosComponents, kPspV14SosMaxDescriptors, &sosCount, &auxIndex)
 		== PspFirmwareStatus::Ok);
-	assert(sosCount == 3 && auxIndex == 0);
+	assert(sosCount == 4 && auxIndex == 0);
 	assert(sosComponents[0].type == PspV14SosFirmwareType::SecureOs);
 	assert(sosComponents[1].type == PspV14SosFirmwareType::SystemDriver);
 	assert(sosComponents[2].type == PspV14SosFirmwareType::KeyDatabase);
@@ -433,9 +433,9 @@ int main()
 	assert(ResolvePspV14SosFirmware(sos21.data(), sos21.size(),
 		sosComponents, kPspV14SosMaxDescriptors, &sosCount, &auxIndex)
 		== PspFirmwareStatus::Ok);
-	assert(sosCount == 3 && auxIndex == 2);
+	assert(sosCount == 4 && auxIndex == 2);
 	auto badSos21 = sos21;
-	Put32(badSos21, 36, 4);
+	Put32(badSos21, 36, 5);
 	assert(ValidatePspV14Sos(badSos21.data(), badSos21.size(), nullptr)
 		== PspFirmwareStatus::InvalidDescriptorIndex);
 	badSos21 = sos21;

@@ -8,7 +8,7 @@ and requires IP Discovery table version 4. It validates:
 
 - binary signature and declared binary length;
 - binary checksum (16-bit byte sum beginning after the checksum field);
-- fixed eight-entry v0/v1 table list or counted v2 list, table ID, offset,
+- fixed eight-entry v0/v1 table list or counted v2 list, v2 table ID, offset,
   inner table size, signature and table checksum;
 - die count, absolute die offsets, and die IDs matched against the corresponding
   die-info records (not assumed to equal their list ordinal);
@@ -21,8 +21,9 @@ or reserve/release the TMR. Those operations are deliberately separate because
 they depend on GPU memory initialization and the PSP mailbox protocol. Linux
 AMDGPU obtains the discovery blob from the VRAM TMR, reserved system memory,
 PSP mailbox, or an explicitly supplied firmware file depending on platform
-state. The Haiku driver must implement and validate the appropriate source
-before calling this parser.
+state. Haiku now has a read-only ACPI-reserved system-memory mapping adapter
+for the fallback path; VRAM access, PSP scratch/IFWI handling and TMR
+reservation remain unimplemented.
 
 ## DCN401 display block identity
 
@@ -87,9 +88,10 @@ The resolver distinguishes VRAM from system memory, validates overflow and
 range sizes, and checks scratch ranges against the reported VRAM size when
 applicable. It does not perform the required IFWI-ready polling, read
 `RCC_CONFIG_MEMSIZE` or `DRIVER_SCRATCH_0/1/2`, issue PSP mailbox requests,
-reserve the TMR, copy from VRAM, or map the ACPI memory range. Those remain
-kernel-platform tasks and must be implemented with the exact Navi48 register
-map and Haiku memory APIs. The synthetic tests validate the resolver only;
+reserve the TMR, or copy from VRAM. The ACPI mapping operation is implemented
+separately by `HaikuSystemMemoryTmrReader` as a read-only, page-aligned
+`map_physical_memory()` area; that adapter does not implement VRAM or
+scratch-register reservation. The synthetic tests validate the resolver only;
 they are not evidence of a captured board's PSP scratch values.
 
 ## Acquisition coordinator
@@ -102,8 +104,11 @@ the table. Any read, map or parse failure releases a reservation acquired by
 the current attempt. Successful acquisitions retain the reservation until
 `ReleaseAcquiredIpDiscovery()` is called.
 
-The interface is deliberately platform-neutral. A real Haiku implementation
-must still provide safe BAR/VRAM access, read-only physical-memory mapping,
-TMR reservation semantics, PSP readiness/mailbox handling and device teardown.
-The fake-reader test validates the coordinator and rollback behavior only; it
-does not validate the PSP or memory controller on physical hardware.
+The interface is deliberately platform-neutral. Haiku's
+`HaikuSystemMemoryTmrReader` implements read-only physical mapping for the
+ACPI-reserved fallback only. Its VRAM read and TMR reservation operations
+intentionally fail until the GPU memory aperture, PSP ownership and exact
+Navi48 scratch-register sequence are implemented. The probe-only driver does
+not yet invoke the acquisition coordinator. The fake-reader test validates
+coordinator rollback only; the ACPI mapper has a kernel syntax check but no
+physical firmware-region validation.

@@ -61,8 +61,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   and table parser for binary header versions 0–2 and IP Discovery table v4.
   It verifies signatures and checksums, validates die/record bounds, and
   extracts IP hardware IDs, instances, IP versions, variants and 32/64-bit
-  base-address arrays. It consumes an already-acquired discovery binary; PSP,
-  TMR/VRAM discovery acquisition and logical HWIP mapping are not implemented.
+  base-address arrays. It maps logical `DCE_HWIP` to `DMU_HWID=271` for
+  display-instance lookup. It consumes an already-acquired discovery binary;
+  PSP, TMR/VRAM discovery acquisition and board-level register-map validation
+  are not implemented. See `docs/ip_discovery_porting.md`.
 - `kernel/pci_resources.h/.cpp`: validates the RDNA4 register MMIO
   aperture as PCI BAR5 (modern AMDGPU resource index 5), including memory
   resource type, size, alignment, address overflow and BAR width. It returns

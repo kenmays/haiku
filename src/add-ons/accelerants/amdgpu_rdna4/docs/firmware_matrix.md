@@ -148,6 +148,12 @@ The BAR5 mapping choice is corroborated by upstream Linux
 ASICs. This is distinct from the VRAM aperture and doorbell BARs; do not
 conflate the three resources when building the Haiku device context.
 
+`HaikuRdna4Device::ReadPspMailboxSnapshot()` now composes the acquired
+IP Discovery information, the MP0 base resolver, the BAR5 mapping, and this
+read-only transport. It refuses to run before the discovery table has been
+acquired and never enables bus mastering, writes C2PMSG, or loads firmware.
+The probe-only driver does not call this method automatically.
+
 The MP0 base resolver and PSP mailbox byte-offset calculator are covered
 by portable tests for 32-bit and 64-bit discovery base normalization,
 missing MP0 instances, empty base arrays, overflow, invalid register IDs,

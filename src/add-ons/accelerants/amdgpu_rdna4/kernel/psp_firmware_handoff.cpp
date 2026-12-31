@@ -2,6 +2,8 @@
 
 #include "psp_firmware.h"
 
+#include <cstring>
+
 namespace amd::rdna4 {
 namespace {
 
@@ -24,12 +26,24 @@ PspFirmwareHandoffStatus
 ValidatePspFirmwareHandoff(const void* buffer, size_t bufferSize,
 	PspFirmwareHandoffView* view)
 {
+	if (view != nullptr) {
+		view->sosData = nullptr;
+		view->sosSize = 0;
+		view->taData = nullptr;
+		view->taSize = 0;
+	}
 	if (buffer == nullptr || view == nullptr)
 		return PspFirmwareHandoffStatus::NullBuffer;
 	if (bufferSize < sizeof(PspFirmwareHandoffRequest))
 		return PspFirmwareHandoffStatus::Truncated;
+	if (bufferSize > kPspFirmwareHandoffMaxRequestSize)
+		return PspFirmwareHandoffStatus::InvalidRange;
 
-	const auto* request = static_cast<const PspFirmwareHandoffRequest*>(buffer);
+	// The ioctl buffer is byte-oriented and is not required to be naturally
+	// aligned. Copy the fixed header before reading any fields.
+	PspFirmwareHandoffRequest header;
+	memcpy(&header, buffer, sizeof(header));
+	const PspFirmwareHandoffRequest* request = &header;
 	if (request->magic != kPspFirmwareHandoffMagic)
 		return PspFirmwareHandoffStatus::BadMagic;
 	if (request->version != kPspFirmwareHandoffVersion)

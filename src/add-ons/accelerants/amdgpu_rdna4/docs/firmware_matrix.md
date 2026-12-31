@@ -140,8 +140,10 @@ checks exact file size, header format, IP major/minor, payload bounds, and
 legacy descriptor ranges; it can read descriptor metadata without assigning
 generic pointer semantics. It does not authenticate signatures, validate a
 CRC, resolve the PSP-specific TA component relationships, parse newer PSP
-descriptor formats, allocate DMA memory, or issue PSP commands.
-The portable PSP mailbox sequence is not connected to a real MMIO adapter.
+descriptor formats, or allocate DMA memory. The portable bootloader state
+machine emits the verified command sequence only through injected callbacks;
+it is not connected to a real MMIO adapter and does not issue hardware
+mailbox writes.
 No DMA staging-buffer provider, SMU/GFX/SDMA firmware boot, DMUB initialization,
 or physical Navi 44/Navi 48 validation is implemented yet. The
 current Haiku kernel add-on remains probe-only.

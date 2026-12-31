@@ -384,7 +384,6 @@ Dcn401AuxMmioHardware::Poll(Dcn401AuxResult& result)
 		for (uint32_t i = 0; i < payloadBytes; ++i) {
 			if (!ReadRegister(fRegisters.auxSwData, &data)) {
 				fActive = false;
-				ReleaseEngine();
 				return Dcn401AuxPollStatus::Error;
 			}
 			result.data[i] = (uint8_t)((data & kAuxSwDataMask)

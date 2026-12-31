@@ -14,10 +14,8 @@ ScdcChannel::ReadRegister(uint8_t reg, uint8_t* data, size_t size)
 {
 	if (data == nullptr || size == 0)
 		return ScdcStatus::InvalidArgument;
-	if (fTransport.Write(kHdmiScdcI2cAddress, &reg, 1) != 0)
-		return ScdcStatus::TransportError;
-	return fTransport.Read(kHdmiScdcI2cAddress, data, size) == (int32_t)size
-		? ScdcStatus::Ok : ScdcStatus::TransportError;
+	return fTransport.Read(kHdmiScdcI2cAddress, reg, data, size)
+		== (int32_t)size ? ScdcStatus::Ok : ScdcStatus::TransportError;
 }
 
 
@@ -26,13 +24,8 @@ ScdcChannel::WriteRegister(uint8_t reg, const uint8_t* data, size_t size)
 {
 	if (size == 0 || data == nullptr || size > 16)
 		return ScdcStatus::InvalidArgument;
-	uint8_t packet[17];
-	packet[0] = reg;
-	for (size_t i = 0; i < size; ++i)
-		packet[i + 1] = data[i];
-	return fTransport.Write(kHdmiScdcI2cAddress, packet, size + 1)
-		== (int32_t)(size + 1)
-		? ScdcStatus::Ok : ScdcStatus::TransportError;
+	return fTransport.Write(kHdmiScdcI2cAddress, reg, data, size)
+		== (int32_t)size ? ScdcStatus::Ok : ScdcStatus::TransportError;
 }
 
 
@@ -108,8 +101,8 @@ ScdcChannel::ReadFrlStatus(ScdcStatusFlags* status)
 	decoded.clockDetected = (flags[0] & kScdcClockDetect) != 0;
 	decoded.fltReady = (flags[0] & kScdcFltReady) != 0;
 	decoded.channelLockBits = flags[0] & kScdcChannelLockMask;
-	decoded.lane3TrainingPattern = flags[1] >> 4;
-	decoded.lane2TrainingPattern = flags[1] & 0x0f;
+	decoded.evenLaneTrainingPattern = flags[1] & 0x0f;
+	decoded.oddLaneTrainingPattern = flags[1] >> 4;
 	*status = decoded;
 	return ScdcStatus::Ok;
 }

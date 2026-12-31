@@ -76,13 +76,22 @@ int main()
 	assert(mmioIo.delayMilliseconds == nullptr);
 	const size_t msg35Offset = (0x1000 + 0x63) * 4;
 	const size_t msg81Offset = (0x1000 + 0x91) * 4;
+	const size_t msg64Offset = (0x1000 + 0x80) * 4;
+	const size_t msg67Offset = (0x1000 + 0x83) * 4;
 	*reinterpret_cast<uint32_t*>(fakeBar + msg35Offset)
 		= kPspV14C2pmsg35Ready;
 	*reinterpret_cast<uint32_t*>(fakeBar + msg81Offset) = 0x55aa;
+	*reinterpret_cast<uint32_t*>(fakeBar + msg64Offset)
+		= kPspV14KmRingReadyMask;
+	*reinterpret_cast<uint32_t*>(fakeBar + msg67Offset) = 32;
 	PspV14MailboxSnapshot mmioSnapshot{};
 	assert(ReadPspV14MailboxSnapshot(mmioIo, &mmioSnapshot));
 	assert(mmioSnapshot.bootloaderReady && mmioSnapshot.secureOsAlive);
 	assert(mmioSnapshot.c2pmsg81 == 0x55aa);
+	PspV14KmRingMailboxSnapshot mmioRingSnapshot{};
+	assert(ReadPspV14KmRingMailboxSnapshot(mmioIo, &mmioRingSnapshot));
+	assert(mmioRingSnapshot.ringReady);
+	assert(mmioRingSnapshot.writePointerDwords == 32);
 	assert(!mmioReader.Initialize(fakeBar, msg81Offset + 3, 0x1000));
 	assert(mmioReader.IsInitialized()); // Failed re-init preserves old map.
 	mmioReader.Shutdown();

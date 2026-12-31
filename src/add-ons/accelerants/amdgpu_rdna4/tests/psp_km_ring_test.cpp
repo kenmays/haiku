@@ -119,7 +119,7 @@ int main()
 		== PspV14KmRingStatus::Ok);
 	assert(responseStatus == 0x12345678);
 	assert(sessionId == 0x90abcdef);
-	command.bytes[0] = 0;
+	command.bytes[1] = 0;
 	assert(ReadPspV14GfxResponse(&command, &responseStatus, &sessionId)
 		== PspV14KmRingStatus::InvalidSize);
 	assert(ReadPspV14GfxResponse(nullptr, &responseStatus, &sessionId)

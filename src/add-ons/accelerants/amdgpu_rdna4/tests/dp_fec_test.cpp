@@ -77,15 +77,18 @@ public:
 
 class FakeDpFecSource : public DpFecSourceOps {
 public:
-	FakeDpFecSource() : fEnabled(false), fFail(false), fDelays(0) {}
+	explicit FakeDpFecSource(FakeDpFecAux& aux)
+		: fAux(aux), fEnabled(false), fFail(false), fDelays(0) {}
 	bool SetSourceFecEnabled(bool enabled)
 	{
 		if (fFail)
 			return false;
 		fEnabled = enabled;
+		fAux.fSourceEnabled = enabled;
 		return true;
 	}
 	void DelayMicroseconds(uint32_t delay) { fDelays += delay; }
+	FakeDpFecAux& fAux;
 	bool fEnabled;
 	bool fFail;
 	uint32_t fDelays;
@@ -96,7 +99,7 @@ main()
 {
 	FakeDpFecAux backend;
 	DpAuxChannel aux(backend);
-	FakeDpFecSource source;
+	FakeDpFecSource source(backend);
 	backend.fSourceEnabled = false;
 	DpFecController fec(aux, source);
 
@@ -114,7 +117,7 @@ main()
 
 	FakeDpFecAux timeoutBackend;
 	DpAuxChannel timeoutAux(timeoutBackend);
-	FakeDpFecSource timeoutSource;
+	FakeDpFecSource timeoutSource(timeoutBackend);
 	timeoutBackend.fAutoDetect = false;
 	DpFecController timeoutFec(timeoutAux, timeoutSource);
 	assert(timeoutFec.Enable(2, 10) == DpFecResult::EnableTimeout);
@@ -122,7 +125,7 @@ main()
 
 	FakeDpFecAux sourceErrorBackend;
 	DpAuxChannel sourceErrorAux(sourceErrorBackend);
-	FakeDpFecSource sourceError;
+	FakeDpFecSource sourceError(sourceErrorBackend);
 	sourceError.fFail = true;
 	DpFecController sourceErrorFec(sourceErrorAux, sourceError);
 	assert(sourceErrorFec.Enable() == DpFecResult::SourceError);
@@ -130,7 +133,7 @@ main()
 
 	FakeDpFecAux auxErrorBackend;
 	DpAuxChannel auxErrorAux(auxErrorBackend);
-	FakeDpFecSource auxErrorSource;
+	FakeDpFecSource auxErrorSource(auxErrorBackend);
 	auxErrorBackend.fFailRead = true;
 	DpFecController auxErrorFec(auxErrorAux, auxErrorSource);
 	assert(auxErrorFec.Enable() == DpFecResult::AuxError);

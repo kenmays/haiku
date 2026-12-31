@@ -66,10 +66,20 @@ int main()
 	assert(view.sosSize == sos.size() && view.taSize == ta.size());
 	assert(view.sosData == request.data() + h->sosOffset);
 
+	// The ABI validator must not require the caller's byte buffer to be
+	// naturally aligned.
+	std::vector<uint8_t> unaligned(request.size() + 1, 0);
+	memcpy(unaligned.data() + 1, request.data(), request.size());
+	assert(ValidatePspFirmwareHandoff(unaligned.data() + 1,
+		request.size(), &view) == PspFirmwareHandoffStatus::Ok);
+	assert(view.sosData == unaligned.data() + 1 + h->sosOffset);
+
 	assert(ValidatePspFirmwareHandoff(nullptr, request.size(), &view)
 		== PspFirmwareHandoffStatus::NullBuffer);
 	assert(ValidatePspFirmwareHandoff(request.data(), 4, &view)
 		== PspFirmwareHandoffStatus::Truncated);
+	assert(view.sosData == nullptr && view.sosSize == 0
+		&& view.taData == nullptr && view.taSize == 0);
 
 	auto bad = request;
 	reinterpret_cast<PspFirmwareHandoffRequest*>(bad.data())->magic = 0;

@@ -286,6 +286,10 @@ int main()
 		== PspFirmwareStatus::Ok);
 	assert(bundle.acquired && bundle.sosData == providerSos.data()
 		&& bundle.taData == providerTa.data());
+	const int loadsBeforeDuplicateAcquire = source.loads;
+	assert(AcquirePspV14FirmwareBundle(provider, 14, 0, 2, false, &bundle)
+		== PspFirmwareStatus::InvalidProvider);
+	assert(source.loads == loadsBeforeDuplicateAcquire);
 	assert(source.loads == 2 && source.releases == 0);
 	ReleasePspV14FirmwareBundle(&bundle);
 	assert(!bundle.acquired && source.releases == 2);

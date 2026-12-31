@@ -10,6 +10,8 @@ struct Fake {
 	std::vector<uint32_t> commands;
 	std::vector<uint32_t> addresses;
 	std::vector<uint32_t> copiedSizes;
+	uint32_t clearCalls = 0;
+	bool clear = true;
 	uint32_t aliveValue = 0;
 	uint32_t readyCalls = 0;
 	uint32_t delayMs = 0;
@@ -34,6 +36,12 @@ static bool WaitReady(void* c, uint32_t timeout)
 	assert(timeout != 0);
 	++f.readyCalls;
 	return f.ready;
+}
+static bool Clear(void* c)
+{
+	auto& f = *static_cast<Fake*>(c);
+	++f.clearCalls;
+	return f.clear;
 }
 static bool Copy(void* c, const uint8_t*, uint32_t size)
 {
@@ -67,8 +75,8 @@ static bool WaitChanged(void* c, uint32_t previous, uint32_t timeout)
 
 static PspV14BootloaderOps MakeOps(Fake& f)
 {
-	return {&f, ReadAlive, WaitReady, Copy, WriteAddress, WriteCommand,
-		Delay, WaitChanged};
+	return {&f, ReadAlive, WaitReady, Clear, Copy, WriteAddress,
+		WriteCommand, Delay, WaitChanged};
 }
 
 int main()
@@ -86,7 +94,7 @@ int main()
 	assert((fake.commands == std::vector<uint32_t>{
 		kPspV14LoadKeyDatabase, kPspV14LoadSysDriver, kPspV14LoadSecureOs}));
 	assert(fake.addresses.size() == 3 && fake.addresses[0] == 0x120);
-	assert(fake.copiedSizes.size() == 3);
+	assert(fake.copiedSizes.size() == 3 && fake.clearCalls == 3);
 	assert(fake.readyCalls == 5);
 	assert(fake.delayMs == 20 && fake.changedWaits == 1);
 
@@ -112,6 +120,12 @@ int main()
 		== PspV14BootStatus::InvalidFirmwareSize);
 	assert(tooLarge.commands.empty() && tooLarge.copiedSizes.empty());
 	fw.secureOs.size = 32;
+
+	Fake badClear;
+	badClear.clear = false;
+	assert(RunPspV14Bootloader(fw, 0x12000000, 100, MakeOps(badClear))
+		== PspV14BootStatus::IoError);
+	assert(badClear.copiedSizes.empty());
 
 	Fake badCopy;
 	badCopy.copy = false;

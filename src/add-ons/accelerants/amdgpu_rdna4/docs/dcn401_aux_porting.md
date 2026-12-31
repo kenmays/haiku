@@ -10,8 +10,12 @@ In Linux `drivers/gpu/drm/amd/display/dc/resource/dcn401/dcn401_resource.c`:
 
 - DCN401 allocates five `dce110_aux_registers` entries.
 - The per-instance register list is assembled from
-  `AUX_COMMON_REG_LIST0_RI(id)`, plus `AUXN_IMPCAL`, `AUXP_IMPCAL`, and
-  `AUX_RESET_MASK` entries.
+  `AUX_COMMON_REG_LIST0_RI(id)`, with `AUXN_IMPCAL` and `AUXP_IMPCAL`
+  explicitly initialized to zero, plus the AUX reset mask.
+- Because both impedance-calibration register indices are zero, the reused
+  DCE110 engine's `if (REG(AUXN_IMPCAL))` calibration block is skipped on
+  DCN401. Do not port or execute the DCE110 AUXN/AUXP calibration sequence
+  for this DCN401 path. This is an important generation-specific distinction.
 - The AUX field shift/mask tables use `DCN_AUX_MASK_SH_LIST(__SHIFT)` and
   `DCN_AUX_MASK_SH_LIST(_MASK)`.
 - `dcn401_aux_engine_create()` calls
@@ -91,8 +95,10 @@ following high-level sequence:
 
 1. Acquire the AUX engine and ensure it is available; engine ownership is
    separate from the AUX transaction itself.
-2. Clear AUXN/AUXP impedance-calibration error acknowledgements and perform
-   the default calibration override sequence when those registers exist.
+2. On DCN401, skip the AUXN/AUXP impedance-calibration sequence: the resource
+   table sets both register indices to zero, so the DCE110 conditional path is
+   disabled. Other DCE generations that provide those registers may require
+   their generation-specific calibration sequence.
 3. Acknowledge the prior software-done interrupt/status.
 4. Wait for the previous AUX software transaction to become idle.
 5. Program start delay and the write-byte count. The hardware byte count
@@ -152,9 +158,11 @@ BAR, the DCN segment-base array parsed from IP discovery, and platform locking/d
 contains only the verified AUX0 generated indices; other AUX instances must
 be populated from their own generated register definitions and board routing.
 
-The current port intentionally does not yet implement the Linux AUXN/AUXP
-impedance-calibration acknowledgement/override sequence. That path needs the
-matching Navi48/DCN401 register definitions before it can be enabled. GPIO pad
+The current port intentionally does not implement AUXN/AUXP
+impedance-calibration acknowledgement/override. This is not an outstanding
+DCN401 task: the Linux DCN401 resource table explicitly supplies zero register
+indices for both signals, which disables the DCE110 calibration branch. Do not
+invent or substitute calibration registers. GPIO pad
 mux, I3C/PAD setup, AtomBIOS connector mapping, HPD interrupt wiring, and
 physical hardware validation also remain outstanding.
 
@@ -167,9 +175,10 @@ Before adding a concrete `Dcn401AuxHardware`:
 - Resolve the generated register-index to BAR/MMIO address mapping using the
   same DCN401 integration layer, not by arithmetic guesswork.
 - Verify instance-to-connector/AUX-channel mapping from AtomBIOS board data.
-- Implement engine acquire/release, AUXN/AUXP calibration, software-done
-  acknowledgement, FIFO programming, completion decode, timeout, HPD-low
-  handling, and reset.
+- Implement engine acquire/release, software-done acknowledgement, FIFO
+  programming, completion decode, timeout, HPD-low handling, and reset.
+  Preserve the DCN401-specific absence of AUXN/AUXP calibration registers; do
+  not add the DCE110 calibration sequence to this generation.
 - Test with a register mock first, then validate on a Navi 48 board with
   captured AUX transactions and monitor EDID reads.
 

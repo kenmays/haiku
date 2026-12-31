@@ -13,7 +13,9 @@ struct PspV14TaCommandTransport {
 	void* context;
 	// Must submit the GPCOM command and wait for its fence before returning.
 	// On success, the PSP response fields must be visible in command.
-	bool (*submitAndWait)(void* context, PspV14GfxCommandBuffer* command);
+	uint32_t timeoutMs;
+	bool (*submitAndWait)(void* context, PspV14GfxCommandBuffer* command,
+		uint32_t timeoutMs);
 };
 
 enum class PspV14TaSessionStatus : uint8_t {

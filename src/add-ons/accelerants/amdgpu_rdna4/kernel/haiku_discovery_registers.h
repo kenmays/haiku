@@ -23,7 +23,9 @@ public:
 	~HaikuDcn401DiscoveryRegisters();
 
 	status_t Initialize(const Dcn401RegisterBar& registerBar);
+	status_t InitializeMapped(volatile uint8_t* mmioBase, size_t mmioSize);
 	void Shutdown();
+	bool IsInitialized() const;
 
 	Dcn401DiscoveryRegisterStatus ReadTmrSnapshot(bool isVirtualFunction,
 		Dcn401DiscoveryTmrSnapshot* snapshot);
@@ -34,11 +36,12 @@ public:
 
 private:
 	area_id fMappedArea;
-	void* fMmioBase;
+	volatile uint8_t* fMmioBase;
 	uint32_t fGlobalOffsets[1];
-	HaikuDcn401AuxPlatformOps fPlatformOps;
+	HaikuDcn401AuxMmioPlatformOps fPlatformOps;
 	Dcn401AuxMmioWindow* fWindow;
 	Dcn401DiscoveryRegisterReader* fReader;
+	bool fOwnsMapping;
 };
 
 } // namespace amdgpu_rdna4

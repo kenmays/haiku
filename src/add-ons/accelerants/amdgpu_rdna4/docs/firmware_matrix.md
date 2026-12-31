@@ -209,6 +209,41 @@ through platform callbacks, and applies the 20 ms pre-sOS-ready delay. It does n
 platform callback adapter now exist, but neither is wired into driver startup
 or the PSP boot path.
 
+## PSP kernel-mode ring and Trusted Application command ABI
+
+The portable `kernel/psp_km_ring.*` layer now models the PSP GPCOM/KM
+interface structures without activating the ring:
+
+- The ring frame matches the upstream 64-byte `psp_gfx_rb_frame` layout,
+  with command-buffer and fence GPU addresses split into low/high dwords and
+  all reserved fields zeroed.
+- The ring-pointer helper translates a dword write pointer into a 64-byte
+  frame slot in a 4 KiB ring, rejects non-frame-aligned/out-of-range pointers,
+  and computes the wrapped next pointer. It does not check producer/consumer
+  occupancy, wait for a fence, or write the hardware doorbell.
+- The TA command builders create the upstream 1 KiB GPCOM command-buffer
+  header and LOAD_TA/LOAD_ASD, UNLOAD_TA and INVOKE_CMD payload fields in
+  little-endian form. They validate required GPU-address alignment and
+  persistent shared-buffer size alignment.
+- The response reader extracts status and the returned TA session ID from
+  the upstream response offsets. Callers must only read it after observing
+  fence completion.
+
+This is deliberately an ABI/data-layout layer only. No KM ring allocation,
+ring creation, C2PMSG_64/67/69/70/71 access, fence allocation/polling,
+command submission, TA firmware staging, TA initialization, invocation or
+unload is wired to the device. The ring must not be enabled until a Navi 48
+GPU-visible memory allocator, DMA synchronization policy, MP0 register
+transport and error/timeout recovery are integrated and validated.
+
+Upstream Linux references:
+- GPCOM frame and TA command structures:
+  https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/psp_gfx_if.h
+- KM ring producer, frame submission and TA command preparation:
+  https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/amdgpu_psp.c
+- PSP 14 ring create/destroy and write-pointer register protocol:
+  https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/psp_v14_0.c
+
 ## Upstream references
 
 - Linux AMDGPU GC 12 firmware declarations and GFX12 implementation:

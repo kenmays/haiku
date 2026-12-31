@@ -101,6 +101,20 @@ ValidatePspFirmwareContainer(const void* data, size_t dataSize,
 }
 
 
+PspFirmwareStatus
+ValidatePspV14Sos(const void* data, size_t dataSize, PspFirmwareInfo* info)
+{
+	return ValidatePspFirmwareContainer(data, dataSize, 14, 0, 32, 1, info);
+}
+
+
+PspFirmwareStatus
+ValidatePspV14Ta(const void* data, size_t dataSize, PspFirmwareInfo* info)
+{
+	return ValidatePspFirmwareContainer(data, dataSize, 14, 0, 32, 5, info);
+}
+
+
 const char*
 PspFirmwareStatusName(PspFirmwareStatus status)
 {

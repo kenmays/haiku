@@ -51,7 +51,7 @@ VramRangeAllocator::InsertUsedRange(uint64_t offset, uint64_t size,
 		++index;
 	for (size_t i = fUsedCount; i > index; --i)
 		fUsedRanges[i] = fUsedRanges[i - 1];
-	fUsedRanges[index] = {offset, size, kind};
+	fUsedRanges[index] = {offset, size, kind, 0};
 	++fUsedCount;
 }
 
@@ -196,12 +196,61 @@ VramRangeAllocator::Free(uint64_t offset, uint64_t size)
 	for (size_t i = 0; i < fUsedCount; ++i) {
 		if (fUsedRanges[i].offset == offset && fUsedRanges[i].size == size
 			&& fUsedRanges[i].kind == VramRangeKind::Allocation) {
+			if (fUsedRanges[i].pinCount != 0)
+				return VramRangeStatus::Pinned;
 			VramRangeStatus status = InsertFreeRange(offset, size);
 			if (status != VramRangeStatus::Ok)
 				return status;
 			RemoveUsedRange(i);
 			return VramRangeStatus::Ok;
 		}
+	}
+	return VramRangeStatus::NotAllocated;
+}
+
+
+
+VramRangeStatus
+VramRangeAllocator::PinAllocatedRange(uint64_t offset, uint64_t size)
+{
+	if (!fInitialized)
+		return VramRangeStatus::NotInitialized;
+	if (size == 0 || offset > fTotalSize || size > fTotalSize - offset)
+		return VramRangeStatus::OutOfRange;
+	const uint64_t end = offset + size;
+	for (size_t i = 0; i < fUsedCount; ++i) {
+		const uint64_t usedEnd = fUsedRanges[i].offset + fUsedRanges[i].size;
+		if (fUsedRanges[i].kind != VramRangeKind::Allocation
+			|| offset < fUsedRanges[i].offset || end > usedEnd) {
+			continue;
+		}
+		if (fUsedRanges[i].pinCount == UINT32_MAX)
+			return VramRangeStatus::Pinned;
+		++fUsedRanges[i].pinCount;
+		return VramRangeStatus::Ok;
+	}
+	return VramRangeStatus::NotAllocated;
+}
+
+
+VramRangeStatus
+VramRangeAllocator::UnpinAllocatedRange(uint64_t offset, uint64_t size)
+{
+	if (!fInitialized)
+		return VramRangeStatus::NotInitialized;
+	if (size == 0 || offset > fTotalSize || size > fTotalSize - offset)
+		return VramRangeStatus::OutOfRange;
+	const uint64_t end = offset + size;
+	for (size_t i = 0; i < fUsedCount; ++i) {
+		const uint64_t usedEnd = fUsedRanges[i].offset + fUsedRanges[i].size;
+		if (fUsedRanges[i].kind != VramRangeKind::Allocation
+			|| offset < fUsedRanges[i].offset || end > usedEnd) {
+			continue;
+		}
+		if (fUsedRanges[i].pinCount == 0)
+			return VramRangeStatus::NotAllocated;
+		--fUsedRanges[i].pinCount;
+		return VramRangeStatus::Ok;
 	}
 	return VramRangeStatus::NotAllocated;
 }

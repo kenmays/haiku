@@ -273,6 +273,8 @@ jobs:
             src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_registers.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_registers.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_index_io.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_reservation.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_access.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_tmr.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_tmr_reader.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_tmr.cpp \

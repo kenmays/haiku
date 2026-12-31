@@ -9,7 +9,7 @@
 
 #include "haiku_pci_device.h"
 #include "haiku_aux_device.h"
-#include "discovery_bootstrap.h"
+#include "haiku_discovery_registers.h"
 
 namespace amdgpu_rdna4 {
 
@@ -20,8 +20,11 @@ public:
 
 	status_t AcquirePci(pci_module_info* pci, const pci_info& info,
 		const Dcn401RegisterBar& registerBar);
-	status_t ReadDiscoveryBootstrap(
-		DiscoveryBootstrapRegisters* registers) const;
+	Dcn401DiscoveryRegisterStatus ReadTmrSnapshot(bool isVirtualFunction,
+		Dcn401DiscoveryTmrSnapshot* snapshot);
+	Dcn401DiscoveryRegisterStatus ApplyTmrSnapshot(
+		const Dcn401DiscoveryTmrSnapshot& snapshot,
+		DiscoveryTmrInputs* inputs) const;
 	status_t InitializeAux(uint8_t auxInstance,
 		const uint32_t* dcnRegOffsets, size_t offsetCount);
 	status_t Initialize(pci_module_info* pci, const pci_info& info,
@@ -41,6 +44,7 @@ private:
 	HaikuRdna4Device& operator=(const HaikuRdna4Device&);
 
 	HaikuDcn401DeviceLease fLease;
+	HaikuDcn401DiscoveryRegisters fDiscoveryRegisters;
 	HaikuDcn401AuxDevice fAux;
 	Dcn401RegisterBar fRegisterBar;
 };

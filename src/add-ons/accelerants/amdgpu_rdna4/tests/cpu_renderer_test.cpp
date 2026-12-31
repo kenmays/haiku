@@ -82,6 +82,7 @@ main()
 	Color opaqueBlend = Get(opaque, 0, 0);
 	assert(opaqueBlend.alpha == 255 && opaquePixels[3] == 255);
 	assert(opaqueBlend.red >= 127 && opaqueBlend.red <= 129);
+	assert(opaqueBlend.blue >= 126 && opaqueBlend.blue <= 128);
 
 	// Copy clips against both source and destination bounds.
 	uint8_t copyPixels[16] = {};

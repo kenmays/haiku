@@ -24,7 +24,7 @@ public:
 	status_t InitializeMapped(volatile uint8_t* mmioBase, size_t mmioSize,
 		uint8_t auxInstance, const uint32_t* dcnRegOffsets,
 		size_t offsetCount);
-	void Shutdown();
+	status_t Shutdown();
 
 	DpAuxChannel* Channel() const;
 	bool IsInitialized() const;

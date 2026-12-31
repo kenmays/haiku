@@ -14,6 +14,8 @@
 
 namespace amdgpu_rdna4 {
 
+class HaikuTmrReservationOps;
+
 class HaikuRdna4Device {
 public:
 	HaikuRdna4Device();

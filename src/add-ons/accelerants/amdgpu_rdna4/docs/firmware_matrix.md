@@ -106,8 +106,8 @@ upstream relationships and validate the final resolved ranges before copying.
 
 The SOS image also contains a SYS_DRV region preceding the SOS region; Linux
 derives SYS_DRV size from the SOS offset and loads it as a separate earlier
-bootloader stage. The current Haiku parser does not yet expose this derived
-SYS_DRV slice. PSP TA firmware is parsed during microcode initialization but
+bootloader stage. The Haiku parser now resolves the SYS_DRV and SOS views using this
+relationship and bounds-checks the final SOS range. PSP TA firmware is parsed during microcode initialization but
 is not simply another bootloader LOAD_* component; TA activation depends on
 the PSP KM ring/TA APIs and must be implemented as a later phase.
 
@@ -129,8 +129,8 @@ A portable PSP common-header and legacy descriptor validator now exists at
 checks exact file size, header format, IP major/minor, payload bounds, and
 legacy descriptor ranges; it can read descriptor metadata without assigning
 generic pointer semantics. It does not authenticate signatures, validate a
-CRC, resolve the PSP-specific TA component relationships or SOS SYS_DRV slice,
-parse newer PSP descriptor formats, allocate DMA memory, or issue PSP commands.
+CRC, resolve the PSP-specific TA component relationships, parse newer PSP
+descriptor formats, allocate DMA memory, or issue PSP commands.
 No PSP mailbox command path, SMU/GFX/SDMA firmware boot, DMUB initialization,
 or physical Navi 44/Navi 48 validation is implemented yet. The
 current Haiku kernel add-on remains probe-only.

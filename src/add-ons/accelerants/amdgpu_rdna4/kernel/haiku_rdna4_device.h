@@ -32,7 +32,7 @@ public:
 	status_t InitializeTmrReader(HaikuTmrReservationOps* reservationOps);
 	HaikuDiscoveryTmrReader* TmrReader() const;
 	status_t AcquireDiscoveryTable(bool isVirtualFunction,
-		bool defaultVramSignatureValid, bool hasAcpiTmr,
+		bool hasAcpiTmr,
 		uint64_t acpiTmrBase, uint64_t acpiTmrSize,
 		HaikuTmrReservationOps* reservationOps, uint8_t* buffer,
 		size_t bufferCapacity, IpDiscoveryInfo* info);

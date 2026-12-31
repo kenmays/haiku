@@ -218,7 +218,9 @@ ReadPspV14KmRingResponse(const PspV14KmRingTransport* transport,
 {
 	if (transport == nullptr || !transport->initialized
 		|| transport->pending || responseStatus == nullptr
-		|| sessionId == nullptr) {
+		|| sessionId == nullptr
+		|| !IsValidMemory(transport->commandMemory,
+			kPspV14GfxCommandBufferSize)) {
 		return PspV14KmRingTransportStatus::InvalidArgument;
 	}
 	PspV14GfxCommandBuffer command{};

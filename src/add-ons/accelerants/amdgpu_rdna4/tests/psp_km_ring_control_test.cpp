@@ -1,6 +1,7 @@
 #include "../kernel/psp_km_ring_control.h"
 #include "../kernel/psp_km_ring.h"
 #include "../kernel/psp_platform.h"
+#include "../kernel/psp_device_memory.h"
 
 #include <cassert>
 #include <cstdint>

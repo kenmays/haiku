@@ -120,7 +120,7 @@ BuildPspV14KmRingControlIo(PspV14MailboxIo* mailbox,
 
 
 PspV14KmRingControlStatus
-CreatePspV14KmRing(uint64_t ringGpuAddress, uint32_t ringSizeBytes,
+CreatePspV14KmRing(uint64_t ringMcAddress, uint32_t ringSizeBytes,
 	uint32_t timeoutMs, const PspV14KmRingControlIo& io)
 {
 	if (!IsValidIo(io) || timeoutMs == 0)
@@ -129,7 +129,7 @@ CreatePspV14KmRing(uint64_t ringGpuAddress, uint32_t ringSizeBytes,
 		return PspV14KmRingControlStatus::InvalidSize;
 	// A 4 KiB-aligned base plus a 4 KiB ring always fits in uint64_t,
 	// including the highest representable aligned base address.
-	if (ringGpuAddress == 0 || (ringGpuAddress & 0xfff) != 0)
+	if (ringMcAddress == 0 || (ringGpuAddress & 0xfff) != 0)
 		return PspV14KmRingControlStatus::InvalidAddress;
 
 	PspV14KmRingControlStatus status = WaitForMask(io,

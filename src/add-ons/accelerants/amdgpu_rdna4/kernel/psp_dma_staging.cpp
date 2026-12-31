@@ -14,6 +14,9 @@
 namespace amd::rdna4 {
 namespace {
 
+constexpr phys_addr_t kPspDmaAlignment = 0x100000;
+constexpr area_id kInvalidArea = -1;
+
 bool
 AddOverflows(phys_addr_t base, size_t size)
 {
@@ -30,7 +33,7 @@ CreatePspDmaStagingBuffer(pci_module_info* pci, PspDmaStagingBuffer* buffer)
 		return B_BAD_VALUE;
 
 	*buffer = {};
-	buffer->area = B_BAD_AREA_ID;
+	buffer->area = kInvalidArea;
 
 	void* allocation = nullptr;
 	area_id area = create_area("amdgpu_rdna4 PSP DMA staging", &allocation,

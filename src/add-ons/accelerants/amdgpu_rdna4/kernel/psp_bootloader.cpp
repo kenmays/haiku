@@ -152,9 +152,6 @@ RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 	return PspV14BootStatus::Ok;
 }
 
-} // namespace amd::rdna4
-
-
 PspV14BootStatus
 RunPspV14Bootloader(const PspV14BootFirmware& firmware,
 	uint64_t stagingGpuAddress, uint32_t timeoutMs,
@@ -169,3 +166,6 @@ RunPspV14Bootloader(const PspV14BootFirmware& firmware,
 	ops.unlockMailbox(ops.context);
 	return status;
 }
+
+
+} // namespace amd::rdna4

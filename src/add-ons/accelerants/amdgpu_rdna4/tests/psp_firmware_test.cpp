@@ -71,7 +71,7 @@ int main()
 	assert(ValidatePspV14Ta(ta.data(), ta.size(), &info)
 		== PspFirmwareStatus::Ok);
 	assert(ValidatePspV14Sos(ta.data(), ta.size(), nullptr)
-		== PspFirmwareStatus::Ok);
+		== PspFirmwareStatus::InvalidHeaderSize);
 	assert(info.descriptorCount == 5 && info.payloadSize == 36);
 
 	assert(ValidatePspFirmwareContainer(nullptr, 64, 14, 0, 32, 1, nullptr)

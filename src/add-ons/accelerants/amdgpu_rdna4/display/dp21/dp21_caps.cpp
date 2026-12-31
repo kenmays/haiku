@@ -41,7 +41,15 @@ DecodeDp21Capabilities(const Dp21SinkRegisters& registers,
 		return Dp21Status::InvalidArgument;
 
 	Dp21Capabilities decoded = {};
-	decoded.sinkRates = registers.supportedRates & kAllUhbrRates;
+	// DPCD 0x2215 wire bit order is UHBR10=bit0,
+	// UHBR20=bit1, UHBR13.5=bit2. Convert to normalized enum mask.
+	decoded.sinkRates = 0;
+	if (registers.supportedRates & (1 << 0))
+		decoded.sinkRates |= Uhbr10;
+	if (registers.supportedRates & (1 << 2))
+		decoded.sinkRates |= Uhbr13_5;
+	if (registers.supportedRates & (1 << 1))
+		decoded.sinkRates |= Uhbr20;
 	decoded.cableRates = kAllUhbrRates;
 
 	if (registers.cableAttributesRead && registers.cableAttributes != 0) {

@@ -93,16 +93,21 @@ GetPspV14KmRingFrameOffset(uint32_t writePointerDwords,
 	const uint32_t ringSizeDwords = ringSizeBytes / sizeof(uint32_t);
 	const uint32_t frameSizeDwords
 		= kPspV14KmRingFrameSize / sizeof(uint32_t);
-	if (writePointerDwords >= ringSizeDwords
+	// Linux PSP treats a pointer exactly at ringSizeDwords as a wrapped
+	// pointer to the first frame. Values beyond that are corrupt, not modulo
+	// wrapped, and must be rejected.
+	if (writePointerDwords > ringSizeDwords
 		|| writePointerDwords % frameSizeDwords != 0) {
 		return PspV14KmRingStatus::InvalidWritePointer;
 	}
-
+	const uint32_t normalizedPointer = writePointerDwords == ringSizeDwords
+		? 0 : writePointerDwords;
 	const size_t offset
-		= static_cast<size_t>(writePointerDwords / frameSizeDwords)
+		= static_cast<size_t>(normalizedPointer / frameSizeDwords)
 			* kPspV14KmRingFrameSize;
 	const uint32_t next
-		= (writePointerDwords + frameSizeDwords) % ringSizeDwords;
+		= normalizedPointer + frameSizeDwords >= ringSizeDwords
+			? 0 : normalizedPointer + frameSizeDwords;
 	*frameOffset = offset;
 	*nextWritePointerDwords = next;
 	return PspV14KmRingStatus::Ok;

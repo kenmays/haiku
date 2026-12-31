@@ -79,6 +79,9 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   already-acquired discovery binary; PSP, TMR/VRAM acquisition and board-level
   register-map validation are not implemented. See
   `docs/ip_discovery_porting.md`.
+- `kernel/haiku_mmio_platform.h/.cpp`: Haiku kernel adapter for mapping
+  the validated BAR5 aperture and providing mutex/delay operations to the
+  DCN401 AUX engine. The probe-only driver does not invoke the mapping helper.
 - `src/add-ons/kernel/drivers/graphics/amdgpu_rdna4`: probe-only Haiku
   kernel add-on that enumerates supported PCI functions, validates BAR5 and
   reports fixed-width device information. It deliberately does not reserve

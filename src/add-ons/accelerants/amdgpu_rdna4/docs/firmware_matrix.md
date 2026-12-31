@@ -167,6 +167,21 @@ also verify that the snapshot path performs no writes. This is useful for
 bring-up diagnostics only; it does not establish that a real hardware register
 transport is present.
 
+The TA v1.0 parser now has a component-specific resolver for its legacy
+XGMI, RAS, HDCP, DTM and Secure Display descriptors. It follows Linux's
+layout: XGMI and HDCP begin at the common ucode-array base; RAS is relative
+to the XGMI base; DTM and Secure Display are relative to the HDCP base.
+For this v1.0 package those two bases resolve to the same ucode-array start,
+but the resolver keeps the component relationships explicit and checks every
+final range. Empty optional descriptors are accepted only when both offset
+and size are zero. The returned views borrow the original firmware blob.
+
+This does not parse TA v2 packed descriptors, authenticate signatures, or
+stage/load/invoke a TA. PSP 14.0.2/14.0.3 Linux selects the TA package variant
+based on the firmware kicker mode; the Haiku driver still needs a verified
+firmware-provider and exact IP Discovery patch-version selection before
+activation.
+
 The common firmware header exposes a single SOS descriptor for PSP firmware
 v1.0. The PSP TA v1.0 header contains five fixed legacy descriptors (XGMI,
 RAS, HDCP, DTM and Secure Display). Linux's TA v1 parser applies distinct

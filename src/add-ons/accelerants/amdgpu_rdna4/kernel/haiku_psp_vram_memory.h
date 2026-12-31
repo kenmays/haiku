@@ -21,6 +21,7 @@ public:
 		uint64_t vramMcBase);
 
 	bool IsValid() const;
+	int32 OutstandingAllocations();
 	amd::rdna4::PspV14MemoryProvider GetProvider();
 
 private:
@@ -43,6 +44,7 @@ private:
 
 	HaikuDcn401VramAccess& fVramAccess;
 	uint64_t fVramMcBase;
+	int32 fOutstandingAllocations;
 };
 
 } // namespace amdgpu_rdna4

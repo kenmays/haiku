@@ -51,6 +51,8 @@ HaikuDcn401VramAccess::Read(uint64_t offset, void* destination, size_t size)
 	const uint64_t totalSize = fAllocator.TotalSize();
 	if (size == 0 || offset > totalSize || size > totalSize - offset)
 		return B_BAD_VALUE;
+	if (!fAllocator.IsAllocatedRange(offset, size))
+		return B_NOT_ALLOWED;
 	return ToHaikuVramAccessStatus(ReadVramViaMmIndex(fRegisterIo,
 		offset, destination, size));
 }
@@ -64,6 +66,8 @@ HaikuDcn401VramAccess::Write(uint64_t offset, const void* source, size_t size)
 	const uint64_t totalSize = fAllocator.TotalSize();
 	if (size == 0 || offset > totalSize || size > totalSize - offset)
 		return B_BAD_VALUE;
+	if (!fAllocator.IsAllocatedRange(offset, size))
+		return B_NOT_ALLOWED;
 	return ToHaikuVramAccessStatus(WriteVramViaMmIndex(fRegisterIo,
 		offset, source, size));
 }

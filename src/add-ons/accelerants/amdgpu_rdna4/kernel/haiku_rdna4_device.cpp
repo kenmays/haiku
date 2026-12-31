@@ -30,7 +30,7 @@ status_t
 HaikuRdna4Device::AcquirePci(pci_module_info* pci, const pci_info& info,
 	const Dcn401RegisterBar& registerBar)
 {
-	if (fLease.IsAcquired() || fAux.IsInitialized() || fHasDiscoveryTable)
+	if (fLease.IsAcquired() || fAux.IsInitialized() || fTmrReader != nullptr || fHasDiscoveryTable)
 		return B_BUSY;
 
 	status_t status = fLease.Acquire(pci, info, registerBar);
@@ -62,7 +62,7 @@ HaikuRdna4Device::ReadTmrSnapshot(bool isVirtualFunction,
 Dcn401DiscoveryRegisterStatus
 HaikuRdna4Device::ApplyTmrSnapshot(
 	const Dcn401DiscoveryTmrSnapshot& snapshot,
-	DiscoveryTmrInputs* inputs) const
+	DiscoveryTmrInputs* inputs)
 {
 	return fDiscoveryRegisters.ApplyTmrSnapshot(snapshot, inputs);
 }

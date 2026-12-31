@@ -137,6 +137,42 @@ ValidatePspV14Ta(const void* data, size_t dataSize, PspFirmwareInfo* info)
 
 
 PspFirmwareStatus
+ResolvePspV14SosComponents(const void* data, size_t dataSize,
+	PspFirmwareComponent* sysDriver, PspFirmwareComponent* secureOs)
+{
+	if (data == nullptr || sysDriver == nullptr || secureOs == nullptr)
+		return PspFirmwareStatus::NullData;
+
+	PspFirmwareInfo info{};
+	PspFirmwareStatus status = ValidatePspV14Sos(data, dataSize, &info);
+	if (status != PspFirmwareStatus::Ok)
+		return status;
+
+	PspFirmwareDescriptor sos{};
+	status = ReadPspFirmwareDescriptor(data, dataSize, 32, 1, 0, &sos);
+	if (status != PspFirmwareStatus::Ok)
+		return status;
+
+	// Linux's PSP v1.0 SOS parser treats the SOS descriptor offset as the
+	// SYS_DRV length; SOS follows SYS_DRV in the same ucode array.
+	if (sos.offset == 0 || sos.size == 0
+		|| !RangeFits(sos.offset, sos.size, info.payloadSize)) {
+		return PspFirmwareStatus::InvalidComponentLayout;
+	}
+
+	const uint8_t* payload = static_cast<const uint8_t*>(data)
+		+ info.payloadOffset;
+	sysDriver->data = payload;
+	sysDriver->size = sos.offset;
+	sysDriver->firmwareVersion = 0;
+	secureOs->data = payload + sos.offset;
+	secureOs->size = sos.size;
+	secureOs->firmwareVersion = sos.firmwareVersion;
+	return PspFirmwareStatus::Ok;
+}
+
+
+PspFirmwareStatus
 ReadPspFirmwareDescriptor(const void* data, size_t dataSize,
 	size_t descriptorTableOffset, uint32_t descriptorCount,
 	uint32_t descriptorIndex, PspFirmwareDescriptor* descriptor)
@@ -177,6 +213,7 @@ PspFirmwareStatusName(PspFirmwareStatus status)
 		case PspFirmwareStatus::InvalidDescriptorTable: return "invalid descriptor table";
 		case PspFirmwareStatus::InvalidDescriptorRange: return "invalid descriptor range";
 		case PspFirmwareStatus::InvalidDescriptorIndex: return "invalid descriptor index";
+		case PspFirmwareStatus::InvalidComponentLayout: return "invalid component layout";
 	}
 	return "unknown";
 }

@@ -14,8 +14,6 @@
 namespace amd::rdna4 {
 namespace {
 
-constexpr phys_addr_t kPspDmaAlignment = 0x100000;
-
 bool
 AddOverflows(phys_addr_t base, size_t size)
 {

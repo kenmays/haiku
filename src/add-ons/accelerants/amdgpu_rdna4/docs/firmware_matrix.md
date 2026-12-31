@@ -136,9 +136,12 @@ therefore consistent with the established AMDGPU register-BAR convention.
 This does **not** make the MPASP indices above direct byte offsets: the
 Haiku transport still needs to reproduce the MP0/SOC15 register-index
 translation, access width, ordering, and any required indexed/indirect
-register semantics, then verify the result against Navi 48 hardware. Until
-that work is complete, the adapter remains callback-only and the read-only
-mailbox snapshot must only be used with a separately verified transport.
+register semantics, then verify the result against Navi 48 hardware. A
+read-only MMIO reader now combines the discovered MP0 base with these checked
+byte offsets and performs bounded BAR-range validation before volatile reads.
+It is not yet integrated into the live device lifecycle and has only been
+tested against a synthetic BAR buffer, not physical Navi 48 hardware. It
+deliberately exposes no mailbox write callback.
 
 The BAR5 mapping choice is corroborated by upstream Linux
 `amdgpu_device.c`, which maps BAR5 for register MMIO on Bonaire and newer
@@ -229,12 +232,15 @@ descriptor formats, or allocate DMA memory. The portable bootloader state
 machine emits the verified command sequence only through injected callbacks.
 Each component is copied only after the staging area is cleared, then the
 platform must explicitly synchronize CPU writes for device visibility before
-the mailbox doorbell. The callback contract is tested, but there is no Haiku
-DMA allocator, cache-maintenance implementation, MMIO adapter, or hardware
-mailbox write path yet.
+the mailbox doorbell. The DMA allocator and staging provider exist, and their callback
+contract is tested. On the supported x86_64 coherent-PCIe target, the current
+sync callback uses a memory write barrier; there is no generic non-coherent
+cache-maintenance implementation. A read-only PSP MMIO reader exists and is
+tested against a synthetic BAR buffer, but it is not integrated into driver
+startup or verified on hardware. There is no mailbox write path.
 The DMA staging-buffer provider and PSP callback adapter exist as isolated
 components, but are not integrated into driver startup and do not issue
-mailbox MMIO. SMU/GFX/SDMA firmware boot, DMUB initialization, scanout, and
+mailbox writes. SMU/GFX/SDMA firmware boot, DMUB initialization, scanout, and
 physical Navi 44/Navi 48 validation are not implemented. The current Haiku
 kernel add-on remains probe-only.
 

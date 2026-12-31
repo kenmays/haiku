@@ -81,7 +81,7 @@ CreatePspDmaStagingBuffer(pci_module_info* pci, PspDmaStagingBuffer* buffer)
 	const phys_addr_t verifiedBus = pci->ram_address(alignedPhysical);
 	if (verifiedBus != alignedBus
 		|| (verifiedBus & (kPspDmaAlignment - 1)) != 0
-		|| verifiedBus > UINT32_MAX) {
+		|| (verifiedBus >> 20) > UINT32_MAX) {
 		delete_area(area);
 		return B_NOT_SUPPORTED;
 	}

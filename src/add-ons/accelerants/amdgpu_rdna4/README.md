@@ -89,6 +89,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 - `kernel/haiku_discovery_tmr_reader.h/.cpp`: reads VRAM through MM_INDEX,
   maps ACPI/system TMR ranges read-only, and delegates reservation to an
   injected memory-manager provider.
+- `kernel/tmr_reservation.h/.cpp`: a per-device early-probe registry that
+  validates and retains the firmware-owned VRAM TMR range, rejects duplicate
+  or system-memory claims, and exposes the retained range for the future VRAM
+  allocator. It is not a general-purpose VRAM allocator reservation yet.
 - `kernel/discovery_acquire.h/.cpp`: coordinates TMR resolution,
   reservation, VRAM reads or read-only system-memory mapping, parser
   validation and rollback on failure. The Haiku VRAM reader and ACPI mapper

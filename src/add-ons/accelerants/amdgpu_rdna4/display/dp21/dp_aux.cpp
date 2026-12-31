@@ -75,16 +75,30 @@ DpAuxChannel::TransferI2c(uint8_t request, uint8_t address,
 	if (address > 0x7f || !IsValidBuffer(buffer, size))
 		return DpAuxStatus::InvalidArgument;
 
-	uint8_t currentRequest = request;
-	for (uint32_t retry = 0; retry <= kMaxRetries; ++retry) {
-		DpAuxMessage message = {currentRequest, address, buffer, size, 0, 0};
+	const uint8_t baseRequest = request & 0x03;
+	bool statusUpdatePending = baseRequest == kDpAuxI2cWriteStatusUpdate;
+	bool addressOnlyPending = size == 0 && !statusUpdatePending;
+	size_t offset = 0;
+	uint32_t retries = 0;
+
+	while (offset < size || statusUpdatePending || addressOnlyPending) {
+		const bool sendStatusUpdate = statusUpdatePending;
+		const uint8_t currentRequest = sendStatusUpdate
+			? (request & kDpAuxI2cMot) | kDpAuxI2cWriteStatusUpdate
+			: request;
+		uint8_t* currentBuffer = sendStatusUpdate || size == 0
+			? nullptr : buffer + offset;
+		const size_t currentSize = sendStatusUpdate
+			? 0 : size - offset;
+		DpAuxMessage message = {currentRequest, address, currentBuffer,
+			currentSize, 0, 0};
 		if (fBackend.Transfer(message) != 0)
 			return DpAuxStatus::TransportError;
 
 		const uint8_t nativeReply = message.reply
 			& kDpAuxNativeReplyMask;
 		if (nativeReply == kDpAuxNativeReplyDefer) {
-			if (retry == kMaxRetries)
+			if (retries++ >= kMaxRetries)
 				return DpAuxStatus::RetryLimit;
 			fBackend.DelayMicroseconds(kRetryDelayUs);
 			continue;
@@ -98,24 +112,41 @@ DpAuxChannel::TransferI2c(uint8_t request, uint8_t address,
 		if (i2cReply == kDpAuxI2cReplyNack)
 			return DpAuxStatus::I2cNack;
 		if (i2cReply == kDpAuxI2cReplyDefer) {
-			if (retry == kMaxRetries)
+			if (retries++ >= kMaxRetries)
 				return DpAuxStatus::RetryLimit;
-			// A deferred I2C write must be drained with WRITE_STATUS_UPDATE.
-			if ((currentRequest & 0x03) == kDpAuxI2cWrite) {
-				currentRequest = (currentRequest & kDpAuxI2cMot)
-					| kDpAuxI2cWriteStatusUpdate;
-			}
+			// The sink requires a WRITE_STATUS_UPDATE before retrying a
+			// deferred write. Keep retrying the status request itself if
+			// that request is also deferred.
+			if (baseRequest == kDpAuxI2cWrite)
+				statusUpdatePending = true;
 			fBackend.DelayMicroseconds(kRetryDelayUs);
 			continue;
 		}
 		if (i2cReply != kDpAuxI2cReplyAck)
 			return DpAuxStatus::TransportError;
 
-		return message.transferred == size
-			? DpAuxStatus::Ok : DpAuxStatus::ShortTransfer;
+		if (sendStatusUpdate) {
+			statusUpdatePending = false;
+			continue;
+		}
+
+		addressOnlyPending = false;
+		if (message.transferred > currentSize)
+			return DpAuxStatus::TransportError;
+		if (message.transferred == 0 && currentSize != 0)
+			return DpAuxStatus::ShortTransfer;
+
+		offset += message.transferred;
+		if (offset == size)
+			return DpAuxStatus::Ok;
+
+		// Partial I2C writes require a status update before the remaining
+		// payload is sent. Reads simply continue with the remaining bytes.
+		if (baseRequest == kDpAuxI2cWrite)
+			statusUpdatePending = true;
 	}
 
-	return DpAuxStatus::RetryLimit;
+	return DpAuxStatus::Ok;
 }
 
 

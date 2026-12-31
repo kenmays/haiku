@@ -8,6 +8,7 @@
 #define HAIKU_AMDGPU_RDNA4_HAIKU_MMIO_PLATFORM_H
 
 #include <KernelExport.h>
+#include <lock.h>
 #include <SupportDefs.h>
 
 #include "pci_resources.h"

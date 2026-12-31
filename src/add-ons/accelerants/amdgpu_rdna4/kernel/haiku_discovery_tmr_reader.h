@@ -11,6 +11,7 @@
 #include <SupportDefs.h>
 
 #include "discovery_acquire.h"
+#include "haiku_discovery_tmr.h"
 #include "haiku_vram_index_io.h"
 
 namespace amdgpu_rdna4 {
@@ -39,6 +40,7 @@ public:
 
 private:
 	HaikuVramIndexRegisterIo fVramIo;
+	HaikuSystemMemoryTmrReader fSystemMemoryReader;
 	HaikuTmrReservationOps* fReservationOps;
 	DiscoveryTmrLocation fReservedLocation;
 	bool fReserved;

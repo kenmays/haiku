@@ -104,6 +104,20 @@ Therefore the Haiku parser currently validates descriptor ranges and reads
 descriptor metadata only. A component-specific resolver must reproduce the
 upstream relationships and validate the final resolved ranges before copying.
 
+The current upstream bootloader command values are:
+
+| Stage | Command |
+|---|---:|
+| SYS_DRV | `0x00010000` |
+| SOS | `0x00020000` |
+| KDB | `0x00080000` |
+| SoC driver | `0x000B0000` |
+| HADDRV (former debug driver) | `0x000C0000` |
+| Interface driver | `0x000D0000` |
+| RAS driver | `0x000E0000` |
+| IP-key-manager driver | `0x000F0000` |
+| SPL table | `0x10000000` |
+
 The SOS image also contains a SYS_DRV region preceding the SOS region; Linux
 derives SYS_DRV size from the SOS offset and loads it as a separate earlier
 bootloader stage. The Haiku parser now resolves the SYS_DRV and SOS views using this

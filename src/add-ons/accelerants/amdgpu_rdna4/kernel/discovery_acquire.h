@@ -28,6 +28,13 @@ public:
 struct AcquiredIpDiscovery {
 	DiscoveryTmrLocation location;
 	bool tmrReserved;
+
+	AcquiredIpDiscovery()
+		:
+		location(),
+		tmrReserved(false)
+	{
+	}
 };
 
 enum class DiscoveryAcquireStatus : uint8_t {

@@ -63,7 +63,7 @@ HaikuDcn401AuxDevice::InitializeWithBase(volatile uint8_t* mmioBase,
 	size_t mmioSize, area_id mappedArea, bool ownsMapping,
 	uint8_t auxInstance, const uint32_t* dcnRegOffsets, size_t offsetCount)
 {
-	if (IsInitialized())
+	if (IsInitialized() || (fOwnsMapping && fMappedArea >= B_OK))
 		return B_BUSY;
 	if (!fPlatformOps.IsValid())
 		return B_NO_MEMORY;

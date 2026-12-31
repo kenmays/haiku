@@ -85,16 +85,18 @@ HaikuDcn401VramReservationOps::ReserveTmr(
 }
 
 
-void
+bool
 HaikuDcn401VramReservationOps::ReleaseTmr(
 	const DiscoveryTmrLocation& location)
 {
 	if (!fInitialized || location.inSystemMemory || fLock < B_OK)
-		return;
+		return false;
 	if (acquire_sem(fLock) != B_OK)
-		return;
-	fAllocator.ReleaseTmr(location.offset, location.size);
+		return false;
+	VramRangeStatus status = fAllocator.ReleaseTmr(location.offset,
+		location.size);
 	release_sem(fLock);
+	return status == VramRangeStatus::Ok;
 }
 
 

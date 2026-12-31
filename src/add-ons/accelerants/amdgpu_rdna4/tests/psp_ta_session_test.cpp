@@ -29,9 +29,11 @@ static void WriteLe32(uint8_t* bytes, size_t offset, uint32_t value)
 	bytes[offset + 3] = static_cast<uint8_t>(value >> 24);
 }
 
-static bool SubmitAndWait(void* context, PspV14GfxCommandBuffer* command)
+static bool SubmitAndWait(void* context, PspV14GfxCommandBuffer* command,
+	uint32_t timeoutMs)
 {
 	auto& fake = *static_cast<FakeTransport*>(context);
+	assert(timeoutMs != 0);
 	if (fake.failTransport || command == nullptr)
 		return false;
 	fake.commandIds.push_back(ReadLe32(command->bytes, 8));
@@ -43,7 +45,7 @@ static bool SubmitAndWait(void* context, PspV14GfxCommandBuffer* command)
 int main()
 {
 	FakeTransport fake;
-	PspV14TaCommandTransport transport{&fake, SubmitAndWait};
+	PspV14TaCommandTransport transport{&fake, 1000, SubmitAndWait};
 	PspV14TaSession session;
 	assert(!session.IsLoaded() && session.SessionId() == 0);
 	assert(session.Invoke(0x10, transport)
@@ -104,8 +106,11 @@ int main()
 	assert(!failedLoad.IsLoaded());
 
 	PspV14TaSession invalid;
-	PspV14TaCommandTransport noTransport{nullptr, nullptr};
+	PspV14TaCommandTransport noTransport{nullptr, 1000, nullptr};
+	PspV14TaCommandTransport noTimeout{&fake, 0, SubmitAndWait};
 	assert(invalid.Load(0x1000, 0x2000, 0, 0, noTransport)
+		== PspV14TaSessionStatus::InvalidArgument);
+	assert(invalid.Load(0x1000, 0x2000, 0, 0, noTimeout)
 		== PspV14TaSessionStatus::InvalidArgument);
 	assert(invalid.Load(0x1001, 0x2000, 0, 0, transport)
 		== PspV14TaSessionStatus::InvalidArgument);

@@ -5,6 +5,60 @@
 
 using namespace amdgpu_rdna4;
 
+class FakeTrainingOps : public Dp21UhbrTrainingOps {
+public:
+	FakeTrainingOps()
+		:
+		fStatusIndex(0),
+		fFailRead(false),
+		fFailPattern(false),
+		fFailFfe(false),
+		fFfeWrites(0),
+		fDelayTotal(0),
+		fPatternCount(0)
+	{
+		memset(fPatterns, 0, sizeof(fPatterns));
+		memset(fStatuses, 0, sizeof(fStatuses));
+	}
+
+	bool SetPattern(Dp21UhbrTrainingPattern pattern)
+	{
+		if (fFailPattern)
+			return false;
+		if (fPatternCount < 8)
+			fPatterns[fPatternCount++] = pattern;
+		return true;
+	}
+
+	bool SetLaneFfePreset(uint8_t, uint8_t)
+	{
+		++fFfeWrites;
+		return !fFailFfe;
+	}
+
+	bool ReadLinkStatus(uint8_t status[kDp21LinkStatusSize])
+	{
+		if (fFailRead)
+			return false;
+		const uint8_t index = fStatusIndex < 3 ? fStatusIndex : 2;
+		memcpy(status, fStatuses[index], kDp21LinkStatusSize);
+		++fStatusIndex;
+		return true;
+	}
+
+	void DelayMicroseconds(uint32_t delay) { fDelayTotal += delay; }
+
+	uint8_t fStatuses[3][kDp21LinkStatusSize];
+	Dp21UhbrTrainingPattern fPatterns[8];
+	uint8_t fStatusIndex;
+	bool fFailRead;
+	bool fFailPattern;
+	bool fFailFfe;
+	uint32_t fFfeWrites;
+	uint32_t fDelayTotal;
+	uint8_t fPatternCount;
+};
+
 int
 main()
 {
@@ -42,5 +96,37 @@ main()
 	assert(DecodeDp21TrainingAuxIntervalUs(0x01) == 4000);
 	assert(DecodeDp21TrainingAuxIntervalUs(0x80) == 1000);
 	assert(DecodeDp21TrainingAuxIntervalUs(0x82) == 3000);
+
+	FakeTrainingOps ops;
+	// TPS1: all lanes symbol-locked. TPS2: EQ + EQ align.
+	// TPS2_CDS: EQ + EQ align + CDS align.
+	for (uint8_t lanePair = 0; lanePair < 2; ++lanePair) {
+		ops.fStatuses[0][lanePair] = 0x44;
+		ops.fStatuses[1][lanePair] = 0x66;
+		ops.fStatuses[2][lanePair] = 0x66;
+	}
+	ops.fStatuses[1][2] = 1 << 2;
+	ops.fStatuses[2][2] = (1 << 2) | (1 << 3);
+	assert(TrainDp21UhbrLink(ops, 4, 400, 3)
+		== Dp21UhbrTrainingResult::Success);
+	assert(ops.fPatternCount == 4);
+	assert(ops.fPatterns[0] == Dp21UhbrTrainingPattern::Tps1);
+	assert(ops.fPatterns[1] == Dp21UhbrTrainingPattern::Tps2);
+	assert(ops.fPatterns[2] == Dp21UhbrTrainingPattern::Tps2Cds);
+	assert(ops.fPatterns[3] == Dp21UhbrTrainingPattern::Disabled);
+
+	FakeTrainingOps failedOps;
+	assert(TrainDp21UhbrLink(failedOps, 4, 400, 2)
+		== Dp21UhbrTrainingResult::ClockRecoveryFailed);
+	assert(failedOps.fPatterns[failedOps.fPatternCount - 1]
+		== Dp21UhbrTrainingPattern::Disabled);
+
+	FakeTrainingOps auxFailedOps;
+	auxFailedOps.fFailRead = true;
+	assert(TrainDp21UhbrLink(auxFailedOps, 4, 400, 2)
+		== Dp21UhbrTrainingResult::AuxError);
+
+	assert(TrainDp21UhbrLink(ops, 3, 400, 2)
+		== Dp21UhbrTrainingResult::InvalidArgument);
 	return 0;
 }

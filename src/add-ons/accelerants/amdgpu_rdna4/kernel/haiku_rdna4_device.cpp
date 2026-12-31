@@ -3,6 +3,7 @@
 #include "haiku_vram_reservation.h"
 #include "haiku_vram_access.h"
 #include "haiku_psp_vram_memory.h"
+#include "haiku_psp_mailbox.h"
 
 #include <new>
 #include <string.h>
@@ -21,6 +22,7 @@ HaikuRdna4Device::HaikuRdna4Device()
 	fPspFirmwareBundle{},
 	fVramAccess(nullptr),
 	fPspVramMemoryProvider(nullptr),
+	fPspMailboxTransport(nullptr),
 	fHasDiscoveryTable(false)
 {
 }
@@ -254,6 +256,52 @@ HaikuRdna4Device::GetPspVramMemoryProvider(
 }
 
 
+
+status_t
+HaikuRdna4Device::InitializePspMailboxTransport(const IpDiscoveryInfo& info,
+	uint8_t dieId, uint8_t mp0Instance)
+{
+	if (!fHasDiscoveryTable || !fLease.IsMapped())
+		return B_NOT_ALLOWED;
+	if (fPspMailboxTransport != nullptr)
+		return B_BUSY;
+
+	uint32_t mp0BaseDwordOffset = 0;
+	if (BuildMp0RegisterBaseOffset(info, dieId, mp0Instance,
+			&mp0BaseDwordOffset) != Mp0RegisterBaseStatus::Ok) {
+		return B_BAD_VALUE;
+	}
+
+	auto* transport = new(std::nothrow) HaikuPspMailboxTransport();
+	if (transport == nullptr)
+		return B_NO_MEMORY;
+	if (!transport->Initialize(fLease.MmioBase(), MmioSize(),
+			mp0BaseDwordOffset)) {
+		delete transport;
+		return B_BAD_VALUE;
+	}
+	fPspMailboxTransport = transport;
+	return B_OK;
+}
+
+
+status_t
+HaikuRdna4Device::BuildPspBootloaderOps(
+	amd::rdna4::PspV14PlatformContext* context,
+	amd::rdna4::PspV14BootloaderOps* ops) const
+{
+	if (context == nullptr || ops == nullptr)
+		return B_BAD_VALUE;
+	if (fPspMailboxTransport == nullptr
+		|| !fPspMailboxTransport->IsInitialized()) {
+		return B_NOT_ALLOWED;
+	}
+	context->mailbox = fPspMailboxTransport->Io();
+	return amd::rdna4::BuildPspV14BootloaderOps(context, ops)
+		? B_OK : B_BAD_VALUE;
+}
+
+
 status_t
 HaikuRdna4Device::ReadPspKmRingSnapshot(const IpDiscoveryInfo& info,
 	uint8_t dieId, uint8_t mp0Instance,
@@ -415,6 +463,13 @@ HaikuRdna4Device::Shutdown()
 	}
 	delete fVramAccess;
 	fVramAccess = nullptr;
+	if (fPspMailboxTransport != nullptr) {
+		status_t mailboxStatus = fPspMailboxTransport->Shutdown();
+		if (mailboxStatus != B_OK)
+			return mailboxStatus;
+		delete fPspMailboxTransport;
+		fPspMailboxTransport = nullptr;
+	}
 	if (fAcquiredDiscovery.tmrReserved
 		|| fAcquiredDiscovery.systemMemoryMapped) {
 		if (fTmrReader == nullptr)
@@ -449,7 +504,7 @@ HaikuRdna4Device::HasPendingCleanup() const
 	return fAux.HasPendingCleanup() || fLease.HasPendingCleanup()
 		|| fTmrReader != nullptr || fHasDiscoveryTable
 		|| fPspFirmwareBundle.acquired || fVramAccess != nullptr
-		|| fPspVramMemoryProvider != nullptr
+		|| fPspVramMemoryProvider != nullptr || fPspMailboxTransport != nullptr
 		|| fAcquiredDiscovery.tmrReserved
 		|| fAcquiredDiscovery.systemMemoryMapped;
 }

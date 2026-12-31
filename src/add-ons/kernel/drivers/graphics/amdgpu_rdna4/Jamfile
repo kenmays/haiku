@@ -5,7 +5,7 @@ UsePrivateKernelHeaders ;
 UsePrivateHeaders [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel ] ;
 UsePrivateHeaders [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 display dp21 ] ;
 
-SEARCH on [ FGristFiles pci_ids.cpp pci_resources.cpp device_probe_info.cpp haiku_mmio_platform.cpp haiku_aux_device.cpp haiku_pci_device.cpp haiku_rdna4_device.cpp ] = [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel ] ;
+SEARCH on [ FGristFiles pci_ids.cpp pci_resources.cpp device_probe_info.cpp haiku_mmio_platform.cpp haiku_aux_device.cpp haiku_pci_device.cpp haiku_rdna4_device.cpp discovery_bootstrap.cpp haiku_discovery_bootstrap.cpp ] = [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel ] ;
 SEARCH on [ FGristFiles dcn401_aux_mmio.cpp dcn401_aux_backend.cpp dp_aux.cpp ] = [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 display dp21 ] ;
 
 KernelAddon amdgpu_rdna4 :
@@ -17,6 +17,8 @@ KernelAddon amdgpu_rdna4 :
 	haiku_aux_device.cpp
 	haiku_pci_device.cpp
 	haiku_rdna4_device.cpp
+	discovery_bootstrap.cpp
+	haiku_discovery_bootstrap.cpp
 	dcn401_aux_mmio.cpp
 	dcn401_aux_backend.cpp
 	dp_aux.cpp

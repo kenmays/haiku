@@ -88,6 +88,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   lease that reserves the function, maps validated BAR5, and unmaps before
   unreserving. It does not enable bus mastering or alter PCI command bits, and
   is not yet called by the probe-only driver.
+- `kernel/haiku_discovery_tmr.h/.cpp`: read-only page-aligned mapping of
+  ACPI-reserved system-memory TMR regions. PSP scratch/VRAM TMR reservation and
+  VRAM aperture reads intentionally return unsupported until their hardware
+  ownership and memory-window paths are implemented.
 - `kernel/haiku_aux_device.h/.cpp`: composes the mapped BAR5 window,
   IP-discovery-derived register offsets, selected AUX0–AUX3 engine, hardware
   transaction adapter and native DP AUX channel with ordered teardown. It is

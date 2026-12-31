@@ -188,6 +188,8 @@ main()
 	io.fAutoComplete = false;
 	assert(hardware.Submit(kDpAuxNativeRead, 0x200, nullptr, 2)
 		== Dcn401AuxIoStatus::Ok);
+	assert(hardware.Submit(kDpAuxNativeRead, 0x200, nullptr, 2)
+		== Dcn401AuxIoStatus::Busy);
 	assert(hardware.Poll(result) == Dcn401AuxPollStatus::Pending);
 	hardware.AbortAndReset();
 	assert(!io.fLocked);

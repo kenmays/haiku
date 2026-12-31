@@ -71,6 +71,7 @@ bool FindDiscoveredIp(const IpDiscoveryInfo& info, uint16_t hardwareId,
 // Linux maps the logical DCE_HWIP block to the DMU hardware ID.
 static const uint16_t kDcn401DisplayHardwareId = 271;
 static const uint16_t kMp0HardwareId = 255;
+static const uint16_t kMmhubHardwareId = 34;
 bool FindDcn401DisplayIp(const IpDiscoveryInfo& info, uint8_t dieId,
 	uint8_t instance, DiscoveredIp* result);
 
@@ -98,6 +99,20 @@ enum class Mp0RegisterBaseStatus : uint8_t {
 
 // Returns the normalized MP0 base in dword units, matching Linux's
 // reg_offset[MP0_HWIP][instance][BASE_IDX] initialization.
+enum class MmhubRegisterBaseStatus : uint8_t {
+	Ok,
+	InvalidArgument,
+	MmhubIpNotFound,
+	NoBaseAddresses,
+	InsufficientBaseAddresses,
+	InvalidBaseAddress
+};
+
+// MMHUB 4.2.0 framebuffer registers use BASE_IDX 2 in the generated
+// mmhub_4_2_0_offset.h register definitions.
+MmhubRegisterBaseStatus BuildMmhubRegisterBaseOffset(const IpDiscoveryInfo& info,
+	uint8_t dieId, uint8_t instance, uint32_t* baseOffset);
+
 Mp0RegisterBaseStatus BuildMp0RegisterBaseOffset(const IpDiscoveryInfo& info,
 	uint8_t dieId, uint8_t instance, uint32_t* baseOffset);
 

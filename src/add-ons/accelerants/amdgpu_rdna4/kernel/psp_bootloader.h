@@ -54,6 +54,10 @@ struct PspV14BootloaderOps {
 	void (*delayMilliseconds)(void* context, uint32_t milliseconds);
 	bool (*waitForSosSignOfLifeChange)(void* context, uint32_t previousValue,
 		uint32_t timeoutMs);
+	// Serialize the complete firmware-load transaction against other PSP
+	// mailbox clients. Both callbacks are mandatory for real hardware.
+	bool (*lockMailbox)(void* context);
+	void (*unlockMailbox)(void* context);
 };
 
 enum class PspV14BootStatus {

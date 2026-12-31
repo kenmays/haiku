@@ -47,7 +47,7 @@ CreatePspDmaStagingBuffer(pci_module_info* pci, PspDmaStagingBuffer* buffer)
 		return status != B_OK ? status : B_BAD_DATA;
 	}
 
-	const phys_addr_t physicalBase = reinterpret_cast<phys_addr_t>(entry.address);
+	const phys_addr_t physicalBase = entry.address;
 	if (AddOverflows(physicalBase, kPspV14DmaAllocationSize)) {
 		delete_area(area);
 		return B_BAD_DATA;
@@ -59,6 +59,11 @@ CreatePspDmaStagingBuffer(pci_module_info* pci, PspDmaStagingBuffer* buffer)
 		return B_BAD_DATA;
 	}
 
+	if (busBase > static_cast<phys_addr_t>(~static_cast<phys_addr_t>(0))
+			- (kPspDmaAlignment - 1)) {
+		delete_area(area);
+		return B_BAD_DATA;
+	}
 	const phys_addr_t alignedBus = (busBase + kPspDmaAlignment - 1)
 		& ~(kPspDmaAlignment - 1);
 	if (alignedBus < busBase) {
@@ -139,6 +144,29 @@ SyncPspDmaStagingBufferForDevice(PspDmaStagingBuffer* buffer)
 	// substitute for cache maintenance on a non-coherent architecture.
 	memory_write_barrier();
 	return true;
+}
+
+bool
+PspDmaStagingClearCallback(void* context)
+{
+	return ClearPspDmaStagingBuffer(
+		static_cast<PspDmaStagingBuffer*>(context));
+}
+
+
+bool
+PspDmaStagingCopyCallback(void* context, const uint8_t* data, uint32_t size)
+{
+	return CopyPspDmaStagingBuffer(
+		static_cast<PspDmaStagingBuffer*>(context), data, size);
+}
+
+
+bool
+PspDmaStagingSyncCallback(void* context)
+{
+	return SyncPspDmaStagingBufferForDevice(
+		static_cast<PspDmaStagingBuffer*>(context));
 }
 
 } // namespace amd::rdna4

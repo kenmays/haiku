@@ -282,8 +282,10 @@ Dcn401AuxMmioHardware::ReleaseEngine()
 	if (fOwnsEngine) {
 		uint32_t arb = 0;
 		if (ReadRegister(fRegisters.auxArbControl, &arb)) {
+			// Match the reused DCE110 engine: signal that software is
+			// done using AUX. Hardware updates the ownership status; do not
+			// clear the request bit as part of the release write.
 			arb = SetField(arb, kAuxArbSoftwareDoneMask, 17, 1);
-			arb = SetField(arb, kAuxArbSoftwareRequestMask, 16, 0);
 			(void)WriteRegister(fRegisters.auxArbControl, arb);
 		}
 		fOwnsEngine = false;

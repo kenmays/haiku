@@ -82,8 +82,12 @@ ValidatePspFirmwareContainer(const void* data, size_t dataSize,
 		const uint8_t* descriptor = bytes + descriptorTableOffset + i * 12;
 		const uint32_t offset = ReadLe32(descriptor + 4);
 		const uint32_t size = ReadLe32(descriptor + 8);
-		if (size == 0 || !RangeFits(offset, size, payloadSize))
+		// Legacy TA packages may omit an optional component. A zero-sized
+		// entry must be entirely empty; present entries must fit the payload.
+		if ((size == 0 && offset != 0)
+			|| (size != 0 && !RangeFits(offset, size, payloadSize))) {
 			return PspFirmwareStatus::InvalidDescriptorRange;
+		}
 	}
 
 	if (info != nullptr) {
@@ -168,6 +172,49 @@ ResolvePspV14SosComponents(const void* data, size_t dataSize,
 	secureOs->data = payload + sos.offset;
 	secureOs->size = sos.size;
 	secureOs->firmwareVersion = sos.firmwareVersion;
+	return PspFirmwareStatus::Ok;
+}
+
+
+PspFirmwareStatus
+ResolvePspV14TaComponents(const void* data, size_t dataSize,
+	PspFirmwareComponent* components, size_t componentCapacity)
+{
+	if (data == nullptr || components == nullptr)
+		return PspFirmwareStatus::NullData;
+	if (componentCapacity < kPspV14TaComponentCount)
+		return PspFirmwareStatus::InvalidDescriptorTable;
+
+	PspFirmwareInfo info{};
+	PspFirmwareStatus status = ValidatePspV14Ta(data, dataSize, &info);
+	if (status != PspFirmwareStatus::Ok)
+		return status;
+
+	const uint8_t* payload = static_cast<const uint8_t*>(data)
+		+ info.payloadOffset;
+	PspFirmwareComponent resolved[kPspV14TaComponentCount] = {};
+	for (uint32_t i = 0; i < kPspV14TaComponentCount; ++i) {
+		PspFirmwareDescriptor descriptor{};
+		status = ReadPspFirmwareDescriptor(data, dataSize, 32,
+			kPspV14TaComponentCount, i, &descriptor);
+		if (status != PspFirmwareStatus::Ok)
+			return status;
+
+		resolved[i].firmwareVersion = descriptor.firmwareVersion;
+		resolved[i].size = descriptor.size;
+		if (descriptor.size != 0) {
+			// In PSP TA v1.0 Linux uses the XGMI payload base for XGMI/RAS
+			// and the HDCP payload base for HDCP/DTM/Secure Display. Both
+			// bases are the common ucode-array start in this package format.
+			if (!RangeFits(descriptor.offset, descriptor.size,
+					info.payloadSize)) {
+				return PspFirmwareStatus::InvalidComponentLayout;
+			}
+			resolved[i].data = payload + descriptor.offset;
+		}
+	}
+	for (uint32_t i = 0; i < kPspV14TaComponentCount; ++i)
+		components[i] = resolved[i];
 	return PspFirmwareStatus::Ok;
 }
 

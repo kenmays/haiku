@@ -20,6 +20,9 @@ struct Fake {
 	std::vector<PspV14MailboxRegister> reads;
 	std::vector<PspV14MailboxRegister> writes;
 	std::vector<uint32_t> writeValues;
+	uint32_t lockCalls = 0;
+	uint32_t unlockCalls = 0;
+	bool lockSucceeds = true;
 };
 
 static bool Read(void* context, PspV14MailboxRegister reg, uint32_t* value)
@@ -47,6 +50,16 @@ static bool Write(void* context, PspV14MailboxRegister reg, uint32_t value)
 static void Delay(void* context, uint32_t ms)
 {
 	static_cast<Fake*>(context)->delayTotal += ms;
+}
+static bool Lock(void* context)
+{
+	auto& f = *static_cast<Fake*>(context);
+	++f.lockCalls;
+	return f.lockSucceeds;
+}
+static void Unlock(void* context)
+{
+	++static_cast<Fake*>(context)->unlockCalls;
 }
 static bool Clear(void* context)
 {
@@ -104,7 +117,7 @@ int main()
 	context.clearStagingBuffer = Clear;
 	context.copyToStagingBuffer = Copy;
 	context.syncStagingBufferForDevice = Sync;
-	context.mailbox = {&fake, Read, Write, Delay};
+	context.mailbox = {&fake, Read, Write, Delay, Lock, Unlock};
 
 	PspV14BootloaderOps ops{};
 	assert(BuildPspV14BootloaderOps(&context, &ops));

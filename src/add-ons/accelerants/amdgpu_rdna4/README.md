@@ -63,7 +63,8 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 - `renderer/accelerant_2d.h/.cpp`: adapts Haiku's legacy inclusive
   rectangle, invert, screen-blit and fill-span parameter conventions to the
   CPU renderer. This is a portable fallback/compatibility adapter, not a
-  hardware command submission path.
+  hardware command submission path. See `docs/accelerant_2d_porting.md` for
+  inclusive bounds, span layout and current app_server compatibility limits.
 - `kernel/ip_discovery.h/.cpp`: bounds-checked AMD IP Discovery binary
   and table parser for binary header versions 0–2 and IP Discovery table v4.
   It verifies signatures and checksums, validates die/record bounds, and

@@ -22,6 +22,7 @@ class HaikuTmrReservationOps;
 class HaikuDcn401VramReservationOps;
 class HaikuDcn401VramAccess;
 class HaikuPspVramMemoryProvider;
+class HaikuPspMailboxTransport;
 
 class HaikuRdna4Device {
 public:
@@ -64,6 +65,12 @@ public:
 		HaikuDcn401VramReservationOps* reservationOps);
 	status_t GetPspVramMemoryProvider(
 		amd::rdna4::PspV14MemoryProvider* provider) const;
+	// Creates the writable MP0 mailbox transport only after IP Discovery has
+	// resolved the exact MP0 instance. PSP boot remains an explicit caller action.
+	status_t InitializePspMailboxTransport(const IpDiscoveryInfo& info,
+		uint8_t dieId, uint8_t mp0Instance);
+	status_t BuildPspBootloaderOps(amd::rdna4::PspV14PlatformContext* context,
+		amd::rdna4::PspV14BootloaderOps* ops) const;
 	status_t ReadPspKmRingSnapshot(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t mp0Instance,
 		amd::rdna4::PspV14KmRingMailboxSnapshot* snapshot);
@@ -107,6 +114,7 @@ private:
 	amd::rdna4::PspV14FirmwareBundle fPspFirmwareBundle;
 	HaikuDcn401VramAccess* fVramAccess;
 	HaikuPspVramMemoryProvider* fPspVramMemoryProvider;
+	HaikuPspMailboxTransport* fPspMailboxTransport;
 	bool fHasDiscoveryTable;
 };
 

@@ -24,6 +24,19 @@ Dcn401DiscoveryRegisterReader::Dcn401DiscoveryRegisterReader(
 }
 
 
+
+bool
+Dcn401DiscoveryRegisterReader::ReadRegister(uint32_t registerIndex,
+	uint32_t* value)
+{
+	if (!fWindow.Lock())
+		return false;
+	const bool result = fWindow.Read32(0, registerIndex, value);
+	fWindow.Unlock();
+	return result;
+}
+
+
 Dcn401DiscoveryRegisterStatus
 Dcn401DiscoveryRegisterReader::ReadTmrSnapshot(bool isVirtualFunction,
 	uint32_t ifwiPollLimit, uint32_t pollDelayUs,
@@ -38,7 +51,7 @@ Dcn401DiscoveryRegisterReader::ReadTmrSnapshot(bool isVirtualFunction,
 	if (!isVirtualFunction) {
 		for (uint32_t i = 0; i < ifwiPollLimit; ++i) {
 			uint32_t message;
-			if (!fWindow.Read32(0, kMmMp0SmnC2pmsg33, &message))
+			if (!ReadRegister(kMmMp0SmnC2pmsg33, &message))
 				return Dcn401DiscoveryRegisterStatus::MmioError;
 			if ((message & kIfwiReadyMask) != 0) {
 				result.ifwiReady = true;
@@ -49,7 +62,7 @@ Dcn401DiscoveryRegisterReader::ReadTmrSnapshot(bool isVirtualFunction,
 	}
 
 	uint32_t vramSizeMb;
-	if (!fWindow.Read32(0, kMmRccConfigMemsize, &vramSizeMb))
+	if (!ReadRegister(kMmRccConfigMemsize, &vramSizeMb))
 		return Dcn401DiscoveryRegisterStatus::MmioError;
 
 	if (vramSizeMb == UINT32_MAX)
@@ -58,7 +71,7 @@ Dcn401DiscoveryRegisterReader::ReadTmrSnapshot(bool isVirtualFunction,
 	// Linux falls back to RCC_HW_DEBUG when RCC_CONFIG_MEMSIZE is zero on a
 	// virtual function. Keep the register value in MiB until after validation.
 	if (vramSizeMb == 0 && isVirtualFunction) {
-		if (!fWindow.Read32(0, kMmRccHwDebug, &vramSizeMb))
+		if (!ReadRegister(kMmRccHwDebug, &vramSizeMb))
 			return Dcn401DiscoveryRegisterStatus::MmioError;
 		if (vramSizeMb == UINT32_MAX)
 			return Dcn401DiscoveryRegisterStatus::InvalidVramSize;
@@ -66,12 +79,12 @@ Dcn401DiscoveryRegisterReader::ReadTmrSnapshot(bool isVirtualFunction,
 
 	result.vramSizeBytes = (uint64_t)vramSizeMb * kBytesPerMegabyte;
 
-	if (!fWindow.Read32(0, kMmDriverScratch2, &result.scratchSize))
+	if (!ReadRegister(kMmDriverScratch2, &result.scratchSize))
 		return Dcn401DiscoveryRegisterStatus::MmioError;
 	if (result.scratchSize != 0) {
-		if (!fWindow.Read32(0, kMmDriverScratch0,
+		if (!ReadRegister(kMmDriverScratch0,
 				&result.scratchOffsetLow)
-			|| !fWindow.Read32(0, kMmDriverScratch1,
+			|| !ReadRegister(kMmDriverScratch1,
 				&result.scratchOffsetHigh)) {
 			return Dcn401DiscoveryRegisterStatus::MmioError;
 		}

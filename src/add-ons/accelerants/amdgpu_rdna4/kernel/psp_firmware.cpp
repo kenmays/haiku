@@ -68,8 +68,8 @@ AcquirePspV14FirmwareBundle(const PspV14FirmwareProvider& provider,
 	uint8_t ipMajor, uint8_t ipMinor, uint8_t ipRevision,
 	bool kickerFirmware, PspV14FirmwareBundle* bundle)
 {
-	if (bundle == nullptr || provider.load == nullptr
-		|| provider.release == nullptr) {
+	if (bundle == nullptr || bundle->acquired
+		|| provider.load == nullptr || provider.release == nullptr) {
 		return PspFirmwareStatus::InvalidProvider;
 	}
 

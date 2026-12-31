@@ -54,6 +54,36 @@ add a guessed base, or treat them as physical MMIO byte offsets. The Haiku
 backend must port the exact generated register-list/address translation and
 BAR aperture mapping from the matching DCN401 IP integration.
 
+### AUX0 field masks used by the implementation
+
+The register-index backend uses these generated DCN 4.1.0 field definitions:
+
+| Register | Field | Mask | Shift |
+| --- | --- | ---: | ---: |
+| AUX_CONTROL | AUX_EN | 0x00000001 | 0 |
+| AUX_CONTROL | AUX_RESET | 0x00000010 | 4 |
+| AUX_CONTROL | AUX_RESET_DONE | 0x00000020 | 5 |
+| AUX_ARB_CONTROL | AUX_REG_RW_CNTL_STATUS | 0x0000000c | 2 |
+| AUX_ARB_CONTROL | AUX_SW_USE_AUX_REG_REQ | 0x00010000 | 16 |
+| AUX_ARB_CONTROL | AUX_SW_DONE_USING_AUX_REG | 0x00020000 | 17 |
+| AUX_INTERRUPT_CONTROL | AUX_SW_DONE_ACK | 0x00000002 | 1 |
+| AUX_SW_CONTROL | AUX_SW_GO | 0x00000001 | 0 |
+| AUX_SW_CONTROL | AUX_SW_START_DELAY | 0x000000f0 | 4 |
+| AUX_SW_CONTROL | AUX_SW_WR_BYTES | 0x001f0000 | 16 |
+| AUX_SW_STATUS | AUX_SW_DONE | 0x00000001 | 0 |
+| AUX_SW_STATUS | AUX_SW_HPD_DISCON | 0x00000200 | 9 |
+| AUX_SW_STATUS | AUX_SW_RX_TIMEOUT_STATE | 0x00000070 | 4 |
+| AUX_SW_STATUS | AUX_SW_RX_TIMEOUT | 0x00000080 | 7 |
+| AUX_SW_STATUS | AUX_SW_RX_INVALID_STOP | 0x00004000 | 14 |
+| AUX_SW_STATUS | AUX_SW_RX_RECV_NO_DET | 0x00100000 | 20 |
+| AUX_SW_STATUS | AUX_SW_RX_RECV_INVALID_H | 0x00400000 | 22 |
+| AUX_SW_STATUS | AUX_SW_RX_RECV_INVALID_L | 0x00800000 | 23 |
+| AUX_SW_STATUS | AUX_SW_REPLY_BYTE_COUNT | 0x1f000000 | 24 |
+| AUX_SW_DATA | AUX_SW_DATA_RW | 0x00000001 | 0 |
+| AUX_SW_DATA | AUX_SW_DATA | 0x0000ff00 | 8 |
+| AUX_SW_DATA | AUX_SW_INDEX | 0x001f0000 | 16 |
+| AUX_SW_DATA | AUX_SW_AUTOINCREMENT_DISABLE | 0x80000000 | 31 |
+
 ## Transaction behavior to preserve
 
 The upstream DCE110 engine implementation reused by DCN401 performs the

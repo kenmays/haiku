@@ -8,6 +8,9 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 
 - `display/hdmi/frl_link.h/.cpp`: portable FRL candidate validation and
   least-demanding-link selection.
+- `display/hdmi/hdmi_forum_caps.h/.cpp`: bounds-checked CTA HDMI Forum VSDB
+  parsing for SCDC, max TMDS character rate, and FRL sink capability. Newer
+  FRL16/20/24 sink codes are capped at FRL12 by this implementation.
 - `display/dp21/dp21_caps.h/.cpp`: DisplayPort 2.1b UHBR10/UHBR13.5/UHBR20
   capability intersection across source, sink and reported cable capability.
 - The helper accepts normalized source and sink capabilities. Register-level

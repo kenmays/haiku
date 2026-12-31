@@ -1,0 +1,110 @@
+/*
+ * Copyright 2026 Haiku RDNA4 driver contributors.
+ * Distributed under the terms of the MIT license.
+ */
+#include "psp_platform.h"
+
+namespace amd::rdna4 {
+namespace {
+
+bool
+ReadSosSignOfLife(void* context, uint32_t* value)
+{
+	auto* platform = static_cast<PspV14PlatformContext*>(context);
+	return platform != nullptr && value != nullptr
+		&& platform->mailbox.readRegister(platform->mailbox.context,
+			PspV14MailboxRegister::C2pmsg81, value);
+}
+
+bool
+WaitForBootloaderReady(void* context, uint32_t timeoutMs)
+{
+	auto* platform = static_cast<PspV14PlatformContext*>(context);
+	if (platform == nullptr || timeoutMs == 0)
+		return false;
+	for (uint32_t elapsed = 0; elapsed < timeoutMs; ++elapsed) {
+		uint32_t value = 0;
+		if (!platform->mailbox.readRegister(platform->mailbox.context,
+				PspV14MailboxRegister::C2pmsg35, &value))
+			return false;
+		if ((value & kPspV14C2pmsg35Ready) != 0)
+			return true;
+		platform->mailbox.delayMilliseconds(platform->mailbox.context, 1);
+	}
+	return false;
+}
+
+bool
+WriteC2pmsg36(void* context, uint32_t value)
+{
+	auto* platform = static_cast<PspV14PlatformContext*>(context);
+	return platform != nullptr
+		&& platform->mailbox.writeRegister(platform->mailbox.context,
+			PspV14MailboxRegister::C2pmsg36, value);
+}
+
+bool
+WriteC2pmsg35(void* context, uint32_t value)
+{
+	auto* platform = static_cast<PspV14PlatformContext*>(context);
+	return platform != nullptr
+		&& platform->mailbox.writeRegister(platform->mailbox.context,
+			PspV14MailboxRegister::C2pmsg35, value);
+}
+
+void
+DelayMilliseconds(void* context, uint32_t milliseconds)
+{
+	auto* platform = static_cast<PspV14PlatformContext*>(context);
+	if (platform != nullptr)
+		platform->mailbox.delayMilliseconds(platform->mailbox.context,
+			milliseconds);
+}
+
+bool
+WaitForSosSignOfLifeChange(void* context, uint32_t previousValue,
+	uint32_t timeoutMs)
+{
+	auto* platform = static_cast<PspV14PlatformContext*>(context);
+	if (platform == nullptr || timeoutMs == 0)
+		return false;
+	for (uint32_t elapsed = 0; elapsed < timeoutMs; ++elapsed) {
+		uint32_t value = 0;
+		if (!platform->mailbox.readRegister(platform->mailbox.context,
+				PspV14MailboxRegister::C2pmsg81, &value))
+			return false;
+		if (value != previousValue)
+			return true;
+		platform->mailbox.delayMilliseconds(platform->mailbox.context, 1);
+	}
+	return false;
+}
+
+} // namespace
+
+
+bool
+BuildPspV14BootloaderOps(PspV14PlatformContext* context,
+	PspV14BootloaderOps* ops)
+{
+	if (context == nullptr || ops == nullptr || context->staging == nullptr
+		|| context->mailbox.readRegister == nullptr
+		|| context->mailbox.writeRegister == nullptr
+		|| context->mailbox.delayMilliseconds == nullptr) {
+		return false;
+	}
+
+	ops->context = context;
+	ops->readSosSignOfLife = ReadSosSignOfLife;
+	ops->waitForBootloaderReady = WaitForBootloaderReady;
+	ops->clearStagingBuffer = PspDmaStagingClearCallback;
+	ops->copyToStagingBuffer = PspDmaStagingCopyCallback;
+	ops->syncStagingBufferForDevice = PspDmaStagingSyncCallback;
+	ops->writeC2pmsg36 = WriteC2pmsg36;
+	ops->writeC2pmsg35 = WriteC2pmsg35;
+	ops->delayMilliseconds = DelayMilliseconds;
+	ops->waitForSosSignOfLifeChange = WaitForSosSignOfLifeChange;
+	return true;
+}
+
+} // namespace amd::rdna4

@@ -21,7 +21,8 @@ enum class VramRangeStatus : uint8_t {
 	Overlap,
 	OutOfMemory,
 	TooManyRanges,
-	NotAllocated
+	NotAllocated,
+	Pinned
 };
 
 enum class VramRangeKind : uint8_t {
@@ -37,6 +38,8 @@ public:
 	VramRangeStatus Allocate(uint64_t size, uint64_t alignment,
 		uint64_t* offset);
 	VramRangeStatus Free(uint64_t offset, uint64_t size);
+	VramRangeStatus PinAllocatedRange(uint64_t offset, uint64_t size);
+	VramRangeStatus UnpinAllocatedRange(uint64_t offset, uint64_t size);
 	VramRangeStatus ReserveTmr(uint64_t offset, uint64_t size);
 	VramRangeStatus ReleaseTmr(uint64_t offset, uint64_t size);
 
@@ -58,6 +61,7 @@ private:
 		uint64_t offset;
 		uint64_t size;
 		VramRangeKind kind;
+		uint32_t pinCount;
 	};
 
 	VramRangeStatus ReserveRange(uint64_t offset, uint64_t size,

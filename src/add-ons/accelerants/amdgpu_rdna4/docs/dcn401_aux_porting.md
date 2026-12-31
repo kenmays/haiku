@@ -197,10 +197,13 @@ therefore uses **BAR5** for the register MMIO aperture; BAR0 is the VRAM
 aperture and must not be substituted for the register window.
 
 The Haiku PCI bus manager exposes six type-0 BAR entries through
-`pci_info.u.h0.base_registers[]`, `base_register_sizes[]`, and
-`base_register_flags[]`. The platform adapter must translate the selected
-BAR5 entry into `PciBarResource` and pass all six descriptors to
-`GetDcn401RegisterBar()`. The portable validator checks that BAR5 is a
+`pci_info.u.h0.base_registers[]`, `base_registers_pci[]`,
+`base_register_sizes[]`, and `base_register_flags[]`. For the physical
+MMIO mapping address, use the host-view `base_registers[5]` value, matching
+the host physical resource returned by Linux `pci_resource_start()`; do not
+substitute `base_registers_pci[5]`, which is the PCI-bus view. The platform
+adapter must translate the selected BAR5 entry into `PciBarResource` and pass
+all six descriptors to `GetDcn401RegisterBar()`. The portable validator checks that BAR5 is a
 nonempty memory resource, has 32-bit alignment, is representable by the
 platform descriptor, and does not overflow the physical address range. It
 returns the validated physical base and size; it does not map the BAR.

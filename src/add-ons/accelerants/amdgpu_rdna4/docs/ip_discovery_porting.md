@@ -87,3 +87,19 @@ reserve the TMR, copy from VRAM, or map the ACPI memory range. Those remain
 kernel-platform tasks and must be implemented with the exact Navi48 register
 map and Haiku memory APIs. The synthetic tests validate the resolver only;
 they are not evidence of a captured board's PSP scratch values.
+
+## Acquisition coordinator
+
+`kernel/discovery_acquire.cpp` joins the TMR resolver to the v4 parser
+through a narrow `DiscoveryTmrReader` interface. It checks caller buffer
+capacity, reserves the TMR when requested, reads VRAM or maps the ACPI/system
+memory range read-only, copies the bytes into caller-owned storage, and parses
+the table. Any read, map or parse failure releases a reservation acquired by
+the current attempt. Successful acquisitions retain the reservation until
+`ReleaseAcquiredIpDiscovery()` is called.
+
+The interface is deliberately platform-neutral. A real Haiku implementation
+must still provide safe BAR/VRAM access, read-only physical-memory mapping,
+TMR reservation semantics, PSP readiness/mailbox handling and device teardown.
+The fake-reader test validates the coordinator and rollback behavior only; it
+does not validate the PSP or memory controller on physical hardware.

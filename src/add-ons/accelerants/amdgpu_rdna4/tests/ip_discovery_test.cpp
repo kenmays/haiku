@@ -63,7 +63,7 @@ MakeBinary(uint8_t* binary, bool use64Bit)
 	Put16(die, 0);
 	Put16(die + 2, 1);
 	uint8_t* ip = die + 4;
-	Put16(ip, 42);
+	Put16(ip, 271);
 	ip[2] = 0;
 	ip[3] = 2;
 	ip[4] = 4;
@@ -97,12 +97,17 @@ main()
 	assert(info.binaryVersionMajor == 1 && info.tableVersion == 4);
 	assert(info.dieCount == 1 && info.ipCount == 1);
 	assert(!info.baseAddresses64Bit);
-	assert(info.ips[0].hardwareId == 42);
+	assert(info.ips[0].hardwareId == 271);
 	assert(info.ips[0].major == 4 && info.ips[0].revision == 1);
 	assert(info.ips[0].variant == 2 && info.ips[0].subRevision == 1);
 	assert(info.ips[0].baseAddressCount == 2);
 	assert(info.ips[0].baseAddresses[0] == 0x12345678);
 	assert(info.ips[0].baseAddresses[1] == 0x9abcdef0);
+	DiscoveredIp displayIp = {};
+	assert(FindDcn401DisplayIp(info, 0, 0, &displayIp));
+	assert(displayIp.hardwareId == kDcn401DisplayHardwareId);
+	assert(displayIp.baseAddresses[0] == 0x12345678);
+	assert(!FindDcn401DisplayIp(info, 0, 1, &displayIp));
 
 	size = MakeBinary(binary, true);
 	assert(ParseIpDiscoveryV4(binary, size, &info) == IpDiscoveryStatus::Ok);

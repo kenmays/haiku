@@ -33,7 +33,8 @@ struct PspV14KmRingTransport {
 };
 
 // Initializes a serialized, one-command-at-a-time GPCOM transport. The PSP
-// KM ring must already be created. All memory objects and the mailbox context
+// KM ring must already be created. The transport object must be zero-initialized.
+// All memory objects and the mailbox context
 // must outlive the transport. The caller must serialize all transport calls.
 PspV14KmRingTransportStatus InitializePspV14KmRingTransport(
 	PspV14KmRingTransport* transport, PspV14DeviceMemory* ringMemory,

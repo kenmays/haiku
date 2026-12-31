@@ -218,7 +218,7 @@ jobs:
           set -eux
           c++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only -include config/types.h \
             -Iheaders/build -Iheaders/build/os/kernel -Iheaders -Iheaders/os -Iheaders/os/kernel -Iheaders/os/drivers -Iheaders/os/storage -Iheaders/os/support \
-            -Iheaders/private/kernel -Iheaders/private/system \
+            -Iheaders/private/kernel -Iheaders/private/kernel/arch/x86 -Iheaders/private/system \
             -Iheaders/private/shared -Iheaders/private/graphics \
             -Isrc/add-ons/accelerants/amdgpu_rdna4/kernel \
             -Isrc/add-ons/accelerants/amdgpu_rdna4/display/dp21 \

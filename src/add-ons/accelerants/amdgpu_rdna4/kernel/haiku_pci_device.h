@@ -39,6 +39,7 @@ private:
 	volatile uint8_t* fMmioBase;
 	bool fReserved;
 	bool fCommandSaved;
+	bool fMemoryDecodeChanged;
 	uint16 fOriginalCommand;
 };
 

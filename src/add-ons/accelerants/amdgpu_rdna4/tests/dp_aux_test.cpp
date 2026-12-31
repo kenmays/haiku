@@ -14,6 +14,12 @@ public:
 		fNack(false),
 		fI2cDeferCount(0),
 		fI2cNack(false),
+		fPartialWriteOnce(false),
+		fPartialReadOnce(false),
+		fStatusUpdateSeen(false),
+		fWriteAfterStatusUpdate(false),
+		fStatusUpdateTransfers(0),
+		fWritePayloadTransfers(0),
 		fSawSegmentOne(false),
 		fSegmentValue(0xff),
 		fCalls(0),
@@ -52,6 +58,16 @@ public:
 			message.reply = kDpAuxNativeReplyAck | kDpAuxI2cReplyDefer;
 			return 0;
 		}
+		if ((message.request & 0x03) == kDpAuxI2cWriteStatusUpdate) {
+			++fStatusUpdateTransfers;
+			fStatusUpdateSeen = true;
+		}
+		if ((message.request & 0x03) == kDpAuxI2cWrite
+			&& message.size != 0) {
+			++fWritePayloadTransfers;
+			if (fStatusUpdateSeen)
+				fWriteAfterStatusUpdate = true;
+		}
 		if (message.address == 0x30 && message.size == 1
 			&& message.buffer != nullptr) {
 			fSegmentValue = message.buffer[0];
@@ -79,6 +95,16 @@ public:
 			message.transferred--;
 			fShortRead = false;
 		}
+		if (fPartialWriteOnce && message.size > 1
+			&& (message.request & 0x03) == kDpAuxI2cWrite) {
+			message.transferred = 1;
+			fPartialWriteOnce = false;
+		}
+		if (fPartialReadOnce && message.size > 1
+			&& (message.request & 0x03) == kDpAuxI2cRead) {
+			message.transferred = 1;
+			fPartialReadOnce = false;
+		}
 		return 0;
 	}
 
@@ -92,6 +118,12 @@ public:
 	bool fNack;
 	uint32_t fI2cDeferCount;
 	bool fI2cNack;
+	bool fPartialWriteOnce;
+	bool fPartialReadOnce;
+	bool fStatusUpdateSeen;
+	bool fWriteAfterStatusUpdate;
+	uint32_t fStatusUpdateTransfers;
+	uint32_t fWritePayloadTransfers;
 	bool fSawSegmentOne;
 	uint8_t fSegmentValue;
 	uint32_t fCalls;
@@ -129,9 +161,33 @@ main()
 	assert((backend.fLastRequest & kDpAuxI2cMot) == 0);
 
 	backend.fI2cDeferCount = 2;
+	backend.fStatusUpdateSeen = false;
+	backend.fWriteAfterStatusUpdate = false;
+	backend.fStatusUpdateTransfers = 0;
 	uint8_t i2cByte = 0x5a;
 	assert(aux.I2cWrite(0x50, &i2cByte, 1, true) == DpAuxStatus::Ok);
 	assert(backend.fDelays >= 4);
+	assert(backend.fStatusUpdateTransfers > 0);
+	assert(backend.fWriteAfterStatusUpdate);
+
+	// Partial writes must issue WRITE_STATUS_UPDATE, then resume with the
+	// remaining payload rather than treating the first ACK as completion.
+	uint8_t partialWrite[2] = {0x12, 0x34};
+	backend.fStatusUpdateSeen = false;
+	backend.fWriteAfterStatusUpdate = false;
+	backend.fPartialWriteOnce = true;
+	assert(aux.I2cWrite(0x50, partialWrite, sizeof(partialWrite), false)
+		== DpAuxStatus::Ok);
+	assert(backend.fStatusUpdateTransfers > 1);
+	assert(backend.fWriteAfterStatusUpdate);
+
+	// Partial reads resume at the next byte without losing the transaction.
+	uint8_t partialRead[2] = {};
+	backend.fPartialReadOnce = true;
+	backend.fEdidByte = 0;
+	assert(aux.I2cRead(0x50, partialRead, sizeof(partialRead), false)
+		== DpAuxStatus::Ok);
+	assert(partialRead[0] == 0x00 && partialRead[1] == 0xff);
 	backend.fI2cNack = true;
 	assert(aux.I2cRead(0x50, data, 1, false) == DpAuxStatus::I2cNack);
 	backend.fI2cNack = false;

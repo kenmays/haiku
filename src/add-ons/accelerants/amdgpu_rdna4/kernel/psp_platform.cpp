@@ -378,7 +378,9 @@ BuildPspV14BootloaderOps(PspV14PlatformContext* context,
 		|| context->syncStagingBufferForDevice == nullptr
 		|| context->mailbox.readRegister == nullptr
 		|| context->mailbox.writeRegister == nullptr
-		|| context->mailbox.delayMilliseconds == nullptr) {
+		|| context->mailbox.delayMilliseconds == nullptr
+		|| context->mailbox.lock == nullptr
+		|| context->mailbox.unlock == nullptr) {
 		return false;
 	}
 
@@ -392,6 +394,16 @@ BuildPspV14BootloaderOps(PspV14PlatformContext* context,
 	ops->writeC2pmsg35 = WriteC2pmsg35;
 	ops->delayMilliseconds = DelayMilliseconds;
 	ops->waitForSosSignOfLifeChange = WaitForSosSignOfLifeChange;
+	ops->lockMailbox = [](void* opaque) -> bool {
+		auto* platform = static_cast<PspV14PlatformContext*>(opaque);
+		return platform != nullptr && platform->mailbox.lock(
+			platform->mailbox.context);
+	};
+	ops->unlockMailbox = [](void* opaque) {
+		auto* platform = static_cast<PspV14PlatformContext*>(opaque);
+		if (platform != nullptr)
+			platform->mailbox.unlock(platform->mailbox.context);
+	};
 	return true;
 }
 

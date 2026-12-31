@@ -9,6 +9,7 @@ HaikuDcn401AuxDevice::HaikuDcn401AuxDevice()
 	:
 	fMappedArea(-1),
 	fMmioBase(nullptr),
+	fOwnsMapping(false),
 	fPlatformOps(),
 	fWindow(nullptr),
 	fHardware(nullptr),
@@ -31,28 +32,65 @@ HaikuDcn401AuxDevice::Initialize(const Dcn401RegisterBar& registerBar,
 {
 	if (IsInitialized())
 		return B_BUSY;
-	if (!fPlatformOps.IsValid())
-		return B_NO_MEMORY;
 	if (dcnRegOffsets == nullptr || offsetCount == 0
 		|| offsetCount > kMaxRegisterOffsets) {
+		return B_BAD_VALUE;
+	}
+
+	area_id mappedArea = -1;
+	volatile uint8_t* mmioBase = nullptr;
+	status_t status = MapDcn401RegisterBar(registerBar, &mappedArea,
+		&mmioBase);
+	if (status != B_OK)
+		return status;
+	return InitializeWithBase(mmioBase, (size_t)registerBar.size,
+		mappedArea, true, auxInstance, dcnRegOffsets, offsetCount);
+}
+
+
+status_t
+HaikuDcn401AuxDevice::InitializeMapped(volatile uint8_t* mmioBase,
+	size_t mmioSize, uint8_t auxInstance, const uint32_t* dcnRegOffsets,
+	size_t offsetCount)
+{
+	return InitializeWithBase(mmioBase, mmioSize, -1, false, auxInstance,
+		dcnRegOffsets, offsetCount);
+}
+
+
+status_t
+HaikuDcn401AuxDevice::InitializeWithBase(volatile uint8_t* mmioBase,
+	size_t mmioSize, area_id mappedArea, bool ownsMapping,
+	uint8_t auxInstance, const uint32_t* dcnRegOffsets, size_t offsetCount)
+{
+	if (IsInitialized())
+		return B_BUSY;
+	if (!fPlatformOps.IsValid())
+		return B_NO_MEMORY;
+	if (mmioBase == nullptr || mmioSize < sizeof(uint32_t)
+		|| dcnRegOffsets == nullptr || offsetCount == 0
+		|| offsetCount > kMaxRegisterOffsets) {
+		if (ownsMapping && mappedArea >= B_OK)
+			(void)UnmapDcn401RegisterBar(mappedArea);
 		return B_BAD_VALUE;
 	}
 
 	Dcn401AuxRegisterMap registerMap = {};
 	if (!Dcn401Navi48AuxRegisterMap(auxInstance, &registerMap)
 		|| registerMap.baseIndex >= offsetCount) {
+		if (ownsMapping && mappedArea >= B_OK)
+			(void)UnmapDcn401RegisterBar(mappedArea);
 		return B_BAD_VALUE;
 	}
 
+	fMappedArea = mappedArea;
+	fMmioBase = mmioBase;
+	fOwnsMapping = ownsMapping;
 	memcpy(fDcnRegOffsets, dcnRegOffsets,
 		offsetCount * sizeof(fDcnRegOffsets[0]));
-	status_t status = MapDcn401RegisterBar(registerBar, &fMappedArea,
-		&fMmioBase);
-	if (status != B_OK)
-		return status;
 
 	fWindow = new(std::nothrow) Dcn401AuxMmioWindow(fMmioBase,
-		(size_t)registerBar.size, fDcnRegOffsets, offsetCount, fPlatformOps);
+		mmioSize, fDcnRegOffsets, offsetCount, fPlatformOps);
 	if (fWindow == nullptr) {
 		Shutdown();
 		return B_NO_MEMORY;
@@ -79,7 +117,6 @@ HaikuDcn401AuxDevice::Initialize(const Dcn401RegisterBar& registerBar,
 	return B_OK;
 }
 
-
 void
 HaikuDcn401AuxDevice::Shutdown()
 {
@@ -97,10 +134,11 @@ HaikuDcn401AuxDevice::Shutdown()
 	delete fWindow;
 	fWindow = nullptr;
 
-	if (fMappedArea >= B_OK)
+	if (fOwnsMapping && fMappedArea >= B_OK)
 		UnmapDcn401RegisterBar(fMappedArea);
 	fMappedArea = -1;
 	fMmioBase = nullptr;
+	fOwnsMapping = false;
 	memset(fDcnRegOffsets, 0, sizeof(fDcnRegOffsets));
 }
 

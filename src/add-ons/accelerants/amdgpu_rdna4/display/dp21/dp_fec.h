@@ -52,6 +52,7 @@ public:
 private:
 	DpFecResult ReadStatus(uint8_t* status);
 	DpFecResult WriteSinkReady(bool ready);
+	DpFecResult ClearStatusFlags();
 	DpFecResult WaitForStatus(uint8_t mask, uint32_t maxPolls,
 		uint32_t pollIntervalUs, DpFecResult timeoutResult);
 

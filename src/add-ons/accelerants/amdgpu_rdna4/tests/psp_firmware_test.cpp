@@ -85,6 +85,59 @@ int main()
 	auto ta = MakeTa();
 	assert(ValidatePspV14Ta(ta.data(), ta.size(), &info)
 		== PspFirmwareStatus::Ok);
+	// Build a PSP TA v2.0 package: common header, count, two 16-byte
+	// descriptors, then the ucode-array payload.
+	std::vector<uint8_t> taV2(100, 0);
+	Put32(taV2, 0, static_cast<uint32_t>(taV2.size()));
+	Put32(taV2, 4, 68);
+	Put16(taV2, 8, 2);
+	Put16(taV2, 10, 0);
+	Put16(taV2, 12, 14);
+	Put16(taV2, 14, 0);
+	Put32(taV2, 16, 0x3456789a);
+	Put32(taV2, 20, 32);
+	Put32(taV2, 24, 68);
+	Put32(taV2, 32, 2);
+	Put32(taV2, 36, static_cast<uint32_t>(PspV14TaV2FirmwareType::Xgmi));
+	Put32(taV2, 40, 0x2001);
+	Put32(taV2, 44, 0);
+	Put32(taV2, 48, 16);
+	Put32(taV2, 52, static_cast<uint32_t>(PspV14TaV2FirmwareType::Ras));
+	Put32(taV2, 56, 0x2002);
+	Put32(taV2, 60, 16);
+	Put32(taV2, 64, 16);
+	assert(ValidatePspV14TaV2(taV2.data(), taV2.size(), &info)
+		== PspFirmwareStatus::Ok);
+	assert(info.headerMajor == 2 && info.descriptorCount == 2);
+	PspV14TaV2Component taV2Components[kPspV14TaV2MaxDescriptors] = {};
+	size_t taV2Count = 0;
+	assert(ResolvePspV14TaV2Components(taV2.data(), taV2.size(),
+		taV2Components, kPspV14TaV2MaxDescriptors, &taV2Count)
+		== PspFirmwareStatus::Ok);
+	assert(taV2Count == 2);
+	assert(taV2Components[0].type == PspV14TaV2FirmwareType::Xgmi);
+	assert(taV2Components[0].firmware.data == taV2.data() + 68);
+	assert(taV2Components[0].firmware.size == 16);
+	assert(taV2Components[0].firmware.firmwareVersion == 0x2001);
+	assert(taV2Components[1].type == PspV14TaV2FirmwareType::Ras);
+	assert(taV2Components[1].firmware.data == taV2.data() + 84);
+	assert(taV2Components[1].firmware.size == 16);
+	assert(ResolvePspV14TaV2Components(taV2.data(), taV2.size(),
+		taV2Components, 1, &taV2Count)
+		== PspFirmwareStatus::InvalidDescriptorTable);
+	auto badTaV2 = taV2;
+	Put32(badTaV2, 44, 31);
+	assert(ValidatePspV14TaV2(badTaV2.data(), badTaV2.size(), nullptr)
+		== PspFirmwareStatus::InvalidDescriptorRange);
+	badTaV2 = taV2;
+	Put32(badTaV2, 52, static_cast<uint32_t>(PspV14TaV2FirmwareType::Xgmi));
+	assert(ValidatePspV14TaV2(badTaV2.data(), badTaV2.size(), nullptr)
+		== PspFirmwareStatus::InvalidDescriptorTable);
+	badTaV2 = taV2;
+	Put32(badTaV2, 32, kPspV14TaV2MaxDescriptors + 1);
+	assert(ValidatePspV14TaV2(badTaV2.data(), badTaV2.size(), nullptr)
+		== PspFirmwareStatus::InvalidDescriptorTable);
+
 	assert(ValidatePspV14Sos(ta.data(), ta.size(), nullptr)
 		== PspFirmwareStatus::InvalidHeaderSize);
 	assert(info.descriptorCount == 5 && info.payloadSize == 36);

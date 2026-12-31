@@ -15,6 +15,8 @@
 #include "psp_platform.h"
 #include "psp_firmware.h"
 #include "psp_device_memory.h"
+#include "psp_boot_firmware.h"
+#include "psp_dma_staging.h"
 
 namespace amdgpu_rdna4 {
 
@@ -69,6 +71,10 @@ public:
 	// resolved the exact MP0 instance. PSP boot remains an explicit caller action.
 	status_t InitializePspMailboxTransport(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t mp0Instance);
+	status_t InitializePspDmaStagingBuffer(pci_module_info* pci);
+	status_t GetPspDmaStagingBusAddress(uint64_t* address) const;
+	status_t BuildPspBootFirmware(amd::rdna4::PspV14SosFirmwareSet firmwareSet,
+		amd::rdna4::PspV14BootFirmware* firmware) const;
 	status_t BuildPspBootloaderOps(amd::rdna4::PspV14PlatformContext* context,
 		amd::rdna4::PspV14BootloaderOps* ops) const;
 	status_t ReadPspKmRingSnapshot(const IpDiscoveryInfo& info,
@@ -112,6 +118,8 @@ private:
 	// reservation is retained.
 	HaikuTmrReservationOps* fTmrReservationOps;
 	amd::rdna4::PspV14FirmwareBundle fPspFirmwareBundle;
+	amd::rdna4::PspDmaStagingBuffer fPspDmaStagingBuffer;
+	bool fPspDmaStagingBufferInitialized;
 	HaikuDcn401VramAccess* fVramAccess;
 	HaikuPspVramMemoryProvider* fPspVramMemoryProvider;
 	HaikuPspMailboxTransport* fPspMailboxTransport;

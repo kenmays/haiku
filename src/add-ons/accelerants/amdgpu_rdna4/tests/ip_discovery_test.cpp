@@ -110,6 +110,13 @@ main()
 	assert(info.ips[0].baseAddresses[0] == 0x123456789abcdef0ULL);
 	assert(info.ips[0].baseAddresses[1] == 0x0fedcba987654321ULL);
 
+	// Some firmware leaves table_info.size unset; the inner table size is
+	// authoritative and must still be validated.
+	size = MakeBinary(binary, false);
+	Put16(binary + 16, 0);
+	RefreshBinaryChecksum(binary);
+	assert(ParseIpDiscoveryV4(binary, size, &info) == IpDiscoveryStatus::Ok);
+
 	assert(ParseIpDiscoveryV4(nullptr, size, &info)
 		== IpDiscoveryStatus::InvalidArgument);
 	assert(ParseIpDiscoveryV4(binary, size, nullptr)

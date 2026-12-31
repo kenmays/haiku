@@ -56,6 +56,8 @@ DecodeFrlRate(uint8_t code, HdmiForumCapabilities& caps)
 		default:
 			return false;
 	}
+
+	return true;
 }
 
 } // anonymous namespace

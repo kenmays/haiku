@@ -1,0 +1,125 @@
+#include "../kernel/psp_bootloader.h"
+
+#include <cassert>
+#include <cstdint>
+#include <vector>
+
+using namespace amd::rdna4;
+
+struct Fake {
+	std::vector<uint32_t> commands;
+	std::vector<uint32_t> addresses;
+	std::vector<uint32_t> copiedSizes;
+	uint32_t aliveValue = 0;
+	uint32_t readyCalls = 0;
+	uint32_t delayMs = 0;
+	uint32_t changedWaits = 0;
+	bool ready = true;
+	bool copy = true;
+	bool write = true;
+	bool aliveRead = true;
+	bool changed = true;
+};
+
+static bool ReadAlive(void* c, uint32_t* value)
+{
+	auto& f = *static_cast<Fake*>(c);
+	if (!f.aliveRead) return false;
+	*value = f.aliveValue;
+	return true;
+}
+static bool WaitReady(void* c, uint32_t timeout)
+{
+	auto& f = *static_cast<Fake*>(c);
+	assert(timeout != 0);
+	++f.readyCalls;
+	return f.ready;
+}
+static bool Copy(void* c, const uint8_t*, uint32_t size)
+{
+	auto& f = *static_cast<Fake*>(c);
+	f.copiedSizes.push_back(size);
+	return f.copy;
+}
+static bool WriteAddress(void* c, uint32_t address)
+{
+	auto& f = *static_cast<Fake*>(c);
+	f.addresses.push_back(address);
+	return f.write;
+}
+static bool WriteCommand(void* c, uint32_t command)
+{
+	auto& f = *static_cast<Fake*>(c);
+	f.commands.push_back(command);
+	return f.write;
+}
+static void Delay(void* c, uint32_t ms)
+{
+	static_cast<Fake*>(c)->delayMs += ms;
+}
+static bool WaitChanged(void* c, uint32_t previous, uint32_t timeout)
+{
+	auto& f = *static_cast<Fake*>(c);
+	assert(previous == 0 && timeout != 0);
+	++f.changedWaits;
+	return f.changed;
+}
+
+static PspV14BootloaderOps MakeOps(Fake& f)
+{
+	return {&f, ReadAlive, WaitReady, Copy, WriteAddress, WriteCommand,
+		Delay, WaitChanged};
+}
+
+int main()
+{
+	uint8_t image[32]{};
+	PspV14BootFirmware fw{};
+	fw.keyDatabase = {image, 16};
+	fw.sysDriver = {image, 8};
+	fw.secureOs = {image, 32};
+
+	Fake fake;
+	auto ops = MakeOps(fake);
+	assert(RunPspV14Bootloader(fw, 0x12000000, 100, ops)
+		== PspV14BootStatus::Ok);
+	assert((fake.commands == std::vector<uint32_t>{
+		kPspV14LoadKeyDatabase, kPspV14LoadSysDriver, kPspV14LoadSecureOs}));
+	assert(fake.addresses.size() == 3 && fake.addresses[0] == 0x120);
+	assert(fake.copiedSizes.size() == 3);
+	assert(fake.readyCalls == 5);
+	assert(fake.delayMs == 20 && fake.changedWaits == 1);
+
+	Fake alive;
+	alive.aliveValue = 1;
+	assert(RunPspV14Bootloader(fw, 0x12000000, 100, MakeOps(alive))
+		== PspV14BootStatus::AlreadyRunning);
+	assert(alive.commands.empty());
+
+	Fake timeout;
+	timeout.ready = false;
+	assert(RunPspV14Bootloader(fw, 0x12000000, 100, MakeOps(timeout))
+		== PspV14BootStatus::Timeout);
+	assert(timeout.commands.empty());
+
+	Fake badAddress;
+	assert(RunPspV14Bootloader(fw, 0x12001000, 100, MakeOps(badAddress))
+		== PspV14BootStatus::InvalidStagingAddress);
+
+	Fake tooLarge;
+	fw.secureOs.size = kPspV14StagingBufferSize + 1;
+	assert(RunPspV14Bootloader(fw, 0x12000000, 100, MakeOps(tooLarge))
+		== PspV14BootStatus::InvalidFirmwareSize);
+	fw.secureOs.size = 32;
+
+	Fake badCopy;
+	badCopy.copy = false;
+	assert(RunPspV14Bootloader(fw, 0x12000000, 100, MakeOps(badCopy))
+		== PspV14BootStatus::IoError);
+
+	Fake badWait;
+	badWait.changed = false;
+	assert(RunPspV14Bootloader(fw, 0x12000000, 100, MakeOps(badWait))
+		== PspV14BootStatus::Timeout);
+	return 0;
+}

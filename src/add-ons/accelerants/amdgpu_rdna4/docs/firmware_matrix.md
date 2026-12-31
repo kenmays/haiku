@@ -303,6 +303,13 @@ C2PMSG_67 write pointer through the MP0-base/BAR5 address calculator; the
 snapshot cannot advance the pointer. `HaikuRdna4Device::ReadPspKmRingSnapshot()`
 provides this diagnostic after IP Discovery acquisition.
 
+A `PspV14TaSession` state machine now composes the TA command builders
+into load/invoke/unload lifecycle operations. It accepts a submit-and-wait
+callback that must return only after the corresponding fence completes,
+checks PSP response status and the returned session ID on load, and preserves
+the loaded state after transport or PSP errors so callers can retry. This
+does not allocate TA GPU buffers or implement the ring submit/fence callback.
+
 This is deliberately an ABI/data-layout layer only. No KM ring allocation,
 ring creation, C2PMSG_64/67/69/70/71 access, fence allocation/polling,
 command submission, TA firmware staging, TA initialization, invocation or

@@ -42,6 +42,8 @@ public:
 		DiscoveryTmrInputs* inputs) const;
 
 private:
+	bool ReadRegister(uint32_t registerIndex, uint32_t* value);
+
 	Dcn401AuxMmioWindow& fWindow;
 };
 

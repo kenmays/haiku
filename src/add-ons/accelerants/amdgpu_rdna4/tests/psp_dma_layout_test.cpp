@@ -28,7 +28,7 @@ int main()
 		&layout));
 	assert(!CalculatePspDmaLayout(std::numeric_limits<uint64_t>::max()
 		- 0x7ffff, 0x200000, 0x100000, &layout));
-	assert(!CalculatePspDmaLayout(0x100000000000ULL, 0x200000,
+	assert(!CalculatePspDmaLayout(0x10000000000000ULL, 0x200000,
 		0x100000, &layout));
 	assert(!CalculatePspDmaLayout(0x12000000, 0x200000, 0x100000,
 		nullptr));

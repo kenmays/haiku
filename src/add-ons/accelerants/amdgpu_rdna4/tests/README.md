@@ -46,6 +46,6 @@ The HDMI Forum parser accepts one complete CTA vendor-specific data block
 (including its header), validates its declared length and OUI, and caps sink
 FRL capability at the driver's current FRL12 limit.
 
-GitHub Actions run #19 passed the earlier five-test set. The six-test set is
-being validated in the current workflow run. Hardware bring-up still requires
-the DCN401 AUX/PHY backend, link training, FEC, and physical validation.
+GitHub Actions run #40 passed all six portable test programs, including strict
+`-Wall -Wextra -Werror` compilation. Hardware bring-up still requires the
+DCN401 AUX/PHY backend, link training, FEC, and physical validation.

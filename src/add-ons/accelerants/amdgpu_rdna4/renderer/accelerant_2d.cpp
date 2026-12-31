@@ -84,8 +84,10 @@ RenderStatus
 FillSpanList(Surface& surface, uint32_t color, const uint16_t* spans,
 	uint32_t count)
 {
-	if (count != 0 && spans == nullptr)
+	if ((count != 0 && spans == nullptr)
+		|| count > UINT32_MAX / 3) {
 		return RenderStatus::InvalidArgument;
+	}
 	const Color unpacked = UnpackHaikuAccelerantColor(color);
 	for (uint32_t i = 0; i < count; ++i) {
 		const uint16_t y = spans[i * 3];

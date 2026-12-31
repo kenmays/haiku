@@ -10,6 +10,7 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 - `docs/dcn401_completion_audit.md`: block-by-block DCN 4.0.1 completion audit, current implementation boundary, missing hardware subsystems, staged bring-up plan, regression watch and acceptance criteria.
 - `docs/dcn401_resource_pool_dmcub_porting.md`: upstream DCN401 resource-pool and hardware-sequencer architecture, DMCUB lifecycle, PHY ownership hazards, transactional modeset design and hardware-enable test gates.
 
+- `display/dcn401/dcn401_modeset_transaction.h/.cpp`: failure-safe single-pipeline modeset transaction coordinator. It validates before mutation, records attempted stages, and rolls back stream/link/pipe/clocks in reverse order even when a forward stage partially fails. It is backend-neutral and is not yet connected to real DCN401 register or DMCUB operations.
 - `display/hdmi/frl_link.h/.cpp`: portable FRL candidate validation and
   least-demanding-link selection.
 - `display/hdmi/hdmi_forum_caps.h/.cpp`: bounds-checked CTA HDMI Forum VSDB
@@ -191,7 +192,7 @@ Navi 44 remains gated on exact display IP and board validation.
 
 ## Build integration
 
-Standalone host tests cover DP 2.1 capabilities/link selection, native AUX
+Standalone host tests cover DCN401 modeset transaction rollback, DP 2.1 capabilities/link selection, native AUX
 and E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL and
 SCDC handling, CPU renderer and Haiku hook adapters, ABI validation, PCI
 classification/BAR validation, AMD IP Discovery/TMR bootstrap and acquisition,

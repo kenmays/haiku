@@ -3,7 +3,6 @@
 #include "../display/dp21/dp_aux.h"
 
 #include <assert.h>
-#include <stdio.h>
 #include <string.h>
 
 using namespace amdgpu_rdna4;
@@ -214,17 +213,8 @@ main()
 	io.fRxFifo[0] = 0xaa;
 	io.fRxFifo[1] = 0x55;
 	io.fRxCount = 2;
-	Dcn401AuxIoStatus readSubmit = hardware.Submit(
-		kDpAuxNativeRead, 0x200, nullptr, 2);
-	if (readSubmit != Dcn401AuxIoStatus::Ok) {
-		fprintf(stderr, "readSubmit=%u lock=%d arb=%08x ctl=%08x status=%08x intr=%08x\\n",
-			(unsigned)readSubmit, io.fLocked,
-			io.fRegisters[map.auxArbControl],
-			io.fRegisters[map.auxControl],
-			io.fRegisters[map.auxSwStatus],
-			io.fRegisters[map.auxInterruptControl]);
-	}
-	assert(readSubmit == Dcn401AuxIoStatus::Ok);
+	assert(hardware.Submit(kDpAuxNativeRead, 0x200, nullptr, 2)
+		== Dcn401AuxIoStatus::Ok);
 	assert(hardware.Poll(result) == Dcn401AuxPollStatus::Complete);
 	assert(result.reply == kDpAuxNativeReplyAck);
 	assert(result.transferred == 2);

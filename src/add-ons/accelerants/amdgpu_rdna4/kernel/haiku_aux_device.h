@@ -21,6 +21,9 @@ public:
 	status_t Initialize(const Dcn401RegisterBar& registerBar,
 		uint8_t auxInstance, const uint32_t* dcnRegOffsets,
 		size_t offsetCount);
+	status_t InitializeMapped(volatile uint8_t* mmioBase, size_t mmioSize,
+		uint8_t auxInstance, const uint32_t* dcnRegOffsets,
+		size_t offsetCount);
 	void Shutdown();
 
 	DpAuxChannel* Channel() const;
@@ -30,10 +33,15 @@ private:
 	HaikuDcn401AuxDevice(const HaikuDcn401AuxDevice&);
 	HaikuDcn401AuxDevice& operator=(const HaikuDcn401AuxDevice&);
 
+	status_t InitializeWithBase(volatile uint8_t* mmioBase, size_t mmioSize,
+		area_id mappedArea, bool ownsMapping, uint8_t auxInstance,
+		const uint32_t* dcnRegOffsets, size_t offsetCount);
+
 	static const size_t kMaxRegisterOffsets = 16;
 
 	area_id fMappedArea;
 	volatile uint8_t* fMmioBase;
+	bool fOwnsMapping;
 	uint32_t fDcnRegOffsets[kMaxRegisterOffsets];
 	HaikuDcn401AuxMmioPlatformOps fPlatformOps;
 	Dcn401AuxMmioWindow* fWindow;

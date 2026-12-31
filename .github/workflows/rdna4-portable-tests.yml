@@ -34,6 +34,14 @@ jobs:
             "$ROOT/display/dp21/dp21_link.cpp" \
             "$ROOT/tests/dp21_link_test.cpp" -o /tmp/dp21_link_test
           /tmp/dp21_link_test
+      - name: Build and run DP AUX and E-EDID tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \\
+            "$ROOT/display/dp21/dp_aux.cpp" \\
+            "$ROOT/tests/dp_aux_test.cpp" -o /tmp/dp_aux_test
+          /tmp/dp_aux_test
       - name: Build and run HDMI FRL selector tests
         run: |
           set -eux

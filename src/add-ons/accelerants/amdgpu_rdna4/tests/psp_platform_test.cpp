@@ -1,0 +1,105 @@
+#include "../kernel/psp_platform.h"
+
+#include <cassert>
+#include <cstdint>
+#include <vector>
+
+using namespace amd::rdna4;
+
+struct Fake {
+	uint32_t msg35 = kPspV14C2pmsg35Ready;
+	uint32_t msg81 = 0;
+	uint32_t delayTotal = 0;
+	uint32_t clearCalls = 0;
+	uint32_t copyCalls = 0;
+	uint32_t syncCalls = 0;
+	bool failRead = false;
+	bool failWrite = false;
+	std::vector<PspV14MailboxRegister> reads;
+	std::vector<PspV14MailboxRegister> writes;
+	std::vector<uint32_t> writeValues;
+};
+
+static bool Read(void* context, PspV14MailboxRegister reg, uint32_t* value)
+{
+	auto& f = *static_cast<Fake*>(context);
+	if (f.failRead || value == nullptr) return false;
+	f.reads.push_back(reg);
+	*value = reg == PspV14MailboxRegister::C2pmsg35 ? f.msg35 : f.msg81;
+	return true;
+}
+static bool Write(void* context, PspV14MailboxRegister reg, uint32_t value)
+{
+	auto& f = *static_cast<Fake*>(context);
+	if (f.failWrite) return false;
+	f.writes.push_back(reg);
+	f.writeValues.push_back(value);
+	return true;
+}
+static void Delay(void* context, uint32_t ms)
+{
+	static_cast<Fake*>(context)->delayTotal += ms;
+}
+static bool Clear(void* context)
+{
+	++static_cast<Fake*>(context)->clearCalls;
+	return true;
+}
+static bool Copy(void* context, const uint8_t*, uint32_t)
+{
+	++static_cast<Fake*>(context)->copyCalls;
+	return true;
+}
+static bool Sync(void* context)
+{
+	++static_cast<Fake*>(context)->syncCalls;
+	return true;
+}
+
+int main()
+{
+	Fake fake;
+	PspV14PlatformContext context{};
+	context.stagingContext = &fake;
+	context.clearStagingBuffer = Clear;
+	context.copyToStagingBuffer = Copy;
+	context.syncStagingBufferForDevice = Sync;
+	context.mailbox = {&fake, Read, Write, Delay};
+
+	PspV14BootloaderOps ops{};
+	assert(BuildPspV14BootloaderOps(&context, &ops));
+	assert(ops.context == &context);
+
+	uint32_t value = 0;
+	assert(ops.readSosSignOfLife(ops.context, &value) && value == 0);
+	assert(fake.reads.back() == PspV14MailboxRegister::C2pmsg81);
+	assert(ops.waitForBootloaderReady(ops.context, 3));
+	assert(fake.reads.back() == PspV14MailboxRegister::C2pmsg35);
+
+	fake.msg35 = 0;
+	fake.delayTotal = 0;
+	assert(!ops.waitForBootloaderReady(ops.context, 3));
+	assert(fake.delayTotal == 3);
+
+	const uint8_t byte = 0;
+	assert(ops.clearStagingBuffer(ops.context));
+	assert(ops.copyToStagingBuffer(ops.context, &byte, 1));
+	assert(ops.syncStagingBufferForDevice(ops.context));
+	assert(fake.clearCalls == 1 && fake.copyCalls == 1 && fake.syncCalls == 1);
+
+	assert(ops.writeC2pmsg36(ops.context, 0x123));
+	assert(ops.writeC2pmsg35(ops.context, 0x10000));
+	assert(fake.writes.size() == 2);
+	assert(fake.writes[0] == PspV14MailboxRegister::C2pmsg36);
+	assert(fake.writes[1] == PspV14MailboxRegister::C2pmsg35);
+
+	fake.msg81 = 7;
+	assert(ops.waitForSosSignOfLifeChange(ops.context, 0, 2));
+	assert(!ops.waitForSosSignOfLifeChange(ops.context, 7, 2));
+	fake.failRead = true;
+	assert(!ops.readSosSignOfLife(ops.context, &value));
+
+	PspV14PlatformContext incomplete{};
+	assert(!BuildPspV14BootloaderOps(&incomplete, &ops));
+	return 0;
+}

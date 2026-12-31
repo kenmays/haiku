@@ -15,6 +15,7 @@ HaikuRdna4Device::HaikuRdna4Device()
 	fRegisterBar(),
 	fAcquiredDiscovery(),
 	fTmrReservationOps(nullptr),
+	fPspFirmwareBundle{},
 	fHasDiscoveryTable(false)
 {
 }
@@ -140,6 +141,36 @@ HaikuRdna4Device::AcquireDiscoveryTable(bool isVirtualFunction,
 	fTmrReservationOps = reservationOps;
 	fHasDiscoveryTable = true;
 	return B_OK;
+}
+
+
+status_t
+HaikuRdna4Device::AcquirePspFirmware(
+	const amd::rdna4::PspV14FirmwareProvider& provider,
+	const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mp0Instance,
+	bool kickerFirmware)
+{
+	if (!fHasDiscoveryTable || !fLease.IsMapped())
+		return B_NOT_ALLOWED;
+	if (fPspFirmwareBundle.acquired)
+		return B_BUSY;
+
+	DiscoveredIp mp0{};
+	if (!FindDiscoveredIp(info, amd::rdna4::kMp0HardwareId, dieId,
+			mp0Instance, &mp0)) {
+		return B_BAD_VALUE;
+	}
+
+	const amd::rdna4::PspFirmwareStatus status
+		= amd::rdna4::AcquirePspV14FirmwareBundle(provider, mp0.major,
+			mp0.minor, mp0.revision, kickerFirmware, &fPspFirmwareBundle);
+	if (status == amd::rdna4::PspFirmwareStatus::Ok)
+		return B_OK;
+	if (status == amd::rdna4::PspFirmwareStatus::FirmwareUnavailable)
+		return B_ENTRY_NOT_FOUND;
+	if (status == amd::rdna4::PspFirmwareStatus::InvalidProvider)
+		return B_BAD_VALUE;
+	return B_NOT_SUPPORTED;
 }
 
 
@@ -276,6 +307,7 @@ HaikuRdna4Device::Shutdown()
 		if (!ReleaseAcquiredIpDiscovery(*fTmrReader, &fAcquiredDiscovery))
 			return B_ERROR;
 	}
+	amd::rdna4::ReleasePspV14FirmwareBundle(&fPspFirmwareBundle);
 	fAcquiredDiscovery = AcquiredIpDiscovery();
 	fHasDiscoveryTable = false;
 	delete fTmrReader;
@@ -301,6 +333,7 @@ HaikuRdna4Device::HasPendingCleanup() const
 {
 	return fAux.HasPendingCleanup() || fLease.HasPendingCleanup()
 		|| fTmrReader != nullptr || fHasDiscoveryTable
+		|| fPspFirmwareBundle.acquired
 		|| fAcquiredDiscovery.tmrReserved
 		|| fAcquiredDiscovery.systemMemoryMapped;
 }

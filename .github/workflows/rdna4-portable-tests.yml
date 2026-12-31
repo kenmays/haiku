@@ -133,6 +133,14 @@ jobs:
             "$ROOT/kernel/psp_firmware.cpp" \
             "$ROOT/tests/psp_firmware_test.cpp" -o /tmp/psp_firmware_test
           /tmp/psp_firmware_test
+      - name: Build and run PSP DMA layout tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_dma_layout.cpp" \
+            "$ROOT/tests/psp_dma_layout_test.cpp" -o /tmp/psp_dma_layout_test
+          /tmp/psp_dma_layout_test
       - name: Build and run PSP 14 bootloader sequence tests
         run: |
           set -eux
@@ -296,6 +304,7 @@ jobs:
             src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_firmware.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_bootloader.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_dma_staging.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_dma_layout.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_tmr.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_tmr_reader.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_tmr.cpp \

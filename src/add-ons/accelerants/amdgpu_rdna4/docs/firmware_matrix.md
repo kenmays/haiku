@@ -185,3 +185,11 @@ bootloader. On the supported x86_64 coherent-PCIe target, sync uses Haiku's
 is not a generic cache-maintenance implementation for non-coherent platforms.
 The allocator is not wired into driver startup, PCI bus mastering remains
 disabled, and no PSP MMIO command is issued.
+
+
+The PSP staging allocator's address selection is factored into the portable
+`psp_dma_layout` helper. Its tests cover already-aligned and unaligned bus
+addresses, insufficient allocation tail space, null output, zero/oversized
+ranges, arithmetic overflow, and the C2PMSG36 MiB-field width. This tests the
+layout arithmetic independently; it does not simulate Haiku area allocation,
+PCI DMA translation, cache coherency, or device behavior.

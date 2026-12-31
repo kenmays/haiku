@@ -179,7 +179,7 @@ Standalone host tests cover DP 2.1 capabilities/link selection, native AUX
 and E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL and
 SCDC handling, CPU renderer and Haiku hook adapters, ABI validation, PCI
 classification/BAR validation, AMD IP Discovery and TMR acquisition, and
-DCN401 AUX MMIO. The portable suite includes twenty-six programs and runs
+DCN401 AUX MMIO. The portable suite includes twenty-seven programs and runs
 with `-Wall -Wextra -Werror`. GitHub Actions also syntax-checks the Haiku
 probe driver, BAR5 mapping adapter, AUX device composition and protocol
 sources against Haiku headers:

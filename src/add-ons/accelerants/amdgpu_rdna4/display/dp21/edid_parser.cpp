@@ -41,6 +41,10 @@ IsDuplicateTiming(const EdidInfo& info, const EdidDetailedTiming& timing)
 			&& existing.horizontalBlanking == timing.horizontalBlanking
 			&& existing.verticalActive == timing.verticalActive
 			&& existing.verticalBlanking == timing.verticalBlanking
+			&& existing.horizontalSyncOffset == timing.horizontalSyncOffset
+			&& existing.horizontalSyncWidth == timing.horizontalSyncWidth
+			&& existing.verticalSyncOffset == timing.verticalSyncOffset
+			&& existing.verticalSyncWidth == timing.verticalSyncWidth
 			&& existing.interlaced == timing.interlaced) {
 			return true;
 		}
@@ -95,6 +99,10 @@ AppendTiming(EdidInfo& info, const uint8_t* descriptor, bool preferred)
 					&& existing.horizontalBlanking == timing.horizontalBlanking
 					&& existing.verticalActive == timing.verticalActive
 					&& existing.verticalBlanking == timing.verticalBlanking
+					&& existing.horizontalSyncOffset == timing.horizontalSyncOffset
+					&& existing.horizontalSyncWidth == timing.horizontalSyncWidth
+					&& existing.verticalSyncOffset == timing.verticalSyncOffset
+					&& existing.verticalSyncWidth == timing.verticalSyncWidth
 					&& existing.interlaced == timing.interlaced) {
 					existing.preferred = true;
 					break;

@@ -137,11 +137,11 @@ ValidatePspV14Ta(const void* data, size_t dataSize, PspFirmwareInfo* info)
 
 
 PspFirmwareStatus
-ExtractPspFirmwareComponent(const void* data, size_t dataSize,
+ReadPspFirmwareDescriptor(const void* data, size_t dataSize,
 	size_t descriptorTableOffset, uint32_t descriptorCount,
-	uint32_t descriptorIndex, PspFirmwareComponent* component)
+	uint32_t descriptorIndex, PspFirmwareDescriptor* descriptor)
 {
-	if (component == nullptr)
+	if (descriptor == nullptr)
 		return PspFirmwareStatus::NullData;
 	if (descriptorIndex >= descriptorCount)
 		return PspFirmwareStatus::InvalidDescriptorIndex;
@@ -153,17 +153,11 @@ ExtractPspFirmwareComponent(const void* data, size_t dataSize,
 		return status;
 
 	const uint8_t* bytes = static_cast<const uint8_t*>(data);
-	const uint8_t* descriptor = bytes + descriptorTableOffset
+	const uint8_t* entry = bytes + descriptorTableOffset
 		+ static_cast<size_t>(descriptorIndex) * 12;
-	const uint32_t version = ReadLe32(descriptor);
-	const uint32_t offset = ReadLe32(descriptor + 4);
-	const uint32_t size = ReadLe32(descriptor + 8);
-
-	// Validation above proves offset+size fits the payload; this addition
-	// therefore also fits the declared file size.
-	component->data = bytes + info.payloadOffset + offset;
-	component->size = size;
-	component->firmwareVersion = version;
+	descriptor->firmwareVersion = ReadLe32(entry);
+	descriptor->offset = ReadLe32(entry + 4);
+	descriptor->size = ReadLe32(entry + 8);
 	return PspFirmwareStatus::Ok;
 }
 

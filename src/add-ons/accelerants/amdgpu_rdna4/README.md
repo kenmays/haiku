@@ -30,6 +30,11 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   base/CTA detailed timings, deduplicates timings, and records CTA VIC/native flags.
 - `display/mode_policy.h/.cpp`: filters detailed timings against pixel-clock,
   resolution, refresh-rate and interlace constraints; orders preferred modes first.
+- `renderer/cpu_renderer.h/.cpp`: portable CPU fallback for clipped fills,
+  inversion, overlap-safe same-format copies, and straight-alpha source-over
+  compositing across RGBA8888/BGRA8888 surfaces. It validates surface stride
+  and addressable storage size. Shifted in-place alpha compositing is rejected
+  rather than silently corrupting the source; use a temporary surface.
 - The helper accepts normalized source and sink capabilities. Register-level
   SCDC parsing, DCN401 PHY programming, FRL training, FEC enablement, and video
   packet scheduling are separate future layers.
@@ -58,7 +63,7 @@ Navi 44 remains gated on exact display IP and board validation.
 
 Standalone host tests cover DP 2.1 capabilities/link selection, native AUX and
 E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL selection,
-and HDMI Forum VSDB parsing. All nine portable tests passed GitHub Actions run #85 using strict host
+HDMI Forum VSDB parsing, and CPU renderer clipping/copy/blend behavior. The portable test suite includes ten standalone programs and is run in GitHub Actions using strict host
 compilation with `-Wall -Wextra -Werror`: https://github.com/kenmays/haiku/actions/runs/52889193640.
 These helpers are intentionally not added to the legacy RadeonHD Jamfile.
 A dedicated AMDGPU/RDNA4 kernel driver and accelerant build target must be

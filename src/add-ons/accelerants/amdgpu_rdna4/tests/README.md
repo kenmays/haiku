@@ -21,6 +21,11 @@ c++ -std=c++17 -Wall -Wextra -Werror \
 ./dp_aux_test
 
 c++ -std=c++17 -Wall -Wextra -Werror \
+  src/add-ons/accelerants/amdgpu_rdna4/display/dp21/edid_parser.cpp \
+  src/add-ons/accelerants/amdgpu_rdna4/tests/edid_parser_test.cpp -o edid_parser_test
+./edid_parser_test
+
+c++ -std=c++17 -Wall -Wextra -Werror \
   src/add-ons/accelerants/amdgpu_rdna4/display/hdmi/frl_link.cpp \
   src/add-ons/accelerants/amdgpu_rdna4/tests/hdmi_frl_link_test.cpp -o hdmi_frl_link_test
 ./hdmi_frl_link_test
@@ -33,13 +38,14 @@ c++ -std=c++17 -Wall -Wextra -Werror \
 
 The DP AUX helper uses a hardware backend interface, chunks transfers to the
 16-byte AUX payload limit, retries bounded DEFER responses, rejects NACK and
-short transfers, and reads checksummed 128-byte E-EDID blocks through I2C-over-AUX, including the
-extension count and E-DDC segment pointer. The EDID parser extracts detailed
-timings and CTA Video Data Block VIC/native flags.
+short transfers, and reads checksummed 128-byte E-EDID blocks through I2C-over-AUX,
+including the extension count and E-DDC segment pointer. The EDID parser
+extracts detailed timings and CTA Video Data Block VIC/native flags.
+
 The HDMI Forum parser accepts one complete CTA vendor-specific data block
 (including its header), validates its declared length and OUI, and caps sink
 FRL capability at the driver's current FRL12 limit.
 
-GitHub Actions run #19 passed all five host test programs, including strict
-`-Wall -Wextra -Werror` compilation. Hardware bring-up still requires the
-DCN401 AUX/PHY backend, link training, FEC, and physical validation. Run sanitizer builds when a suitable host toolchain is available.
+GitHub Actions run #19 passed the earlier five-test set. The six-test set is
+being validated in the current workflow run. Hardware bring-up still requires
+the DCN401 AUX/PHY backend, link training, FEC, and physical validation.

@@ -58,19 +58,19 @@ BuildPspV14KmRingFrame(uint64_t commandBufferMcAddress,
 {
 	if (frame == nullptr)
 		return PspV14KmRingStatus::InvalidArgument;
-	if (commandBufferGpuAddress == 0 || fenceGpuAddress == 0
-		|| (commandBufferGpuAddress & 0xfff) != 0
-		|| (fenceGpuAddress & 0x3) != 0) {
+	if (commandBufferMcAddress == 0 || fenceMcAddress == 0
+		|| (commandBufferMcAddress & 0xfff) != 0
+		|| (fenceMcAddress & 0x3) != 0) {
 		return PspV14KmRingStatus::InvalidAddress;
 	}
 
 	PspV14KmRingFrame result = {};
 	result.commandBufferAddressLow
-		= static_cast<uint32_t>(commandBufferGpuAddress);
+		= static_cast<uint32_t>(commandBufferMcAddress);
 	result.commandBufferAddressHigh
-		= static_cast<uint32_t>(commandBufferGpuAddress >> 32);
-	result.fenceAddressLow = static_cast<uint32_t>(fenceGpuAddress);
-	result.fenceAddressHigh = static_cast<uint32_t>(fenceGpuAddress >> 32);
+		= static_cast<uint32_t>(commandBufferMcAddress >> 32);
+	result.fenceAddressLow = static_cast<uint32_t>(fenceMcAddress);
+	result.fenceAddressHigh = static_cast<uint32_t>(fenceMcAddress >> 32);
 	result.fenceValue = fenceValue;
 	*frame = result;
 	return PspV14KmRingStatus::Ok;
@@ -116,27 +116,27 @@ BuildPspV14LoadTaCommand(uint64_t taMcAddress, uint32_t taSize,
 {
 	if (command == nullptr)
 		return PspV14KmRingStatus::InvalidArgument;
-	if (!AddressRangeValid(taGpuAddress, taSize)
-		|| (taGpuAddress & 0xfff) != 0) {
+	if (!AddressRangeValid(taMcAddress, taSize)
+		|| (taMcAddress & 0xfff) != 0) {
 		return PspV14KmRingStatus::InvalidAddress;
 	}
-	if ((sharedBufferSize == 0 && sharedBufferGpuAddress != 0)
+	if ((sharedBufferSize == 0 && sharedBufferMcAddress != 0)
 		|| (sharedBufferSize != 0
-			&& (!AddressRangeValid(sharedBufferGpuAddress, sharedBufferSize)
-				|| (sharedBufferGpuAddress & 0xfff) != 0
+			&& (!AddressRangeValid(sharedBufferMcAddress, sharedBufferSize)
+				|| (sharedBufferMcAddress & 0xfff) != 0
 				|| (sharedBufferSize & 0xfff) != 0))) {
 		return PspV14KmRingStatus::InvalidSize;
 	}
 
 	InitializeCommand(command, loadAsd
 		? PspV14GfxCommandId::LoadAsd : PspV14GfxCommandId::LoadTa);
-	WriteLe32(command->bytes, 28, static_cast<uint32_t>(taGpuAddress));
-	WriteLe32(command->bytes, 32, static_cast<uint32_t>(taGpuAddress >> 32));
+	WriteLe32(command->bytes, 28, static_cast<uint32_t>(taMcAddress));
+	WriteLe32(command->bytes, 32, static_cast<uint32_t>(taMcAddress >> 32));
 	WriteLe32(command->bytes, 36, taSize);
 	WriteLe32(command->bytes, 40,
-		static_cast<uint32_t>(sharedBufferGpuAddress));
+		static_cast<uint32_t>(sharedBufferMcAddress));
 	WriteLe32(command->bytes, 44,
-		static_cast<uint32_t>(sharedBufferGpuAddress >> 32));
+		static_cast<uint32_t>(sharedBufferMcAddress >> 32));
 	WriteLe32(command->bytes, 48, sharedBufferSize);
 	return PspV14KmRingStatus::Ok;
 }

@@ -4,6 +4,7 @@
  */
 #include "psp_dma_staging.h"
 #include "psp_bootloader.h"
+#include "psp_dma_layout.h"
 
 #include <KernelExport.h>
 #include <OS.h>
@@ -60,29 +61,19 @@ CreatePspDmaStagingBuffer(pci_module_info* pci, PspDmaStagingBuffer* buffer)
 		return B_BAD_DATA;
 	}
 
-	if (busBase > static_cast<phys_addr_t>(~static_cast<phys_addr_t>(0))
-			- (kPspDmaAlignment - 1)) {
+	PspDmaLayout layout{};
+	if (!CalculatePspDmaLayout(busBase, kPspV14DmaAllocationSize,
+			kPspV14StagingBufferSize, &layout)) {
 		delete_area(area);
-		return B_BAD_DATA;
+		return B_NOT_SUPPORTED;
 	}
-	const phys_addr_t alignedBus = (busBase + kPspDmaAlignment - 1)
-		& ~(kPspDmaAlignment - 1);
-	if (alignedBus < busBase) {
-		delete_area(area);
-		return B_BAD_DATA;
-	}
-	const size_t offset = static_cast<size_t>(alignedBus - busBase);
-	if (offset > kPspV14DmaAllocationSize
-		|| kPspV14StagingBufferSize > kPspV14DmaAllocationSize - offset) {
-		delete_area(area);
-		return B_NO_MEMORY;
-	}
+	const size_t offset = layout.offset;
 
 	const phys_addr_t alignedPhysical = physicalBase + offset;
 	const phys_addr_t verifiedBus = pci->ram_address(alignedPhysical);
-	if (verifiedBus != alignedBus
+	if (verifiedBus != layout.alignedBusAddress
 		|| (verifiedBus & (kPspDmaAlignment - 1)) != 0
-		|| (verifiedBus >> 20) > UINT32_MAX) {
+		|| (verifiedBus >> 20) != layout.addressInMiB) {
 		delete_area(area);
 		return B_NOT_SUPPORTED;
 	}

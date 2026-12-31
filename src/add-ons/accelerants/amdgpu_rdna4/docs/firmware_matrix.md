@@ -192,6 +192,12 @@ both standard and kicker SOS/TA variants.
 A callback-based `AcquirePspV14FirmwareBundle()` now requests the selected
 SOS and TA files as a matched pair, validates the SOS container and TA v1/v2
 container, and releases both provider tokens on every failure path. The
+`HaikuRdna4Device::AcquirePspFirmware()` now obtains the MP0
+major/minor/revision from the supplied IP Discovery record, requests the
+exact firmware pair through this provider API, and retains the bundle until
+device `Shutdown()`. It is an explicit caller action; the probe path does not
+invoke it automatically, and this method does not stage firmware to PSP.
+
 caller-owned bundle is zero-initialized, retains both provider tokens until
 `ReleasePspV14FirmwareBundle()`, and is covered by fake-provider tests for
 successful acquisition, partial-load failure, malformed TA cleanup and

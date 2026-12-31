@@ -47,6 +47,7 @@ public:
 
 	Dcn401AuxIoStatus Submit(uint8_t request, uint32_t address,
 		const uint8_t* txData, uint8_t size);
+	// On Error, the caller must invoke AbortAndReset() to release ownership.
 	Dcn401AuxPollStatus Poll(Dcn401AuxResult& result);
 	void AbortAndReset();
 	void DelayMicroseconds(uint32_t delay);

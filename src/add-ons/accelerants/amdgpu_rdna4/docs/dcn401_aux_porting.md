@@ -226,3 +226,23 @@ Upstream references:
 - Haiku kernel mapping API:
   `map_physical_memory()` maps the physical BAR range into kernel virtual
   memory after resource validation.
+
+## Verified AUX0-AUX3 register indices
+
+The portable register-map factory now supplies all four Navi48 AUX engines
+from the Linux DCN 4.1.0 generated offset header. Every register uses base
+index 2; the values below are register indices (dword-addressed generated
+indices), not byte offsets into BAR5.
+
+| AUX | CONTROL | SW_CONTROL | ARB_CONTROL | INTERRUPT_CONTROL | SW_STATUS | SW_DATA |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| AUX0 | 0x16b2 | 0x16b3 | 0x16b4 | 0x16b5 | 0x16b6 | 0x16b8 |
+| AUX1 | 0x16ce | 0x16cf | 0x16d0 | 0x16d1 | 0x16d2 | 0x16d4 |
+| AUX2 | 0x16ea | 0x16eb | 0x16ec | 0x16ed | 0x16ee | 0x16f0 |
+| AUX3 | 0x1706 | 0x1707 | 0x1708 | 0x1709 | 0x170a | 0x170c |
+
+The AUX reset mask is `0x10` for all four instances. These values were
+cross-checked against `dcn_4_1_0_offset.h` and
+`dcn_4_1_0_sh_mask.h`; the portable test checks all four maps. The kernel
+must still translate the selected segment base through the discovered
+`dcn_reg_offsets[]` array and then into the mapped BAR5 window.

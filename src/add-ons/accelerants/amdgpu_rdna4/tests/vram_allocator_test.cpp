@@ -22,6 +22,12 @@ main()
 	assert(offset == 0);
 	assert(allocator.IsRangeReserved(offset, 1024 * 1024));
 	assert(allocator.IsAllocatedRange(offset, 4096));
+	assert(allocator.PinAllocatedRange(offset + 16, 64) == VramRangeStatus::Ok);
+	assert(allocator.PinAllocatedRange(offset + 32, 32) == VramRangeStatus::Ok);
+	assert(allocator.Free(offset, 1024 * 1024) == VramRangeStatus::Pinned);
+	assert(allocator.UnpinAllocatedRange(offset + 16, 64) == VramRangeStatus::Ok);
+	assert(allocator.Free(offset, 1024 * 1024) == VramRangeStatus::Pinned);
+	assert(allocator.UnpinAllocatedRange(offset + 32, 32) == VramRangeStatus::Ok);
 	assert(!allocator.IsAllocatedRange(offset + 1024 * 1024 - 4, 8));
 
 	const uint64_t tmrOffset = 64ULL * 1024 * 1024 - 64 * 1024;

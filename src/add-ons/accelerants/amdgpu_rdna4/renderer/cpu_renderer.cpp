@@ -175,6 +175,10 @@ ValidateSurface(const Surface& surface)
 		return RenderStatus::InvalidArgument;
 	if (surface.bytesPerRow > SIZE_MAX / surface.height)
 		return RenderStatus::InvalidArgument;
+	const size_t requiredSize = (size_t)(surface.height - 1)
+		* surface.bytesPerRow + (size_t)surface.width * 4;
+	if (surface.bitsSize < requiredSize)
+		return RenderStatus::InvalidArgument;
 	return RenderStatus::Ok;
 }
 

@@ -314,8 +314,9 @@ ValidatePspV14Sos(const void* data, size_t dataSize, PspFirmwareInfo* info)
 			}
 		}
 		if (minor == 3) {
-			// v1.3 TOC/KDB/SPL/RL offsets are relative to the ucode array.
-			for (uint32_t i = 0; i < 4; ++i) {
+			// v1.3 TOC/KDB/SPL/RL and alternate SYS/SOS offsets are
+			// relative to the ucode-array start.
+			for (uint32_t i = 0; i < 6; ++i) {
 				const size_t entry = 44 + static_cast<size_t>(i) * 12;
 				const uint32_t offset = ReadLe32(bytes + entry + 4);
 				const uint32_t size = ReadLe32(bytes + entry + 8);
@@ -499,7 +500,7 @@ ResolvePspV14SosFirmware(const void* data, size_t dataSize,
 	size_t count = 0;
 	uint32_t auxiliaryIndex = 0;
 	auto append = [&](PspV14SosFirmwareType type, uint32_t version,
-		uint32_t offset, uint32_t size) -> bool {
+		uint32_t offset, uint32_t size, uint32_t descriptorIndex) -> bool {
 		if (size == 0)
 			return offset == 0;
 		if (count >= kPspV14SosMaxDescriptors
@@ -509,6 +510,7 @@ ResolvePspV14SosFirmware(const void* data, size_t dataSize,
 		resolved[count].firmware.data = payload + offset;
 		resolved[count].firmware.size = size;
 		resolved[count].firmware.firmwareVersion = version;
+		resolved[count].descriptorIndex = descriptorIndex;
 		++count;
 		return true;
 	};
@@ -518,9 +520,9 @@ ResolvePspV14SosFirmware(const void* data, size_t dataSize,
 		const uint32_t sosOffset = ReadLe32(bytes + 36);
 		const uint32_t sosSize = ReadLe32(bytes + 40);
 		if (!append(PspV14SosFirmwareType::SystemDriver, 0, 0,
-			sosOffset)
+			sosOffset, 0)
 			|| !append(PspV14SosFirmwareType::SecureOs, sosVersion,
-				sosOffset, sosSize)) {
+				sosOffset, sosSize, 1)) {
 			return PspFirmwareStatus::InvalidComponentLayout;
 		}
 
@@ -536,7 +538,7 @@ ResolvePspV14SosFirmware(const void* data, size_t dataSize,
 						: PspV14SosFirmwareType::Unknown)
 					: PspV14SosFirmwareType::KeyDatabase;
 				if (type != PspV14SosFirmwareType::Unknown
-					&& !append(type, version, offset, size)) {
+					&& !append(type, version, offset, size, 2 + i)) {
 					return PspFirmwareStatus::InvalidComponentLayout;
 				}
 			}
@@ -552,7 +554,18 @@ ResolvePspV14SosFirmware(const void* data, size_t dataSize,
 				const size_t entry = 44 + static_cast<size_t>(i) * 12;
 				if (!append(types[i], ReadLe32(bytes + entry),
 					ReadLe32(bytes + entry + 4),
-					ReadLe32(bytes + entry + 8))) {
+					ReadLe32(bytes + entry + 8), 2 + i)) {
+					return PspFirmwareStatus::InvalidComponentLayout;
+				}
+			}
+			for (uint32_t i = 0; i < 2; ++i) {
+				const size_t entry = 92 + static_cast<size_t>(i) * 12;
+				const PspV14SosFirmwareType type = i == 0
+					? PspV14SosFirmwareType::AuxSystemDriver
+					: PspV14SosFirmwareType::AuxSecureOs;
+				if (!append(type, ReadLe32(bytes + entry),
+					ReadLe32(bytes + entry + 4),
+					ReadLe32(bytes + entry + 8), 6 + i)) {
 					return PspFirmwareStatus::InvalidComponentLayout;
 				}
 			}
@@ -571,7 +584,7 @@ ResolvePspV14SosFirmware(const void* data, size_t dataSize,
 			if (type == 0 || type > 12 || size == 0)
 				continue;
 			if (!append(static_cast<PspV14SosFirmwareType>(type),
-				version, offset, size)) {
+				version, offset, size, i)) {
 				return PspFirmwareStatus::InvalidComponentLayout;
 			}
 		}

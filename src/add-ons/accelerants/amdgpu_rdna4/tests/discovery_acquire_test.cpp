@@ -1,6 +1,7 @@
 #include "../kernel/discovery_acquire.h"
 
 #include <assert.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <string.h>
 

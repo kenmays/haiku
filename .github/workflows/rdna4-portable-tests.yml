@@ -132,16 +132,6 @@ jobs:
             "$ROOT/kernel/discovery_acquire.cpp" \
             "$ROOT/tests/discovery_acquire_test.cpp" -o /tmp/discovery_acquire_test
           /tmp/discovery_acquire_test
-      - name: Build and run AMD discovery acquisition tests
-        run: |
-          set -eux
-          ROOT=src/add-ons/accelerants/amdgpu_rdna4
-          c++ -std=c++17 -Wall -Wextra -Werror \
-            "$ROOT/kernel/discovery_tmr.cpp" \
-            "$ROOT/kernel/ip_discovery.cpp" \
-            "$ROOT/kernel/discovery_acquire.cpp" \
-            "$ROOT/tests/discovery_acquire_test.cpp" -o /tmp/discovery_acquire_test
-          /tmp/discovery_acquire_test
       - name: Build and run AMD IP Discovery v4 parser tests
         run: |
           set -eux

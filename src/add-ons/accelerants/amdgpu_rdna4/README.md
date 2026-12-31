@@ -188,14 +188,14 @@ portable suite includes twenty-eight programs and runs with
 `-Wall -Wextra -Werror`. GitHub Actions also syntax-checks the Haiku
 probe driver, BAR5 mapping adapter, AUX device composition and protocol
 sources against Haiku headers:
-https://github.com/kenmays/haiku/actions/runs/52907420344.
+https://github.com/kenmays/haiku/actions/runs/52910147304.
 
 The probe-only AMDGPU/RDNA4 kernel driver has its own Jamfile and is wired into
 the graphics driver build. Reusable Haiku PCI ownership, memory-decode
 save/restore, BAR5 mapping, global-register discovery, MM_INDEX TMR reading,
 IP Discovery parsing and AUX-device composition classes are implemented, but
-the probe driver does not instantiate that lifecycle. The injected TMR
-reservation provider, PSP/ACPI firmware discovery, VRAM/GTT manager, display
-resource construction, userspace accelerant and hardware initialization
+the probe driver does not instantiate that lifecycle. The VRAM range/TMR reservation provider is implemented, but system-memory
+scratch TMR reservation, ACPI table discovery, VRAM/GTT mapping and management,
+display resource construction, userspace accelerant and hardware initialization
 remain unfinished. No GPU hardware initialization is performed by the
 current probe driver.

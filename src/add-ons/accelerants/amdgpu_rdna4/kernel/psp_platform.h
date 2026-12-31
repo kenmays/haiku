@@ -6,7 +6,6 @@
 #define AMDGPU_RDNA4_PSP_PLATFORM_H
 
 #include "psp_bootloader.h"
-#include "psp_dma_staging.h"
 
 namespace amd::rdna4 {
 
@@ -29,7 +28,11 @@ struct PspV14MailboxIo {
 // transport. The transport is deliberately abstract: no register offsets or
 // MMIO mapping are assumed by this layer.
 struct PspV14PlatformContext {
-	PspDmaStagingBuffer* staging;
+	void* stagingContext;
+	bool (*clearStagingBuffer)(void* context);
+	bool (*copyToStagingBuffer)(void* context, const uint8_t* data,
+		uint32_t size);
+	bool (*syncStagingBufferForDevice)(void* context);
 	PspV14MailboxIo mailbox;
 };
 

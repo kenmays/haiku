@@ -20,6 +20,9 @@ c++ -std=c++17 -Wall -Wextra -Werror \
 ./hdmi_frl_link_test
 ```
 
-These commands are not evidence that tests have been run. Hardware bring-up
+These commands are not evidence that tests have been run. The HDMI Forum
+parser accepts one complete CTA vendor-specific data block (including its
+header), validates its declared length and OUI, and caps sink FRL capability
+at the driver's current FRL12 limit. Hardware bring-up
 requires the DCN401 AUX/PHY backends, training, FEC, and physical validation.
 Run sanitizer builds when a suitable host toolchain is available.

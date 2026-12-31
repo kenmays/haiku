@@ -1,6 +1,7 @@
 #include "../renderer/cpu_renderer.h"
 
 #include <assert.h>
+#include <stdint.h>
 #include <string.h>
 
 using namespace amdgpu_rdna4;
@@ -38,6 +39,16 @@ main()
 		== RenderStatus::Ok);
 	assert(Get(surface, 1, 0).red == 1);
 	assert(Get(surface, 3, 0).red == 1);
+	assert(FillRect(surface, {0, 0, 4, 4}, {9, 8, 7, 255})
+		== RenderStatus::Ok);
+	assert(CopyRect(surface, 0, 1, surface, {0, 0, 4, 3})
+		== RenderStatus::Ok);
+	assert(Get(surface, 0, 1).red == 9);
+	assert(Get(surface, 3, 3).red == 9);
+	assert(FillRect(surface, {0, 0, 1, 1},
+		{0, 0, 0, 0}) == RenderStatus::Ok);
+	assert(CopyRect(surface, 0, 0, surface,
+		{INT64_MIN, 0, 2, 2}) == RenderStatus::Ok);
 
 	uint8_t sourcePixels[4] = {255, 0, 0, 128};
 	uint8_t destinationPixels[4] = {0, 0, 255, 255};
@@ -50,6 +61,10 @@ main()
 	assert(blended.red >= 127 && blended.red <= 129);
 	assert(blended.blue >= 126 && blended.blue <= 128);
 	assert(blended.alpha == 255);
+	assert(BlendRect(destination, 0, 0, source, {0, 0, 1, 1}, 0)
+		== RenderStatus::Ok);
+	assert(BlendRect(surface, 1, 0, surface, {0, 0, 2, 1}, 255)
+		== RenderStatus::InvalidArgument);
 
 	uint8_t bgraPixels[4] = {0, 0, 255, 255};
 	Surface bgra = {bgraPixels, 1, 1, 4, PixelFormat::BGRA8888};

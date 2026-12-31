@@ -33,9 +33,18 @@ have been verified, claiming or initializing the GPU could interfere with
 boot display fallback. The next stage is a separately reviewed device
 lifecycle that reserves the function, maps the validated BAR5 aperture, and
 owns teardown before any hardware writes are enabled.
+A platform adapter is now present in
+`kernel/haiku_mmio_platform.h/.cpp`: it maps a previously validated BAR5
+range with Haiku's kernel physical-memory API and supplies a mutex plus
+microsecond-delay implementation for the AUX engine. The probe module does
+not call it. PCI reservation, mapping ownership, IP Discovery-derived
+register-offset attachment and teardown must be integrated as one device
+lifecycle before the mapped window is used.
+
 
 ## Build and validation
 
-The Jamfile integration is present, but a Haiku kernel cross-build has not yet
-been performed. The portable BAR validator and device ABI have host tests; the
+The Jamfile integration is present. CI performs a host-side syntax check
+against Haiku's source headers for the probe driver and MMIO platform adapter,
+but a full Haiku kernel cross-build has not yet been performed. The portable BAR validator and device ABI have host tests; the
 probe add-on itself still requires a real Haiku build and runtime smoke test.

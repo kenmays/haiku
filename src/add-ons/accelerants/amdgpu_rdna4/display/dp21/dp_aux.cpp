@@ -121,8 +121,10 @@ DpAuxChannel::TransferI2c(uint8_t request, uint8_t address,
 DpAuxStatus
 DpAuxChannel::NativeRead(uint32_t address, uint8_t* buffer, size_t size)
 {
-	if (size == 0 || buffer == nullptr)
+	if (size == 0 || buffer == nullptr || address >= kDpcdAddressLimit
+		|| size > kDpcdAddressLimit - address) {
 		return DpAuxStatus::InvalidArgument;
+	}
 
 	for (size_t offset = 0; offset < size;) {
 		const size_t chunk = size - offset < kDpAuxMaxPayload
@@ -141,8 +143,10 @@ DpAuxStatus
 DpAuxChannel::NativeWrite(uint32_t address, const uint8_t* buffer,
 	size_t size)
 {
-	if (size == 0 || buffer == nullptr)
+	if (size == 0 || buffer == nullptr || address >= kDpcdAddressLimit
+		|| size > kDpcdAddressLimit - address) {
 		return DpAuxStatus::InvalidArgument;
+	}
 
 	for (size_t offset = 0; offset < size;) {
 		const size_t chunk = size - offset < kDpAuxMaxPayload

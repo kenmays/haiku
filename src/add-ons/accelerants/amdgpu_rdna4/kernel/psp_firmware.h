@@ -49,6 +49,26 @@ enum class PspV14TaComponentIndex : uint8_t {
 
 constexpr uint32_t kPspV14TaComponentCount = 5;
 
+// PSP TA v2.0 descriptor type values from the upstream ta_fw_type enum.
+enum class PspV14TaV2FirmwareType : uint32_t {
+	Unknown = 0,
+	Asd = 1,
+	Xgmi = 2,
+	Ras = 3,
+	Hdcp = 4,
+	Dtm = 5,
+	Rap = 6,
+	SecureDisplay = 7,
+	XgmiAux = 8
+};
+
+constexpr uint32_t kPspV14TaV2MaxDescriptors = 25;
+
+struct PspV14TaV2Component {
+	PspV14TaV2FirmwareType type;
+	PspFirmwareComponent firmware;
+};
+
 struct PspFirmwareInfo {
 	uint32_t fileSize;
 	uint32_t firmwareVersion;
@@ -74,6 +94,11 @@ PspFirmwareStatus ValidatePspV14Sos(const void* data, size_t dataSize,
 	PspFirmwareInfo* info);
 PspFirmwareStatus ValidatePspV14Ta(const void* data, size_t dataSize,
 	PspFirmwareInfo* info);
+PspFirmwareStatus ValidatePspV14TaV2(const void* data, size_t dataSize,
+	PspFirmwareInfo* info);
+PspFirmwareStatus ResolvePspV14TaV2Components(const void* data,
+	size_t dataSize, PspV14TaV2Component* components,
+	size_t componentCapacity, size_t* componentCount);
 
 // PSP v1.0 SOS packages SYS_DRV immediately before SOS. Resolve both ranges
 // using the upstream layout; the returned views borrow the original blob.

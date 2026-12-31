@@ -216,7 +216,7 @@ HaikuRdna4Device::AdoptStagedPspFirmware(
 	// revision/variant mapping remains centralized in the firmware selector.
 	amd::rdna4::PspV14FirmwareNames expectedNames{};
 	if (amd::rdna4::SelectPspV14FirmwareNames(mp0.major, mp0.minor,
-			mp0.revision, false, &expectedNames)
+			mp0.revision, view.kickerFirmware, &expectedNames)
 			!= amd::rdna4::PspV14FirmwareSelectionStatus::Ok) {
 		return B_NOT_SUPPORTED;
 	}

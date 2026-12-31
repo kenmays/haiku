@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "device_abi.h"
+#include "device_probe_info.h"
 #include "pci_ids.h"
 #include "pci_resources.h"
 
@@ -71,32 +72,6 @@ BuildBarResources(const pci_info& info, PciBarResource* bars)
 		bars[i].size = info.u.h0.base_register_sizes[i];
 		bars[i].flags = flags;
 	}
-}
-
-
-static void
-InitializeDeviceInfo(Rdna4ProbeDevice& device)
-{
-	Rdna4DeviceInfo& info = device.info;
-	memset(&info, 0, sizeof(info));
-	info.header.magic = RDNA4_ABI_MAGIC;
-	info.header.struct_size = sizeof(info);
-	info.header.major_version = RDNA4_ABI_MAJOR;
-	info.header.minor_version = RDNA4_ABI_MINOR;
-	info.header.flags = RDNA4_ABI_FLAG_PROBE_ONLY;
-	if (device.registerBarValid)
-		info.header.flags |= RDNA4_ABI_FLAG_REGISTER_BAR_VALID;
-
-	info.pci_vendor_id = device.pci.vendor_id;
-	info.pci_device_id = device.pci.device_id;
-	info.pci_subsystem_vendor_id = device.pci.u.h0.subsystem_vendor_id;
-	info.pci_subsystem_device_id = device.pci.u.h0.subsystem_id;
-	info.asic_family = device.pciId->asic == Rdna4PciAsic::Navi48
-		? RDNA4_ASIC_NAVI48 : RDNA4_ASIC_NAVI44;
-	info.gfx_ip_version = device.pciId->asic == Rdna4PciAsic::Navi48
-		? 0x1201 : 0x1200;
-	// Display IP version, VRAM size, heads and capabilities remain unknown
-	// until IP discovery and hardware initialization have completed.
 }
 
 
@@ -233,7 +208,12 @@ init_driver(void)
 		BuildBarResources(info, bars);
 		device.registerBarValid = GetDcn401RegisterBar(bars, 6,
 			&device.registerBar) == PciResourceStatus::Ok;
-		InitializeDeviceInfo(device);
+		if (BuildRdna4ProbeDeviceInfo(info.vendor_id, info.device_id,
+				info.u.h0.subsystem_vendor_id, info.u.h0.subsystem_id,
+				device.registerBarValid, &device.info)
+				!= DeviceProbeInfoStatus::Ok) {
+			continue;
+		}
 
 		snprintf(device.name, sizeof(device.name),
 			"graphics/amdgpu_rdna4_probe_%02x%02x%02x",

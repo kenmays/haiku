@@ -9,7 +9,7 @@ hardware-programming reference.
 
 - Linux mainline: 7.4 (kernel.org release listing, 2026-12-20).
 - Latest stable series at review time: 7.3.11 (2026-12-23).
-- Long-term stable comparison: 6.18.71 (2026-12-23).
+- Long-term stable comparisons: 6.18.71 (2026-12-23), 6.12.124 (2026-12-30), 6.6.167 (2026-12-30) and 6.1.197 (2026-12-30).
 - AMD Radeon Software for Linux: 26.17 (2026-11-18). This is AMD's packaged
   open-source graphics stack and is useful for cross-checking firmware,
   supported product families, packaging, and release-specific regressions.
@@ -50,10 +50,15 @@ APIs must not be copied as if they were Haiku APIs.
 
 Use as a secondary release/package reference. AMD's 26.17 package covers the
 RX 9000 family and its release notes identify supported Linux distributions.
-The package is not a distinct replacement for the upstream architecture:
-AMD describes its Linux GPU drivers as open source and integrated into
-distributions, and recommends distribution-provided drivers for many common
-use cases.
+The 26.17 notes specifically add high-bandwidth HDMI (including audio),
+FreeSync/variable refresh, advertised 8K modes, display color-range handling,
+HDR/SDR switching, lower idle display power, hardware cursor handling,
+additional overlay planes, video scaling/color conversion and GDDR7 reporting.
+These are useful externally observable feature references for the Haiku
+implementation, but they do not substitute for the upstream source-level
+register and sequencing reference. AMD describes its Linux GPU drivers as open
+source and integrated into distributions, and recommends distribution-provided
+drivers for many common use cases.
 
 ### AMD Software: PRO Edition 25.Q3 / AMDGPU-PRO
 
@@ -111,13 +116,13 @@ is claimed.
 
 ## Sources
 
-- Linux kernel release status: https://www.kernel.org/
+- Linux kernel release status and current mainline/stable/LTS versions: https://www.kernel.org/
 - Linux AMDGPU documentation: https://docs.kernel.org/gpu/amdgpu/
 - AMD hardware component/IP version table:
   https://docs.kernel.org/gpu/amdgpu/amd-hardware-list-info.html
 - AMD Radeon Software for Linux downloads and version 26.17:
   https://www.amd.com/en/support/download/linux-drivers.html
-- AMD Radeon Software for Linux 26.17 release notes:
+- AMD Radeon Software for Linux 26.17 release notes (including display-feature updates):
   https://www.amd.com/en/resources/support-articles/release-notes/RN-AMDGPU-UNIFIED-LINUX-26-17.html
 - AMD Software: PRO Edition 25.Q3 release notes:
   https://www.amd.com/en/resources/support-articles/release-notes/amd-software--pro-edition-25-q3-for-linux-release-notes.html

@@ -28,7 +28,7 @@ struct PspDmaStagingBuffer {
 
 status_t CreatePspDmaStagingBuffer(pci_module_info* pci,
 	PspDmaStagingBuffer* buffer);
-void DestroyPspDmaStagingBuffer(PspDmaStagingBuffer* buffer);
+status_t DestroyPspDmaStagingBuffer(PspDmaStagingBuffer* buffer);
 bool ClearPspDmaStagingBuffer(PspDmaStagingBuffer* buffer);
 bool CopyPspDmaStagingBuffer(PspDmaStagingBuffer* buffer,
 	const uint8_t* data, uint32_t size);

@@ -8,6 +8,11 @@ using namespace amdgpu_rdna4;
 int
 main()
 {
+	// Preserve bus-master and unrelated command bits while restoring the
+	// original memory-decode state.
+	assert(RestorePciMemoryDecodeBit(0x0007, 0x0001) == 0x0005);
+	assert(RestorePciMemoryDecodeBit(0x0005, 0x0003) == 0x0007);
+
 	PciBarResource bars[6] = {};
 	bars[0] = {0x80000000ULL, 0x10000000ULL,
 		PCI_BAR_MEMORY | PCI_BAR_PREFETCHABLE};

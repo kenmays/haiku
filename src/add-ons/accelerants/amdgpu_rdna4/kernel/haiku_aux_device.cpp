@@ -30,7 +30,7 @@ status_t
 HaikuDcn401AuxDevice::Initialize(const Dcn401RegisterBar& registerBar,
 	uint8_t auxInstance, const uint32_t* dcnRegOffsets, size_t offsetCount)
 {
-	if (IsInitialized() || (fOwnsMapping && fMappedArea >= B_OK))
+	if (HasPendingCleanup())
 		return B_BUSY;
 	if (dcnRegOffsets == nullptr || offsetCount == 0
 		|| offsetCount > kMaxRegisterOffsets) {
@@ -102,8 +102,8 @@ HaikuDcn401AuxDevice::InitializeWithBase(volatile uint8_t* mmioBase,
 	fHardware = new(std::nothrow) Dcn401AuxMmioHardware(*fWindow,
 		registerMap);
 	if (fHardware == nullptr) {
-		Shutdown();
-		return B_NO_MEMORY;
+		status_t cleanupStatus = Shutdown();
+		return cleanupStatus != B_OK ? cleanupStatus : B_NO_MEMORY;
 	}
 
 	fBackend = new(std::nothrow) Dcn401AuxBackend(*fHardware);

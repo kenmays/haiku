@@ -54,6 +54,8 @@ public:
 	status_t Shutdown();
 
 	bool IsPciAcquired() const;
+	// True while any child, discovery, or PCI resource still needs teardown.
+	bool HasPendingCleanup() const;
 	volatile uint8_t* MmioBase() const;
 	size_t MmioSize() const;
 	bool IsAuxInitialized() const;

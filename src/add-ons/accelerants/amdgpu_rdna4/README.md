@@ -70,9 +70,11 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   from a valid default VRAM signature, PSP-published driver scratch registers,
   or ACPI system-memory fallback. It validates address arithmetic and memory
   bounds but does not read VRAM, map system memory or issue PSP mailbox calls.
-- `kernel/discovery_bootstrap.h/.cpp` and
-  `kernel/haiku_discovery_bootstrap.h/.cpp`: decode/read early AMD IFWI,
-  VRAM-size and PSP scratch registers before IP Discovery parsing.
+- `kernel/discovery_bootstrap.h/.cpp`,
+  `kernel/discovery_registers.h/.cpp` and
+  `kernel/haiku_discovery_registers.h/.cpp`: decode/read early AMD IFWI,
+  VRAM-size and PSP scratch registers before IP Discovery parsing, including
+  the VF `RCC_HW_DEBUG` fallback.
 - `kernel/vram_mm_index.h/.cpp`: implements the AMD 64-bit MM_INDEX/MM_DATA
   VRAM read path, including lock and address-window handling.
 - `kernel/haiku_discovery_tmr_reader.h/.cpp`: reads VRAM through MM_INDEX,

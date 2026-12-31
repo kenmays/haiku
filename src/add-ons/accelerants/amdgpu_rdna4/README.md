@@ -75,6 +75,11 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   `kernel/haiku_discovery_registers.h/.cpp`: decode/read early AMD IFWI,
   VRAM-size and PSP scratch registers before IP Discovery parsing, including
   the VF `RCC_HW_DEBUG` fallback.
+- `kernel/vram_allocator.h/.cpp` and
+  `kernel/haiku_vram_reservation.h/.cpp`: fixed-capacity VRAM range
+  allocation with explicit TMR reservations and a semaphore-serialized Haiku
+  provider. It manages address ranges only; VRAM mapping/controller setup is
+  separate. System-memory scratch TMR still requires a physical-range provider.
 - `kernel/vram_mm_index.h/.cpp`: implements the AMD 64-bit MM_INDEX/MM_DATA
   VRAM read path, including lock and address-window handling.
 - `kernel/haiku_discovery_tmr_reader.h/.cpp`: reads VRAM through MM_INDEX,
@@ -179,7 +184,7 @@ and E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL and
 SCDC handling, CPU renderer and Haiku hook adapters, ABI validation, PCI
 classification/BAR validation, AMD IP Discovery/TMR bootstrap and acquisition,
 MM_INDEX VRAM reads, Navi48 discovery registers, and DCN401 AUX MMIO. The
-portable suite includes twenty-seven programs and runs with
+portable suite includes twenty-eight programs and runs with
 `-Wall -Wextra -Werror`. GitHub Actions also syntax-checks the Haiku
 probe driver, BAR5 mapping adapter, AUX device composition and protocol
 sources against Haiku headers:

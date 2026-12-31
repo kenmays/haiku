@@ -103,6 +103,42 @@ main()
 
 	assert(reader.ReadTmrSnapshot(false, 0, 1000, &snapshot)
 		== Dcn401DiscoveryRegisterStatus::InvalidArgument);
+
+	// MMHUB 4.2.0 framebuffer base comes from BASE_IDX 2 plus the
+	// generated 0x100/0x101 register offsets; it is not the PCI BAR base.
+	IpDiscoveryInfo mmhubInfo = {};
+	mmhubInfo.ipCount = 1;
+	mmhubInfo.ips[0].hardwareId = kMmhubHardwareId;
+	mmhubInfo.ips[0].dieId = 0;
+	mmhubInfo.ips[0].instance = 0;
+	mmhubInfo.ips[0].major = 4;
+	mmhubInfo.ips[0].minor = 2;
+	mmhubInfo.ips[0].revision = 0;
+	mmhubInfo.ips[0].baseAddressCount = 3;
+	mmhubInfo.ips[0].baseAddresses[2] = 0x1000;
+	registers[0x1100] = 0x12345678;
+	registers[0x1101] = 1;
+	uint64_t vramMcBase = 0;
+	assert(reader.ReadMmhubVramBase(mmhubInfo, 0, 0, &vramMcBase)
+		== Dcn401DiscoveryRegisterStatus::Ok);
+	assert(vramMcBase == ((0x12345678ULL << 24) | (1ULL << 56)));
+	mmhubInfo.ips[0].revision = 1;
+	vramMcBase = 0xdeadbeef;
+	assert(reader.ReadMmhubVramBase(mmhubInfo, 0, 0, &vramMcBase)
+		== Dcn401DiscoveryRegisterStatus::UnsupportedMmhubVersion);
+	assert(vramMcBase == 0xdeadbeef);
+	mmhubInfo.ips[0].revision = 0;
+	mmhubInfo.ips[0].baseAddressCount = 2;
+	assert(reader.ReadMmhubVramBase(mmhubInfo, 0, 0, &vramMcBase)
+		== Dcn401DiscoveryRegisterStatus::InvalidMmhubBase);
+	mmhubInfo.ips[0].baseAddressCount = 3;
+	registers[0x1101] = 2;
+	assert(reader.ReadMmhubVramBase(mmhubInfo, 0, 0, &vramMcBase)
+		== Dcn401DiscoveryRegisterStatus::Ok);
+	assert(vramMcBase == (0x12345678ULL << 24));
+	assert(reader.ReadMmhubVramBase(mmhubInfo, 0, 1, &vramMcBase)
+		== Dcn401DiscoveryRegisterStatus::MmhubIpNotFound);
+
 	assert(ops.locks > 0 && ops.locks == ops.unlocks);
 	return 0;
 }

@@ -19,6 +19,7 @@ KernelAddon amdgpu_rdna4 :
 	haiku_rdna4_device.cpp
 	discovery_bootstrap.cpp
 	discovery_registers.cpp
+	tmr_reservation.cpp
 	discovery_tmr.cpp
 	ip_discovery.cpp
 	discovery_acquire.cpp

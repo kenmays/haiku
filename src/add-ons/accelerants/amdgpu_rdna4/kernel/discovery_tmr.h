@@ -26,7 +26,6 @@ enum class DiscoveryTmrStatus : uint8_t {
 	InvalidVramSize,
 	InvalidAcpiRange,
 	AddressOverflow,
-	InvalidScratchRange,
 	RegionTooSmall
 };
 

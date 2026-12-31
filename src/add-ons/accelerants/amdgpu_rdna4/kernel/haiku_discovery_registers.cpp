@@ -2,8 +2,6 @@
 
 #include <new>
 
-#include "../display/dp21/dcn401_aux_mmio.h"
-
 namespace amdgpu_rdna4 {
 
 HaikuDcn401DiscoveryRegisters::HaikuDcn401DiscoveryRegisters()
@@ -12,7 +10,8 @@ HaikuDcn401DiscoveryRegisters::HaikuDcn401DiscoveryRegisters()
 	fMmioBase(nullptr),
 	fGlobalOffsets{0},
 	fWindow(nullptr),
-	fReader(nullptr)
+	fReader(nullptr),
+	fOwnsMapping(false)
 {
 }
 
@@ -27,16 +26,37 @@ status_t
 HaikuDcn401DiscoveryRegisters::Initialize(
 	const Dcn401RegisterBar& registerBar)
 {
-	if (fMappedArea >= B_OK || fWindow != nullptr || fReader != nullptr)
+	if (IsInitialized() || fMappedArea >= B_OK)
 		return B_BUSY;
+	if (!fPlatformOps.IsValid())
+		return B_NO_MEMORY;
 
 	status_t status = MapDcn401RegisterBar(registerBar, &fMappedArea,
 		&fMmioBase);
 	if (status != B_OK)
 		return status;
+	fOwnsMapping = true;
+	status = InitializeMapped(fMmioBase, (size_t)registerBar.size);
+	if (status != B_OK)
+		Shutdown();
+	return status;
+}
 
-	fWindow = new(std::nothrow) Dcn401AuxMmioWindow(fMmioBase,
-		(size_t)registerBar.size, fGlobalOffsets, 1, fPlatformOps);
+
+status_t
+HaikuDcn401DiscoveryRegisters::InitializeMapped(volatile uint8_t* mmioBase,
+	size_t mmioSize)
+{
+	if (IsInitialized() || fWindow != nullptr || fReader != nullptr)
+		return B_BUSY;
+	if (!fPlatformOps.IsValid())
+		return B_NO_MEMORY;
+	if (mmioBase == nullptr || mmioSize < sizeof(uint32_t))
+		return B_BAD_VALUE;
+
+	fMmioBase = mmioBase;
+	fWindow = new(std::nothrow) Dcn401AuxMmioWindow(fMmioBase, mmioSize,
+		fGlobalOffsets, 1, fPlatformOps);
 	if (fWindow == nullptr) {
 		Shutdown();
 		return B_NO_MEMORY;
@@ -47,7 +67,6 @@ HaikuDcn401DiscoveryRegisters::Initialize(
 		Shutdown();
 		return B_NO_MEMORY;
 	}
-
 	return B_OK;
 }
 
@@ -59,10 +78,18 @@ HaikuDcn401DiscoveryRegisters::Shutdown()
 	fReader = nullptr;
 	delete fWindow;
 	fWindow = nullptr;
-	if (fMappedArea >= B_OK)
+	if (fOwnsMapping && fMappedArea >= B_OK)
 		UnmapDcn401RegisterBar(fMappedArea);
 	fMappedArea = -1;
 	fMmioBase = nullptr;
+	fOwnsMapping = false;
+}
+
+
+bool
+HaikuDcn401DiscoveryRegisters::IsInitialized() const
+{
+	return fReader != nullptr;
 }
 
 

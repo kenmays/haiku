@@ -4,9 +4,11 @@ UsePrivateHeaders graphics kernel ;
 UsePrivateKernelHeaders ;
 UsePrivateHeaders [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel ] ;
 
+SEARCH on [ FGristFiles pci_ids.cpp pci_resources.cpp device_probe_info.cpp ] = [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel ] ;
+
 KernelAddon amdgpu_rdna4 :
 	driver.cpp
-	[ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel pci_ids.cpp ]
-	[ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel pci_resources.cpp ]
-	[ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel device_probe_info.cpp ]
+	pci_ids.cpp
+	pci_resources.cpp
+	device_probe_info.cpp
 ;

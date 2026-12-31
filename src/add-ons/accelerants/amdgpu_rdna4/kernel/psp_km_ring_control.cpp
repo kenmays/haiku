@@ -129,7 +129,7 @@ CreatePspV14KmRing(uint64_t ringMcAddress, uint32_t ringSizeBytes,
 		return PspV14KmRingControlStatus::InvalidSize;
 	// A 4 KiB-aligned base plus a 4 KiB ring always fits in uint64_t,
 	// including the highest representable aligned base address.
-	if (ringMcAddress == 0 || (ringGpuAddress & 0xfff) != 0)
+	if (ringMcAddress == 0 || (ringMcAddress & 0xfff) != 0)
 		return PspV14KmRingControlStatus::InvalidAddress;
 
 	PspV14KmRingControlStatus status = WaitForMask(io,
@@ -138,9 +138,9 @@ CreatePspV14KmRing(uint64_t ringMcAddress, uint32_t ringSizeBytes,
 		return status;
 
 	if (!io.writeRegister(io.context, PspV14KmRingRegister::C2pmsg69,
-			static_cast<uint32_t>(ringGpuAddress))
+			static_cast<uint32_t>(ringMcAddress))
 		|| !io.writeRegister(io.context, PspV14KmRingRegister::C2pmsg70,
-			static_cast<uint32_t>(ringGpuAddress >> 32))
+			static_cast<uint32_t>(ringMcAddress >> 32))
 		|| !io.writeRegister(io.context, PspV14KmRingRegister::C2pmsg71,
 			ringSizeBytes)
 		|| !io.writeRegister(io.context, PspV14KmRingRegister::C2pmsg64,

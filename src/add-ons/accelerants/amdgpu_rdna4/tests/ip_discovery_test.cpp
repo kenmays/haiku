@@ -230,5 +230,37 @@ main()
 	assert(ParseIpDiscoveryV4(binary, size, &info)
 		== IpDiscoveryStatus::BadTableChecksum);
 
+
+	// MMHUB 4.2.0's FB_LOCATION registers use the third discovered
+	// base-address slot (BASE_IDX 2).
+	IpDiscoveryInfo mmhubInfo = {};
+	mmhubInfo.ipCount = 1;
+	mmhubInfo.ips[0].hardwareId = kMmhubHardwareId;
+	mmhubInfo.ips[0].dieId = 0;
+	mmhubInfo.ips[0].instance = 0;
+	mmhubInfo.ips[0].baseAddressCount = 3;
+	mmhubInfo.ips[0].baseAddresses[2] = 0x00123000;
+	uint32_t mmhubBase = 0xdeadbeef;
+	assert(BuildMmhubRegisterBaseOffset(mmhubInfo, 0, 0, &mmhubBase)
+		== MmhubRegisterBaseStatus::Ok);
+	assert(mmhubBase == 0x00123000);
+	mmhubInfo.baseAddresses64Bit = true;
+	mmhubInfo.ips[0].baseAddresses[2] = 0x12345678abcdef01ULL;
+	assert(BuildMmhubRegisterBaseOffset(mmhubInfo, 0, 0, &mmhubBase)
+		== MmhubRegisterBaseStatus::Ok);
+	assert(mmhubBase == (0xabcdef01U & 0x3fffffffU));
+	mmhubInfo.ips[0].baseAddressCount = 2;
+	assert(BuildMmhubRegisterBaseOffset(mmhubInfo, 0, 0, &mmhubBase)
+		== MmhubRegisterBaseStatus::InsufficientBaseAddresses);
+	mmhubInfo.ips[0].baseAddressCount = 3;
+	mmhubInfo.ips[0].baseAddresses[2] = 0xffffff00U;
+	mmhubInfo.baseAddresses64Bit = false;
+	assert(BuildMmhubRegisterBaseOffset(mmhubInfo, 0, 0, &mmhubBase)
+		== MmhubRegisterBaseStatus::InvalidBaseAddress);
+	assert(BuildMmhubRegisterBaseOffset(mmhubInfo, 0, 1, &mmhubBase)
+		== MmhubRegisterBaseStatus::MmhubIpNotFound);
+	assert(BuildMmhubRegisterBaseOffset(mmhubInfo, 0, 0, nullptr)
+		== MmhubRegisterBaseStatus::InvalidArgument);
+
 	return 0;
 }

@@ -341,7 +341,7 @@ ReadPspV14KmRingMailboxSnapshot(const PspV14MailboxIo& mailbox,
 			PspV14MailboxRegister::C2pmsg67, &result.c2pmsg67)) {
 		return false;
 	}
-	result.ringReady = (result.c2pmsg64 & kPspV14KmRingReadyMask) != 0;
+	result.ringReady = (result.c2pmsg64 & kPspV14C2pmsg35Ready) != 0;
 	result.writePointerDwords = result.c2pmsg67;
 	*snapshot = result;
 	return true;

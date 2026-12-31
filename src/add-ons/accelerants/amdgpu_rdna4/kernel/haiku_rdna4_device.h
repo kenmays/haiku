@@ -13,6 +13,7 @@
 #include "haiku_discovery_tmr_reader.h"
 #include "discovery_acquire.h"
 #include "psp_platform.h"
+#include "psp_firmware.h"
 
 namespace amdgpu_rdna4 {
 
@@ -44,6 +45,11 @@ public:
 	bool HasDiscoveryTable() const;
 	// Read-only PSP mailbox diagnostics after IP Discovery has been acquired.
 	// This never writes a PSP command or starts firmware.
+	// Acquires a matched, structurally validated PSP firmware pair from an
+	// injected provider. It does not stage firmware or issue PSP commands.
+	status_t AcquirePspFirmware(const PspV14FirmwareProvider& provider,
+		const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mp0Instance,
+		bool kickerFirmware);
 	status_t ReadPspMailboxSnapshot(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t mp0Instance,
 		amd::rdna4::PspV14MailboxSnapshot* snapshot);
@@ -81,6 +87,7 @@ private:
 	// The reservation callback object must outlive this device while a TMR
 	// reservation is retained.
 	HaikuTmrReservationOps* fTmrReservationOps;
+	amd::rdna4::PspV14FirmwareBundle fPspFirmwareBundle;
 	bool fHasDiscoveryTable;
 };
 

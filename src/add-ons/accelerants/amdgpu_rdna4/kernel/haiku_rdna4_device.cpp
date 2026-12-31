@@ -42,8 +42,11 @@ HaikuRdna4Device::AcquirePci(pci_module_info* pci, const pci_info& info,
 		(size_t)registerBar.size);
 	if (status != B_OK) {
 		fDiscoveryRegisters.Shutdown();
-		if (fLease.Release() == B_OK)
+		status_t cleanupStatus = fLease.Release();
+		if (cleanupStatus == B_OK)
 			memset(&fRegisterBar, 0, sizeof(fRegisterBar));
+		else
+			return cleanupStatus;
 	}
 	return status;
 }
@@ -225,9 +228,13 @@ HaikuRdna4Device::Initialize(pci_module_info* pci, const pci_info& info,
 		return status;
 
 	status = InitializeAux(auxInstance, dcnRegOffsets, offsetCount);
-	if (status != B_OK)
-		(void)Shutdown();
-	return status;
+	if (status != B_OK) {
+		// Preserve the cleanup error: Shutdown may have retained a PCI or
+		// mapping resource that requires the caller to retry explicitly.
+		status_t cleanupStatus = Shutdown();
+		return cleanupStatus != B_OK ? cleanupStatus : status;
+	}
+	return B_OK;
 }
 
 

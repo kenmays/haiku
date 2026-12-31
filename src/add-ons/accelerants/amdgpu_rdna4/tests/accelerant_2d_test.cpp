@@ -16,7 +16,7 @@ int
 main()
 {
 	uint8_t pixels[4 * 4 * 4] = {};
-	Surface surface = {pixels, 4, 4, 16, PixelFormat::BGRA8888Opaque};
+	Surface surface = {pixels, 4, 4, 16, sizeof(pixels), PixelFormat::BGRA8888Opaque};
 
 	Rdna4FillRectParams fill = {1, 1, 2, 2};
 	assert(FillRectangleList(surface, 0x00ff0000, &fill, 1)

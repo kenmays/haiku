@@ -9,6 +9,8 @@ using namespace amd::rdna4;
 struct Fake {
 	uint32_t msg35 = kPspV14C2pmsg35Ready;
 	uint32_t msg81 = 0;
+	uint32_t msg64 = kPspV14KmRingReadyMask;
+	uint32_t msg67 = 16;
 	uint32_t delayTotal = 0;
 	uint32_t clearCalls = 0;
 	uint32_t copyCalls = 0;
@@ -25,7 +27,13 @@ static bool Read(void* context, PspV14MailboxRegister reg, uint32_t* value)
 	auto& f = *static_cast<Fake*>(context);
 	if (f.failRead || value == nullptr) return false;
 	f.reads.push_back(reg);
-	*value = reg == PspV14MailboxRegister::C2pmsg35 ? f.msg35 : f.msg81;
+	switch (reg) {
+		case PspV14MailboxRegister::C2pmsg35: *value = f.msg35; break;
+		case PspV14MailboxRegister::C2pmsg64: *value = f.msg64; break;
+		case PspV14MailboxRegister::C2pmsg67: *value = f.msg67; break;
+		case PspV14MailboxRegister::C2pmsg81: *value = f.msg81; break;
+		default: *value = 0; break;
+	}
 	return true;
 }
 static bool Write(void* context, PspV14MailboxRegister reg, uint32_t value)
@@ -106,6 +114,21 @@ int main()
 		PspV14MailboxRegister::C2pmsg81, 0x20000,
 		&registerByteOffset));
 	assert(registerByteOffset == (0x1000 + 0x91) * 4);
+
+	const PspV14MailboxRegister ringRegisters[] = {
+		PspV14MailboxRegister::C2pmsg64,
+		PspV14MailboxRegister::C2pmsg67,
+		PspV14MailboxRegister::C2pmsg69,
+		PspV14MailboxRegister::C2pmsg70,
+		PspV14MailboxRegister::C2pmsg71
+	};
+	const uint32_t ringIndices[] = {0x80, 0x83, 0x85, 0x86, 0x87};
+	for (size_t i = 0; i < 5; ++i) {
+		assert(GetPspV14MailboxRegisterByteOffset(0x1000,
+			ringRegisters[i], 0x20000, &registerByteOffset));
+		assert(registerByteOffset == (0x1000 + ringIndices[i]) * 4);
+	}
+
 	registerByteOffset = 0x1234;
 	assert(!GetPspV14MailboxRegisterByteOffset(0xffffffff,
 		PspV14MailboxRegister::C2pmsg81, SIZE_MAX,
@@ -120,6 +143,9 @@ int main()
 	assert(!GetPspV14MailboxRegisterByteOffset(0x1000,
 		PspV14MailboxRegister::C2pmsg35, SIZE_MAX, nullptr));
 
+	PspV14KmRingMailboxSnapshot ringSnapshot{};
+	assert(ReadPspV14KmRingMailboxSnapshot(context.mailbox, &ringSnapshot));
+	assert(ringSnapshot.ringReady && ringSnapshot.writePointerDwords == 16);
 	PspV14MailboxSnapshot snapshot{};
 	assert(ReadPspV14MailboxSnapshot(context.mailbox, &snapshot));
 	assert(snapshot.bootloaderReady && !snapshot.secureOsAlive);

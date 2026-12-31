@@ -115,10 +115,15 @@ Linux maps the MP0 logical IP block to IP Discovery hardware ID `255`
 `adev->reg_offset[MP0_HWIP][instance][BASE_IDX] + reg`. For this header,
 `BASE_IDX` is zero. Therefore the table above supplies only the register's
 in-block dword index; the MP0 instance base must also be resolved from the
-active ASIC's initialized register-base data. The Haiku IP Discovery parser
-currently normalizes DCN/DMU base addresses, but does not yet construct the
-Linux-equivalent MP0 register-base entry. That is the missing bridge before a
-real PSP register transport can be safely enabled.
+active ASIC's initialized register-base data. The Haiku IP Discovery layer now also resolves MP0 (hardware ID 255) and
+normalizes its first base-address entry using the same low-30-bit rule for
+64-bit discovery addresses as Linux. `BuildMp0RegisterBaseOffset()` provides
+the dword base, and `GetPspV14MailboxRegisterByteOffset()` combines it with
+the three PSP register indices, multiplies by four, and bounds-checks the
+result against the mapped BAR size. These are portable address-calculation
+helpers only; they do not read or write MMIO. A real PSP transport still
+requires the verified hardware mapping, access ordering, and read-only
+hardware validation before any mailbox writes can be enabled.
 
 These values are generated SOC15 register indices, **not PCI BAR byte
 offsets** and must not be added directly to a mapped BAR pointer. Linux accesses
@@ -139,6 +144,12 @@ The BAR5 mapping choice is corroborated by upstream Linux
 `amdgpu_device.c`, which maps BAR5 for register MMIO on Bonaire and newer
 ASICs. This is distinct from the VRAM aperture and doorbell BARs; do not
 conflate the three resources when building the Haiku device context.
+
+The MP0 base resolver and PSP mailbox byte-offset calculator are covered
+by portable tests for 32-bit and 64-bit discovery base normalization,
+missing MP0 instances, empty base arrays, overflow, invalid register IDs,
+and BAR bounds. The test suite intentionally stops at address calculation;
+it does not perform a volatile MMIO read or write.
 
 The current `psp_platform.*` layer exposes that read-only snapshot: it reads
 C2PMSG_35 and C2PMSG_81, derives the ready and secure-OS-alive flags, and

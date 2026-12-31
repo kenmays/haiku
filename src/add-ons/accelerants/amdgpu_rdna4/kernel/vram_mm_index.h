@@ -21,7 +21,7 @@ public:
 	virtual bool WriteRegister(uint32_t index, uint32_t value) = 0;
 };
 
-enum class VramReadStatus : uint8_t {
+enum class VramMmIndexStatus : uint8_t {
 	Ok,
 	InvalidArgument,
 	UnalignedRange,
@@ -30,8 +30,13 @@ enum class VramReadStatus : uint8_t {
 	RegisterAccessFailed
 };
 
-VramReadStatus ReadVramViaMmIndex(VramIndexRegisterIo& io,
+using VramReadStatus = VramMmIndexStatus;
+using VramWriteStatus = VramMmIndexStatus;
+
+VramMmIndexStatus ReadVramViaMmIndex(VramIndexRegisterIo& io,
 	uint64_t offset, void* destination, size_t size);
+VramMmIndexStatus WriteVramViaMmIndex(VramIndexRegisterIo& io,
+	uint64_t offset, const void* source, size_t size);
 
 } // namespace amdgpu_rdna4
 

@@ -139,7 +139,7 @@ jobs:
             "$ROOT/kernel/ip_discovery.cpp" \
             "$ROOT/tests/ip_discovery_test.cpp" -o /tmp/ip_discovery_test
           /tmp/ip_discovery_test
-      - name: Build and run VRAM range allocator tests
+      - name: Build and run VRAM allocator and pinned-range lifetime tests
         run: |
           set -eux
           ROOT=src/add-ons/accelerants/amdgpu_rdna4

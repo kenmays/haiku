@@ -1,0 +1,188 @@
+#include "../display/dp21/dcn401_aux_mmio.h"
+
+#include <assert.h>
+#include <string.h>
+
+using namespace amdgpu_rdna4;
+
+class FakeDcn401AuxRegisterIo : public Dcn401AuxRegisterIo {
+public:
+	explicit FakeDcn401AuxRegisterIo(const Dcn401AuxRegisterMap& map)
+		:
+		fMap(map),
+		fLocked(false),
+		fAutoComplete(true),
+		fReplyCode(0),
+		fRxCount(0),
+		fRxIndex(0),
+		fTxCount(0),
+		fDelayTotal(0),
+		fUnlockCount(0),
+		fResetCount(0)
+	{
+		memset(fRegisters, 0, sizeof(fRegisters));
+		memset(fTxFifo, 0, sizeof(fTxFifo));
+		memset(fRxFifo, 0, sizeof(fRxFifo));
+	}
+
+	bool Lock()
+	{
+		if (fLocked)
+			return false;
+		fLocked = true;
+		return true;
+	}
+
+	void Unlock()
+	{
+		fLocked = false;
+		++fUnlockCount;
+	}
+
+	bool Read32(uint32_t baseIndex, uint32_t registerIndex, uint32_t* value)
+	{
+		if (baseIndex != fMap.baseIndex || value == nullptr)
+			return false;
+		if (registerIndex == fMap.auxSwData
+			&& (fRegisters[registerIndex] & 1) != 0) {
+			const uint8_t byte = fRxIndex < fRxCount
+				? fRxFifo[fRxIndex++] : 0;
+			*value = (uint32_t)byte << 8;
+			return true;
+		}
+		*value = fRegisters[registerIndex];
+		return true;
+	}
+
+	bool Write32(uint32_t baseIndex, uint32_t registerIndex, uint32_t value)
+	{
+		if (baseIndex != fMap.baseIndex)
+			return false;
+
+		if (registerIndex == fMap.auxControl) {
+			if ((value & 0x10) != 0) {
+				value |= 0x20;
+				++fResetCount;
+			} else {
+				value &= ~0x20U;
+			}
+			fRegisters[registerIndex] = value;
+			return true;
+		}
+
+		if (registerIndex == fMap.auxArbControl) {
+			if ((value & 0x10000) != 0)
+				value = (value & ~0x0cU) | 0x04U;
+			else
+				value &= ~0x0cU;
+			fRegisters[registerIndex] = value;
+			return true;
+		}
+
+		if (registerIndex == fMap.auxSwData) {
+			fRegisters[registerIndex] = value;
+			if ((value & 1) == 0) {
+				if ((value & 0x80000000U) != 0)
+					fTxCount = 0;
+				if (fTxCount < sizeof(fTxFifo))
+					fTxFifo[fTxCount++] = (uint8_t)((value >> 8) & 0xff);
+			}
+			return true;
+		}
+
+		if (registerIndex == fMap.auxSwControl) {
+			fRegisters[registerIndex] = value;
+			if ((value & 1) != 0 && fAutoComplete) {
+				const uint32_t count = fReplyCode == 0 ? fRxCount : 0;
+				fRegisters[fMap.auxSwStatus] = 1
+					| ((count + 1) << 24);
+				fRxIndex = 0;
+			}
+			return true;
+		}
+
+		fRegisters[registerIndex] = value;
+		return true;
+	}
+
+	void DelayMicroseconds(uint32_t delay) { fDelayTotal += delay; }
+
+	const Dcn401AuxRegisterMap& fMap;
+	bool fLocked;
+	bool fAutoComplete;
+	uint8_t fReplyCode;
+	uint8_t fRxCount;
+	uint8_t fRxIndex;
+	uint8_t fTxCount;
+	uint32_t fDelayTotal;
+	uint32_t fUnlockCount;
+	uint32_t fResetCount;
+	uint32_t fRegisters[0x2000];
+	uint8_t fTxFifo[64];
+	uint8_t fRxFifo[16];
+};
+
+int
+main()
+{
+	const Dcn401AuxRegisterMap map = Dcn401Navi48Aux0RegisterMap();
+	assert(map.baseIndex == 2);
+	assert(map.auxControl == 0x16b2);
+	assert(map.auxSwData == 0x16b8);
+
+	FakeDcn401AuxRegisterIo io(map);
+	Dcn401AuxMmioHardware hardware(io, map, 8, 1);
+	const uint8_t tx[] = {0x11, 0x22};
+	assert(hardware.Submit(kDpAuxNativeWrite, 0x12345, tx, 2)
+		== Dcn401AuxIoStatus::Ok);
+	assert(io.fTxCount == 6);
+	assert(io.fTxFifo[0] == 0x09);
+	assert(io.fTxFifo[1] == 0x23);
+	assert(io.fTxFifo[2] == 0x45);
+	assert(io.fTxFifo[3] == 0x01);
+	assert(io.fTxFifo[4] == 0x11 && io.fTxFifo[5] == 0x22);
+	uint32_t swControl = io.fRegisters[map.auxSwControl];
+	assert(((swControl & 0x001f0000) >> 16) == 6);
+
+	Dcn401AuxResult result = {};
+	assert(hardware.Poll(result) == Dcn401AuxPollStatus::Complete);
+	assert(result.reply == kDpAuxNativeReplyAck);
+	assert(result.transferred == 0);
+	assert(!io.fLocked);
+
+	io.fRxFifo[0] = 0xaa;
+	io.fRxFifo[1] = 0x55;
+	io.fRxCount = 2;
+	assert(hardware.Submit(kDpAuxNativeRead, 0x200, nullptr, 2)
+		== Dcn401AuxIoStatus::Ok);
+	assert(hardware.Poll(result) == Dcn401AuxPollStatus::Complete);
+	assert(result.reply == kDpAuxNativeReplyAck);
+	assert(result.transferred == 2);
+	assert(result.data[0] == 0xaa && result.data[1] == 0x55);
+
+	io.fReplyCode = kDpAuxNativeReplyNack;
+	io.fRxCount = 0;
+	assert(hardware.Submit(kDpAuxNativeRead, 0x200, nullptr, 2)
+		== Dcn401AuxIoStatus::Ok);
+	assert(hardware.Poll(result) == Dcn401AuxPollStatus::Complete);
+	assert(result.reply == kDpAuxNativeReplyNack);
+	assert(result.transferred == 0);
+	io.fReplyCode = 0;
+
+	io.fAutoComplete = false;
+	assert(hardware.Submit(kDpAuxNativeRead, 0x200, nullptr, 2)
+		== Dcn401AuxIoStatus::Ok);
+	assert(hardware.Poll(result) == Dcn401AuxPollStatus::Pending);
+	hardware.AbortAndReset();
+	assert(!io.fLocked);
+	assert(io.fResetCount >= 2);
+
+	io.fRegisters[map.auxArbControl] = 0x08; // DMCU owns AUX.
+	assert(hardware.Submit(kDpAuxNativeRead, 0x200, nullptr, 2)
+		== Dcn401AuxIoStatus::Busy);
+	assert(!io.fLocked);
+
+	assert(hardware.Submit(0x0a, 0, nullptr, 0)
+		== Dcn401AuxIoStatus::Error);
+	return 0;
+}

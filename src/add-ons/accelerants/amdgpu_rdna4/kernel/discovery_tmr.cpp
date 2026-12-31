@@ -22,7 +22,7 @@ ResolveDiscoveryTmr(const DiscoveryTmrInputs& inputs,
 			location.source = DiscoveryTmrSource::VramDefault;
 			location.offset = defaultOffset;
 			location.size = kDiscoveryTmrSize;
-			location.reserveTmr = false;
+			location.reserveTmr = true;
 			*result = location;
 			return DiscoveryTmrStatus::Ok;
 		}

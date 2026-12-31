@@ -97,4 +97,81 @@ DecodeDp21TrainingAuxIntervalUs(uint8_t dpcdValue)
 	return ((uint32_t)interval + 1) * unitUs;
 }
 
+namespace {
+
+static Dp21UhbrTrainingResult
+RunTrainingPhase(Dp21UhbrTrainingOps& ops, Dp21UhbrTrainingPattern pattern,
+	uint8_t laneCount, uint32_t delayUs, uint8_t maxAttempts,
+	bool (*isComplete)(const Dp21TrainingStatus&, uint8_t),
+	Dp21UhbrTrainingResult failureResult)
+{
+	if (!ops.SetPattern(pattern))
+		return Dp21UhbrTrainingResult::PhyError;
+
+	for (uint8_t attempt = 0; attempt < maxAttempts; ++attempt) {
+		ops.DelayMicroseconds(delayUs);
+		uint8_t rawStatus[kDp21LinkStatusSize] = {};
+		if (!ops.ReadLinkStatus(rawStatus))
+			return Dp21UhbrTrainingResult::AuxError;
+
+		Dp21TrainingStatus status = {};
+		const Dp21TrainingStatusCode decode = DecodeDp21TrainingStatus(
+			rawStatus, laneCount, &status);
+		if (decode == Dp21TrainingStatusCode::LinkTrainingFailed)
+			return Dp21UhbrTrainingResult::SinkReportedFailure;
+		if (decode != Dp21TrainingStatusCode::Ok)
+			return Dp21UhbrTrainingResult::InvalidArgument;
+		if (isComplete(status, laneCount))
+			return Dp21UhbrTrainingResult::Success;
+
+		for (uint8_t lane = 0; lane < laneCount; ++lane) {
+			if (!ops.SetLaneFfePreset(lane,
+				status.requestedFfePreset[lane])) {
+				return Dp21UhbrTrainingResult::PhyError;
+			}
+		}
+	}
+
+	return failureResult;
+}
+
+} // anonymous namespace
+
+
+Dp21UhbrTrainingResult
+TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
+	uint32_t channelEqDelayUs, uint8_t maxAttemptsPerPhase)
+{
+	if ((laneCount != 1 && laneCount != 2 && laneCount != 4)
+		|| channelEqDelayUs == 0 || maxAttemptsPerPhase == 0) {
+		return Dp21UhbrTrainingResult::InvalidArgument;
+	}
+
+	Dp21UhbrTrainingResult result = RunTrainingPhase(ops,
+		Dp21UhbrTrainingPattern::Tps1, laneCount, 100,
+		maxAttemptsPerPhase, IsDp21UhbrClockRecoveryComplete,
+		Dp21UhbrTrainingResult::ClockRecoveryFailed);
+	if (result != Dp21UhbrTrainingResult::Success)
+		goto cleanup;
+
+	result = RunTrainingPhase(ops, Dp21UhbrTrainingPattern::Tps2,
+		laneCount, channelEqDelayUs, maxAttemptsPerPhase,
+		IsDp21UhbrChannelEqualizationComplete,
+		Dp21UhbrTrainingResult::ChannelEqualizationFailed);
+	if (result != Dp21UhbrTrainingResult::Success)
+		goto cleanup;
+
+	result = RunTrainingPhase(ops, Dp21UhbrTrainingPattern::Tps2Cds,
+		laneCount, channelEqDelayUs, maxAttemptsPerPhase,
+		IsDp21UhbrCdsComplete,
+		Dp21UhbrTrainingResult::CdsFailed);
+
+cleanup:
+	if (!ops.SetPattern(Dp21UhbrTrainingPattern::Disabled)
+		&& result == Dp21UhbrTrainingResult::Success) {
+		return Dp21UhbrTrainingResult::PhyError;
+	}
+	return result;
+}
+
 } // namespace amdgpu_rdna4

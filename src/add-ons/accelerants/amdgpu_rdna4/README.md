@@ -23,9 +23,9 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   with bounds checks and ordered volatile 32-bit accesses. The kernel must still
   supply the Navi48 IP-discovery base-offset array, mapped BAR, platform lock/
   delay hooks, AUXN/AUXP calibration, board AUX routing, pad mux and HPD.
-- `display/dp21/dp_fec.h/.cpp`: DPCD FEC capability, sink-ready,
-  source-enable coordination, W1C status clearing, bounded decode-enable/
-  disable detection, and rollback. The source-side DCN401 FEC register
+- `display/dp21/dp_fec.h/.cpp`: DPCD FEC capability, two-phase sink/source FEC-ready preparation before link training and
+  source enable after training (including the 7-us guard), W1C status clearing,
+  bounded decode-enable/disable detection, and rollback. The source-side DCN401 FEC register
   implementation and link-training integration remain outstanding.
 - `display/dp21/dp21_training.h/.cpp`: decodes UHBR lane symbol-lock and
   channel-EQ status, EQ/CDS interlane alignment, training-failure indication,

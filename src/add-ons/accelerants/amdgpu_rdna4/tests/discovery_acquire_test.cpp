@@ -1,7 +1,6 @@
 #include "../kernel/discovery_acquire.h"
 
 #include <assert.h>
-#include <stdio.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -19,6 +18,8 @@ Put32(uint8_t* p, uint32_t value)
 {
 	p[0] = (uint8_t)value;
 	p[1] = (uint8_t)(value >> 8);
+	p[2] = (uint8_t)(value >> 16);
+	p[3] = (uint8_t)(value >> 24);
 }
 
 static uint16_t
@@ -149,14 +150,10 @@ main()
 	assert(ResolveDiscoveryTmr(inputs, &directLocation)
 		== DiscoveryTmrStatus::Ok);
 	assert(directLocation.size == kDiscoveryTmrSize);
-	const IpDiscoveryStatus directParse = ParseIpDiscoveryV4(reader.fMemory,
-		sizeof(reader.fMemory), &info);
-	if (directParse != IpDiscoveryStatus::Ok)
-		return 200 + (int)directParse;
-	const DiscoveryAcquireStatus firstAcquire = AcquireIpDiscovery(inputs,
-		reader, buffer, sizeof(buffer), &info, &acquired);
-	if (firstAcquire != DiscoveryAcquireStatus::Ok)
-		return 100 + (int)firstAcquire;
+	assert(ParseIpDiscoveryV4(reader.fMemory, sizeof(reader.fMemory), &info)
+		== IpDiscoveryStatus::Ok);
+	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
+		&info, &acquired) == DiscoveryAcquireStatus::Ok);
 	assert(info.ipCount == 1);
 	assert(info.ips[0].hardwareId == kDcn401DisplayHardwareId);
 	assert(reader.fReserved);

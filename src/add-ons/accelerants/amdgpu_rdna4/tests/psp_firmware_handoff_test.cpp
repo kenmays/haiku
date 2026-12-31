@@ -68,7 +68,7 @@ int main()
 
 	// The explicit kicker bit is carried through to the device-side exact
 	// IP-revision selector; unknown flag bits remain rejected.
-	bad = request;
+	auto bad = request;
 	reinterpret_cast<PspFirmwareHandoffRequest*>(bad.data())->flags
 		= kPspFirmwareHandoffFlagKicker;
 	assert(ValidatePspFirmwareHandoff(bad.data(), bad.size(), &view)
@@ -90,7 +90,7 @@ int main()
 	assert(view.sosData == nullptr && view.sosSize == 0
 		&& view.taData == nullptr && view.taSize == 0);
 
-	auto bad = request;
+	bad = request;
 	reinterpret_cast<PspFirmwareHandoffRequest*>(bad.data())->magic = 0;
 	assert(ValidatePspFirmwareHandoff(bad.data(), bad.size(), &view)
 		== PspFirmwareHandoffStatus::BadMagic);

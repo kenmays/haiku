@@ -84,6 +84,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   already-acquired discovery binary; PSP, TMR/VRAM acquisition and board-level
   register-map validation are not implemented. See
   `docs/ip_discovery_porting.md`.
+- `kernel/haiku_pci_device.h/.cpp`: provides a Haiku PCI reservation
+  lease that reserves the function, maps validated BAR5, and unmaps before
+  unreserving. It does not enable bus mastering or alter PCI command bits, and
+  is not yet called by the probe-only driver.
 - `kernel/haiku_aux_device.h/.cpp`: composes the mapped BAR5 window,
   IP-discovery-derived register offsets, selected AUX0–AUX3 engine, hardware
   transaction adapter and native DP AUX channel with ordered teardown. It is

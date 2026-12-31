@@ -8,4 +8,5 @@ KernelAddon amdgpu_rdna4 :
 	driver.cpp
 	[ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel pci_ids.cpp ]
 	[ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel pci_resources.cpp ]
+	[ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel device_probe_info.cpp ]
 ;

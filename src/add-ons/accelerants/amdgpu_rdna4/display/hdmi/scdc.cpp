@@ -49,6 +49,33 @@ ScdcChannel::ReadUpdateFlags(uint8_t* flags)
 	return ReadRegister(kScdcUpdate0, flags, 1);
 }
 
+ScdcStatus
+ScdcChannel::ClearUpdateFlags(uint8_t flags)
+{
+	if (flags == 0)
+		return ScdcStatus::Ok;
+	return WriteRegister(kScdcUpdate0, &flags, 1);
+}
+
+
+ScdcStatus
+ScdcChannel::ReadLtpRequests(uint8_t laneRequests[4])
+{
+	if (laneRequests == nullptr)
+		return ScdcStatus::InvalidArgument;
+	uint8_t requests[2] = {};
+	ScdcStatus result = ReadRegister(kScdcLtpRequest, requests,
+		sizeof(requests));
+	if (result != ScdcStatus::Ok)
+		return result;
+	laneRequests[0] = requests[0] & 0x0f;
+	laneRequests[1] = requests[0] >> 4;
+	laneRequests[2] = requests[1] & 0x0f;
+	laneRequests[3] = requests[1] >> 4;
+	return ScdcStatus::Ok;
+}
+
+
 
 ScdcStatus
 ScdcChannel::ConfigureTmds(bool scrambling, bool clockRatio40)

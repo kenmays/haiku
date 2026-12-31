@@ -30,7 +30,7 @@ status_t
 HaikuRdna4Device::AcquirePci(pci_module_info* pci, const pci_info& info,
 	const Dcn401RegisterBar& registerBar)
 {
-	if (fLease.IsAcquired() || fAux.IsInitialized() || fTmrReader != nullptr || fHasDiscoveryTable)
+	if (HasPendingCleanup())
 		return B_BUSY;
 
 	status_t status = fLease.Acquire(pci, info, registerBar);
@@ -187,7 +187,7 @@ HaikuRdna4Device::InitializeAuxFromDiscovery(const IpDiscoveryInfo& info,
 {
 	if (!fHasDiscoveryTable || !fLease.IsMapped())
 		return B_NOT_ALLOWED;
-	if (fAux.IsInitialized())
+	if (fAux.HasPendingCleanup())
 		return B_BUSY;
 
 	uint32_t offsets[kIpDiscoveryMaxBaseAddresses] = {};
@@ -244,8 +244,10 @@ HaikuRdna4Device::Shutdown()
 	status_t auxStatus = fAux.Shutdown();
 	if (auxStatus != B_OK)
 		return auxStatus;
-	if (fTmrReader != nullptr && (fAcquiredDiscovery.tmrReserved
-			|| fAcquiredDiscovery.systemMemoryMapped)) {
+	if (fAcquiredDiscovery.tmrReserved
+		|| fAcquiredDiscovery.systemMemoryMapped) {
+		if (fTmrReader == nullptr)
+			return B_ERROR;
 		if (!ReleaseAcquiredIpDiscovery(*fTmrReader, &fAcquiredDiscovery))
 			return B_ERROR;
 	}

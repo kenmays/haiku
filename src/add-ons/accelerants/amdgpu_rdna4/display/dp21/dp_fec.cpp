@@ -5,8 +5,16 @@ namespace amdgpu_rdna4 {
 DpFecController::DpFecController(DpAuxChannel& aux, DpFecSourceOps& source)
 	:
 	fAux(aux),
-	fSource(source)
+	fSource(source),
+	fState(DpFecState::NotReady)
 {
+}
+
+
+DpFecState
+DpFecController::State() const
+{
+	return fState;
 }
 
 
@@ -29,7 +37,6 @@ DpFecController::WriteSinkReady(bool ready)
 }
 
 
-
 DpFecResult
 DpFecController::ClearStatusFlags()
 {
@@ -38,7 +45,6 @@ DpFecController::ClearStatusFlags()
 	return fAux.NativeWrite(kDpFecStatusAddress, &clearFlags, 1)
 		== DpAuxStatus::Ok ? DpFecResult::Ok : DpFecResult::AuxError;
 }
-
 
 
 DpFecResult
@@ -63,11 +69,21 @@ DpFecController::WaitForStatus(uint8_t mask, uint32_t maxPolls,
 }
 
 
-DpFecResult
-DpFecController::Enable(uint32_t maxPolls, uint32_t pollIntervalUs)
+void
+DpFecController::Rollback()
 {
-	if (maxPolls == 0 || pollIntervalUs == 0)
-		return DpFecResult::InvalidArgument;
+	(void)fSource.SetSourceFecEnabled(false);
+	(void)fSource.SetSourceFecReady(false);
+	(void)WriteSinkReady(false);
+	fState = DpFecState::NotReady;
+}
+
+
+DpFecResult
+DpFecController::Prepare()
+{
+	if (fState == DpFecState::Ready || fState == DpFecState::Enabled)
+		return DpFecResult::Ok;
 
 	uint8_t capability = 0;
 	if (fAux.NativeRead(kDpFecCapabilityAddress, &capability, 1)
@@ -77,28 +93,46 @@ DpFecController::Enable(uint32_t maxPolls, uint32_t pollIntervalUs)
 	if ((capability & kDpFecCapable) == 0)
 		return DpFecResult::NotSupported;
 
+	if (ClearStatusFlags() != DpFecResult::Ok)
+		return DpFecResult::AuxError;
+
 	DpFecResult result = WriteSinkReady(true);
 	if (result != DpFecResult::Ok)
 		return result;
 
-	// The sink's detected bits are write-one-to-clear.
-	if (ClearStatusFlags() != DpFecResult::Ok) {
-		(void)WriteSinkReady(false);
-		return DpFecResult::AuxError;
-	}
-
-	if (!fSource.SetSourceFecEnabled(true)) {
+	if (!fSource.SetSourceFecReady(true)) {
 		(void)WriteSinkReady(false);
 		return DpFecResult::SourceError;
 	}
+	fState = DpFecState::Ready;
+	return DpFecResult::Ok;
+}
 
-	result = WaitForStatus(kDpFecDecodeEnabledDetected, maxPolls,
-		pollIntervalUs, DpFecResult::EnableTimeout);
+
+DpFecResult
+DpFecController::EnableAfterTraining(uint32_t maxPolls,
+	uint32_t pollIntervalUs)
+{
+	if (fState != DpFecState::Ready || maxPolls == 0
+		|| pollIntervalUs == 0) {
+		return DpFecResult::InvalidArgument;
+	}
+
+	// DP requires at least 1000 link-layer symbols after training before FEC
+	// enable. Seven microseconds covers this even at 1-lane RBR.
+	fSource.DelayMicroseconds(7);
+	if (!fSource.SetSourceFecEnabled(true)) {
+		Rollback();
+		return DpFecResult::SourceError;
+	}
+
+	DpFecResult result = WaitForStatus(kDpFecDecodeEnabledDetected,
+		maxPolls, pollIntervalUs, DpFecResult::EnableTimeout);
 	if (result != DpFecResult::Ok) {
-		(void)fSource.SetSourceFecEnabled(false);
-		(void)WriteSinkReady(false);
+		Rollback();
 		return result;
 	}
+	fState = DpFecState::Enabled;
 	return DpFecResult::Ok;
 }
 
@@ -106,19 +140,27 @@ DpFecController::Enable(uint32_t maxPolls, uint32_t pollIntervalUs)
 DpFecResult
 DpFecController::Disable(uint32_t maxPolls, uint32_t pollIntervalUs)
 {
+	if (fState == DpFecState::NotReady)
+		return DpFecResult::Ok;
 	if (maxPolls == 0 || pollIntervalUs == 0)
 		return DpFecResult::InvalidArgument;
 
-	DpFecResult result = ClearStatusFlags();
-	if (result != DpFecResult::Ok)
-		return result;
+	const bool wasEnabled = fState == DpFecState::Enabled;
+	if (ClearStatusFlags() != DpFecResult::Ok)
+		return DpFecResult::AuxError;
 
-	if (!fSource.SetSourceFecEnabled(false))
+	if (wasEnabled && !fSource.SetSourceFecEnabled(false))
 		return DpFecResult::SourceError;
 
-	result = WriteSinkReady(false);
+	DpFecResult result = WriteSinkReady(false);
 	if (result != DpFecResult::Ok)
 		return result;
+	if (!fSource.SetSourceFecReady(false))
+		return DpFecResult::SourceError;
+
+	fState = DpFecState::NotReady;
+	if (!wasEnabled)
+		return DpFecResult::Ok;
 
 	return WaitForStatus(kDpFecDecodeDisabledDetected, maxPolls,
 		pollIntervalUs, DpFecResult::DisableTimeout);

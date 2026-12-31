@@ -32,6 +32,9 @@ static const uint8_t kScdcFfeLevelsMask = 0xf0;
 static const uint8_t kScdcFltReady = 1 << 6;
 static const uint8_t kScdcClockDetect = 1 << 0;
 static const uint8_t kScdcChannelLockMask = 0x1e;
+static const uint8_t kScdcUpdateSourceTest = 1 << 3;
+static const uint8_t kScdcUpdateFrlStart = 1 << 4;
+static const uint8_t kScdcUpdateFltUpdate = 1 << 5;
 static const uint8_t kScdcDscDecodeFail = 1 << 7;
 
 enum class ScdcFrlRate : uint8_t {
@@ -75,6 +78,8 @@ public:
 	ScdcStatus ReadSinkVersion(uint8_t* version);
 	ScdcStatus WriteSourceVersion(uint8_t version);
 	ScdcStatus ReadUpdateFlags(uint8_t* flags);
+	ScdcStatus ClearUpdateFlags(uint8_t flags);
+	ScdcStatus ReadLtpRequests(uint8_t laneRequests[4]);
 	ScdcStatus ConfigureTmds(bool scrambling, bool clockRatio40);
 	ScdcStatus ReadScramblerStatus(bool* detected);
 	ScdcStatus ConfigureFrl(ScdcFrlRate rate, uint8_t ffeLevels);

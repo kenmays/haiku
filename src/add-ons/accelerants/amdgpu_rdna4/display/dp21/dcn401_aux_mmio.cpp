@@ -76,8 +76,6 @@ Dcn401AuxMmioHardware::Dcn401AuxMmioHardware(Dcn401AuxRegisterIo& io,
 	fRegisters(registerMap),
 	fPollLimit(pollLimit == 0 ? 1 : pollLimit),
 	fPollDelayUs(pollDelayUs),
-	fRequest(0),
-	fAddress(0),
 	fSize(0),
 	fActive(false),
 	fOwnsEngine(false),
@@ -169,8 +167,11 @@ Dcn401AuxMmioHardware::AcquireEngine()
 			kAuxArbSoftwareRequestMask, 16, 1)) {
 		return false;
 	}
-	if (!ReadRegister(fRegisters.auxArbControl, &arb))
+	if (!ReadRegister(fRegisters.auxArbControl, &arb)) {
+		(void)UpdateField(fRegisters.auxArbControl,
+			kAuxArbSoftwareRequestMask, 16, 0);
 		return false;
+	}
 	if (((arb & kAuxArbStatusMask) >> kAuxArbStatusShift)
 		!= kAuxArbSoftwareOwner) {
 		(void)UpdateField(fRegisters.auxArbControl,
@@ -221,8 +222,16 @@ Dcn401AuxIoStatus
 Dcn401AuxMmioHardware::Submit(uint8_t request, uint32_t address,
 	const uint8_t* txData, uint8_t size)
 {
-	if (fActive || address > 0xfffff || size > kDpAuxMaxPayload
-		|| (size != 0 && txData == nullptr)) {
+	const bool validRequest = request == kDpAuxNativeRead
+		|| request == kDpAuxNativeWrite
+		|| request == kDpAuxI2cRead
+		|| request == (kDpAuxI2cRead | kDpAuxI2cMot)
+		|| request == kDpAuxI2cWrite
+		|| request == (kDpAuxI2cWrite | kDpAuxI2cMot)
+		|| request == kDpAuxI2cWriteStatusUpdate
+		|| request == (kDpAuxI2cWriteStatusUpdate | kDpAuxI2cMot);
+	if (fActive || !validRequest || address > 0xfffff
+		|| size > kDpAuxMaxPayload || (size != 0 && txData == nullptr)) {
 		return Dcn401AuxIoStatus::Error;
 	}
 	if (fLocked || !fIo.Lock())
@@ -311,8 +320,6 @@ Dcn401AuxMmioHardware::Submit(uint8_t request, uint32_t address,
 		return Dcn401AuxIoStatus::Error;
 	}
 
-	fRequest = request;
-	fAddress = address;
 	fSize = size;
 	fActive = true;
 	return Dcn401AuxIoStatus::Ok;

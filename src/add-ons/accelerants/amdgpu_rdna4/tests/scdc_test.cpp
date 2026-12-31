@@ -93,13 +93,17 @@ main()
 
 	transport.fRegisters[kScdcStatusFlags0] = kScdcFltReady
 		| kScdcClockDetect | (1 << 1) | (1 << 2);
-	transport.fRegisters[kScdcStatusFlags1] = 0x53;
+	transport.fRegisters[kScdcLtpRequest] = 0x53;
+	transport.fRegisters[kScdcStatusFlags2] = 0x24;
 	ScdcStatusFlags flags = {};
 	assert(scdc.ReadFrlStatus(&flags) == ScdcStatus::Ok);
 	assert(flags.clockDetected && flags.fltReady);
 	assert(flags.channelLockBits == 0x06);
-	assert(flags.oddLaneTrainingPattern == 5);
-	assert(flags.evenLaneTrainingPattern == 3);
+	assert(!flags.dscDecodeFail);
+	assert(flags.laneTrainingPattern[0] == 3);
+	assert(flags.laneTrainingPattern[1] == 5);
+	assert(flags.laneTrainingPattern[2] == 4);
+	assert(flags.laneTrainingPattern[3] == 2);
 
 	assert(scdc.ReadSinkVersion(nullptr) == ScdcStatus::InvalidArgument);
 	assert(scdc.ReadFrlStatus(nullptr) == ScdcStatus::InvalidArgument);

@@ -10,6 +10,7 @@
 namespace amd::rdna4 {
 
 enum class PspV14MemoryDomain : uint8_t {
+	Invalid = 0,
 	Vram,
 	Gtt
 };
@@ -67,6 +68,8 @@ enum class PspV14DeviceMemoryStatus : uint8_t {
 };
 
 // Acquires CPU-mappable, PSP-visible memory from a VRAM/GTT-capable provider.
+// The output object must be zero-initialized and the provider context must
+// remain alive until ReleasePspV14DeviceMemory() completes.
 // The provider owns the platform-specific BO/GART setup and returns the
 // memory-controller address, not a CPU physical address or arbitrary GPUVA.
 PspV14DeviceMemoryStatus AcquirePspV14DeviceMemory(

@@ -14,6 +14,7 @@
 #include "discovery_acquire.h"
 #include "psp_platform.h"
 #include "psp_firmware.h"
+#include "psp_device_memory.h"
 
 namespace amdgpu_rdna4 {
 

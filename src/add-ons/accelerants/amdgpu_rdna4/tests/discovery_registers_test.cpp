@@ -58,6 +58,15 @@ main()
 	assert(location.source == DiscoveryTmrSource::ScratchRegisters);
 	assert(location.offset == 0x2000 && location.size == 0x10000);
 
+	// If a separate VRAM reader has verified the default signature, preserve
+	// that result because AMDGPU prefers the default TMR over scratch.
+	inputs.defaultVramSignatureValid = true;
+	assert(reader.ApplyTmrSnapshot(snapshot, &inputs)
+		== Dcn401DiscoveryRegisterStatus::Ok);
+	assert(ResolveDiscoveryTmr(inputs, &location) == DiscoveryTmrStatus::Ok);
+	assert(location.source == DiscoveryTmrSource::VramDefault);
+	inputs.defaultVramSignatureValid = false;
+
 	// No scratch descriptor uses the default VRAM TMR offset.
 	registers[0x96] = 0;
 	assert(reader.ReadTmrSnapshot(false, 3, 1000, &snapshot)

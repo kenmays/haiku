@@ -75,6 +75,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   `kernel/haiku_discovery_registers.h/.cpp`: decode/read early AMD IFWI,
   VRAM-size and PSP scratch registers before IP Discovery parsing, including
   the VF `RCC_HW_DEBUG` fallback.
+- `kernel/haiku_vram_access.h/.cpp`: exposes bounded CPU reads/writes
+  over the shared MM_INDEX lock and rejects accesses outside allocated,
+  non-TMR VRAM ranges. This is a correctness/bring-up path, not a high-
+  performance scanout mapping.
 - `kernel/vram_allocator.h/.cpp` and
   `kernel/haiku_vram_reservation.h/.cpp`: fixed-capacity VRAM range
   allocation with explicit TMR reservations and a semaphore-serialized Haiku

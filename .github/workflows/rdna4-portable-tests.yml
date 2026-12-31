@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - 'src/add-ons/accelerants/amdgpu_rdna4/**'
+      - 'src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/**'
       - '.github/workflows/rdna4-portable-tests.yml'
 
 jobs:
@@ -293,7 +294,8 @@ jobs:
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_reservation.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_access.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_firmware.cpp \
-            src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_bootloader.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_bootloader.cpp \\
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_dma_staging.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_tmr.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_tmr_reader.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_tmr.cpp \

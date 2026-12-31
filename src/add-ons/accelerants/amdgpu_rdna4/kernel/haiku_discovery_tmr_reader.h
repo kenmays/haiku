@@ -30,6 +30,7 @@ public:
 	~HaikuDiscoveryTmrReader();
 
 	bool IsValid() const;
+	HaikuVramIndexRegisterIo& VramIo();
 
 	bool ReserveTmr(const DiscoveryTmrLocation& location);
 	void ReleaseTmr(const DiscoveryTmrLocation& location);

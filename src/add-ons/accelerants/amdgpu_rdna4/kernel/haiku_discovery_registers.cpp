@@ -95,6 +95,18 @@ HaikuDcn401DiscoveryRegisters::IsInitialized() const
 
 
 Dcn401DiscoveryRegisterStatus
+HaikuDcn401DiscoveryRegisters::ReadMmhubVramBase(
+	const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mmhubInstance,
+	uint64_t* vramMcBase)
+{
+	if (fReader == nullptr)
+		return Dcn401DiscoveryRegisterStatus::InvalidArgument;
+	return fReader->ReadMmhubVramBase(info, dieId, mmhubInstance,
+		vramMcBase);
+}
+
+
+Dcn401DiscoveryRegisterStatus
 HaikuDcn401DiscoveryRegisters::ReadTmrSnapshot(bool isVirtualFunction,
 	Dcn401DiscoveryTmrSnapshot* snapshot)
 {

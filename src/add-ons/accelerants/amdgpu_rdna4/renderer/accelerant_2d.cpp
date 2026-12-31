@@ -80,6 +80,33 @@ ScreenToScreenBlitList(Surface& surface,
 }
 
 
+
+RenderStatus
+TransparentBlitList(Surface& surface, uint32_t transparentColor,
+	const Rdna4BlitParams* blits, uint32_t count)
+{
+	if (count != 0 && blits == nullptr)
+		return RenderStatus::InvalidArgument;
+	const Color key = UnpackHaikuAccelerantColor(transparentColor);
+	for (uint32_t i = 0; i < count; ++i) {
+		const Rdna4BlitParams& blit = blits[i];
+		const int64_t width = (int64_t)blit.widthMinusOne + 1;
+		const int64_t height = (int64_t)blit.heightMinusOne + 1;
+		RenderStatus status = TransparentCopyRect(surface,
+			blit.destLeft, blit.destTop, surface, {
+				blit.srcLeft, blit.srcTop,
+				(int64_t)blit.srcLeft + width,
+				(int64_t)blit.srcTop + height
+			}, key);
+		if (status != RenderStatus::Ok)
+			return status;
+	}
+	return RenderStatus::Ok;
+}
+
+
+
+
 RenderStatus
 FillSpanList(Surface& surface, uint32_t color, const uint16_t* spans,
 	uint32_t count)

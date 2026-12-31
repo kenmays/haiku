@@ -232,8 +232,10 @@ Dcn401AuxMmioHardware::Submit(uint8_t request, uint32_t address,
 		|| request == (kDpAuxI2cWrite | kDpAuxI2cMot)
 		|| request == kDpAuxI2cWriteStatusUpdate
 		|| request == (kDpAuxI2cWriteStatusUpdate | kDpAuxI2cMot);
-	if (fActive || !validRequest || address > 0xfffff
-		|| size > kDpAuxMaxPayload || (isWrite && size != 0 && txData == nullptr)) {
+	if (fActive)
+		return Dcn401AuxIoStatus::Busy;
+	if (!validRequest || address > 0xfffff || size > kDpAuxMaxPayload
+		|| (isWrite && size != 0 && txData == nullptr)) {
 		return Dcn401AuxIoStatus::Error;
 	}
 	if (fLocked || !fIo.Lock())

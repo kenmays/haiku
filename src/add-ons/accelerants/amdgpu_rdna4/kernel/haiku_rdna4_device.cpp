@@ -174,6 +174,13 @@ HaikuRdna4Device::AcquirePspFirmware(
 }
 
 
+const amd::rdna4::PspV14FirmwareBundle*
+HaikuRdna4Device::PspFirmwareBundle() const
+{
+	return fPspFirmwareBundle.acquired ? &fPspFirmwareBundle : nullptr;
+}
+
+
 status_t
 HaikuRdna4Device::ReadPspMailboxSnapshot(const IpDiscoveryInfo& info,
 	uint8_t dieId, uint8_t mp0Instance, amd::rdna4::PspV14MailboxSnapshot* snapshot)

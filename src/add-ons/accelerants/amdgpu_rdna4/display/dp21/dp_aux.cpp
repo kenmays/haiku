@@ -169,6 +169,11 @@ DpAuxChannel::I2cWrite(uint8_t address, const uint8_t* buffer,
 	if (size == 0 || buffer == nullptr)
 		return DpAuxStatus::InvalidArgument;
 
+	DpAuxStatus startStatus = TransferI2c(kDpAuxI2cWrite
+		| kDpAuxI2cMot, address, nullptr, 0);
+	if (startStatus != DpAuxStatus::Ok)
+		return startStatus;
+
 	for (size_t offset = 0; offset < size;) {
 		const size_t chunk = size - offset < kDpAuxMaxPayload
 			? size - offset : kDpAuxMaxPayload;
@@ -191,6 +196,11 @@ DpAuxChannel::I2cRead(uint8_t address, uint8_t* buffer, size_t size,
 {
 	if (size == 0 || buffer == nullptr)
 		return DpAuxStatus::InvalidArgument;
+
+	DpAuxStatus startStatus = TransferI2c(kDpAuxI2cRead
+		| kDpAuxI2cMot, address, nullptr, 0);
+	if (startStatus != DpAuxStatus::Ok)
+		return startStatus;
 
 	for (size_t offset = 0; offset < size;) {
 		const size_t chunk = size - offset < kDpAuxMaxPayload

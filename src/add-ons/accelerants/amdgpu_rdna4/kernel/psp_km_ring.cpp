@@ -52,8 +52,8 @@ AddressRangeValid(uint64_t address, uint32_t size)
 
 
 PspV14KmRingStatus
-BuildPspV14KmRingFrame(uint64_t commandBufferGpuAddress,
-	uint64_t fenceGpuAddress, uint32_t fenceValue,
+BuildPspV14KmRingFrame(uint64_t commandBufferMcAddress,
+	uint64_t fenceMcAddress, uint32_t fenceValue,
 	PspV14KmRingFrame* frame)
 {
 	if (frame == nullptr)
@@ -110,8 +110,8 @@ GetPspV14KmRingFrameOffset(uint32_t writePointerDwords,
 
 
 PspV14KmRingStatus
-BuildPspV14LoadTaCommand(uint64_t taGpuAddress, uint32_t taSize,
-	uint64_t sharedBufferGpuAddress, uint32_t sharedBufferSize,
+BuildPspV14LoadTaCommand(uint64_t taMcAddress, uint32_t taSize,
+	uint64_t sharedBufferMcAddress, uint32_t sharedBufferSize,
 	bool loadAsd, PspV14GfxCommandBuffer* command)
 {
 	if (command == nullptr)

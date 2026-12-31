@@ -16,7 +16,7 @@
 
 #define RDNA4_ABI_MAGIC 0x344E4452U /* "RDNA4" */
 #define RDNA4_ABI_MAJOR 1
-#define RDNA4_ABI_MINOR 0
+#define RDNA4_ABI_MINOR 1
 
 #define RDNA4_MAX_DISPLAY_HEADS 6
 
@@ -37,7 +37,8 @@ enum Rdna4DeviceCapability : uint64_t {
 enum Rdna4SharedFlag : uint32_t {
 	RDNA4_SHARED_DEVICE_READY = 1U << 0,
 	RDNA4_SHARED_DISPLAY_READY = 1U << 1,
-	RDNA4_SHARED_HARDWARE_ACCELERATION = 1U << 2
+	RDNA4_SHARED_HARDWARE_ACCELERATION = 1U << 2,
+	RDNA4_SHARED_FRAMEBUFFER_MAPPED = 1U << 3
 };
 
 struct Rdna4AbiHeader {
@@ -72,6 +73,22 @@ struct Rdna4DisplayHeadInfo {
 	uint32_t reserved[3];
 };
 
+enum Rdna4FramebufferFlag : uint32_t {
+	RDNA4_FB_SCANOUT = 1U << 0,
+	RDNA4_FB_CPU_MAPPABLE = 1U << 1,
+	RDNA4_FB_GPU_MAPPABLE = 1U << 2
+};
+
+struct Rdna4FramebufferInfo {
+	int32_t area_id;
+	uint32_t width;
+	uint32_t height;
+	uint32_t bytes_per_row;
+	uint32_t color_space;
+	uint32_t flags;
+	uint64_t size_bytes;
+};
+
 struct Rdna4SharedInfo {
 	Rdna4AbiHeader header;
 	uint64_t generation;
@@ -79,7 +96,8 @@ struct Rdna4SharedInfo {
 	uint32_t active_head_mask;
 	uint32_t head_count;
 	Rdna4DisplayHeadInfo heads[RDNA4_MAX_DISPLAY_HEADS];
-	uint32_t reserved[16];
+	Rdna4FramebufferInfo framebuffer;
+	uint32_t reserved[12];
 };
 
 enum class Rdna4AbiStatus : uint8_t {

@@ -1,0 +1,52 @@
+name: RDNA4 portable display tests
+
+on:
+  push:
+    branches:
+      - rdna4/dcn401-hdmi-frl-foundation
+    paths:
+      - 'src/add-ons/accelerants/amdgpu_rdna4/**'
+      - '.github/workflows/rdna4-portable-tests.yml'
+  pull_request:
+    paths:
+      - 'src/add-ons/accelerants/amdgpu_rdna4/**'
+      - '.github/workflows/rdna4-portable-tests.yml'
+
+jobs:
+  portable-display-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run DP 2.1 capability tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/tests/dp21_caps_test.cpp" -o /tmp/dp21_caps_test
+          /tmp/dp21_caps_test
+      - name: Build and run DP 2.1 link tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/display/dp21/dp21_link.cpp" \
+            "$ROOT/tests/dp21_link_test.cpp" -o /tmp/dp21_link_test
+          /tmp/dp21_link_test
+      - name: Build and run HDMI FRL selector tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/hdmi/frl_link.cpp" \
+            "$ROOT/tests/hdmi_frl_link_test.cpp" -o /tmp/hdmi_frl_link_test
+          /tmp/hdmi_frl_link_test
+      - name: Build and run HDMI Forum VSDB parser tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/hdmi/hdmi_forum_caps.cpp" \
+            "$ROOT/tests/hdmi_forum_caps_test.cpp" -o /tmp/hdmi_forum_caps_test
+          /tmp/hdmi_forum_caps_test

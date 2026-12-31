@@ -105,8 +105,9 @@ enum class PspV14FirmwareSelectionStatus : uint8_t {
 
 // Exact PSP firmware selection. Does not fall back between IP revisions or
 // standard/kicker variants.
-// Acquires and structurally validates a matched SOS/TA pair. The provider
-// must return a non-null token for each successful load; the bundle owns both
+// Acquires and structurally validates a matched SOS/TA pair. The output
+// bundle must be zero-initialized and not already acquired. The provider must
+// return a non-null token for each successful load; the bundle owns both
 // tokens until ReleasePspV14FirmwareBundle() is called. No hardware I/O occurs.
 PspFirmwareStatus AcquirePspV14FirmwareBundle(
 	const PspV14FirmwareProvider& provider, uint8_t ipMajor,

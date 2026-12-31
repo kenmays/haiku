@@ -64,3 +64,11 @@ the owner can retry. It deliberately does not set PCI command bits or enable
 bus mastering. The probe-only module still does not instantiate this lease;
 a real device owner must do so only after its attach/error/teardown paths are
 ready.
+
+The top-level `HaikuRdna4Device` composes the PCI lease with the AUX wrapper.
+It reserves the PCI function, maps BAR5 once, initializes the AUX engine over
+that externally owned mapping using caller-supplied discovery offsets, then
+tears down the AUX engine before unmapping and unreserving. It intentionally
+does not enable bus mastering or modify PCI command bits. The caller must
+quiesce AUX users before teardown and must provide validated DCN register
+offsets; the probe driver does not yet construct this object.

@@ -75,25 +75,29 @@ offsets; the probe driver does not yet construct this object.
 
 ## Early discovery bootstrap and TMR reader
 
-`HaikuDiscoveryBootstrapReader` reads the SoC-consistent early registers
+`Dcn401DiscoveryRegisterReader` and
+`HaikuDcn401DiscoveryRegisters` read the SoC-consistent early registers
 documented in Linux `amdgpu_discovery.c`: `RCC_CONFIG_MEMSIZE`,
-`MP0_SMN_C2PMSG_33`, and `DRIVER_SCRATCH_0..2`. It waits up to two seconds
-for the IFWI-ready bit, then returns VRAM size in MiB and the PSP-published
-64-bit TMR offset/size. Unlike Linux's best-effort poll, this implementation
-returns a timeout if IFWI is not ready; no later initialization is attempted.
+`RCC_HW_DEBUG` (VF fallback), `MP0_SMN_C2PMSG_33`, and
+`DRIVER_SCRATCH_0..2`. Bare-metal devices poll the IFWI-ready bit for up to
+two seconds; a timeout is reported in the snapshot and the remaining register
+reads follow Linux's best-effort behavior. Virtual functions skip the IFWI
+poll and use the `RCC_HW_DEBUG` fallback when the memory-size register is
+zero.
 
-`BuildDiscoveryTmrInputs()` converts those values into the portable TMR
-resolver inputs. `ReadVramViaMmIndex()` implements Linux's indexed VRAM read
-path using `MM_INDEX` (0), `MM_INDEX_HI` (6) and `MM_DATA` (1), including
-the 64-bit address split and a serialized register transaction. The Haiku
-TMR reader uses this path for VRAM, maps ACPI/system memory read-only, and
-delegates reservation/release to an injected `HaikuTmrReservationOps`
-provider.
+`ReadVramViaMmIndex()` implements Linux's indexed VRAM read path using
+`MM_INDEX` (0), `MM_INDEX_HI` (6) and `MM_DATA` (1), including the 64-bit
+address split and a serialized register transaction. The Haiku TMR reader
+uses this path for VRAM, maps ACPI/system memory read-only, and delegates
+reservation/release to an injected `HaikuTmrReservationOps` provider. The
+caller can read the default TMR signature through this path before applying
+the snapshot and resolving the TMR location.
 
 The top-level device now exposes staged `AcquirePci()`,
-`ReadDiscoveryBootstrap()`, and `InitializeAux()` phases plus the mapped
-BAR5 pointer/size so early discovery can run before the AUX engine is
-constructed. The probe driver still does not instantiate this lifecycle.
-A real memory-manager TMR reservation provider is not yet implemented, and
-the MM_INDEX semaphore must be shared with any later VRAM indexed-access
-users before concurrent memory-manager operation.
+`ReadTmrSnapshot()`, `ApplyTmrSnapshot()`, and `InitializeAux()` phases,
+plus the mapped BAR5 pointer/size. The global discovery reader uses the
+already-owned BAR5 mapping and is shut down before the PCI lease is released.
+The probe driver still does not instantiate this lifecycle. A real
+memory-manager TMR reservation provider is not yet implemented, and the
+MM_INDEX semaphore must be shared with later VRAM indexed-access users before
+concurrent memory-manager operation.

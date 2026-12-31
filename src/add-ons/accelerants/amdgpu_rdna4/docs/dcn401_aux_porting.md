@@ -250,3 +250,23 @@ cross-checked against `dcn_4_1_0_offset.h` and
 must provide the selected segment base through the discovered
 `dcn_reg_offsets[]` array; `Dcn401AuxMmioWindow` then applies the checked
 base-index translation into the mapped BAR5 window.
+
+## Haiku kernel adapter and lifecycle wrapper
+
+`kernel/haiku_mmio_platform.cpp` maps a validated BAR5 range with
+`map_physical_memory()`, unmaps it with `delete_area()`, and provides a
+kernel semaphore for serialized AUX register access plus `snooze()` for
+bounded polling delays. The map helper validates BAR index, size, alignment
+and address-width constraints before requesting a kernel mapping.
+
+`kernel/haiku_aux_device.cpp` composes this mapping with the copied
+IP-discovery-derived `dcnRegOffsets[]`, one selected AUX0–AUX3 register map,
+the DCN401 MMIO hardware engine, the transaction backend and the native
+`DpAuxChannel`. Shutdown first aborts/releases AUX engine ownership, deletes
+the channel/backend/hardware/window in dependency order, and only then unmaps
+BAR5. Callers must stop concurrent AUX users before shutdown.
+
+This wrapper is syntax-checked against Haiku source headers, but the probe-only
+driver does not instantiate it. A live device lifecycle must first reserve the
+PCI function and acquire/validate the IP Discovery blob, then pass the
+resulting register-offset array. No physical AUX transaction has been tested.

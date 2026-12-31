@@ -41,13 +41,11 @@ ExecuteDcn401Modeset(Dcn401ModesetOps* ops)
 	}
 
 	uint8_t attempted = 0;
-	if (!(attempted & kRollbackClocks)) {
-		attempted |= kRollbackClocks;
-		if (!ops->AcquireClocks()) {
-			result.status = Dcn401ModesetStatus::ClockAcquireFailed;
-			result.failedStage = Dcn401ModesetStage::AcquireClocks;
-			goto rollback;
-		}
+	attempted |= kRollbackClocks;
+	if (!ops->AcquireClocks()) {
+		result.status = Dcn401ModesetStatus::ClockAcquireFailed;
+		result.failedStage = Dcn401ModesetStage::AcquireClocks;
+		goto rollback;
 	}
 
 	attempted |= kRollbackPipe;

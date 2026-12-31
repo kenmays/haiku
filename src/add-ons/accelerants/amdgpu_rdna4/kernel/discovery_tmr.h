@@ -16,7 +16,7 @@ static const uint32_t kDiscoveryTmrOffset = 64 * 1024;
 
 enum class DiscoveryTmrSource : uint8_t {
 	VramDefault,
-	VramScratchRegisters,
+	ScratchRegisters,
 	SystemMemoryAcpi
 };
 
@@ -27,6 +27,7 @@ enum class DiscoveryTmrStatus : uint8_t {
 	InvalidScratchRange,
 	InvalidAcpiRange,
 	AddressOverflow,
+	InvalidScratchRange,
 	RegionTooSmall
 };
 
@@ -46,6 +47,7 @@ struct DiscoveryTmrLocation {
 	uint64_t offset;
 	uint32_t size;
 	bool reserveTmr;
+	bool inSystemMemory;
 };
 
 DiscoveryTmrStatus ResolveDiscoveryTmr(const DiscoveryTmrInputs& inputs,

@@ -93,9 +93,17 @@ public:
 		if (registerIndex == fMap.auxSwControl) {
 			fRegisters[registerIndex] = value;
 			if ((value & 1) != 0 && fAutoComplete) {
-				const uint32_t count = fReplyCode == 0 ? fRxCount : 0;
+				if (fReplyCode == 0) {
+					for (int32_t i = fRxCount; i > 0; --i)
+						fRxFifo[i] = fRxFifo[i - 1];
+					fRxFifo[0] = 0;
+					++fRxCount;
+				} else {
+					fRxFifo[0] = (uint8_t)(fReplyCode << 4);
+					fRxCount = 1;
+				}
 				fRegisters[fMap.auxSwStatus] = 1
-					| ((count + 1) << 24);
+					| ((uint32_t)fRxCount << 24);
 				fRxIndex = 0;
 			}
 			return true;

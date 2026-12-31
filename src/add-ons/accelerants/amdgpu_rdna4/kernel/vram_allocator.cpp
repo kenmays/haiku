@@ -19,6 +19,8 @@ VramRangeAllocator::VramRangeAllocator()
 VramRangeStatus
 VramRangeAllocator::Initialize(uint64_t totalSize)
 {
+	if (fInitialized)
+		return VramRangeStatus::AlreadyInitialized;
 	if (totalSize == 0)
 		return VramRangeStatus::InvalidArgument;
 

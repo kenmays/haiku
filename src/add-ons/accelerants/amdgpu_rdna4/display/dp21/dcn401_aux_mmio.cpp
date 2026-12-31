@@ -85,6 +85,7 @@ Dcn401AuxMmioWindow::GetByteOffset(uint32_t baseIndex,
 	uint32_t registerIndex, size_t* byteOffset) const
 {
 	if (byteOffset == nullptr || fMmioBase == nullptr
+		|| ((uintptr_t)fMmioBase & (sizeof(uint32_t) - 1)) != 0
 		|| fDcnRegOffsets == nullptr || baseIndex >= fOffsetCount
 		|| fMmioSize < sizeof(uint32_t)) {
 		return false;

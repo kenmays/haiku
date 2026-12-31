@@ -177,6 +177,15 @@ jobs:
             "$ROOT/renderer/haiku_format.cpp" \
             "$ROOT/tests/haiku_format_test.cpp" -o /tmp/haiku_format_test
           /tmp/haiku_format_test
+      - name: Build and run accelerant 2D hook adapter tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/renderer/cpu_renderer.cpp" \
+            "$ROOT/renderer/accelerant_2d.cpp" \
+            "$ROOT/tests/accelerant_2d_test.cpp" -o /tmp/accelerant_2d_test
+          /tmp/accelerant_2d_test
       - name: Build and run HDMI Forum VSDB parser tests
         run: |
           set -eux

@@ -1,0 +1,11 @@
+SubDir HAIKU_TOP src add-ons kernel drivers graphics amdgpu_rdna4 ;
+
+UsePrivateHeaders graphics kernel ;
+UsePrivateKernelHeaders ;
+UsePrivateHeaders [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel ] ;
+
+KernelAddon amdgpu_rdna4 :
+	driver.cpp
+	[ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel pci_ids.cpp ]
+	[ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel pci_resources.cpp ]
+;

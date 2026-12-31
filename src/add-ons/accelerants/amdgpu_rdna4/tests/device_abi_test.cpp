@@ -75,10 +75,11 @@ main()
 	oldHeader.minor_version = 0;
 	oldHeader.struct_size = offsetof(Rdna4SharedInfo, framebuffer);
 	assert(ValidateRdna4AbiHeader(&oldHeader, sizeof(shared),
-		sizeof(Rdna4AbiHeader), sizeof(shared)) == Rdna4AbiStatus::Ok);
+		offsetof(Rdna4SharedInfo, framebuffer), sizeof(shared))
+		== Rdna4AbiStatus::Ok);
 	oldHeader.minor_version = RDNA4_ABI_MINOR;
 	assert(ValidateRdna4AbiHeader(&oldHeader, sizeof(shared),
-		sizeof(Rdna4AbiHeader), sizeof(shared))
+		offsetof(Rdna4SharedInfo, framebuffer), sizeof(shared))
 		== Rdna4AbiStatus::UnsupportedSize);
 
 	assert(ValidateRdna4AbiHeader(nullptr, sizeof(info),

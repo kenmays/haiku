@@ -8,6 +8,30 @@ namespace amd::rdna4 {
 namespace {
 
 bool
+ClearStaging(void* context)
+{
+	auto* platform = static_cast<PspV14PlatformContext*>(context);
+	return platform != nullptr && platform->clearStagingBuffer(
+		platform->stagingContext);
+}
+
+bool
+CopyStaging(void* context, const uint8_t* data, uint32_t size)
+{
+	auto* platform = static_cast<PspV14PlatformContext*>(context);
+	return platform != nullptr && platform->copyToStagingBuffer(
+		platform->stagingContext, data, size);
+}
+
+bool
+SyncStaging(void* context)
+{
+	auto* platform = static_cast<PspV14PlatformContext*>(context);
+	return platform != nullptr && platform->syncStagingBufferForDevice(
+		platform->stagingContext);
+}
+
+bool
 ReadSosSignOfLife(void* context, uint32_t* value)
 {
 	auto* platform = static_cast<PspV14PlatformContext*>(context);
@@ -87,7 +111,10 @@ bool
 BuildPspV14BootloaderOps(PspV14PlatformContext* context,
 	PspV14BootloaderOps* ops)
 {
-	if (context == nullptr || ops == nullptr || context->staging == nullptr
+	if (context == nullptr || ops == nullptr
+		|| context->clearStagingBuffer == nullptr
+		|| context->copyToStagingBuffer == nullptr
+		|| context->syncStagingBufferForDevice == nullptr
 		|| context->mailbox.readRegister == nullptr
 		|| context->mailbox.writeRegister == nullptr
 		|| context->mailbox.delayMilliseconds == nullptr) {
@@ -97,9 +124,9 @@ BuildPspV14BootloaderOps(PspV14PlatformContext* context,
 	ops->context = context;
 	ops->readSosSignOfLife = ReadSosSignOfLife;
 	ops->waitForBootloaderReady = WaitForBootloaderReady;
-	ops->clearStagingBuffer = PspDmaStagingClearCallback;
-	ops->copyToStagingBuffer = PspDmaStagingCopyCallback;
-	ops->syncStagingBufferForDevice = PspDmaStagingSyncCallback;
+	ops->clearStagingBuffer = ClearStaging;
+	ops->copyToStagingBuffer = CopyStaging;
+	ops->syncStagingBufferForDevice = SyncStaging;
 	ops->writeC2pmsg36 = WriteC2pmsg36;
 	ops->writeC2pmsg35 = WriteC2pmsg35;
 	ops->delayMilliseconds = DelayMilliseconds;

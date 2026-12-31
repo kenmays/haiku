@@ -92,19 +92,21 @@ HaikuSystemMemoryTmrReader::MapSystemMemory(uint64_t physicalAddress,
 }
 
 
-void
+bool
 HaikuSystemMemoryTmrReader::UnmapSystemMemory(void* cookie,
 	const uint8_t* address, size_t size)
 {
 	if (cookie == nullptr)
-		return;
+		return false;
 	SystemMemoryMapping* mapping = (SystemMemoryMapping*)cookie;
 	if (mapping->address != address || size > mapping->requestedSize)
-		return;
+		return false;
 
-	if (mapping->area >= B_OK)
-		delete_area(mapping->area);
+	if (mapping->area < B_OK || delete_area(mapping->area) != B_OK)
+		return false;
+	mapping->area = -1;
 	delete mapping;
+	return true;
 }
 
 } // namespace amdgpu_rdna4

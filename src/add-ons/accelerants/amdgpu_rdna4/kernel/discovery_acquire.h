@@ -22,18 +22,26 @@ public:
 		size_t size) = 0;
 	virtual bool MapSystemMemory(uint64_t physicalAddress, size_t size,
 		const uint8_t** address, void** cookie) = 0;
-	virtual void UnmapSystemMemory(void* cookie, const uint8_t* address,
+	virtual bool UnmapSystemMemory(void* cookie, const uint8_t* address,
 		size_t size) = 0;
 };
 
 struct AcquiredIpDiscovery {
 	DiscoveryTmrLocation location;
 	bool tmrReserved;
+	bool systemMemoryMapped;
+	void* systemMemoryCookie;
+	const uint8_t* systemMemoryAddress;
+	size_t systemMemorySize;
 
 	AcquiredIpDiscovery()
 		:
 		location(),
-		tmrReserved(false)
+		tmrReserved(false),
+		systemMemoryMapped(false),
+		systemMemoryCookie(nullptr),
+		systemMemoryAddress(nullptr),
+		systemMemorySize(0)
 	{
 	}
 };
@@ -47,7 +55,8 @@ enum class DiscoveryAcquireStatus : uint8_t {
 	ReadFailed,
 	MapFailed,
 	ParseFailed,
-	TmrReleaseFailed
+	TmrReleaseFailed,
+	SystemMemoryUnmapFailed
 };
 
 bool IsDefaultVramTmrSignatureValid(DiscoveryTmrReader& reader,

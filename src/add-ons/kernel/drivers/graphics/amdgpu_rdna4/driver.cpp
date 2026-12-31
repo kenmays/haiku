@@ -35,6 +35,7 @@ struct Rdna4ProbeDevice {
 	Rdna4DeviceInfo info;
 	void* pspFirmwareBuffer;
 	size_t pspFirmwareSize;
+	uint32 openCount;
 	char name[64];
 };
 
@@ -86,18 +87,39 @@ DeviceOpen(const char* name, uint32, void** cookie)
 	if (name == NULL || cookie == NULL)
 		return B_BAD_VALUE;
 	for (uint32 i = 0; i < sDeviceCount; ++i) {
-		if (strcmp(name, sDevices[i].name) == 0) {
-			*cookie = &sDevices[i];
-			return B_OK;
+		if (strcmp(name, sDevices[i].name) != 0)
+			continue;
+		status_t status = acquire_sem(sFirmwareLock);
+		if (status != B_OK)
+			return status;
+		if (sDevices[i].openCount != 0) {
+			release_sem(sFirmwareLock);
+			return B_BUSY;
 		}
+		sDevices[i].openCount = 1;
+		*cookie = &sDevices[i];
+		release_sem(sFirmwareLock);
+		return B_OK;
 	}
 	return B_ENTRY_NOT_FOUND;
 }
 
 
 static status_t
-DeviceClose(void*)
+DeviceClose(void* cookie)
 {
+	if (cookie == NULL)
+		return B_BAD_VALUE;
+	Rdna4ProbeDevice* device = (Rdna4ProbeDevice*)cookie;
+	status_t status = acquire_sem(sFirmwareLock);
+	if (status != B_OK)
+		return status;
+	if (device->openCount != 1) {
+		release_sem(sFirmwareLock);
+		return B_BAD_VALUE;
+	}
+	device->openCount = 0;
+	release_sem(sFirmwareLock);
 	return B_OK;
 }
 
@@ -268,6 +290,7 @@ init_driver(void)
 		Rdna4ProbeDevice& device = sDevices[sDeviceCount];
 		device.pspFirmwareBuffer = NULL;
 		device.pspFirmwareSize = 0;
+		device.openCount = 0;
 		device.pci = info;
 		device.pciId = pciId;
 

@@ -112,6 +112,16 @@ int main()
 		== PspV14TaSessionStatus::InvalidArgument);
 	assert(invalid.Load(0x1000, 0x2000, 0, 0, noTimeout)
 		== PspV14TaSessionStatus::InvalidArgument);
+	PspV14TaSession noTimeoutSession;
+	assert(noTimeoutSession.Load(0x1000, 0x2000, 0, 0, transport)
+		== PspV14TaSessionStatus::Ok);
+	assert(noTimeoutSession.Invoke(1, noTimeout)
+		== PspV14TaSessionStatus::InvalidArgument);
+	assert(noTimeoutSession.Unload(noTimeout)
+		== PspV14TaSessionStatus::InvalidArgument);
+	assert(noTimeoutSession.IsLoaded());
+	assert(noTimeoutSession.Unload(transport) == PspV14TaSessionStatus::Ok);
+
 	assert(invalid.Load(0x1001, 0x2000, 0, 0, transport)
 		== PspV14TaSessionStatus::InvalidArgument);
 	return 0;

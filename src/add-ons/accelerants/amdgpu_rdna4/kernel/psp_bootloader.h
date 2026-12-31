@@ -46,6 +46,9 @@ struct PspV14BootloaderOps {
 	bool (*clearStagingBuffer)(void* context);
 	bool (*copyToStagingBuffer)(void* context, const uint8_t* data,
 		uint32_t size);
+	// Make CPU writes visible to the PSP before the mailbox doorbell. The
+	// platform implementation must perform the required DMA/cache sync.
+	bool (*syncStagingBufferForDevice)(void* context);
 	bool (*writeC2pmsg36)(void* context, uint32_t addressInMiB);
 	bool (*writeC2pmsg35)(void* context, uint32_t command);
 	void (*delayMilliseconds)(void* context, uint32_t milliseconds);

@@ -35,6 +35,8 @@ RenderStatus InvertRectangleList(Surface& surface,
 	const Rdna4FillRectParams* rectangles, uint32_t count);
 RenderStatus ScreenToScreenBlitList(Surface& surface,
 	const Rdna4BlitParams* blits, uint32_t count);
+RenderStatus TransparentBlitList(Surface& surface, uint32_t transparentColor,
+	const Rdna4BlitParams* blits, uint32_t count);
 RenderStatus FillSpanList(Surface& surface, uint32_t color,
 	const uint16_t* spans, uint32_t count);
 

@@ -107,7 +107,7 @@ int main()
 	assert(taComponents[3].data == nullptr && taComponents[3].size == 0);
 	// A non-empty relative range that escapes the payload is rejected.
 	auto badTa = ta;
-	Put32(badTa, 36 + 3 * 12, 32);
+	Put32(badTa, 36 + 3 * 12, 34);
 	assert(ResolvePspV14TaComponents(badTa.data(), badTa.size(),
 		taComponents, kPspV14TaComponentCount)
 		== PspFirmwareStatus::InvalidDescriptorRange);

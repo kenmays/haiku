@@ -9,6 +9,15 @@
 #include <string.h>
 
 namespace amdgpu_rdna4 {
+namespace {
+
+void
+ReleaseAdoptedPspFirmware(void*, void* token)
+{
+	delete[] static_cast<uint8_t*>(token);
+}
+
+} // namespace
 
 HaikuRdna4Device::HaikuRdna4Device()
 	:
@@ -180,6 +189,71 @@ HaikuRdna4Device::AcquirePspFirmware(
 	if (status == amd::rdna4::PspFirmwareStatus::InvalidProvider)
 		return B_BAD_VALUE;
 	return B_NOT_SUPPORTED;
+}
+
+
+status_t
+HaikuRdna4Device::AdoptStagedPspFirmware(
+	const amd::rdna4::PspFirmwareHandoffView& view,
+	const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mp0Instance)
+{
+	if (!fHasDiscoveryTable || !fLease.IsMapped())
+		return B_NOT_ALLOWED;
+	if (fPspFirmwareBundle.acquired)
+		return B_BUSY;
+	if (view.sosData == nullptr || view.taData == nullptr
+		|| view.sosSize == 0 || view.taSize == 0
+		|| view.sosSize > amd::rdna4::kPspFirmwareHandoffMaxBlobSize
+		|| view.taSize > amd::rdna4::kPspFirmwareHandoffMaxBlobSize) {
+		return B_BAD_VALUE;
+	}
+
+	DiscoveredIp mp0{};
+	if (!FindDiscoveredIp(info, kMp0HardwareId, dieId, mp0Instance, &mp0))
+		return B_BAD_VALUE;
+
+	// Reject unknown PSP revisions before taking ownership. The exact
+	// revision/variant mapping remains centralized in the firmware selector.
+	amd::rdna4::PspV14FirmwareNames expectedNames{};
+	if (amd::rdna4::SelectPspV14FirmwareNames(mp0.major, mp0.minor,
+			mp0.revision, false, &expectedNames)
+			!= amd::rdna4::PspV14FirmwareSelectionStatus::Ok) {
+		return B_NOT_SUPPORTED;
+	}
+	if (amd::rdna4::ValidatePspV14Sos(view.sosData, view.sosSize, nullptr)
+			!= amd::rdna4::PspFirmwareStatus::Ok) {
+		return B_BAD_DATA;
+	}
+	amd::rdna4::PspFirmwareStatus taStatus
+		= amd::rdna4::ValidatePspV14Ta(view.taData, view.taSize, nullptr);
+	if (taStatus != amd::rdna4::PspFirmwareStatus::Ok)
+		taStatus = amd::rdna4::ValidatePspV14TaV2(view.taData,
+			view.taSize, nullptr);
+	if (taStatus != amd::rdna4::PspFirmwareStatus::Ok)
+		return B_BAD_DATA;
+
+	uint8_t* sosCopy = new(std::nothrow) uint8_t[view.sosSize];
+	if (sosCopy == nullptr)
+		return B_NO_MEMORY;
+	uint8_t* taCopy = new(std::nothrow) uint8_t[view.taSize];
+	if (taCopy == nullptr) {
+		delete[] sosCopy;
+		return B_NO_MEMORY;
+	}
+	memcpy(sosCopy, view.sosData, view.sosSize);
+	memcpy(taCopy, view.taData, view.taSize);
+
+	amd::rdna4::PspV14FirmwareBundle adopted{};
+	adopted.sosData = sosCopy;
+	adopted.sosSize = view.sosSize;
+	adopted.taData = taCopy;
+	adopted.taSize = view.taSize;
+	adopted.sosToken = sosCopy;
+	adopted.taToken = taCopy;
+	adopted.release = ReleaseAdoptedPspFirmware;
+	adopted.acquired = true;
+	fPspFirmwareBundle = adopted;
+	return B_OK;
 }
 
 

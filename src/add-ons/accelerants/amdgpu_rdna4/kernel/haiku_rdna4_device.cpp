@@ -234,7 +234,9 @@ HaikuRdna4Device::Initialize(pci_module_info* pci, const pci_info& info,
 status_t
 HaikuRdna4Device::Shutdown()
 {
-	fAux.Shutdown();
+	status_t auxStatus = fAux.Shutdown();
+	if (auxStatus != B_OK)
+		return auxStatus;
 	if (fTmrReader != nullptr && fAcquiredDiscovery.tmrReserved) {
 		if (!ReleaseAcquiredIpDiscovery(*fTmrReader, &fAcquiredDiscovery))
 			return B_ERROR;

@@ -14,9 +14,12 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 - `display/dp21/dp21_caps.h/.cpp`: DisplayPort 2.1b UHBR10/UHBR13.5/UHBR20
   capability intersection across source, sink and reported cable capability.
 - `display/dp21/dcn401_aux_backend.h/.cpp`: bounded AUX engine transaction
-  adapter with poll timeout, invalid reply-length rejection, and engine reset
-  on hardware error/timeout. A register-level `Dcn401AuxHardware` implementation
-  remains required; no DCN401 offsets or masks are guessed.
+  adapter with poll timeout, invalid reply-length rejection, and reset cleanup.
+- `display/dp21/dcn401_aux_mmio.h/.cpp`: register-index-level DCN401 AUX0
+  engine implementation using the verified DCN 4.1.0 AUX0 indices and masks
+  for ownership, reset, FIFO submission, completion and reply extraction.
+  The platform must still implement the exact index-to-BAR translation,
+  AUXN/AUXP calibration, board AUX routing, pad mux and HPD integration.
 - `display/dp21/dp21_training.h/.cpp`: decodes UHBR lane symbol-lock and
   channel-EQ status, EQ/CDS interlane alignment, training-failure indication,
   per-lane TX FFE requests, and the DPCD 0x2216 training interval. The
@@ -24,8 +27,8 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   FFE requests, enforces per-phase attempt limits, and disables training patterns
   on every exit path. PHY and AUX operations remain supplied by backend hooks.
 - `display/dp21/dp_aux.h/.cpp`: backend-neutral native AUX and I2C-over-AUX
-  transfers with 16-byte chunking, bounded DEFER retries, NACK/short-transfer
-  rejection, STOP cleanup, and checksummed 128-byte E-EDID block reads and full declared extension acquisition.
+  transfers with 16-byte chunking, bounded DEFER retries, WRITE_STATUS_UPDATE
+  after deferred/partial writes, partial-transfer draining, NACK handling, STOP cleanup, and checksummed 128-byte E-EDID block reads and full declared extension acquisition.
 - `display/dp21/edid_parser.h/.cpp`: validates EDID header/checksums, extracts
   base/CTA detailed timings, deduplicates timings, and records CTA VIC/native flags.
 - `display/mode_policy.h/.cpp`: filters detailed timings against pixel-clock,
@@ -77,7 +80,7 @@ Navi 44 remains gated on exact display IP and board validation.
 
 Standalone host tests cover DP 2.1 capabilities/link selection, native AUX and
 E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL selection,
-HDMI Forum VSDB parsing, SCDC register handling and bounded FRL training, CPU renderer clipping/copy/blend behavior, ABI version/size validation, and PCI ID classification. The portable test suite includes fourteen standalone programs and is run in GitHub Actions using strict host
+HDMI Forum VSDB parsing, SCDC register handling and bounded FRL training, CPU renderer clipping/copy/blend behavior, ABI version/size validation, and PCI ID classification. The portable test suite includes fifteen standalone programs and is run in GitHub Actions using strict host
 compilation with `-Wall -Wextra -Werror`: https://github.com/kenmays/haiku/actions/runs/52889193640.
 These helpers are intentionally not added to the legacy RadeonHD Jamfile.
 A dedicated AMDGPU/RDNA4 kernel driver and accelerant build target must be

@@ -101,7 +101,17 @@ The top-level device can now create and own a `HaikuDiscoveryTmrReader`
 after PCI acquisition. The reader tracks its reservation and releases it
 during destruction, before the BAR5 lease is released. The caller still must
 provide a real `HaikuTmrReservationOps` implementation; none is wired into
-the probe module yet. The probe driver still does not instantiate this lifecycle. A real
+the probe module yet. `HaikuRdna4Device::AcquireDiscoveryTable()` now connects the phases:
+read the global register snapshot, create the persistent TMR reader, verify
+the default VRAM signature, apply ACPI fallback metadata, resolve/reserve the
+TMR, read and parse the IP Discovery binary, and retain the reservation for
+device lifetime. `InitializeAuxFromDiscovery()` then finds the discovered
+DCN401 display IP instance, converts its 64-bit base-address entries into the
+32-bit dword offsets expected by AMDGPU, and initializes the selected AUX
+engine. Shutdown releases the retained TMR reservation before deleting the
+reader and releasing BAR5.
+
+The probe driver still does not instantiate this lifecycle. A real
 memory-manager TMR reservation provider is not yet implemented, and the
 MM_INDEX semaphore must be shared with later VRAM indexed-access users before
 concurrent memory-manager operation.

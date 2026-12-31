@@ -222,6 +222,8 @@ Dcn401AuxIoStatus
 Dcn401AuxMmioHardware::Submit(uint8_t request, uint32_t address,
 	const uint8_t* txData, uint8_t size)
 {
+	const bool isWrite = request == kDpAuxNativeWrite
+		|| (request & 0x03) == kDpAuxI2cWrite;
 	const bool validRequest = request == kDpAuxNativeRead
 		|| request == kDpAuxNativeWrite
 		|| request == kDpAuxI2cRead
@@ -231,7 +233,7 @@ Dcn401AuxMmioHardware::Submit(uint8_t request, uint32_t address,
 		|| request == kDpAuxI2cWriteStatusUpdate
 		|| request == (kDpAuxI2cWriteStatusUpdate | kDpAuxI2cMot);
 	if (fActive || !validRequest || address > 0xfffff
-		|| size > kDpAuxMaxPayload || (size != 0 && txData == nullptr)) {
+		|| size > kDpAuxMaxPayload || (isWrite && size != 0 && txData == nullptr)) {
 		return Dcn401AuxIoStatus::Error;
 	}
 	if (fLocked || !fIo.Lock())
@@ -251,8 +253,6 @@ Dcn401AuxMmioHardware::Submit(uint8_t request, uint32_t address,
 		return Dcn401AuxIoStatus::Error;
 	}
 
-	const bool isWrite = request == kDpAuxNativeWrite
-		|| (request & 0x03) == kDpAuxI2cWrite;
 	const uint32_t writeBytes = size == 0 ? 3
 		: (uint32_t)4 + (isWrite ? size : 0);
 	uint32_t control = 0;

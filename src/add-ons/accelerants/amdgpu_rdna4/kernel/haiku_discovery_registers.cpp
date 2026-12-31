@@ -111,7 +111,60 @@ HaikuDcn401DiscoveryRegisters::ApplyTmrSnapshot(
 {
 	if (fReader == nullptr)
 		return Dcn401DiscoveryRegisterStatus::InvalidArgument;
-	return fReader->ApplyTmrSnapshot(snapshot, inputs);
+	Dcn401DiscoveryRegisterStatus status = fReader->ApplyTmrSnapshot(
+		snapshot, inputs);
+	if (status != Dcn401DiscoveryRegisterStatus::Ok)
+		return status;
+
+	inputs->defaultVramSignatureValid = false;
+	if (snapshot.vramSizeBytes >= kDiscoveryTmrOffset) {
+		uint32_t signature = 0;
+		const VramReadStatus readStatus = ReadVramViaMmIndex(*this,
+			snapshot.vramSizeBytes - kDiscoveryTmrOffset,
+			&signature, sizeof(signature));
+		if (readStatus == VramReadStatus::Ok)
+			inputs->defaultVramSignatureValid = signature == 0x28211407;
+	}
+	return Dcn401DiscoveryRegisterStatus::Ok;
+}
+
+
+bool
+HaikuDcn401DiscoveryRegisters::Lock()
+{
+	return fWindow != nullptr && fWindow->Lock();
+}
+
+
+void
+HaikuDcn401DiscoveryRegisters::Unlock()
+{
+	if (fWindow != nullptr)
+		fWindow->Unlock();
+}
+
+
+bool
+HaikuDcn401DiscoveryRegisters::ReadRegister(uint32_t index,
+	uint32_t* value)
+{
+	return fWindow != nullptr && fWindow->Read32(0, index, value);
+}
+
+
+bool
+HaikuDcn401DiscoveryRegisters::WriteRegister(uint32_t index,
+	uint32_t value)
+{
+	return fWindow != nullptr && fWindow->Write32(0, index, value);
+}
+
+
+VramReadStatus
+HaikuDcn401DiscoveryRegisters::ReadVram(uint64_t offset,
+	void* destination, size_t size)
+{
+	return ReadVramViaMmIndex(*this, offset, destination, size);
 }
 
 } // namespace amdgpu_rdna4

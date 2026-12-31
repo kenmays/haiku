@@ -67,6 +67,38 @@ enum class PspV14TaV2FirmwareType : uint32_t {
 
 constexpr uint32_t kPspV14TaV2MaxDescriptors = 25;
 
+
+enum class PspV14SosFirmwareType : uint32_t {
+	Unknown = 0,
+	SecureOs = 1,
+	SystemDriver = 2,
+	KeyDatabase = 3,
+	TableOfContents = 4,
+	SplTable = 5,
+	RlDriver = 6,
+	SocDriver = 7,
+	InterfaceDriver = 8,
+	HardwareAuthDriver = 9,
+	RasDriver = 10,
+	IpKeyManagerDriver = 11,
+	SpdmDriver = 12
+};
+
+constexpr uint32_t kPspV14SosMaxDescriptors = 25;
+
+struct PspV14SosComponent {
+	PspV14SosFirmwareType type;
+	PspFirmwareComponent firmware;
+};
+
+// v2.1 packages may contain a second, auxiliary firmware set. The parser
+// returns all entries and reports the split index; platform policy chooses
+// which set is applicable. v1.x packages report auxiliary index zero.
+PspFirmwareStatus ResolvePspV14SosFirmware(const void* data,
+	size_t dataSize, PspV14SosComponent* components,
+	size_t componentCapacity, size_t* componentCount,
+	uint32_t* auxiliaryFirmwareIndex);
+
 struct PspV14TaV2Component {
 	PspV14TaV2FirmwareType type;
 	PspFirmwareComponent firmware;

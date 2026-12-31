@@ -114,6 +114,14 @@ jobs:
             "$ROOT/kernel/pci_resources.cpp" \
             "$ROOT/tests/pci_resources_test.cpp" -o /tmp/pci_resources_test
           /tmp/pci_resources_test
+      - name: Build and run AMD IP Discovery v4 parser tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/ip_discovery.cpp" \
+            "$ROOT/tests/ip_discovery_test.cpp" -o /tmp/ip_discovery_test
+          /tmp/ip_discovery_test
       - name: Build and run HDMI SCDC tests
         run: |
           set -eux

@@ -16,8 +16,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <graphics_driver.h>
-
 #include "device_abi.h"
 #include "pci_ids.h"
 #include "pci_resources.h"
@@ -85,6 +83,7 @@ InitializeDeviceInfo(Rdna4ProbeDevice& device)
 	info.header.struct_size = sizeof(info);
 	info.header.major_version = RDNA4_ABI_MAJOR;
 	info.header.minor_version = RDNA4_ABI_MINOR;
+	info.header.flags = RDNA4_ABI_FLAG_PROBE_ONLY;
 	if (device.registerBarValid)
 		info.header.flags |= RDNA4_ABI_FLAG_REGISTER_BAR_VALID;
 

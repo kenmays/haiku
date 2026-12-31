@@ -4,8 +4,6 @@
  */
 #include "psp_firmware.h"
 
-#include <limits>
-
 namespace amd::rdna4 {
 namespace {
 
@@ -71,8 +69,7 @@ ValidatePspFirmwareContainer(const void* data, size_t dataSize,
 		return PspFirmwareStatus::InvalidPayloadRange;
 	}
 
-	if (descriptorCount == 0
-		|| descriptorCount > std::numeric_limits<size_t>::max() / 12
+	if (descriptorCount == 0 || descriptorCount > headerSize / 12
 		|| descriptorTableOffset < 32) {
 		return PspFirmwareStatus::InvalidDescriptorTable;
 	}

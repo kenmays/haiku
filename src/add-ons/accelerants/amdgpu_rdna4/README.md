@@ -8,6 +8,8 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 
 - `display/hdmi/frl_link.h/.cpp`: portable FRL candidate validation and
   least-demanding-link selection.
+- `display/dp21/dp21_caps.h/.cpp`: DisplayPort 2.1b UHBR10/UHBR13.5/UHBR20
+  capability intersection across source, sink and reported cable capability.
 - The helper accepts normalized source and sink capabilities. Register-level
   SCDC parsing, DCN401 PHY programming, FRL training, FEC enablement, and video
   packet scheduling are separate future layers.
@@ -34,6 +36,7 @@ Navi 44 remains gated on exact display IP and board validation.
 
 ## Build integration
 
+Standalone tests are provided for the portable HDMI FRL and DP 2.1b helpers.
 These helpers are intentionally not added to the legacy RadeonHD Jamfile.
 A dedicated AMDGPU/RDNA4 kernel driver and accelerant build target must be
 introduced after the kernel/userspace ABI and device ownership model are

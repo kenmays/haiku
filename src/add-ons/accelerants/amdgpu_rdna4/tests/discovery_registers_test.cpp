@@ -27,7 +27,8 @@ main()
 	static uint32_t registers[0x16062] = {};
 	const uint32_t globalOffsets[] = {0};
 	FakeRegisterOps ops;
-	Dcn401AuxMmioWindow window(registers, sizeof(registers),
+	Dcn401AuxMmioWindow window((volatile uint8_t*)registers,
+		sizeof(registers),
 		globalOffsets, 1, ops);
 	Dcn401DiscoveryRegisterReader reader(window);
 	Dcn401DiscoveryTmrSnapshot snapshot = {};

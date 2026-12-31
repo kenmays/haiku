@@ -38,6 +38,10 @@ DpFecController::WaitForStatus(uint8_t mask, uint32_t maxPolls,
 		DpFecResult result = ReadStatus(&status);
 		if (result != DpFecResult::Ok)
 			return result;
+		const uint8_t detectedMask = kDpFecDecodeEnabledDetected
+			| kDpFecDecodeDisabledDetected;
+		if ((status & detectedMask) == detectedMask)
+			return DpFecResult::InvalidStatus;
 		if ((status & mask) != 0)
 			return DpFecResult::Ok;
 		if (poll + 1 < maxPolls)

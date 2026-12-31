@@ -256,4 +256,35 @@ DpAuxChannel::ReadEdidBlock(uint8_t blockNumber, uint8_t block[128])
 		? DpAuxStatus::Ok : DpAuxStatus::BadEdidChecksum;
 }
 
+DpAuxStatus
+DpAuxChannel::ReadEdid(uint8_t* buffer, size_t capacity,
+	size_t* bytesRequired)
+{
+	if (buffer == nullptr || bytesRequired == nullptr)
+		return DpAuxStatus::InvalidArgument;
+
+	*bytesRequired = kEdidBlockSize;
+	if (capacity < kEdidBlockSize)
+		return DpAuxStatus::BufferTooSmall;
+
+	DpAuxStatus status = ReadEdidBlock(0, buffer);
+	if (status != DpAuxStatus::Ok)
+		return status;
+
+	const size_t blockCount = (size_t)buffer[126] + 1;
+	const size_t requiredBytes = blockCount * kEdidBlockSize;
+	*bytesRequired = requiredBytes;
+	if (capacity < requiredBytes)
+		return DpAuxStatus::BufferTooSmall;
+
+	for (size_t blockIndex = 1; blockIndex < blockCount; ++blockIndex) {
+		status = ReadEdidBlock((uint8_t)blockIndex,
+			buffer + blockIndex * kEdidBlockSize);
+		if (status != DpAuxStatus::Ok)
+			return status;
+	}
+
+	return DpAuxStatus::Ok;
+}
+
 } // namespace amdgpu_rdna4

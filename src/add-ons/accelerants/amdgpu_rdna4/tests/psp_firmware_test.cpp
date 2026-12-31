@@ -85,6 +85,7 @@ int main()
 	auto ta = MakeTa();
 	assert(ValidatePspV14Ta(ta.data(), ta.size(), &info)
 		== PspFirmwareStatus::Ok);
+	assert(info.descriptorCount == 5 && info.payloadSize == 36);
 	// Build a PSP TA v2.0 package: common header, count, two 16-byte
 	// descriptors, then the ucode-array payload.
 	std::vector<uint8_t> taV2(100, 0);
@@ -140,7 +141,6 @@ int main()
 
 	assert(ValidatePspV14Sos(ta.data(), ta.size(), nullptr)
 		== PspFirmwareStatus::InvalidHeaderSize);
-	assert(info.descriptorCount == 5 && info.payloadSize == 36);
 	PspFirmwareComponent taComponents[kPspV14TaComponentCount] = {};
 	assert(ResolvePspV14TaComponents(ta.data(), ta.size(), taComponents,
 		kPspV14TaComponentCount) == PspFirmwareStatus::Ok);

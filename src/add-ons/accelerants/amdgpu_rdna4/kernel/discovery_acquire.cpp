@@ -6,12 +6,15 @@ namespace amdgpu_rdna4 {
 
 namespace {
 
-static void
-ReleaseOnFailure(DiscoveryTmrReader& reader,
-	const DiscoveryTmrLocation& location, bool reserved)
+static bool
+ReleaseOnFailure(DiscoveryTmrReader& reader, AcquiredIpDiscovery* acquired)
 {
-	if (reserved)
-		reader.ReleaseTmr(location);
+	if (!acquired->tmrReserved)
+		return true;
+	if (!reader.ReleaseTmr(acquired->location))
+		return false;
+	acquired->tmrReserved = false;
+	return true;
 }
 
 } // anonymous namespace
@@ -53,11 +56,11 @@ AcquireIpDiscovery(const DiscoveryTmrInputs& inputs,
 	if (bufferCapacity < location.size)
 		return DiscoveryAcquireStatus::BufferTooSmall;
 
-	bool reserved = false;
 	if (location.reserveTmr) {
 		if (!reader.ReserveTmr(location))
 			return DiscoveryAcquireStatus::ReserveFailed;
-		reserved = true;
+		acquired->location = location;
+		acquired->tmrReserved = true;
 	}
 
 	if (location.inSystemMemory) {
@@ -65,26 +68,27 @@ AcquireIpDiscovery(const DiscoveryTmrInputs& inputs,
 		void* cookie = nullptr;
 		if (!reader.MapSystemMemory(location.offset, location.size,
 				&mappedAddress, &cookie) || mappedAddress == nullptr) {
-			if (mappedAddress != nullptr || cookie != nullptr) {
+			if (mappedAddress != nullptr || cookie != nullptr)
 				reader.UnmapSystemMemory(cookie, mappedAddress, location.size);
-			}
-			ReleaseOnFailure(reader, location, reserved);
+			if (!ReleaseOnFailure(reader, acquired))
+				return DiscoveryAcquireStatus::TmrReleaseFailed;
 			return DiscoveryAcquireStatus::MapFailed;
 		}
 		memcpy(buffer, mappedAddress, location.size);
 		reader.UnmapSystemMemory(cookie, mappedAddress, location.size);
 	} else if (!reader.ReadVram(location.offset, buffer, location.size)) {
-		ReleaseOnFailure(reader, location, reserved);
+		if (!ReleaseOnFailure(reader, acquired))
+			return DiscoveryAcquireStatus::TmrReleaseFailed;
 		return DiscoveryAcquireStatus::ReadFailed;
 	}
 
 	if (ParseIpDiscoveryV4(buffer, location.size, info) != IpDiscoveryStatus::Ok) {
-		ReleaseOnFailure(reader, location, reserved);
+		if (!ReleaseOnFailure(reader, acquired))
+			return DiscoveryAcquireStatus::TmrReleaseFailed;
 		return DiscoveryAcquireStatus::ParseFailed;
 	}
 
 	acquired->location = location;
-	acquired->tmrReserved = reserved;
 	return DiscoveryAcquireStatus::Ok;
 }
 
@@ -95,8 +99,10 @@ ReleaseAcquiredIpDiscovery(DiscoveryTmrReader& reader,
 {
 	if (acquired == nullptr)
 		return false;
-	if (acquired->tmrReserved)
-		reader.ReleaseTmr(acquired->location);
+	if (!acquired->tmrReserved)
+		return true;
+	if (!reader.ReleaseTmr(acquired->location))
+		return false;
 	acquired->tmrReserved = false;
 	return true;
 }

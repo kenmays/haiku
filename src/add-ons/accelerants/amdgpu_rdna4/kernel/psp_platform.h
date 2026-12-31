@@ -35,6 +35,8 @@ struct PspV14MailboxIo {
 	bool (*writeRegister)(void* context, PspV14MailboxRegister reg,
 		uint32_t value);
 	void (*delayMilliseconds)(void* context, uint32_t milliseconds);
+	bool (*lock)(void* context);
+	void (*unlock)(void* context);
 };
 
 // Read-only MMIO transport. It intentionally exposes no write operation and

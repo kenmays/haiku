@@ -1,4 +1,5 @@
 #include "haiku_rdna4_device.h"
+#include "haiku_discovery_tmr_reader.h"
 
 #include <string.h>
 
@@ -9,7 +10,10 @@ HaikuRdna4Device::HaikuRdna4Device()
 	fLease(),
 	fDiscoveryRegisters(),
 	fAux(),
-	fRegisterBar()
+	fRegisterBar(),
+	fAcquiredDiscovery(),
+	fTmrReservationOps(nullptr),
+	fHasDiscoveryTable(false)
 {
 }
 
@@ -24,7 +28,7 @@ status_t
 HaikuRdna4Device::AcquirePci(pci_module_info* pci, const pci_info& info,
 	const Dcn401RegisterBar& registerBar)
 {
-	if (fLease.IsAcquired() || fAux.IsInitialized())
+	if (fLease.IsAcquired() || fAux.IsInitialized() || fHasDiscoveryTable)
 		return B_BUSY;
 
 	status_t status = fLease.Acquire(pci, info, registerBar);
@@ -62,6 +66,69 @@ HaikuRdna4Device::ApplyTmrSnapshot(
 }
 
 status_t
+HaikuRdna4Device::AcquireDiscoveryTable(bool isVirtualFunction,
+	bool defaultVramSignatureValid, bool hasAcpiTmr,
+	uint64_t acpiTmrBase, uint64_t acpiTmrSize,
+	HaikuTmrReservationOps* reservationOps, uint8_t* buffer,
+	size_t bufferCapacity, IpDiscoveryInfo* info)
+{
+	if (!fLease.IsMapped() || !fDiscoveryRegisters.IsInitialized())
+		return B_NOT_ALLOWED;
+	if (fHasDiscoveryTable)
+		return B_BUSY;
+	if (reservationOps == nullptr || buffer == nullptr || info == nullptr)
+		return B_BAD_VALUE;
+
+	Dcn401DiscoveryTmrSnapshot snapshot = {};
+	Dcn401DiscoveryRegisterStatus registerStatus
+		= ReadTmrSnapshot(isVirtualFunction, &snapshot);
+	if (registerStatus != Dcn401DiscoveryRegisterStatus::Ok)
+		return B_ERROR;
+	if (!snapshot.ifwiReady)
+		return B_NOT_ALLOWED;
+
+	DiscoveryTmrInputs inputs = {};
+	registerStatus = ApplyTmrSnapshot(snapshot, &inputs);
+	if (registerStatus != Dcn401DiscoveryRegisterStatus::Ok)
+		return B_ERROR;
+
+	inputs.defaultVramSignatureValid = defaultVramSignatureValid;
+	inputs.hasAcpiTmr = hasAcpiTmr;
+	inputs.acpiTmrBase = acpiTmrBase;
+	inputs.acpiTmrSize = acpiTmrSize;
+
+	HaikuDiscoveryTmrReader reader(fLease.MmioBase(), MmioSize(),
+		reservationOps);
+	if (!reader.IsValid())
+		return B_BAD_VALUE;
+
+	AcquiredIpDiscovery acquired;
+	DiscoveryAcquireStatus acquireStatus = amdgpu_rdna4::AcquireIpDiscovery(
+		inputs, reader, buffer, bufferCapacity, info, &acquired);
+	if (acquireStatus != DiscoveryAcquireStatus::Ok) {
+		if (acquireStatus == DiscoveryAcquireStatus::BufferTooSmall
+			|| acquireStatus == DiscoveryAcquireStatus::InvalidArgument) {
+			return B_BAD_VALUE;
+		}
+		if (acquireStatus == DiscoveryAcquireStatus::ReserveFailed)
+			return B_BUSY;
+		return B_ERROR;
+	}
+
+	fAcquiredDiscovery = acquired;
+	fTmrReservationOps = reservationOps;
+	fHasDiscoveryTable = true;
+	return B_OK;
+}
+
+
+bool
+HaikuRdna4Device::HasDiscoveryTable() const
+{
+	return fHasDiscoveryTable;
+}
+
+status_t
 HaikuRdna4Device::InitializeAux(uint8_t auxInstance,
 	const uint32_t* dcnRegOffsets, size_t offsetCount)
 {
@@ -95,6 +162,14 @@ status_t
 HaikuRdna4Device::Shutdown()
 {
 	fAux.Shutdown();
+	if (fHasDiscoveryTable) {
+		if (fAcquiredDiscovery.tmrReserved && fTmrReservationOps != nullptr) {
+			fTmrReservationOps->ReleaseTmr(fAcquiredDiscovery.location);
+		}
+		fAcquiredDiscovery = AcquiredIpDiscovery();
+		fTmrReservationOps = nullptr;
+		fHasDiscoveryTable = false;
+	}
 	fDiscoveryRegisters.Shutdown();
 	status_t status = fLease.Release();
 	if (status == B_OK)

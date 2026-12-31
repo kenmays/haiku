@@ -148,6 +148,13 @@ HaikuDcn401VramReservationOps::FreeSize()
 }
 
 
+uint64_t
+HaikuDcn401VramReservationOps::TotalSize() const
+{
+	return fInitialized ? fAllocator.TotalSize() : 0;
+}
+
+
 bool
 HaikuDcn401VramReservationOps::IsInitialized() const
 {

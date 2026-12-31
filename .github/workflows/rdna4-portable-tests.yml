@@ -6,6 +6,7 @@ on:
       - rdna4/dcn401-hdmi-frl-foundation
     paths:
       - 'src/add-ons/accelerants/amdgpu_rdna4/**'
+      - 'src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/**'
       - '.github/workflows/rdna4-portable-tests.yml'
   pull_request:
     paths:

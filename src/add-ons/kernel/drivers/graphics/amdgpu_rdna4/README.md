@@ -19,6 +19,17 @@ rules.
 PCI IDs identify the ASIC family only. They do not encode VRAM size, connector
 routing, PHY wiring, board power limits, or the exact supported display modes.
 
+## Kernel/accelerant ABI
+
+The portable ABI header is currently at
+`src/add-ons/accelerants/amdgpu_rdna4/kernel/device_abi.h`. ABI version 1.1
+reuses reserved space in `Rdna4SharedInfo` for a framebuffer descriptor:
+shared-area ID, dimensions, stride, Haiku color-space value, flags, and byte
+size. It contains no userspace pointers. The kernel owns creation, mapping,
+lifetime, and synchronization of the shared framebuffer area; the accelerant
+clones the area and uses the CPU renderer only when the descriptor advertises
+CPU mapping.
+
 ## Required kernel-side stages
 
 1. PCI and IP-block discovery; validate BAR resources and device identity.

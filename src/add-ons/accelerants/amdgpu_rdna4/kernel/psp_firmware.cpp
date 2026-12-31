@@ -42,7 +42,7 @@ ValidatePspFirmwareContainer(const void* data, size_t dataSize,
 {
 	if (data == nullptr)
 		return PspFirmwareStatus::NullData;
-	if (dataSize < 32)
+	if (dataSize < 44)
 		return PspFirmwareStatus::Truncated;
 
 	const uint8_t* bytes = static_cast<const uint8_t*>(data);
@@ -71,18 +71,20 @@ ValidatePspFirmwareContainer(const void* data, size_t dataSize,
 		return PspFirmwareStatus::InvalidPayloadRange;
 	}
 
-	const size_t descriptorBytes = static_cast<size_t>(descriptorCount) * 16;
 	if (descriptorCount == 0
-		|| descriptorCount > std::numeric_limits<size_t>::max() / 16
-		|| descriptorTableOffset < 32
-		|| !RangeFits(descriptorTableOffset, descriptorBytes, headerSize)) {
+		|| descriptorCount > std::numeric_limits<size_t>::max() / 12
+		|| descriptorTableOffset < 32) {
+		return PspFirmwareStatus::InvalidDescriptorTable;
+	}
+	const size_t descriptorBytes = static_cast<size_t>(descriptorCount) * 12;
+	if (!RangeFits(descriptorTableOffset, descriptorBytes, headerSize)) {
 		return PspFirmwareStatus::InvalidDescriptorTable;
 	}
 
 	for (uint32_t i = 0; i < descriptorCount; ++i) {
-		const uint8_t* descriptor = bytes + descriptorTableOffset + i * 16;
-		const uint32_t offset = ReadLe32(descriptor + 8);
-		const uint32_t size = ReadLe32(descriptor + 12);
+		const uint8_t* descriptor = bytes + descriptorTableOffset + i * 12;
+		const uint32_t offset = ReadLe32(descriptor + 4);
+		const uint32_t size = ReadLe32(descriptor + 8);
 		if (size == 0 || !RangeFits(offset, size, payloadSize))
 			return PspFirmwareStatus::InvalidDescriptorRange;
 	}

@@ -21,11 +21,14 @@ main()
 		== VramRangeStatus::Ok);
 	assert(offset == 0);
 	assert(allocator.IsRangeReserved(offset, 1024 * 1024));
+	assert(allocator.IsAllocatedRange(offset, 4096));
+	assert(!allocator.IsAllocatedRange(offset + 1024 * 1024 - 4, 8));
 
 	const uint64_t tmrOffset = 64ULL * 1024 * 1024 - 64 * 1024;
 	assert(allocator.ReserveTmr(tmrOffset, 10 * 1024)
 		== VramRangeStatus::Ok);
 	assert(allocator.IsRangeReserved(tmrOffset, 10 * 1024));
+	assert(!allocator.IsAllocatedRange(tmrOffset, 4096));
 	assert(allocator.ReserveTmr(tmrOffset, 10 * 1024)
 		== VramRangeStatus::Overlap);
 

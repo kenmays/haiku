@@ -18,6 +18,8 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   rejection, STOP cleanup, and checksummed 128-byte E-EDID block reads and full declared extension acquisition.
 - `display/dp21/edid_parser.h/.cpp`: validates EDID header/checksums, extracts
   base/CTA detailed timings, deduplicates timings, and records CTA VIC/native flags.
+- `display/mode_policy.h/.cpp`: filters detailed timings against pixel-clock,
+  resolution, refresh-rate and interlace constraints; orders preferred modes first.
 - The helper accepts normalized source and sink capabilities. Register-level
   SCDC parsing, DCN401 PHY programming, FRL training, FEC enablement, and video
   packet scheduling are separate future layers.
@@ -45,8 +47,9 @@ Navi 44 remains gated on exact display IP and board validation.
 ## Build integration
 
 Standalone host tests cover DP 2.1 capabilities/link selection, native AUX and
-E-EDID acquisition, EDID/CTA parsing, HDMI FRL selection, and HDMI Forum VSDB
-parsing. All six passed GitHub Actions host compilation and execution in run #40.
+E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL selection,
+and HDMI Forum VSDB parsing. The prior six tests passed GitHub Actions run #40;
+the mode-policy test is being added to the next CI run.
 These helpers are intentionally not added to the legacy RadeonHD Jamfile.
 A dedicated AMDGPU/RDNA4 kernel driver and accelerant build target must be
 introduced after the kernel/userspace ABI and device ownership model are

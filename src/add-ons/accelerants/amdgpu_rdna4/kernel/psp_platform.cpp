@@ -122,6 +122,21 @@ GetPspV14MailboxRegisterByteOffset(uint32_t mp0BaseDwordOffset,
 		case PspV14MailboxRegister::C2pmsg36:
 			registerIndex = 0x0064;
 			break;
+		case PspV14MailboxRegister::C2pmsg64:
+			registerIndex = 0x0080;
+			break;
+		case PspV14MailboxRegister::C2pmsg67:
+			registerIndex = 0x0083;
+			break;
+		case PspV14MailboxRegister::C2pmsg69:
+			registerIndex = 0x0085;
+			break;
+		case PspV14MailboxRegister::C2pmsg70:
+			registerIndex = 0x0086;
+			break;
+		case PspV14MailboxRegister::C2pmsg71:
+			registerIndex = 0x0087;
+			break;
 		case PspV14MailboxRegister::C2pmsg81:
 			registerIndex = 0x0091;
 			break;
@@ -152,6 +167,11 @@ PspV14MmioMailboxReader::PspV14MmioMailboxReader()
 	fMmioSize(0),
 	fC2pmsg35Offset(0),
 	fC2pmsg36Offset(0),
+	fC2pmsg64Offset(0),
+	fC2pmsg67Offset(0),
+	fC2pmsg69Offset(0),
+	fC2pmsg70Offset(0),
+	fC2pmsg71Offset(0),
 	fC2pmsg81Offset(0),
 	fInitialized(false)
 {
@@ -169,11 +189,26 @@ PspV14MmioMailboxReader::Initialize(volatile uint8_t* mmioBase,
 
 	size_t c2pmsg35 = 0;
 	size_t c2pmsg36 = 0;
+	size_t c2pmsg64 = 0;
+	size_t c2pmsg67 = 0;
+	size_t c2pmsg69 = 0;
+	size_t c2pmsg70 = 0;
+	size_t c2pmsg71 = 0;
 	size_t c2pmsg81 = 0;
 	if (!GetPspV14MailboxRegisterByteOffset(mp0BaseDwordOffset,
 			PspV14MailboxRegister::C2pmsg35, mmioSize, &c2pmsg35)
 		|| !GetPspV14MailboxRegisterByteOffset(mp0BaseDwordOffset,
 			PspV14MailboxRegister::C2pmsg36, mmioSize, &c2pmsg36)
+		|| !GetPspV14MailboxRegisterByteOffset(mp0BaseDwordOffset,
+			PspV14MailboxRegister::C2pmsg64, mmioSize, &c2pmsg64)
+		|| !GetPspV14MailboxRegisterByteOffset(mp0BaseDwordOffset,
+			PspV14MailboxRegister::C2pmsg67, mmioSize, &c2pmsg67)
+		|| !GetPspV14MailboxRegisterByteOffset(mp0BaseDwordOffset,
+			PspV14MailboxRegister::C2pmsg69, mmioSize, &c2pmsg69)
+		|| !GetPspV14MailboxRegisterByteOffset(mp0BaseDwordOffset,
+			PspV14MailboxRegister::C2pmsg70, mmioSize, &c2pmsg70)
+		|| !GetPspV14MailboxRegisterByteOffset(mp0BaseDwordOffset,
+			PspV14MailboxRegister::C2pmsg71, mmioSize, &c2pmsg71)
 		|| !GetPspV14MailboxRegisterByteOffset(mp0BaseDwordOffset,
 			PspV14MailboxRegister::C2pmsg81, mmioSize, &c2pmsg81)) {
 		return false;
@@ -183,6 +218,11 @@ PspV14MmioMailboxReader::Initialize(volatile uint8_t* mmioBase,
 	fMmioSize = mmioSize;
 	fC2pmsg35Offset = c2pmsg35;
 	fC2pmsg36Offset = c2pmsg36;
+	fC2pmsg64Offset = c2pmsg64;
+	fC2pmsg67Offset = c2pmsg67;
+	fC2pmsg69Offset = c2pmsg69;
+	fC2pmsg70Offset = c2pmsg70;
+	fC2pmsg71Offset = c2pmsg71;
 	fC2pmsg81Offset = c2pmsg81;
 	fInitialized = true;
 	return true;
@@ -196,6 +236,11 @@ PspV14MmioMailboxReader::Shutdown()
 	fMmioSize = 0;
 	fC2pmsg35Offset = 0;
 	fC2pmsg36Offset = 0;
+	fC2pmsg64Offset = 0;
+	fC2pmsg67Offset = 0;
+	fC2pmsg69Offset = 0;
+	fC2pmsg70Offset = 0;
+	fC2pmsg71Offset = 0;
 	fC2pmsg81Offset = 0;
 	fInitialized = false;
 }
@@ -247,6 +292,21 @@ PspV14MmioMailboxReader::ReadRegister(PspV14MailboxRegister reg,
 		case PspV14MailboxRegister::C2pmsg36:
 			offset = fC2pmsg36Offset;
 			break;
+		case PspV14MailboxRegister::C2pmsg64:
+			offset = fC2pmsg64Offset;
+			break;
+		case PspV14MailboxRegister::C2pmsg67:
+			offset = fC2pmsg67Offset;
+			break;
+		case PspV14MailboxRegister::C2pmsg69:
+			offset = fC2pmsg69Offset;
+			break;
+		case PspV14MailboxRegister::C2pmsg70:
+			offset = fC2pmsg70Offset;
+			break;
+		case PspV14MailboxRegister::C2pmsg71:
+			offset = fC2pmsg71Offset;
+			break;
 		case PspV14MailboxRegister::C2pmsg81:
 			offset = fC2pmsg81Offset;
 			break;
@@ -264,6 +324,26 @@ PspV14MmioMailboxReader::ReadRegister(PspV14MailboxRegister reg,
 	const uint32_t result = *address;
 	__sync_synchronize();
 	*value = result;
+	return true;
+}
+
+
+bool
+ReadPspV14KmRingMailboxSnapshot(const PspV14MailboxIo& mailbox,
+	PspV14KmRingMailboxSnapshot* snapshot)
+{
+	if (snapshot == nullptr || mailbox.readRegister == nullptr)
+		return false;
+	PspV14KmRingMailboxSnapshot result{};
+	if (!mailbox.readRegister(mailbox.context,
+			PspV14MailboxRegister::C2pmsg64, &result.c2pmsg64)
+		|| !mailbox.readRegister(mailbox.context,
+			PspV14MailboxRegister::C2pmsg67, &result.c2pmsg67)) {
+		return false;
+	}
+	result.ringReady = (result.c2pmsg64 & kPspV14KmRingReadyMask) != 0;
+	result.writePointerDwords = result.c2pmsg67;
+	*snapshot = result;
 	return true;
 }
 

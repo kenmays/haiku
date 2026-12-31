@@ -176,8 +176,13 @@ but the resolver keeps the component relationships explicit and checks every
 final range. Empty optional descriptors are accepted only when both offset
 and size are zero. The returned views borrow the original firmware blob.
 
-This does not parse TA v2 packed descriptors, authenticate signatures, or
-stage/load/invoke a TA. PSP 14.0.2/14.0.3 Linux selects the TA package variant
+The validator also supports TA v2.0 packed descriptors (16-byte entries:
+firmware type, version, payload-relative offset and size), enforcing the Linux
+packaging-count ceiling, header/table bounds, payload ranges and unique known
+types. It returns typed borrowed component views and leaves unknown type IDs
+identifiable for forward-compatible handling.
+
+This does not authenticate signatures or stage/load/invoke a TA. PSP 14.0.2/14.0.3 Linux selects the TA package variant
 based on the firmware kicker mode; the Haiku driver still needs a verified
 firmware-provider and exact IP Discovery patch-version selection before
 activation.

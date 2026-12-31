@@ -122,7 +122,7 @@ HaikuRdna4Device::AcquireDiscoveryTable(bool isVirtualFunction,
 	if (acquireStatus != DiscoveryAcquireStatus::Ok) {
 		// A failed rollback is still an owned reservation. Keep the reader and
 		// location alive so Shutdown() can retry rather than losing ownership.
-		if (acquired.tmrReserved)
+		if (acquired.tmrReserved || acquired.systemMemoryMapped)
 			fAcquiredDiscovery = acquired;
 		if (acquireStatus == DiscoveryAcquireStatus::BufferTooSmall
 			|| acquireStatus == DiscoveryAcquireStatus::InvalidArgument) {
@@ -237,7 +237,8 @@ HaikuRdna4Device::Shutdown()
 	status_t auxStatus = fAux.Shutdown();
 	if (auxStatus != B_OK)
 		return auxStatus;
-	if (fTmrReader != nullptr && fAcquiredDiscovery.tmrReserved) {
+	if (fTmrReader != nullptr && (fAcquiredDiscovery.tmrReserved
+			|| fAcquiredDiscovery.systemMemoryMapped)) {
 		if (!ReleaseAcquiredIpDiscovery(*fTmrReader, &fAcquiredDiscovery))
 			return B_ERROR;
 	}

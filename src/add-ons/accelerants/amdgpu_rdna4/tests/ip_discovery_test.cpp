@@ -1,0 +1,131 @@
+#include "../kernel/ip_discovery.h"
+
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+
+using namespace amdgpu_rdna4;
+
+static void
+Put16(uint8_t* p, uint16_t value)
+{
+	p[0] = (uint8_t)value;
+	p[1] = (uint8_t)(value >> 8);
+}
+
+static void
+Put32(uint8_t* p, uint32_t value)
+{
+	p[0] = (uint8_t)value;
+	p[1] = (uint8_t)(value >> 8);
+	p[2] = (uint8_t)(value >> 16);
+	p[3] = (uint8_t)(value >> 24);
+}
+
+static uint16_t
+Checksum(const uint8_t* p, size_t size)
+{
+	uint16_t sum = 0;
+	for (size_t i = 0; i < size; ++i)
+		sum = (uint16_t)(sum + p[i]);
+	return sum;
+}
+
+static size_t
+MakeBinary(uint8_t* binary, bool use64Bit)
+{
+	memset(binary, 0, 512);
+	Put32(binary, kIpDiscoveryBinarySignature);
+	Put16(binary + 4, 1);
+	Put16(binary + 6, 0);
+	Put16(binary + 10, 512);
+	Put16(binary + 12, 128); // IP discovery table offset.
+	Put16(binary + 14, 0);   // Table checksum, filled later.
+	Put16(binary + 16, 160); // Table size.
+
+	uint8_t* table = binary + 128;
+	Put32(table, kIpDiscoveryTableSignature);
+	Put16(table + 4, 4);
+	Put16(table + 6, 160);
+	Put32(table + 8, 0);
+	Put16(table + 12, 1); // One die.
+	table[78] = use64Bit ? 1 : 0;
+	Put16(table + 16, 0); // Die 0.
+	Put16(table + 18, 208); // Absolute die offset.
+
+	uint8_t* die = binary + 208;
+	Put16(die, 0);
+	Put16(die + 2, 1);
+	uint8_t* ip = die + 4;
+	Put16(ip, 42);
+	ip[2] = 0;
+	ip[3] = 2;
+	ip[4] = 4;
+	ip[5] = 0;
+	ip[6] = 1;
+	ip[7] = 0x21; // variant 2, sub-revision 1.
+	if (use64Bit) {
+		const uint64_t first = 0x123456789abcdef0ULL;
+		const uint64_t second = 0x0fedcba987654321ULL;
+		for (int i = 0; i < 8; ++i) {
+			ip[8 + i] = (uint8_t)(first >> (i * 8));
+			ip[16 + i] = (uint8_t)(second >> (i * 8));
+		}
+	} else {
+		Put32(ip + 8, 0x12345678);
+		Put32(ip + 12, 0x9abcdef0);
+	}
+	const size_t tableChecksum = Checksum(table, 160);
+	Put16(binary + 14, (uint16_t)tableChecksum);
+	Put16(binary + 8, Checksum(binary + 10, 502));
+	return 512;
+}
+
+int
+main()
+{
+	uint8_t binary[512];
+	IpDiscoveryInfo info = {};
+	size_t size = MakeBinary(binary, false);
+	assert(ParseIpDiscoveryV4(binary, size, &info) == IpDiscoveryStatus::Ok);
+	assert(info.binaryVersionMajor == 1 && info.tableVersion == 4);
+	assert(info.dieCount == 1 && info.ipCount == 1);
+	assert(!info.baseAddresses64Bit);
+	assert(info.ips[0].hardwareId == 42);
+	assert(info.ips[0].major == 4 && info.ips[0].revision == 1);
+	assert(info.ips[0].variant == 2 && info.ips[0].subRevision == 1);
+	assert(info.ips[0].baseAddressCount == 2);
+	assert(info.ips[0].baseAddresses[0] == 0x12345678);
+	assert(info.ips[0].baseAddresses[1] == 0x9abcdef0);
+
+	size = MakeBinary(binary, true);
+	assert(ParseIpDiscoveryV4(binary, size, &info) == IpDiscoveryStatus::Ok);
+	assert(info.baseAddresses64Bit);
+	assert(info.ips[0].baseAddresses[0] == 0x123456789abcdef0ULL);
+	assert(info.ips[0].baseAddresses[1] == 0x0fedcba987654321ULL);
+
+	assert(ParseIpDiscoveryV4(nullptr, size, &info)
+		== IpDiscoveryStatus::InvalidArgument);
+	assert(ParseIpDiscoveryV4(binary, size, nullptr)
+		== IpDiscoveryStatus::InvalidArgument);
+	assert(ParseIpDiscoveryV4(binary, 4, &info)
+		== IpDiscoveryStatus::TruncatedBinary);
+
+	binary[0] ^= 1;
+	assert(ParseIpDiscoveryV4(binary, size, &info)
+		== IpDiscoveryStatus::BadBinarySignature);
+	size = MakeBinary(binary, false);
+	binary[100] ^= 1;
+	assert(ParseIpDiscoveryV4(binary, size, &info)
+		== IpDiscoveryStatus::BadBinaryChecksum);
+	size = MakeBinary(binary, false);
+	binary[128] ^= 1;
+	assert(ParseIpDiscoveryV4(binary, size, &info)
+		== IpDiscoveryStatus::BadTableSignature);
+	size = MakeBinary(binary, false);
+	binary[210] = 0xff;
+	assert(ParseIpDiscoveryV4(binary, size, &info)
+		== IpDiscoveryStatus::BadTableChecksum);
+
+	return 0;
+}

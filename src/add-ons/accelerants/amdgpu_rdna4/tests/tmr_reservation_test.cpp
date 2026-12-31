@@ -27,13 +27,17 @@ main()
 	// Only the exact retained range may release the reservation.
 	DiscoveryTmrLocation wrong = location;
 	wrong.offset += 4;
-	registry.ReleaseTmr(wrong);
+	assert(!registry.ReleaseTmr(wrong));
 	assert(registry.IsReserved());
-	registry.ReleaseTmr(location);
+	assert(registry.ReleaseTmr(location));
 	assert(!registry.IsReserved());
 	assert(!registry.GetReservedLocation(&saved));
 
-	assert(!registry.ReserveTmr(location));
+	// A released range may be reserved again.
+	assert(registry.ReserveTmr(location));
+	assert(registry.IsReserved());
+	assert(registry.ReleaseTmr(location));
+	assert(!registry.IsReserved());
 	location.reserveTmr = false;
 	assert(!registry.ReserveTmr(location));
 	location.reserveTmr = true;

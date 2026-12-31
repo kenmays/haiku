@@ -43,8 +43,9 @@ CreatePspV14KmRing(uint64_t ringGpuAddress, uint32_t ringSizeBytes,
 		return PspV14KmRingControlStatus::InvalidArgument;
 	if (ringSizeBytes != kPspV14KmRingSize)
 		return PspV14KmRingControlStatus::InvalidSize;
-	if (ringGpuAddress == 0 || (ringGpuAddress & 0xfff) != 0
-		|| ringGpuAddress > UINT64_MAX - (uint64_t)(ringSizeBytes - 1))
+	// A 4 KiB-aligned base plus a 4 KiB ring always fits in uint64_t,
+	// including the highest representable aligned base address.
+	if (ringGpuAddress == 0 || (ringGpuAddress & 0xfff) != 0)
 		return PspV14KmRingControlStatus::InvalidAddress;
 
 	PspV14KmRingControlStatus status = WaitForMask(io,

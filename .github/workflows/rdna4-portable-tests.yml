@@ -224,7 +224,10 @@ jobs:
             -Isrc/add-ons/accelerants/amdgpu_rdna4/display/dp21 \
             src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/driver.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_mmio_platform.cpp \
-            src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dcn401_aux_mmio.cpp
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_aux_device.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dcn401_aux_mmio.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dcn401_aux_backend.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dp_aux.cpp
       - name: Build and run HDMI Forum VSDB parser tests
         run: |
           set -eux

@@ -17,8 +17,10 @@ HaikuDiscoveryTmrReader::HaikuDiscoveryTmrReader(volatile uint8_t* mmioBase,
 
 HaikuDiscoveryTmrReader::~HaikuDiscoveryTmrReader()
 {
-	if (fReserved && fReservationOps != nullptr)
-		fReservationOps->ReleaseTmr(fReservedLocation);
+	// The device owner must explicitly release and verify the reservation
+	// before destroying this reader. This is a last-resort best effort only.
+	if (fReserved)
+		(void)ReleaseTmr(fReservedLocation);
 }
 
 
@@ -51,18 +53,21 @@ HaikuDiscoveryTmrReader::ReserveTmr(const DiscoveryTmrLocation& location)
 }
 
 
-void
+bool
 HaikuDiscoveryTmrReader::ReleaseTmr(const DiscoveryTmrLocation& location)
 {
 	if (!fReserved || location.source != fReservedLocation.source
 		|| location.offset != fReservedLocation.offset
 		|| location.size != fReservedLocation.size) {
-		return;
+		return false;
 	}
-	if (fReservationOps != nullptr)
-		fReservationOps->ReleaseTmr(fReservedLocation);
+	if (fReservationOps == nullptr
+		|| !fReservationOps->ReleaseTmr(fReservedLocation)) {
+		return false;
+	}
 	fReserved = false;
 	fReservedLocation = {};
+	return true;
 }
 
 

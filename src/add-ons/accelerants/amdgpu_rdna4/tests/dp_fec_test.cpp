@@ -71,7 +71,7 @@ public:
 		return -1;
 	}
 
-	void DelayMicroseconds(uint32_t delay) {}
+	void DelayMicroseconds(uint32_t) {}
 
 	uint8_t fCapability;
 	uint8_t fStatus;
@@ -188,7 +188,7 @@ main()
 	assert(enableErrorFec.EnableAfterTraining()
 		== DpFecResult::SourceError);
 	assert(enableErrorFec.State() == DpFecState::NotReady);
-	assert(!enableErrorBackend.fSinkReady && !enableErrorSource.fReady);
+	assert(!enableErrorBackend.fSinkReady && !enableError.fReady);
 
 	FakeDpFecAux invalidStatusBackend;
 	DpAuxChannel invalidStatusAux(invalidStatusBackend);

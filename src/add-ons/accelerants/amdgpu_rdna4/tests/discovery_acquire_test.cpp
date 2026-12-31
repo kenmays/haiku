@@ -144,6 +144,12 @@ main()
 	DiscoveryTmrInputs inputs = {};
 	inputs.vramSizeBytes = 8ULL * 1024 * 1024 * 1024;
 	inputs.defaultVramSignatureValid = true;
+	DiscoveryTmrLocation directLocation = {};
+	assert(ResolveDiscoveryTmr(inputs, &directLocation)
+		== DiscoveryTmrStatus::Ok);
+	assert(directLocation.size == kDiscoveryTmrSize);
+	assert(ParseIpDiscoveryV4(reader.fMemory, sizeof(reader.fMemory), &info)
+		== IpDiscoveryStatus::Ok);
 	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
 		&info, &acquired) == DiscoveryAcquireStatus::Ok);
 	assert(info.ipCount == 1);

@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "discovery_tmr.h"
+#include "ip_discovery.h"
 #include "../display/dp21/dcn401_aux_mmio.h"
 
 namespace amdgpu_rdna4 {
@@ -19,7 +20,10 @@ enum class Dcn401DiscoveryRegisterStatus : uint8_t {
 	Ok,
 	InvalidArgument,
 	MmioError,
-	InvalidVramSize
+	InvalidVramSize,
+	MmhubIpNotFound,
+	UnsupportedMmhubVersion,
+	InvalidMmhubBase
 };
 
 struct Dcn401DiscoveryTmrSnapshot {
@@ -37,6 +41,9 @@ public:
 	Dcn401DiscoveryRegisterStatus ReadTmrSnapshot(bool isVirtualFunction,
 		uint32_t ifwiPollLimit, uint32_t pollDelayUs,
 		Dcn401DiscoveryTmrSnapshot* snapshot);
+	Dcn401DiscoveryRegisterStatus ReadMmhubVramBase(
+		const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mmhubInstance,
+		uint64_t* vramMcBase);
 	Dcn401DiscoveryRegisterStatus ApplyTmrSnapshot(
 		const Dcn401DiscoveryTmrSnapshot& snapshot,
 		DiscoveryTmrInputs* inputs) const;

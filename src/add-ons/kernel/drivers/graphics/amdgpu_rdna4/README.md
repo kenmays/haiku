@@ -30,11 +30,28 @@ lifetime, and synchronization of the shared framebuffer area; the accelerant
 clones the area and uses the CPU renderer only when the descriptor advertises
 CPU mapping.
 
+## PSP firmware handoff status
+
+The probe node now accepts two additional ioctls:
+
+- `RDNA4_IOCTL_SET_PSP_FIRMWARE`: copies one bounded, flat SOS/TA request from
+  userland into kernel-owned memory, validates both PSP containers, then
+  atomically replaces the staged pair under a semaphore.
+- `RDNA4_IOCTL_CLEAR_PSP_FIRMWARE`: releases the staged pair.
+
+The request is capped at a 28-byte header plus two 16 MiB blobs. The kernel
+never retains user pointers. Failed copies or validation leave the previous
+staged pair intact. The driver releases staged memory on unload. This is only
+firmware staging: there is no ioctl to execute firmware, no PSP boot, and no
+DMA or bus-mastering permission is granted. The staged pair is not yet wired
+into `HaikuRdna4Device` or a real boot transaction.
+
 ## Required kernel-side stages
 
 1. PCI and IP-block discovery; validate BAR resources and device identity.
 2. Reset/quiesce and establish safe MMIO access.
-3. Version-aware PSP firmware/container validation and PSP command submission.
+3. Connect staged firmware to the persistent device owner and implement a
+   separately gated, failure-safe PSP boot transaction.
 4. SMU/GFX/SDMA firmware bring-up using IP-version-specific firmware requests.
 5. VRAM/GTT discovery and safe GPU/CPU mapping.
 6. Interrupt and fence infrastructure.
@@ -61,5 +78,7 @@ register sequences are guessed here. Those must be ported from the matching
 upstream AMDGPU IP-version implementation and reviewed against public hardware
 documentation. Firmware blobs are not stored in this source tree.
 
-This directory is documentation-only at this stage. The first kernel code
-should be added only after the ABI and device ownership model are reviewed.
+The kernel node remains probe-only with respect to hardware activation. It now
+contains a limited firmware-staging ioctl, but it still does not reserve the
+GPU, map BARs for runtime, enable bus mastering, reset hardware, boot PSP, or
+advertise an accelerant.

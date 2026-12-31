@@ -17,6 +17,26 @@ ReleaseOnFailure(DiscoveryTmrReader& reader,
 } // anonymous namespace
 
 
+bool
+IsDefaultVramTmrSignatureValid(DiscoveryTmrReader& reader,
+	uint64_t vramSizeBytes)
+{
+	if (vramSizeBytes < kDiscoveryTmrOffset)
+		return false;
+
+	uint8_t signatureBytes[sizeof(uint32_t)] = {};
+	if (!reader.ReadVram(vramSizeBytes - kDiscoveryTmrOffset,
+		signatureBytes, sizeof(signatureBytes))) {
+		return false;
+	}
+	const uint32_t signature = (uint32_t)signatureBytes[0]
+		| ((uint32_t)signatureBytes[1] << 8)
+		| ((uint32_t)signatureBytes[2] << 16)
+		| ((uint32_t)signatureBytes[3] << 24);
+	return signature == kIpDiscoveryBinarySignature;
+}
+
+
 DiscoveryAcquireStatus
 AcquireIpDiscovery(const DiscoveryTmrInputs& inputs,
 	DiscoveryTmrReader& reader, uint8_t* buffer, size_t bufferCapacity,

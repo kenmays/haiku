@@ -156,6 +156,7 @@ ParseIpDiscoveryV4(const uint8_t* binary, size_t binarySize,
 
 			DiscoveredIp& ip = parsed.ips[parsed.ipCount++];
 			ip.hardwareId = hardwareId;
+			ip.dieId = (uint8_t)dieId;
 			ip.instance = instance;
 			ip.major = record[4];
 			ip.minor = record[5];
@@ -176,5 +177,39 @@ ParseIpDiscoveryV4(const uint8_t* binary, size_t binarySize,
 	*result = parsed;
 	return IpDiscoveryStatus::Ok;
 }
+
+
+bool
+FindDiscoveredIp(const IpDiscoveryInfo& info, uint16_t hardwareId,
+	uint8_t dieId, uint8_t instance, DiscoveredIp* result)
+{
+	if (result == nullptr)
+		return false;
+	const DiscoveredIp* match = nullptr;
+	for (size_t i = 0; i < info.ipCount; ++i) {
+		const DiscoveredIp& ip = info.ips[i];
+		if (ip.hardwareId != hardwareId || ip.dieId != dieId
+			|| ip.instance != instance) {
+			continue;
+		}
+		if (match != nullptr)
+			return false;
+		match = &ip;
+	}
+	if (match == nullptr)
+		return false;
+	*result = *match;
+	return true;
+}
+
+
+bool
+FindDcn401DisplayIp(const IpDiscoveryInfo& info, uint8_t dieId,
+	uint8_t instance, DiscoveredIp* result)
+{
+	return FindDiscoveredIp(info, kDcn401DisplayHardwareId, dieId,
+		instance, result);
+}
+
 
 } // namespace amdgpu_rdna4

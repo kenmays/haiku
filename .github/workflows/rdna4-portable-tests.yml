@@ -139,6 +139,14 @@ jobs:
             "$ROOT/kernel/ip_discovery.cpp" \
             "$ROOT/tests/ip_discovery_test.cpp" -o /tmp/ip_discovery_test
           /tmp/ip_discovery_test
+      - name: Build and run AMD MM_INDEX VRAM read tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/vram_mm_index.cpp" \
+            "$ROOT/tests/vram_mm_index_test.cpp" -o /tmp/vram_mm_index_test
+          /tmp/vram_mm_index_test
       - name: Build and run AMD discovery bootstrap tests
         run: |
           set -eux

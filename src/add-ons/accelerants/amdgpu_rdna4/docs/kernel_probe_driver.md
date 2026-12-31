@@ -1,0 +1,41 @@
+# RDNA4 kernel PCI probe driver
+
+## Current implementation
+
+The kernel add-on lives at
+`src/add-ons/kernel/drivers/graphics/amdgpu_rdna4` and is included by the
+graphics drivers parent Jamfile. It is intentionally a **probe-only** module:
+
+- Enumerates AMD display-class PCI functions whose IDs are present in the
+  conservative RDNA4 table.
+- Accepts only type-0 PCI headers and checks the display/VGA class.
+- Translates Haiku's six host-view BAR descriptors into the portable resource
+  validator and verifies that BAR5 is an independent memory BAR. It also
+  rejects the case where a 64-bit BAR4 consumes BAR5.
+- Publishes a diagnostic device node with a versioned
+  `RDNA4_IOCTL_GET_DEVICE_INFO` request. The returned ABI marks the device
+  `PROBE_ONLY` and reports whether BAR5 metadata passed validation.
+- Does not expose physical addresses or kernel pointers to userspace.
+
+## Explicitly not enabled
+
+This module does not reserve the PCI function, change PCI command bits, map
+BAR5, enable bus mastering, reset the ASIC, access SMN/MMIO, read PSP scratch
+registers, acquire the discovery TMR, load firmware, initialize display IP,
+publish an accelerant signature, or submit GPU commands. The device's
+`B_GET_ACCELERANT_SIGNATURE` request therefore remains unsupported, so this
+probe module is not a display driver and must not be mistaken for working
+scanout support.
+
+This is deliberate: until Navi48 register mapping, PSP/TMR initialization,
+memory-controller setup, DCN401 display resource construction and cleanup
+have been verified, claiming or initializing the GPU could interfere with
+boot display fallback. The next stage is a separately reviewed device
+lifecycle that reserves the function, maps the validated BAR5 aperture, and
+owns teardown before any hardware writes are enabled.
+
+## Build and validation
+
+The Jamfile integration is present, but a Haiku kernel cross-build has not yet
+been performed. The portable BAR validator and device ABI have host tests; the
+probe add-on itself still requires a real Haiku build and runtime smoke test.

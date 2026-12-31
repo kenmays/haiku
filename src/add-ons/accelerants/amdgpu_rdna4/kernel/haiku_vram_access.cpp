@@ -51,10 +51,13 @@ HaikuDcn401VramAccess::Read(uint64_t offset, void* destination, size_t size)
 	const uint64_t totalSize = fAllocator.TotalSize();
 	if (size == 0 || offset > totalSize || size > totalSize - offset)
 		return B_BAD_VALUE;
-	if (!fAllocator.IsAllocatedRange(offset, size))
-		return B_NOT_ALLOWED;
-	return ToHaikuVramAccessStatus(ReadVramViaMmIndex(fRegisterIo,
-		offset, destination, size));
+	status_t pinStatus = fAllocator.PinAllocatedRange(offset, size);
+	if (pinStatus != B_OK)
+		return pinStatus;
+	status_t accessStatus = ToHaikuVramAccessStatus(ReadVramViaMmIndex(
+		fRegisterIo, offset, destination, size));
+	status_t unpinStatus = fAllocator.UnpinAllocatedRange(offset, size);
+	return unpinStatus != B_OK ? B_ERROR : accessStatus;
 }
 
 
@@ -66,10 +69,13 @@ HaikuDcn401VramAccess::Write(uint64_t offset, const void* source, size_t size)
 	const uint64_t totalSize = fAllocator.TotalSize();
 	if (size == 0 || offset > totalSize || size > totalSize - offset)
 		return B_BAD_VALUE;
-	if (!fAllocator.IsAllocatedRange(offset, size))
-		return B_NOT_ALLOWED;
-	return ToHaikuVramAccessStatus(WriteVramViaMmIndex(fRegisterIo,
-		offset, source, size));
+	status_t pinStatus = fAllocator.PinAllocatedRange(offset, size);
+	if (pinStatus != B_OK)
+		return pinStatus;
+	status_t accessStatus = ToHaikuVramAccessStatus(WriteVramViaMmIndex(
+		fRegisterIo, offset, source, size));
+	status_t unpinStatus = fAllocator.UnpinAllocatedRange(offset, size);
+	return unpinStatus != B_OK ? B_ERROR : accessStatus;
 }
 
 

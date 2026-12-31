@@ -23,6 +23,11 @@
 // Probe-only kernel ioctl. It returns Rdna4DeviceInfo and never exposes BAR
 // addresses or mapped kernel pointers.
 #define RDNA4_IOCTL_GET_DEVICE_INFO 0x52440001U
+// Upload a flat, validated PSP SOS/TA pair into kernel-owned staging memory.
+// This does not start PSP firmware or grant DMA access.
+#define RDNA4_IOCTL_SET_PSP_FIRMWARE 0x52440002U
+// Release the currently staged PSP firmware pair for this device.
+#define RDNA4_IOCTL_CLEAR_PSP_FIRMWARE 0x52440003U
 
 enum Rdna4AbiFlag : uint32_t {
 	RDNA4_ABI_FLAG_REGISTER_BAR_VALID = 1U << 0,

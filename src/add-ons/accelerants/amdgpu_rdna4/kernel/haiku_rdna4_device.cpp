@@ -145,7 +145,7 @@ HaikuRdna4Device::AcquireDiscoveryTable(bool isVirtualFunction,
 
 status_t
 HaikuRdna4Device::ReadPspMailboxSnapshot(const IpDiscoveryInfo& info,
-	uint8_t dieId, uint8_t mp0Instance, PspV14MailboxSnapshot* snapshot)
+	uint8_t dieId, uint8_t mp0Instance, amd::rdna4::PspV14MailboxSnapshot* snapshot)
 {
 	if (!fHasDiscoveryTable || !fLease.IsMapped() || snapshot == nullptr)
 		return B_NOT_ALLOWED;
@@ -156,12 +156,12 @@ HaikuRdna4Device::ReadPspMailboxSnapshot(const IpDiscoveryInfo& info,
 		return B_BAD_VALUE;
 	}
 
-	PspV14MmioMailboxReader mailboxReader;
+	amd::rdna4::PspV14MmioMailboxReader mailboxReader;
 	if (!mailboxReader.Initialize(fLease.MmioBase(), MmioSize(),
 			mp0BaseDwordOffset)) {
 		return B_BAD_VALUE;
 	}
-	if (!ReadPspV14MailboxSnapshot(mailboxReader.Io(), snapshot))
+	if (!Readamd::rdna4::PspV14MailboxSnapshot(mailboxReader.Io(), snapshot))
 		return B_ERROR;
 
 	return B_OK;

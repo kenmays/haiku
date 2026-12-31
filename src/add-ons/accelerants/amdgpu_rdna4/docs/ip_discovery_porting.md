@@ -60,3 +60,30 @@ DCN401 register-list segment indices before it is used to program hardware.
 The parser intentionally does not copy Linux structures or rely on unaligned
 casts. It reads little-endian fields bytewise and performs range checks before
 every variable-length access.
+
+## TMR location resolution
+
+`kernel/discovery_tmr.cpp` implements the location-selection portion of
+AMDGPU's discovery TMR flow. The constants follow Linux
+`amdgpu_discovery.h`: a default discovery buffer size of 10 KiB and a
+placement 64 KiB before the end of the TMR/VRAM region.
+
+Selection order:
+
+1. If the default VRAM location already contains the binary signature, use
+   that location.
+2. Otherwise, if PSP-published driver scratch registers provide a nonzero TMR
+   size, use their 64-bit offset and supplied size. The caller must identify
+   whether the region is VRAM or system memory from the discovered memory
+   configuration.
+3. If VRAM is unavailable and no scratch location is published, use the ACPI
+   TMR range and place the discovery buffer at its final 64 KiB.
+
+The resolver distinguishes VRAM from system memory, validates overflow and
+range sizes, and checks scratch ranges against the reported VRAM size when
+applicable. It does not perform the required IFWI-ready polling, read
+`RCC_CONFIG_MEMSIZE` or `DRIVER_SCRATCH_0/1/2`, issue PSP mailbox requests,
+reserve the TMR, copy from VRAM, or map the ACPI memory range. Those remain
+kernel-platform tasks and must be implemented with the exact Navi48 register
+map and Haiku memory APIs. The synthetic tests validate the resolver only;
+they are not evidence of a captured board's PSP scratch values.

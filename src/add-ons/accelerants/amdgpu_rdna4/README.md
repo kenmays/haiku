@@ -102,9 +102,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   requires an injected memory-manager provider. It is not used by the probe-only
   driver.
 - `kernel/haiku_pci_device.h/.cpp`: provides a Haiku PCI reservation
-  lease that reserves the function, maps validated BAR5, and unmaps before
-  unreserving. It does not enable bus mastering or alter PCI command bits, and
-  is not yet called by the probe-only driver.
+  lease that saves PCI command state, enables memory decoding after reservation,
+  maps validated BAR5, then restores only the memory-decode bit before
+  unreserving. It never enables bus mastering and is not called by the
+  probe-only driver.
 - `kernel/discovery_registers.h/.cpp`: reads Navi48's global
   `RCC_CONFIG_MEMSIZE`, `RCC_HW_DEBUG`, `MP0_SMN_C2PMSG_33`, and
   `DRIVER_SCRATCH_0/1/2` registers through a zero-base MMIO window. It

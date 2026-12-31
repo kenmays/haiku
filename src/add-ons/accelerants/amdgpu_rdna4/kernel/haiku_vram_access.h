@@ -23,6 +23,7 @@ public:
 		HaikuDcn401VramReservationOps& allocator);
 
 	bool IsValid() const;
+	uint64_t TotalSize() const;
 	status_t Read(uint64_t offset, void* destination, size_t size);
 	status_t Write(uint64_t offset, const void* source, size_t size);
 	status_t Allocate(uint64_t size, uint64_t alignment, uint64_t* offset);

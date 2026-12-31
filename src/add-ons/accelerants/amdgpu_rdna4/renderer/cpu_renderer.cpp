@@ -342,4 +342,66 @@ BlendRect(Surface& destination, int64_t destinationX, int64_t destinationY,
 	return RenderStatus::Ok;
 }
 
+
+RenderStatus
+TransparentCopyRect(Surface& destination, int64_t destinationX,
+	int64_t destinationY, const Surface& source, Rect sourceRect,
+	Color transparentColor)
+{
+	RenderStatus status = ValidateSurface(destination);
+	if (status != RenderStatus::Ok)
+		return status;
+	status = ValidateSurface(source);
+	if (status != RenderStatus::Ok)
+		return status;
+	if (destination.format != source.format)
+		return RenderStatus::UnsupportedFormat;
+
+	ClippedRect sourceClip;
+	ClippedRect destinationClip;
+	if (!ClipCopy(destination, destinationX, destinationY, source,
+			sourceRect, &sourceClip, &destinationClip)) {
+		return RenderStatus::Ok;
+	}
+
+	const int64_t width = sourceClip.right - sourceClip.left;
+	const int64_t height = sourceClip.bottom - sourceClip.top;
+	const bool sameSurface = destination.bits == source.bits;
+	const bool reverseRows = sameSurface
+		&& destinationClip.top > sourceClip.top
+		&& destinationClip.top < sourceClip.bottom;
+	const bool reverseColumns = sameSurface
+		&& destinationClip.left > sourceClip.left
+		&& destinationClip.left < sourceClip.right;
+
+	for (int64_t row = 0; row < height; ++row) {
+		const int64_t y = reverseRows ? height - row - 1 : row;
+		for (int64_t column = 0; column < width; ++column) {
+			const int64_t x = reverseColumns
+				? width - column - 1 : column;
+			const uint8_t* src = PixelAddress(source,
+				(uint32_t)(sourceClip.left + x),
+				(uint32_t)(sourceClip.top + y));
+			uint8_t* dst = PixelAddress(destination,
+				(uint32_t)(destinationClip.left + x),
+				(uint32_t)(destinationClip.top + y));
+
+			uint8_t red, green, blue, alpha;
+			ReadPixel(src, source.format, red, green, blue, alpha);
+			const bool transparent = red == transparentColor.red
+				&& green == transparentColor.green
+				&& blue == transparentColor.blue
+				&& (source.format == PixelFormat::BGRA8888Opaque
+					|| alpha == transparentColor.alpha);
+			if (!transparent) {
+				WritePixel(dst, destination.format, red, green, blue,
+					alpha);
+			}
+		}
+	}
+	return RenderStatus::Ok;
+}
+
+
+
 } // namespace amdgpu_rdna4

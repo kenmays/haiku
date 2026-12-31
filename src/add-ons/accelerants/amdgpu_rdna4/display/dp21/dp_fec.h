@@ -22,6 +22,12 @@ static const uint8_t kDpFecReady = 1 << 0;
 static const uint8_t kDpFecDecodeEnabledDetected = 1 << 0;
 static const uint8_t kDpFecDecodeDisabledDetected = 1 << 1;
 
+enum class DpFecState : uint8_t {
+	NotReady,
+	Ready,
+	Enabled
+};
+
 enum class DpFecResult : uint8_t {
 	Ok,
 	InvalidArgument,
@@ -36,6 +42,7 @@ enum class DpFecResult : uint8_t {
 class DpFecSourceOps {
 public:
 	virtual ~DpFecSourceOps() {}
+	virtual bool SetSourceFecReady(bool ready) = 0;
 	virtual bool SetSourceFecEnabled(bool enabled) = 0;
 	virtual void DelayMicroseconds(uint32_t delay) = 0;
 };
@@ -44,10 +51,18 @@ class DpFecController {
 public:
 	DpFecController(DpAuxChannel& aux, DpFecSourceOps& source);
 
-	DpFecResult Enable(uint32_t maxPolls = 20,
+	// Prepare before link training: advertise FEC_READY at the sink and
+	// configure the source encoder's FEC-ready state.
+	DpFecResult Prepare();
+
+	// Call only after link training completes. Wait the DP-required 7 us
+	// before enabling source FEC, then verify sink decode-enable detection.
+	DpFecResult EnableAfterTraining(uint32_t maxPolls = 20,
 		uint32_t pollIntervalUs = 10000);
 	DpFecResult Disable(uint32_t maxPolls = 20,
 		uint32_t pollIntervalUs = 10000);
+
+	DpFecState State() const;
 
 private:
 	DpFecResult ReadStatus(uint8_t* status);
@@ -55,9 +70,11 @@ private:
 	DpFecResult ClearStatusFlags();
 	DpFecResult WaitForStatus(uint8_t mask, uint32_t maxPolls,
 		uint32_t pollIntervalUs, DpFecResult timeoutResult);
+	void Rollback();
 
 	DpAuxChannel& fAux;
 	DpFecSourceOps& fSource;
+	DpFecState fState;
 };
 
 } // namespace amdgpu_rdna4

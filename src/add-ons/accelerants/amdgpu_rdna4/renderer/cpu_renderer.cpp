@@ -17,7 +17,8 @@ static bool
 IsSupported(PixelFormat format)
 {
 	return format == PixelFormat::RGBA8888
-		|| format == PixelFormat::BGRA8888;
+		|| format == PixelFormat::BGRA8888
+		|| format == PixelFormat::BGRA8888Opaque;
 }
 
 
@@ -131,7 +132,8 @@ ReadPixel(const uint8_t* pixel, PixelFormat format, uint8_t& red,
 		green = pixel[1];
 		red = pixel[2];
 	}
-	alpha = pixel[3];
+	alpha = format == PixelFormat::BGRA8888Opaque
+		? 255 : pixel[3];
 }
 
 
@@ -148,7 +150,8 @@ WritePixel(uint8_t* pixel, PixelFormat format, uint8_t red,
 		pixel[1] = green;
 		pixel[2] = red;
 	}
-	pixel[3] = alpha;
+	pixel[3] = format == PixelFormat::BGRA8888Opaque
+		? 255 : alpha;
 }
 
 

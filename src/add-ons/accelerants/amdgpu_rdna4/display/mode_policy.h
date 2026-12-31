@@ -7,7 +7,7 @@
 #ifndef HAIKU_AMDGPU_RDNA4_MODE_POLICY_H
 #define HAIKU_AMDGPU_RDNA4_MODE_POLICY_H
 
-#include "../dp21/edid_parser.h"
+#include "dp21/edid_parser.h"
 
 namespace amdgpu_rdna4 {
 

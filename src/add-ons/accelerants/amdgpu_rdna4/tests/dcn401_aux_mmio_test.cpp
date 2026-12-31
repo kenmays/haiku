@@ -79,6 +79,13 @@ public:
 			return true;
 		}
 
+		if (registerIndex == fMap.auxInterruptControl) {
+			fRegisters[registerIndex] = value;
+			if ((value & 0x02) != 0)
+				fRegisters[fMap.auxSwStatus] &= ~1U;
+			return true;
+		}
+
 		if (registerIndex == fMap.auxSwData) {
 			fRegisters[registerIndex] = value;
 			if ((value & 1) == 0) {

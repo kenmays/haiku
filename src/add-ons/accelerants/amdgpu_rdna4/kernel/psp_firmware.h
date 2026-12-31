@@ -42,8 +42,8 @@ struct PspFirmwareInfo {
 	uint32_t descriptorCount;
 };
 
-// Validates the AMD common firmware header and a caller-selected descriptor
-// table. Descriptor offsets are relative to ucode_array_offset_bytes, as in
+// Validates the AMD common firmware header and a caller-selected legacy PSP descriptor
+// table (12-byte entries: firmware version, offset, size). Descriptor offsets are relative to ucode_array_offset_bytes, as in
 // the upstream AMD PSP firmware ABI. No hardware or DMA operation is done.
 PspFirmwareStatus ValidatePspFirmwareContainer(const void* data,
 	size_t dataSize, uint16_t expectedIpMajor, uint16_t expectedIpMinor,

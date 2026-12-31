@@ -15,7 +15,9 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   capability intersection across source, sink and reported cable capability.
 - `display/dp21/dp_aux.h/.cpp`: backend-neutral native AUX and I2C-over-AUX
   transfers with 16-byte chunking, bounded DEFER retries, NACK/short-transfer
-  rejection, STOP cleanup, and checksummed 128-byte E-EDID block reads.
+  rejection, STOP cleanup, and checksummed 128-byte E-EDID block reads and full declared extension acquisition.
+- `display/dp21/edid_parser.h/.cpp`: validates EDID header/checksums, extracts
+  base/CTA detailed timings, deduplicates timings, and records CTA VIC/native flags.
 - The helper accepts normalized source and sink capabilities. Register-level
   SCDC parsing, DCN401 PHY programming, FRL training, FEC enablement, and video
   packet scheduling are separate future layers.
@@ -43,7 +45,7 @@ Navi 44 remains gated on exact display IP and board validation.
 ## Build integration
 
 Standalone host tests cover DP 2.1 capabilities/link selection, native AUX and
-E-EDID block reads, HDMI FRL selection, and HDMI Forum VSDB parsing. All five
+E-EDID acquisition, EDID/CTA parsing, HDMI FRL selection, and HDMI Forum VSDB parsing. All five
 passed GitHub Actions host compilation and execution in run #19.
 These helpers are intentionally not added to the legacy RadeonHD Jamfile.
 A dedicated AMDGPU/RDNA4 kernel driver and accelerant build target must be

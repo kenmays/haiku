@@ -8,8 +8,10 @@ and requires IP Discovery table version 4. It validates:
 
 - binary signature and declared binary length;
 - binary checksum (16-bit byte sum beginning after the checksum field);
-- table offset, inner table size, signature and table checksum;
-- die count, absolute die offsets and die IDs;
+- fixed eight-entry v0/v1 table list or counted v2 list, table ID, offset,
+  inner table size, signature and table checksum;
+- die count, absolute die offsets, and die IDs matched against the corresponding
+  die-info records (not assumed to equal their list ordinal);
 - each variable-length IP v4 record, hardware ID, instance and base-address
   count;
 - 32-bit or 64-bit base-address encoding selected by the v4 header flag.
@@ -45,8 +47,10 @@ offsets; for a v4 table using 64-bit base addresses, only the low 30 bits of
 the low dword are retained (`lower_32_bits(address) & 0x3fffffff`). The high
 bits use ASIC-specific encoding and are not copied into the generic register
 offset array. This matches the upstream `amdgpu_discovery_reg_base_init()`
-behavior. The normalized array still must be compared against the exact
-DCN401 register-list segment indices before it is used to program hardware.
+behavior. The normalized array is the input to `Dcn401AuxMmioWindow`, which calculates
+`(dcnRegOffsets[baseIndex] + generatedRegisterIndex) * 4` with BAR bounds
+checks. The real Navi48 IP Discovery blob is still required to validate the
+actual instance, version and base-address values before hardware access.
 
 
 ## Upstream reference points

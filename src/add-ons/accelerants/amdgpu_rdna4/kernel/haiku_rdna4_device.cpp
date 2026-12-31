@@ -35,8 +35,9 @@ HaikuRdna4Device::AcquirePci(pci_module_info* pci, const pci_info& info,
 	status = fDiscoveryRegisters.InitializeMapped(fLease.MmioBase(),
 		(size_t)registerBar.size);
 	if (status != B_OK) {
-		(void)fLease.Release();
-		memset(&fRegisterBar, 0, sizeof(fRegisterBar));
+		fDiscoveryRegisters.Shutdown();
+		if (fLease.Release() == B_OK)
+			memset(&fRegisterBar, 0, sizeof(fRegisterBar));
 	}
 	return status;
 }

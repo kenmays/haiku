@@ -41,8 +41,6 @@ GetDcn401RegisterBar(const PciBarResource* bars, size_t barCount,
 	return PciResourceStatus::Ok;
 }
 
-} // namespace amdgpu_rdna4
-
 uint16_t
 RestorePciMemoryDecodeBit(uint16_t currentCommand, uint16_t originalCommand)
 {
@@ -50,4 +48,6 @@ RestorePciMemoryDecodeBit(uint16_t currentCommand, uint16_t originalCommand)
 	return (currentCommand & ~kMemoryDecodeEnable)
 		| (originalCommand & kMemoryDecodeEnable);
 }
+
+} // namespace amdgpu_rdna4
 

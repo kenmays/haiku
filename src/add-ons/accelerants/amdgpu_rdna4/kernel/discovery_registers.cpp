@@ -95,6 +95,46 @@ Dcn401DiscoveryRegisterReader::ReadTmrSnapshot(bool isVirtualFunction,
 }
 
 
+
+Dcn401DiscoveryRegisterStatus
+Dcn401DiscoveryRegisterReader::ReadMmhubVramBase(const IpDiscoveryInfo& info,
+	uint8_t dieId, uint8_t mmhubInstance, uint64_t* vramMcBase)
+{
+	if (vramMcBase == nullptr)
+		return Dcn401DiscoveryRegisterStatus::InvalidArgument;
+
+	DiscoveredIp mmhub = {};
+	if (!FindDiscoveredIp(info, kMmhubHardwareId, dieId, mmhubInstance,
+			&mmhub)) {
+		return Dcn401DiscoveryRegisterStatus::MmhubIpNotFound;
+	}
+	// Navi48's Linux GMC v12.0 path selects MMHUB 4.2.0. Do not apply
+	// this register layout to a different MMHUB generation.
+	if (mmhub.major != 4 || mmhub.minor != 2 || mmhub.revision != 0)
+		return Dcn401DiscoveryRegisterStatus::UnsupportedMmhubVersion;
+
+	uint32_t baseOffset = 0;
+	if (BuildMmhubRegisterBaseOffset(info, dieId, mmhubInstance,
+			&baseOffset) != MmhubRegisterBaseStatus::Ok) {
+		return Dcn401DiscoveryRegisterStatus::InvalidMmhubBase;
+	}
+	uint32_t baseLow = 0;
+	uint32_t baseHigh = 0;
+	if (!ReadRegister(baseOffset + 0x0100, &baseLow)
+		|| !ReadRegister(baseOffset + 0x0101, &baseHigh)) {
+		return Dcn401DiscoveryRegisterStatus::MmioError;
+	}
+
+	const uint64_t base = (static_cast<uint64_t>(baseLow) << 24)
+		| (static_cast<uint64_t>(baseHigh & 0x1) << 56);
+	if (base == 0 || (base & ((1ULL << 24) - 1)) != 0)
+		return Dcn401DiscoveryRegisterStatus::InvalidMmhubBase;
+
+	*vramMcBase = base;
+	return Dcn401DiscoveryRegisterStatus::Ok;
+}
+
+
 Dcn401DiscoveryRegisterStatus
 Dcn401DiscoveryRegisterReader::ApplyTmrSnapshot(
 	const Dcn401DiscoveryTmrSnapshot& snapshot,

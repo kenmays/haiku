@@ -65,27 +65,30 @@ HaikuDcn401AuxDevice::InitializeWithBase(volatile uint8_t* mmioBase,
 {
 	if (IsInitialized() || (fOwnsMapping && fMappedArea >= B_OK))
 		return B_BUSY;
-	if (!fPlatformOps.IsValid())
-		return B_NO_MEMORY;
+
+	// Take ownership before any operation that can fail. Shutdown() can then
+	// retry a failed delete_area() instead of losing the BAR area identifier.
+	fMappedArea = mappedArea;
+	fMmioBase = mmioBase;
+	fOwnsMapping = ownsMapping;
+
+	if (!fPlatformOps.IsValid()) {
+		status_t cleanupStatus = Shutdown();
+		return cleanupStatus != B_OK ? cleanupStatus : B_NO_MEMORY;
+	}
 	if (mmioBase == nullptr || mmioSize < sizeof(uint32_t)
 		|| dcnRegOffsets == nullptr || offsetCount == 0
 		|| offsetCount > kMaxRegisterOffsets) {
-		if (ownsMapping && mappedArea >= B_OK)
-			(void)UnmapDcn401RegisterBar(mappedArea);
-		return B_BAD_VALUE;
+		status_t cleanupStatus = Shutdown();
+		return cleanupStatus != B_OK ? cleanupStatus : B_BAD_VALUE;
 	}
 
 	Dcn401AuxRegisterMap registerMap = {};
 	if (!Dcn401Navi48AuxRegisterMap(auxInstance, &registerMap)
 		|| registerMap.baseIndex >= offsetCount) {
-		if (ownsMapping && mappedArea >= B_OK)
-			(void)UnmapDcn401RegisterBar(mappedArea);
-		return B_BAD_VALUE;
+		status_t cleanupStatus = Shutdown();
+		return cleanupStatus != B_OK ? cleanupStatus : B_BAD_VALUE;
 	}
-
-	fMappedArea = mappedArea;
-	fMmioBase = mmioBase;
-	fOwnsMapping = ownsMapping;
 	memcpy(fDcnRegOffsets, dcnRegOffsets,
 		offsetCount * sizeof(fDcnRegOffsets[0]));
 

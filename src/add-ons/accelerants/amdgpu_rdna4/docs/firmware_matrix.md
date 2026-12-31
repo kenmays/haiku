@@ -310,10 +310,10 @@ checks PSP response status and the returned session ID on load, and preserves
 the loaded state after transport or PSP errors so callers can retry. This
 does not allocate TA GPU buffers or implement the ring submit/fence callback.
 
-This is deliberately an ABI/data-layout layer only. No KM ring allocation,
-ring creation, C2PMSG_64/67/69/70/71 access, fence allocation/polling,
-command submission, TA firmware staging, TA initialization, invocation or
-unload is wired to the device. The ring must not be enabled until a Navi 48
+These are portable ABI and callback-driven protocol helpers only. No KM ring
+GPU allocation, writable MMIO transport, device-integrated ring creation,
+fence allocation/polling, concrete command submission, TA firmware staging,
+or automatic TA initialization/invocation/unload is wired to the device. The ring must not be enabled until a Navi 48
 GPU-visible memory allocator, DMA synchronization policy, MP0 register
 transport and error/timeout recovery are integrated and validated.
 

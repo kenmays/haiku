@@ -21,7 +21,7 @@ public:
 
 	bool Initialize(volatile uint8_t* mmioBase, size_t mmioSize,
 		uint32_t mp0BaseDwordOffset);
-	void Shutdown();
+	status_t Shutdown();
 	bool IsInitialized() const;
 	amd::rdna4::PspV14MailboxIo Io();
 

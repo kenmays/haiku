@@ -73,6 +73,20 @@ static const uint16_t kDcn401DisplayHardwareId = 271;
 bool FindDcn401DisplayIp(const IpDiscoveryInfo& info, uint8_t dieId,
 	uint8_t instance, DiscoveredIp* result);
 
+enum class RegisterOffsetStatus : uint8_t {
+	Ok,
+	InvalidArgument,
+	DisplayIpNotFound,
+	NoBaseAddresses,
+	BufferTooSmall
+};
+
+// Normalizes the discovered DMU/DCE base-address array into the 32-bit
+// dword offsets consumed by DCN register BASE_IDX macros.
+RegisterOffsetStatus BuildDcn401RegisterOffsets(const IpDiscoveryInfo& info,
+	uint8_t dieId, uint8_t instance, uint32_t* offsets,
+	size_t offsetCapacity, size_t* offsetCount);
+
 } // namespace amdgpu_rdna4
 
 #endif

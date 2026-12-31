@@ -3,7 +3,6 @@
 #include <assert.h>
 #include <string.h>
 
-using namespace amdgpu_rdna4;
 
 int
 main()

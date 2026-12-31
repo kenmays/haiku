@@ -31,6 +31,12 @@ Checksum(const uint8_t* p, size_t size)
 	return sum;
 }
 
+static void
+RefreshBinaryChecksum(uint8_t* binary)
+{
+	Put16(binary + 8, Checksum(binary + 10, 502));
+}
+
 static size_t
 MakeBinary(uint8_t* binary, bool use64Bit)
 {
@@ -50,8 +56,8 @@ MakeBinary(uint8_t* binary, bool use64Bit)
 	Put32(table + 8, 0);
 	Put16(table + 12, 1); // One die.
 	table[78] = use64Bit ? 1 : 0;
-	Put16(table + 16, 0); // Die 0.
-	Put16(table + 18, 208); // Absolute die offset.
+	Put16(table + 14, 0); // Die 0.
+	Put16(table + 16, 208); // Absolute die offset.
 
 	uint8_t* die = binary + 208;
 	Put16(die, 0);
@@ -120,10 +126,12 @@ main()
 		== IpDiscoveryStatus::BadBinaryChecksum);
 	size = MakeBinary(binary, false);
 	binary[128] ^= 1;
+	RefreshBinaryChecksum(binary);
 	assert(ParseIpDiscoveryV4(binary, size, &info)
 		== IpDiscoveryStatus::BadTableSignature);
 	size = MakeBinary(binary, false);
 	binary[210] = 0xff;
+	RefreshBinaryChecksum(binary);
 	assert(ParseIpDiscoveryV4(binary, size, &info)
 		== IpDiscoveryStatus::BadTableChecksum);
 

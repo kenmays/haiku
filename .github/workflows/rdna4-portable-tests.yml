@@ -42,6 +42,14 @@ jobs:
             "$ROOT/display/dp21/dp_aux.cpp" \
             "$ROOT/tests/dp_aux_test.cpp" -o /tmp/dp_aux_test
           /tmp/dp_aux_test
+      - name: Build and run DCN401 AUX backend tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \\
+            "$ROOT/display/dp21/dcn401_aux_backend.cpp" \\
+            "$ROOT/tests/dcn401_aux_backend_test.cpp" -o /tmp/dcn401_aux_backend_test
+          /tmp/dcn401_aux_backend_test
       - name: Build and run EDID and CTA parser tests
         run: |
           set -eux

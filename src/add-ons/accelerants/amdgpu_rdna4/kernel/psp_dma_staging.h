@@ -20,7 +20,8 @@ struct PspDmaStagingBuffer {
 	void* allocationBase;
 	uint8_t* cpuAddress;
 	phys_addr_t physicalAddress;
-	phys_addr_t gpuAddress;
+	// PCI bus DMA address used by PSP C2PMSG36 (MiB units), not GPUVA.
+	phys_addr_t busAddress;
 	size_t allocationSize;
 	size_t stagingSize;
 };

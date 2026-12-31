@@ -150,6 +150,9 @@ main()
 	assert(info.ips[0].hardwareId == kDcn401DisplayHardwareId);
 	assert(reader.fReserved);
 	assert(acquired.tmrReserved);
+	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
+		&info, &acquired) == DiscoveryAcquireStatus::InvalidArgument);
+	assert(reader.fReserved);
 	assert(reader.fLastOffset == inputs.vramSizeBytes - kDiscoveryTmrOffset);
 	assert(ReleaseAcquiredIpDiscovery(reader, &acquired));
 	assert(!reader.fReserved && !acquired.tmrReserved);

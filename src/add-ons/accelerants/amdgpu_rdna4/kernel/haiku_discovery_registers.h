@@ -39,7 +39,7 @@ public:
 
 	Dcn401DiscoveryRegisterStatus ApplyTmrSnapshot(
 		const Dcn401DiscoveryTmrSnapshot& snapshot,
-		DiscoveryTmrInputs* inputs) const;
+		DiscoveryTmrInputs* inputs);
 
 private:
 	area_id fMappedArea;

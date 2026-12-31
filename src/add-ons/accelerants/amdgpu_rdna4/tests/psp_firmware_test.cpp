@@ -88,6 +88,30 @@ int main()
 	assert(ValidatePspV14Sos(ta.data(), ta.size(), nullptr)
 		== PspFirmwareStatus::InvalidHeaderSize);
 	assert(info.descriptorCount == 5 && info.payloadSize == 36);
+	PspFirmwareComponent taComponents[kPspV14TaComponentCount] = {};
+	assert(ResolvePspV14TaComponents(ta.data(), ta.size(), taComponents,
+		kPspV14TaComponentCount) == PspFirmwareStatus::Ok);
+	for (uint32_t i = 0; i < kPspV14TaComponentCount; ++i) {
+		assert(taComponents[i].data == ta.data() + 92 + i * 4);
+		assert(taComponents[i].size == 4);
+		assert(taComponents[i].firmwareVersion == 0x1000 + i);
+	}
+	assert(ResolvePspV14TaComponents(ta.data(), ta.size(), taComponents, 4)
+		== PspFirmwareStatus::InvalidDescriptorTable);
+	// Optional component descriptors may be empty, but must have zero offset.
+	auto optionalTa = ta;
+	Put32(optionalTa, 36 + 3 * 12, 0);
+	Put32(optionalTa, 40 + 3 * 12, 0);
+	assert(ResolvePspV14TaComponents(optionalTa.data(), optionalTa.size(),
+		taComponents, kPspV14TaComponentCount) == PspFirmwareStatus::Ok);
+	assert(taComponents[3].data == nullptr && taComponents[3].size == 0);
+	// A non-empty relative range that escapes the payload is rejected.
+	auto badTa = ta;
+	Put32(badTa, 36 + 3 * 12, 32);
+	assert(ResolvePspV14TaComponents(badTa.data(), badTa.size(),
+		taComponents, kPspV14TaComponentCount)
+		== PspFirmwareStatus::InvalidDescriptorRange);
+
 	for (uint32_t i = 0; i < 5; ++i) {
 		assert(ReadPspFirmwareDescriptor(ta.data(), ta.size(), 32, 5, i,
 			&descriptor) == PspFirmwareStatus::Ok);

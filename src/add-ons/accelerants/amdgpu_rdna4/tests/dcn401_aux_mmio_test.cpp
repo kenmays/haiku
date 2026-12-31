@@ -99,7 +99,8 @@ public:
 		}
 
 		if (registerIndex == fMap.auxSwControl) {
-			fRegisters[registerIndex] = value;
+			// AUX_SW_GO is self-clearing after the engine accepts a request.
+			fRegisters[registerIndex] = value & ~1U;
 			if ((value & 1) != 0 && fAutoComplete) {
 				if (fReplyCode == 0) {
 					for (int32_t i = fRxCount; i > 0; --i)

@@ -249,7 +249,7 @@ Dcn401AuxMmioHardware::Submit(uint8_t request, uint32_t address,
 			kAuxInterruptDoneAckMask, 1, 1)
 		|| !WaitForField(fRegisters.auxSwStatus,
 			kAuxSwStatusDoneMask, 0, 0)) {
-		ReleaseEngine();
+		AbortAndReset();
 		return Dcn401AuxIoStatus::Error;
 	}
 
@@ -257,7 +257,7 @@ Dcn401AuxMmioHardware::Submit(uint8_t request, uint32_t address,
 		: (uint32_t)4 + (isWrite ? size : 0);
 	uint32_t control = 0;
 	if (!ReadRegister(fRegisters.auxSwControl, &control)) {
-		ReleaseEngine();
+		AbortAndReset();
 		return Dcn401AuxIoStatus::Error;
 	}
 	control = SetField(control, kAuxSwControlStartDelayMask,
@@ -265,13 +265,13 @@ Dcn401AuxMmioHardware::Submit(uint8_t request, uint32_t address,
 	control = SetField(control, kAuxSwControlWriteBytesMask,
 		kAuxSwControlWriteBytesShift, writeBytes);
 	if (!WriteRegister(fRegisters.auxSwControl, control)) {
-		ReleaseEngine();
+		AbortAndReset();
 		return Dcn401AuxIoStatus::Error;
 	}
 
 	uint32_t fifo = 0;
 	if (!ReadRegister(fRegisters.auxSwData, &fifo)) {
-		ReleaseEngine();
+		AbortAndReset();
 		return Dcn401AuxIoStatus::Error;
 	}
 	fifo = SetField(fifo, kAuxSwDataIndexMask, kAuxSwDataIndexShift, 0);
@@ -280,7 +280,7 @@ Dcn401AuxMmioHardware::Submit(uint8_t request, uint32_t address,
 	const uint32_t header = request | ((address & 0xf0000) >> 16);
 	fifo = SetField(fifo, kAuxSwDataMask, kAuxSwDataShift, header);
 	if (!WriteRegister(fRegisters.auxSwData, fifo)) {
-		ReleaseEngine();
+		AbortAndReset();
 		return Dcn401AuxIoStatus::Error;
 	}
 
@@ -288,12 +288,12 @@ Dcn401AuxMmioHardware::Submit(uint8_t request, uint32_t address,
 	fifo = SetField(fifo, kAuxSwDataMask, kAuxSwDataShift,
 		(address >> 8) & 0xff);
 	if (!WriteRegister(fRegisters.auxSwData, fifo)) {
-		ReleaseEngine();
+		AbortAndReset();
 		return Dcn401AuxIoStatus::Error;
 	}
 	fifo = SetField(fifo, kAuxSwDataMask, kAuxSwDataShift, address & 0xff);
 	if (!WriteRegister(fRegisters.auxSwData, fifo)) {
-		ReleaseEngine();
+		AbortAndReset();
 		return Dcn401AuxIoStatus::Error;
 	}
 
@@ -316,7 +316,7 @@ Dcn401AuxMmioHardware::Submit(uint8_t request, uint32_t address,
 	}
 
 	if (!UpdateField(fRegisters.auxSwControl, kAuxSwControlGoMask, 0, 1)) {
-		ReleaseEngine();
+		AbortAndReset();
 		return Dcn401AuxIoStatus::Error;
 	}
 
@@ -334,7 +334,6 @@ Dcn401AuxMmioHardware::Poll(Dcn401AuxResult& result)
 
 	uint32_t status = 0;
 	if (!ReadRegister(fRegisters.auxSwStatus, &status)) {
-		ReleaseEngine();
 		fActive = false;
 		return Dcn401AuxPollStatus::Error;
 	}
@@ -349,14 +348,12 @@ Dcn401AuxMmioHardware::Poll(Dcn401AuxResult& result)
 		>> kAuxSwStatusReplyCountShift;
 	if ((status & errorMask) != 0 || replyCount == 0) {
 		fActive = false;
-		ReleaseEngine();
 		return Dcn401AuxPollStatus::Error;
 	}
 
 	uint32_t fifo = 0;
 	if (!ReadRegister(fRegisters.auxSwData, &fifo)) {
 		fActive = false;
-		ReleaseEngine();
 		return Dcn401AuxPollStatus::Error;
 	}
 	fifo = SetField(fifo, kAuxSwDataIndexMask, kAuxSwDataIndexShift, 0);
@@ -364,14 +361,12 @@ Dcn401AuxMmioHardware::Poll(Dcn401AuxResult& result)
 	fifo = SetField(fifo, kAuxSwDataRwMask, 0, 1);
 	if (!WriteRegister(fRegisters.auxSwData, fifo)) {
 		fActive = false;
-		ReleaseEngine();
 		return Dcn401AuxPollStatus::Error;
 	}
 
 	uint32_t data = 0;
 	if (!ReadRegister(fRegisters.auxSwData, &data)) {
 		fActive = false;
-		ReleaseEngine();
 		return Dcn401AuxPollStatus::Error;
 	}
 	const uint8_t replyCode = (uint8_t)(((data & kAuxSwDataMask)
@@ -379,7 +374,6 @@ Dcn401AuxMmioHardware::Poll(Dcn401AuxResult& result)
 	const uint32_t payloadBytes = replyCount - 1;
 	if (replyCode == 0 && payloadBytes > fSize) {
 		fActive = false;
-		ReleaseEngine();
 		return Dcn401AuxPollStatus::Error;
 	}
 

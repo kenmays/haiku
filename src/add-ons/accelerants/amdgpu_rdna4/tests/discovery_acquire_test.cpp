@@ -73,6 +73,7 @@ public:
 		fReserveOk(true),
 		fReadOk(true),
 		fMapOk(true),
+		fReleaseOk(true),
 		fReserved(false),
 		fUnmaps(0),
 		fLastOffset(0),
@@ -91,9 +92,12 @@ public:
 		return true;
 	}
 
-	void ReleaseTmr(const DiscoveryTmrLocation&)
+	bool ReleaseTmr(const DiscoveryTmrLocation&)
 	{
+		if (!fReleaseOk)
+			return false;
 		fReserved = false;
+		return true;
 	}
 
 	bool ReadVram(uint64_t offset, uint8_t* destination, size_t size)
@@ -127,6 +131,7 @@ public:
 	bool fReserveOk;
 	bool fReadOk;
 	bool fMapOk;
+	bool fReleaseOk;
 	bool fReserved;
 	uint32_t fUnmaps;
 	uint64_t fLastOffset;
@@ -162,15 +167,23 @@ main()
 		&info, &acquired) == DiscoveryAcquireStatus::InvalidArgument);
 	assert(reader.fReserved);
 	assert(reader.fLastOffset == inputs.vramSizeBytes - kDiscoveryTmrOffset);
+	reader.fReleaseOk = false;
+	assert(!ReleaseAcquiredIpDiscovery(reader, &acquired));
+	assert(reader.fReserved && acquired.tmrReserved);
+	reader.fReleaseOk = true;
 	assert(ReleaseAcquiredIpDiscovery(reader, &acquired));
 	assert(!reader.fReserved && !acquired.tmrReserved);
 	assert(ReleaseAcquiredIpDiscovery(reader, &acquired));
 
 	// A read failure releases a TMR reservation before returning.
 	reader.fReadOk = false;
+	reader.fReleaseOk = false;
 	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
-		&info, &acquired) == DiscoveryAcquireStatus::ReadFailed);
-	assert(!reader.fReserved);
+		&info, &acquired) == DiscoveryAcquireStatus::TmrReleaseFailed);
+	assert(reader.fReserved && acquired.tmrReserved);
+	reader.fReleaseOk = true;
+	assert(ReleaseAcquiredIpDiscovery(reader, &acquired));
+	assert(!reader.fReserved && !acquired.tmrReserved);
 	reader.fReadOk = true;
 
 	reader.fReserveOk = false;

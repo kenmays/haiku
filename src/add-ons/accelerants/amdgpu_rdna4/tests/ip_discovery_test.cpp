@@ -108,12 +108,25 @@ main()
 	assert(displayIp.hardwareId == kDcn401DisplayHardwareId);
 	assert(displayIp.baseAddresses[0] == 0x12345678);
 	assert(!FindDcn401DisplayIp(info, 0, 1, &displayIp));
+	uint32_t registerOffsets[2] = {};
+	size_t registerOffsetCount = 0;
+	assert(BuildDcn401RegisterOffsets(info, 0, 0, registerOffsets, 2,
+		&registerOffsetCount) == RegisterOffsetStatus::Ok);
+	assert(registerOffsetCount == 2);
+	assert(registerOffsets[0] == 0x12345678);
+	assert(registerOffsets[1] == 0x9abcdef0);
+	assert(BuildDcn401RegisterOffsets(info, 0, 0, registerOffsets, 1,
+		&registerOffsetCount) == RegisterOffsetStatus::BufferTooSmall);
 
 	size = MakeBinary(binary, true);
 	assert(ParseIpDiscoveryV4(binary, size, &info) == IpDiscoveryStatus::Ok);
 	assert(info.baseAddresses64Bit);
 	assert(info.ips[0].baseAddresses[0] == 0x123456789abcdef0ULL);
 	assert(info.ips[0].baseAddresses[1] == 0x0fedcba987654321ULL);
+	assert(BuildDcn401RegisterOffsets(info, 0, 0, registerOffsets, 2,
+		&registerOffsetCount) == RegisterOffsetStatus::Ok);
+	assert(registerOffsets[0] == (0x9abcdef0U & 0x3fffffffU));
+	assert(registerOffsets[1] == (0x87654321U & 0x3fffffffU));
 
 	// Some firmware leaves table_info.size unset; the inner table size is
 	// authoritative and must still be validated.

@@ -29,6 +29,8 @@ public:
 
 	bool IsAcquired() const;
 	bool IsMapped() const;
+	// True while any PCI reservation, mapping, or saved config state remains.
+	bool HasPendingCleanup() const;
 	volatile uint8_t* MmioBase() const;
 	area_id MappedArea() const;
 

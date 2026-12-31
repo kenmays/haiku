@@ -48,3 +48,11 @@ The Jamfile integration is present. CI performs a host-side syntax check
 against Haiku's source headers for the probe driver and MMIO platform adapter,
 but a full Haiku kernel cross-build has not yet been performed. The portable BAR validator and device ABI have host tests; the
 probe add-on itself still requires a real Haiku build and runtime smoke test.
+
+A further composition layer, `kernel/haiku_aux_device.h/.cpp`, now owns the
+ordering of BAR5 mapping, the copied IP-discovery register-offset array, the
+selected AUX instance, DCN401 register engine, transaction backend and
+`DpAuxChannel`. Its teardown deletes the protocol/backend/hardware/window
+objects before unmapping BAR5. The wrapper is syntax-checked in CI but is not
+constructed by the probe driver, because the probe driver does not yet own the
+PCI function or an acquired discovery blob.

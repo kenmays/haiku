@@ -30,6 +30,8 @@ public:
 	status_t Shutdown();
 
 	bool IsPciAcquired() const;
+	volatile uint8_t* MmioBase() const;
+	size_t MmioSize() const;
 	bool IsAuxInitialized() const;
 	bool IsInitialized() const;
 	DpAuxChannel* AuxChannel() const;

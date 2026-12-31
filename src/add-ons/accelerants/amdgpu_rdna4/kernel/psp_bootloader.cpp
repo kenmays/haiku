@@ -32,7 +32,8 @@ LoadComponent(const PspV14FirmwareComponent& component, uint32_t command,
 	if (!ops.waitForBootloaderReady(ops.context, timeoutMs))
 		return PspV14BootStatus::Timeout;
 	if (!ops.clearStagingBuffer(ops.context)
-		|| !ops.clearStagingBuffer || !ops.copyToStagingBuffer(ops.context, component.data, component.size)) {
+		|| !ops.copyToStagingBuffer(ops.context, component.data, component.size)
+		|| !ops.syncStagingBufferForDevice(ops.context)) {
 		return PspV14BootStatus::IoError;
 	}
 	if (!ops.writeC2pmsg36(ops.context,
@@ -58,6 +59,7 @@ RunPspV14Bootloader(const PspV14BootFirmware& firmware,
 		|| ops.waitForBootloaderReady == nullptr
 		|| ops.clearStagingBuffer == nullptr
 		|| ops.copyToStagingBuffer == nullptr
+		|| ops.syncStagingBufferForDevice == nullptr
 		|| ops.writeC2pmsg36 == nullptr || ops.writeC2pmsg35 == nullptr
 		|| ops.delayMilliseconds == nullptr
 		|| ops.waitForSosSignOfLifeChange == nullptr || timeoutMs == 0) {
@@ -132,7 +134,8 @@ RunPspV14Bootloader(const PspV14BootFirmware& firmware,
 		return PspV14BootStatus::Timeout;
 	if (!ops.clearStagingBuffer(ops.context)
 		|| !ops.copyToStagingBuffer(ops.context, firmware.secureOs.data,
-			firmware.secureOs.size)) {
+			firmware.secureOs.size)
+		|| !ops.syncStagingBufferForDevice(ops.context)) {
 		return PspV14BootStatus::IoError;
 	}
 	if (!ops.writeC2pmsg36(ops.context,

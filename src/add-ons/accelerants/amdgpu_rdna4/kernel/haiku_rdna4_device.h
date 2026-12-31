@@ -18,6 +18,10 @@
 namespace amdgpu_rdna4 {
 
 class HaikuTmrReservationOps;
+class HaikuDcn401VramReservationOps;
+class HaikuVramIndexRegisterIo;
+class HaikuDcn401VramAccess;
+class HaikuPspVramMemoryProvider;
 
 class HaikuRdna4Device {
 public:
@@ -52,6 +56,14 @@ public:
 		const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mp0Instance,
 		bool kickerFirmware);
 	const amd::rdna4::PspV14FirmwareBundle* PspFirmwareBundle() const;
+	// Uses the same VRAM allocator/TMR reservation object passed to
+	// AcquireDiscoveryTable(). The provider must be queried before use and
+	// all allocated memory must be released before Shutdown().
+	status_t InitializePspVramMemoryProvider(const IpDiscoveryInfo& info,
+		uint8_t dieId, uint8_t mmhubInstance,
+		HaikuDcn401VramReservationOps* reservationOps);
+	status_t GetPspVramMemoryProvider(
+		amd::rdna4::PspV14MemoryProvider* provider) const;
 	status_t ReadPspKmRingSnapshot(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t mp0Instance,
 		amd::rdna4::PspV14KmRingMailboxSnapshot* snapshot);
@@ -93,6 +105,9 @@ private:
 	// reservation is retained.
 	HaikuTmrReservationOps* fTmrReservationOps;
 	amd::rdna4::PspV14FirmwareBundle fPspFirmwareBundle;
+	HaikuVramIndexRegisterIo* fVramIndexIo;
+	HaikuDcn401VramAccess* fVramAccess;
+	HaikuPspVramMemoryProvider* fPspVramMemoryProvider;
 	bool fHasDiscoveryTable;
 };
 

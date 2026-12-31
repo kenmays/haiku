@@ -106,6 +106,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   implements the bounded IFWI-ready poll, MiB-to-byte conversion, VF fallback,
   and scratch TMR snapshot; it does not read the VRAM signature or reserve/read
   the TMR itself.
+- `kernel/haiku_discovery_registers.h/.cpp`: maps validated BAR5 and
+  constructs the zero-base register window used by the TMR snapshot reader.
+  The caller must establish PCI ownership and memory decode first; the
+  probe-only driver does not instantiate it yet.
 - `kernel/haiku_discovery_tmr.h/.cpp`: read-only page-aligned mapping of
   ACPI-reserved system-memory TMR regions. PSP scratch/VRAM TMR reservation and
   VRAM aperture reads intentionally return unsupported until their hardware

@@ -53,6 +53,14 @@ main()
 
 	assert(ParseHdmiForumVsdb(frl12, sizeof(frl12) - 1, &caps)
 		== HdmiForumStatus::TruncatedBlock);
+	const uint8_t reservedRate[] = {
+		(uint8_t)((3 << 5) | 7), 0xd8, 0x5d, 0xc4,
+		1, 120, 0x80, 0xa0
+	};
+	assert(ParseHdmiForumVsdb(reservedRate, sizeof(reservedRate), &caps)
+		== HdmiForumStatus::UnsupportedFrlRateCode);
+	assert(!caps.frlSupported);
+
 	assert(ParseHdmiForumVsdb(frl12, sizeof(frl12), nullptr)
 		== HdmiForumStatus::InvalidArgument);
 

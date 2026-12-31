@@ -96,7 +96,7 @@ static void DelayMailbox(void* context, uint32_t ms)
 int main()
 {
 	Fake adaptedFake;
-	PspV14MailboxIo mailbox{&adaptedFake, ReadMailbox, WriteMailbox, DelayMailbox};
+	PspV14MailboxIo mailbox{&adaptedFake, ReadMailbox, WriteMailbox, DelayMailbox, nullptr, nullptr};
 	PspV14KmRingControlIo adaptedIo{};
 	assert(BuildPspV14KmRingControlIo(&mailbox, &adaptedIo));
 	assert(CreatePspV14KmRing(0x1000, kPspV14KmRingSize, 3, adaptedIo)
@@ -108,7 +108,7 @@ int main()
 	assert(adaptedFake.values[2] == kPspV14KmRingSize);
 	assert(adaptedFake.values[3] == kPspV14KmRingCreateCommand);
 	PspV14KmRingControlIo incomplete{};
-	PspV14MailboxIo readOnly{&adaptedFake, ReadMailbox, nullptr, DelayMailbox};
+	PspV14MailboxIo readOnly{&adaptedFake, ReadMailbox, nullptr, DelayMailbox, nullptr, nullptr};
 	assert(!BuildPspV14KmRingControlIo(&readOnly, &incomplete));
 
 	Fake fake;

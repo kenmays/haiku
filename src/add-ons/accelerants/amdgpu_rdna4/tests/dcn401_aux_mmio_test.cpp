@@ -19,7 +19,10 @@ public:
 		fTxCount(0),
 		fDelayTotal(0),
 		fUnlockCount(0),
-		fResetCount(0)
+		fResetCount(0),
+		fAckWrites(0),
+		fGoWrites(0),
+		fSwControlWrites(0)
 	{
 		memset(fRegisters, 0, sizeof(fRegisters));
 		memset(fTxFifo, 0, sizeof(fTxFifo));
@@ -81,6 +84,7 @@ public:
 		}
 
 		if (registerIndex == fMap.auxInterruptControl) {
+			++fAckWrites;
 			fRegisters[registerIndex] = value;
 			if ((value & 0x02) != 0)
 				fRegisters[fMap.auxSwStatus] &= ~1U;
@@ -99,8 +103,12 @@ public:
 		}
 
 		if (registerIndex == fMap.auxSwControl) {
+			++fSwControlWrites;
 			// AUX_SW_GO is self-clearing after the engine accepts a request.
 			fRegisters[registerIndex] = value & ~1U;
+			if ((value & 1) != 0) {
+				++fGoWrites;
+			}
 			if ((value & 1) != 0 && fAutoComplete) {
 				if (fReplyCode == 0) {
 					for (int32_t i = fRxCount; i > 0; --i)
@@ -134,6 +142,9 @@ public:
 	uint32_t fDelayTotal;
 	uint32_t fUnlockCount;
 	uint32_t fResetCount;
+	uint32_t fAckWrites;
+	uint32_t fGoWrites;
+	uint32_t fSwControlWrites;
 	uint32_t fRegisters[0x2000];
 	uint8_t fTxFifo[64];
 	uint8_t fRxFifo[16];
@@ -179,6 +190,8 @@ main()
 			io.fRegisters[map.auxControl],
 			io.fRegisters[map.auxSwStatus],
 			io.fRegisters[map.auxInterruptControl]);
+		fprintf(stderr, "acks=%u go=%u swctl=%u unlocks=%u\\n",
+			io.fAckWrites, io.fGoWrites, io.fSwControlWrites, io.fUnlockCount);
 	}
 	assert(secondSubmit == Dcn401AuxIoStatus::Ok);
 	assert(hardware.Poll(result) == Dcn401AuxPollStatus::Complete);

@@ -30,11 +30,7 @@ struct PspFirmwareDescriptor {
 	uint32_t size;
 };
 
-struct PspFirmwareComponent {
-	const uint8_t* data;
-	uint32_t size;
-	uint32_t firmwareVersion;
-};
+
 
 struct PspFirmwareInfo {
 	uint32_t fileSize;
@@ -61,11 +57,11 @@ PspFirmwareStatus ValidatePspV14Sos(const void* data, size_t dataSize,
 PspFirmwareStatus ValidatePspV14Ta(const void* data, size_t dataSize,
 	PspFirmwareInfo* info);
 
-// Returns a bounded, non-owning view into the firmware payload. The caller
-// must keep the original firmware blob alive for the lifetime of the view.
-PspFirmwareStatus ExtractPspFirmwareComponent(const void* data,
+// Reads validated descriptor metadata without interpreting component-relative
+// offsets. PSP SOS and legacy TA v1 use different offset relationships.
+PspFirmwareStatus ReadPspFirmwareDescriptor(const void* data,
 	size_t dataSize, size_t descriptorTableOffset, uint32_t descriptorCount,
-	uint32_t descriptorIndex, PspFirmwareComponent* component);
+	uint32_t descriptorIndex, PspFirmwareDescriptor* descriptor);
 
 const char* PspFirmwareStatusName(PspFirmwareStatus status);
 

@@ -60,6 +60,7 @@ HaikuDcn401DeviceLease::Acquire(pci_module_info* pci, const pci_info& info,
 	fOriginalCommand = (uint16)(command & 0xffff);
 	fCommandSaved = true;
 	if ((fOriginalCommand & PCI_command_memory) == 0) {
+		fMemoryDecodeChanged = true;
 		pci->write_pci_config(info.bus, info.device, info.function,
 			PCI_command, 2, fOriginalCommand | PCI_command_memory);
 		const uint32 updatedCommand = pci->read_pci_config(info.bus,
@@ -69,7 +70,6 @@ HaikuDcn401DeviceLease::Acquire(pci_module_info* pci, const pci_info& info,
 			(void)Release();
 			return B_ERROR;
 		}
-		fMemoryDecodeChanged = true;
 	}
 
 	status = MapDcn401RegisterBar(fRegisterBar, &fMappedArea, &fMmioBase);

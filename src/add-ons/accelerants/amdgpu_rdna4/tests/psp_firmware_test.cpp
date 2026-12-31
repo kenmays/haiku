@@ -59,6 +59,8 @@ int main()
 {
 	auto blob = MakeSos();
 	PspFirmwareInfo info{};
+	assert(ValidatePspV14Sos(blob.data(), blob.size(), &info)
+		== PspFirmwareStatus::Ok);
 	assert(ValidatePspFirmwareContainer(blob.data(), blob.size(), 14, 0,
 		32, 1, &info) == PspFirmwareStatus::Ok);
 	assert(info.fileSize == 64 && info.firmwareVersion == 0x12345678);
@@ -66,8 +68,10 @@ int main()
 	assert(info.descriptorCount == 1);
 
 	auto ta = MakeTa();
-	assert(ValidatePspFirmwareContainer(ta.data(), ta.size(), 14, 0,
-		32, 5, &info) == PspFirmwareStatus::Ok);
+	assert(ValidatePspV14Ta(ta.data(), ta.size(), &info)
+		== PspFirmwareStatus::Ok);
+	assert(ValidatePspV14Sos(ta.data(), ta.size(), nullptr)
+		== PspFirmwareStatus::Ok);
 	assert(info.descriptorCount == 5 && info.payloadSize == 36);
 
 	assert(ValidatePspFirmwareContainer(nullptr, 64, 14, 0, 32, 1, nullptr)

@@ -1,0 +1,40 @@
+# RDNA4 / DCN401 Haiku driver work
+
+This directory is an isolated, out-of-tree-style development area inside the
+Haiku source tree for the AMD RDNA4 display/accelerant work. It intentionally
+does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
+
+## Current foundation
+
+- `display/hdmi/frl_link.h/.cpp`: portable FRL candidate validation and
+  least-demanding-link selection.
+- The helper accepts normalized source and sink capabilities. Register-level
+  SCDC parsing, DCN401 PHY programming, FRL training, FEC enablement, and video
+  packet scheduling are separate future layers.
+- The line-coded capacity helper applies 16b/18b coding only. It is an upper
+  bound before FEC and FRL packet overhead. Callers must include those costs
+  and an engineering margin in the requested budget. It must not be treated
+  as a complete HDMI video-bandwidth calculator.
+
+## Safety boundaries
+
+- Do not advertise FRL because an EDID monitor name or marketing label says
+  HDMI 2.1/2.1b. Parse the HDMI Forum capability data.
+- Intersect source PHY, sink and cable/adapter capabilities.
+- Do not infer the physical connector map or maximum FRL rate from the ASIC
+  PCI ID; board routing and PHY wiring matter.
+- Keep TMDS fallback available until FRL training, FEC and video are all
+  verified.
+- Do not program undocumented DCN401 registers from this portable layer.
+
+## Project target
+
+Initial hardware target: Navi 48 / DCN401 on a native HDMI connector.
+Navi 44 remains gated on exact display IP and board validation.
+
+## Build integration
+
+These helpers are intentionally not added to the legacy RadeonHD Jamfile.
+A dedicated AMDGPU/RDNA4 kernel driver and accelerant build target must be
+introduced after the kernel/userspace ABI and device ownership model are
+reviewed. No hardware initialization is performed by these files.

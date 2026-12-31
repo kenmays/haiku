@@ -13,15 +13,9 @@
 #include "discovery_acquire.h"
 #include "haiku_discovery_tmr.h"
 #include "haiku_vram_index_io.h"
+#include "tmr_reservation.h"
 
 namespace amdgpu_rdna4 {
-
-class HaikuTmrReservationOps {
-public:
-	virtual ~HaikuTmrReservationOps() {}
-	virtual bool ReserveTmr(const DiscoveryTmrLocation& location) = 0;
-	virtual bool ReleaseTmr(const DiscoveryTmrLocation& location) = 0;
-};
 
 class HaikuDiscoveryTmrReader : public DiscoveryTmrReader {
 public:

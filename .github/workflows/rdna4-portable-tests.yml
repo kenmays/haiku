@@ -156,6 +156,15 @@ jobs:
             "$ROOT/kernel/discovery_bootstrap.cpp" \
             "$ROOT/tests/discovery_bootstrap_test.cpp" -o /tmp/discovery_bootstrap_test
           /tmp/discovery_bootstrap_test
+      - name: Build and run Navi48 discovery register tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dcn401_aux_mmio.cpp" \
+            "$ROOT/kernel/discovery_registers.cpp" \
+            "$ROOT/tests/discovery_registers_test.cpp" -o /tmp/discovery_registers_test
+          /tmp/discovery_registers_test
       - name: Build and run AMD discovery acquisition tests
         run: |
           set -eux

@@ -161,7 +161,7 @@ HaikuRdna4Device::ReadPspMailboxSnapshot(const IpDiscoveryInfo& info,
 			mp0BaseDwordOffset)) {
 		return B_BAD_VALUE;
 	}
-	if (!Readamd::rdna4::PspV14MailboxSnapshot(mailboxReader.Io(), snapshot))
+	if (!amd::rdna4::ReadPspV14MailboxSnapshot(mailboxReader.Io(), snapshot))
 		return B_ERROR;
 
 	return B_OK;

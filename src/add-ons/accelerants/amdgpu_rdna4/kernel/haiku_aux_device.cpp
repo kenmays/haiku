@@ -63,7 +63,7 @@ HaikuDcn401AuxDevice::InitializeWithBase(volatile uint8_t* mmioBase,
 	size_t mmioSize, area_id mappedArea, bool ownsMapping,
 	uint8_t auxInstance, const uint32_t* dcnRegOffsets, size_t offsetCount)
 {
-	if (IsInitialized() || (fOwnsMapping && fMappedArea >= B_OK))
+	if (HasPendingCleanup())
 		return B_BUSY;
 
 	// Take ownership before any operation that can fail. Shutdown() can then
@@ -108,8 +108,8 @@ HaikuDcn401AuxDevice::InitializeWithBase(volatile uint8_t* mmioBase,
 
 	fBackend = new(std::nothrow) Dcn401AuxBackend(*fHardware);
 	if (fBackend == nullptr) {
-		Shutdown();
-		return B_NO_MEMORY;
+		status_t cleanupStatus = Shutdown();
+		return cleanupStatus != B_OK ? cleanupStatus : B_NO_MEMORY;
 	}
 
 	fChannel = new(std::nothrow) DpAuxChannel(*fBackend);

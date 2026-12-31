@@ -189,9 +189,18 @@ not fall back between standard and kicker packages. This matches the current
 linux-firmware manifest: 14.0.2 has standard SOS/TA files, while 14.0.3 has
 both standard and kicker SOS/TA variants.
 
+A callback-based `AcquirePspV14FirmwareBundle()` now requests the selected
+SOS and TA files as a matched pair, validates the SOS container and TA v1/v2
+container, and releases both provider tokens on every failure path. The
+caller-owned bundle is zero-initialized, retains both provider tokens until
+`ReleasePspV14FirmwareBundle()`, and is covered by fake-provider tests for
+successful acquisition, partial-load failure, malformed TA cleanup and
+double-acquire rejection. This is a provider abstraction only: the branch
+does not yet contain a concrete Haiku filesystem firmware provider.
+
 This does not authenticate signatures or stage/load/invoke a TA. A verified
-firmware-provider and exact hardware-derived kicker-mode decision are still
-required before activation.
+firmware-provider implementation and hardware-derived kicker-mode decision
+are still required before activation.
 
 The common firmware header exposes a single SOS descriptor for PSP firmware
 v1.0. The PSP TA v1.0 header contains five fixed legacy descriptors (XGMI,

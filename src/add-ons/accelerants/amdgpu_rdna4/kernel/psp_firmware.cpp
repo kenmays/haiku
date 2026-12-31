@@ -481,6 +481,9 @@ PspFirmwareStatusName(PspFirmwareStatus status)
 		case PspFirmwareStatus::InvalidDescriptorRange: return "invalid descriptor range";
 		case PspFirmwareStatus::InvalidDescriptorIndex: return "invalid descriptor index";
 		case PspFirmwareStatus::InvalidComponentLayout: return "invalid component layout";
+		case PspFirmwareStatus::InvalidProvider: return "invalid firmware provider";
+		case PspFirmwareStatus::FirmwareUnavailable: return "firmware unavailable";
+		case PspFirmwareStatus::UnsupportedFirmwareVariant: return "unsupported firmware variant";
 	}
 	return "unknown";
 }

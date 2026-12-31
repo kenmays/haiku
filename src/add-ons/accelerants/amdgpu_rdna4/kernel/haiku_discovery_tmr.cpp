@@ -77,14 +77,18 @@ HaikuSystemMemoryTmrReader::MapSystemMemory(uint64_t physicalAddress,
 	area_id area = map_physical_memory("amdgpu_rdna4 ACPI discovery TMR",
 		(phys_addr_t)pageBase, mappedSize, B_ANY_KERNEL_BLOCK_ADDRESS,
 		B_KERNEL_READ_AREA, &mappedBase);
-	if (area < B_OK || mappedBase == nullptr) {
-		if (area >= B_OK)
-			delete_area(area);
+	if (area < B_OK) {
 		delete mapping;
 		return false;
 	}
 
+	// Keep a cookie even for the anomalous successful-area/null-address case:
+	// the caller can then retry delete_area() if cleanup initially fails.
 	mapping->area = area;
+	if (mappedBase == nullptr) {
+		*cookie = mapping;
+		return false;
+	}
 	mapping->address = (const uint8_t*)mappedBase + pageOffset;
 	*address = mapping->address;
 	*cookie = mapping;

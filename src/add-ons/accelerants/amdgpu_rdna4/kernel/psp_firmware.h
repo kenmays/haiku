@@ -1,0 +1,57 @@
+/*
+ * Copyright 2026 Haiku RDNA4 driver contributors.
+ * Distributed under the MIT license.
+ */
+#ifndef AMDGPU_RDNA4_PSP_FIRMWARE_H
+#define AMDGPU_RDNA4_PSP_FIRMWARE_H
+
+#include <cstddef>
+#include <cstdint>
+
+namespace amd::rdna4 {
+
+enum class PspFirmwareStatus {
+	Ok,
+	NullData,
+	Truncated,
+	FileSizeMismatch,
+	InvalidHeaderSize,
+	UnsupportedHeaderVersion,
+	UnexpectedIpVersion,
+	InvalidPayloadRange,
+	InvalidDescriptorTable,
+	InvalidDescriptorRange
+};
+
+struct PspFirmwareDescriptor {
+	uint32_t type;
+	uint32_t version;
+	uint32_t offset;
+	uint32_t size;
+};
+
+struct PspFirmwareInfo {
+	uint32_t fileSize;
+	uint32_t firmwareVersion;
+	uint16_t headerMajor;
+	uint16_t headerMinor;
+	uint16_t ipMajor;
+	uint16_t ipMinor;
+	uint32_t payloadOffset;
+	uint32_t payloadSize;
+	uint32_t descriptorCount;
+};
+
+// Validates the AMD common firmware header and a caller-selected descriptor
+// table. Descriptor offsets are relative to ucode_array_offset_bytes, as in
+// the upstream AMD PSP firmware ABI. No hardware or DMA operation is done.
+PspFirmwareStatus ValidatePspFirmwareContainer(const void* data,
+	size_t dataSize, uint16_t expectedIpMajor, uint16_t expectedIpMinor,
+	size_t descriptorTableOffset, uint32_t descriptorCount,
+	PspFirmwareInfo* info);
+
+const char* PspFirmwareStatusName(PspFirmwareStatus status);
+
+} // namespace amd::rdna4
+
+#endif

@@ -20,7 +20,6 @@ namespace amdgpu_rdna4 {
 
 class HaikuTmrReservationOps;
 class HaikuDcn401VramReservationOps;
-class HaikuVramIndexRegisterIo;
 class HaikuDcn401VramAccess;
 class HaikuPspVramMemoryProvider;
 
@@ -106,7 +105,6 @@ private:
 	// reservation is retained.
 	HaikuTmrReservationOps* fTmrReservationOps;
 	amd::rdna4::PspV14FirmwareBundle fPspFirmwareBundle;
-	HaikuVramIndexRegisterIo* fVramIndexIo;
 	HaikuDcn401VramAccess* fVramAccess;
 	HaikuPspVramMemoryProvider* fPspVramMemoryProvider;
 	bool fHasDiscoveryTable;

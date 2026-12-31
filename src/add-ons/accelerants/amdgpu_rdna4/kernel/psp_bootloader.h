@@ -43,6 +43,7 @@ struct PspV14BootloaderOps {
 	void* context;
 	bool (*readSosSignOfLife)(void* context, uint32_t* value);
 	bool (*waitForBootloaderReady)(void* context, uint32_t timeoutMs);
+	bool (*clearStagingBuffer)(void* context);
 	bool (*copyToStagingBuffer)(void* context, const uint8_t* data,
 		uint32_t size);
 	bool (*writeC2pmsg36)(void* context, uint32_t addressInMiB);
@@ -64,7 +65,8 @@ enum class PspV14BootStatus {
 
 // Runs the upstream PSP 14.x bootloader ordering through injected operations.
 // The caller owns the DMA staging buffer and must ensure it is 1 MiB aligned,
-// GPU-addressable, and at least kPspV14StagingBufferSize bytes.
+// GPU-addressable, and at least kPspV14StagingBufferSize bytes. The clear
+// callback must zero the entire 1 MiB staging area before each component copy.
 PspV14BootStatus RunPspV14Bootloader(const PspV14BootFirmware& firmware,
 	uint64_t stagingGpuAddress, uint32_t timeoutMs,
 	const PspV14BootloaderOps& ops);

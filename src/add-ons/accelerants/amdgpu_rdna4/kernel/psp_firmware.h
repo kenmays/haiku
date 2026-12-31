@@ -69,6 +69,24 @@ struct PspV14TaV2Component {
 	PspFirmwareComponent firmware;
 };
 
+struct PspV14FirmwareNames {
+	const char* sos;
+	const char* ta;
+};
+
+enum class PspV14FirmwareSelectionStatus : uint8_t {
+	Ok,
+	InvalidArgument,
+	UnsupportedIpVersion,
+	UnsupportedKickerVariant
+};
+
+// Exact PSP firmware selection. Does not fall back between IP revisions or
+// standard/kicker variants.
+PspV14FirmwareSelectionStatus SelectPspV14FirmwareNames(uint8_t ipMajor,
+	uint8_t ipMinor, uint8_t ipRevision, bool kickerFirmware,
+	PspV14FirmwareNames* names);
+
 struct PspFirmwareInfo {
 	uint32_t fileSize;
 	uint32_t firmwareVersion;

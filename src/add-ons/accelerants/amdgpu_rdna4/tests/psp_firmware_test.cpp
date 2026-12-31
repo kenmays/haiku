@@ -67,13 +67,13 @@ int main()
 	assert(info.payloadOffset == 44 && info.payloadSize == 20);
 	assert(info.descriptorCount == 1);
 
-	PspFirmwareComponent component{};
-	assert(ExtractPspFirmwareComponent(blob.data(), blob.size(), 32, 1, 0,
-		&component) == PspFirmwareStatus::Ok);
-	assert(component.size == 20 && component.firmwareVersion == 0x10203040);
-	assert(component.data == blob.data() + 44);
-	assert(ExtractPspFirmwareComponent(blob.data(), blob.size(), 32, 1, 1,
-		&component) == PspFirmwareStatus::InvalidDescriptorIndex);
+	PspFirmwareDescriptor descriptor{};
+	assert(ReadPspFirmwareDescriptor(blob.data(), blob.size(), 32, 1, 0,
+		&descriptor) == PspFirmwareStatus::Ok);
+	assert(descriptor.size == 20 && descriptor.firmwareVersion == 0x10203040);
+	assert(descriptor.offset == 0);
+	assert(ReadPspFirmwareDescriptor(blob.data(), blob.size(), 32, 1, 1,
+		&descriptor) == PspFirmwareStatus::InvalidDescriptorIndex);
 
 	auto ta = MakeTa();
 	assert(ValidatePspV14Ta(ta.data(), ta.size(), &info)
@@ -82,11 +82,11 @@ int main()
 		== PspFirmwareStatus::InvalidHeaderSize);
 	assert(info.descriptorCount == 5 && info.payloadSize == 36);
 	for (uint32_t i = 0; i < 5; ++i) {
-		assert(ExtractPspFirmwareComponent(ta.data(), ta.size(), 32, 5, i,
-			&component) == PspFirmwareStatus::Ok);
-		assert(component.size == 4);
-		assert(component.firmwareVersion == 0x1000 + i);
-		assert(component.data == ta.data() + 92 + i * 4);
+		assert(ReadPspFirmwareDescriptor(ta.data(), ta.size(), 32, 5, i,
+			&descriptor) == PspFirmwareStatus::Ok);
+		assert(descriptor.size == 4);
+		assert(descriptor.firmwareVersion == 0x1000 + i);
+		assert(descriptor.offset == i * 4);
 	}
 
 	assert(ValidatePspFirmwareContainer(nullptr, 64, 14, 0, 32, 1, nullptr)
@@ -126,7 +126,7 @@ int main()
 		32, 0, nullptr) == PspFirmwareStatus::InvalidDescriptorTable);
 	assert(ValidatePspFirmwareContainer(blob.data(), blob.size(), 14, 0,
 		48, 1, nullptr) == PspFirmwareStatus::InvalidDescriptorTable);
-	assert(ExtractPspFirmwareComponent(blob.data(), blob.size(), 32, 1, 0,
+	assert(ReadPspFirmwareDescriptor(blob.data(), blob.size(), 32, 1, 0,
 		nullptr) == PspFirmwareStatus::NullData);
 	return 0;
 }

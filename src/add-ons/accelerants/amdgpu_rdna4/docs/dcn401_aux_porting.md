@@ -1,0 +1,105 @@
+# DCN401 AUX engine porting notes
+
+This note records the upstream Linux implementation points that must be
+preserved when implementing the Haiku MMIO backend. It is deliberately not a
+register-programming implementation.
+
+## DCN401 construction path
+
+In Linux `drivers/gpu/drm/amd/display/dc/resource/dcn401/dcn401_resource.c`:
+
+- DCN401 allocates five `dce110_aux_registers` entries.
+- The per-instance register list is assembled from
+  `AUX_COMMON_REG_LIST0_RI(id)`, plus `AUXN_IMPCAL`, `AUXP_IMPCAL`, and
+  `AUX_RESET_MASK` entries.
+- The AUX field shift/mask tables use `DCN_AUX_MASK_SH_LIST(__SHIFT)` and
+  `DCN_AUX_MASK_SH_LIST(_MASK)`.
+- `dcn401_aux_engine_create()` calls
+  `dce110_aux_engine_construct()` with the selected instance, register table,
+  masks, shifts, and the DCN capability for extended AUX timeout support.
+
+The relevant upstream sources are:
+
+- `drivers/gpu/drm/amd/display/dc/resource/dcn401/dcn401_resource.c`
+- `drivers/gpu/drm/amd/display/dc/dce/dce_aux.c`
+- `drivers/gpu/drm/amd/include/asic_reg/dcn/dcn_4_1_0_offset.h`
+- `drivers/gpu/drm/amd/include/asic_reg/dcn/dcn_4_1_0_sh_mask.h`
+
+## Generated register indices
+
+The Linux DCN 4.1.0 offset header lists AUX0 registers in register-index
+space (not byte offsets relative to a Haiku-mapped BAR):
+
+| Register | Generated index | Base index |
+| --- | ---: | ---: |
+| DP_AUX0_AUX_CONTROL | 0x16b2 | 2 |
+| DP_AUX0_AUX_SW_CONTROL | 0x16b3 | 2 |
+| DP_AUX0_AUX_ARB_CONTROL | 0x16b4 | 2 |
+| DP_AUX0_AUX_INTERRUPT_CONTROL | 0x16b5 | 2 |
+| DP_AUX0_AUX_SW_STATUS | 0x16b6 | 2 |
+| DP_AUX0_AUX_LS_STATUS | 0x16b7 | 2 |
+| DP_AUX0_AUX_SW_DATA | 0x16b8 | 2 |
+| DP_AUX0_AUX_LS_DATA | 0x16b9 | 2 |
+| DP_AUX0_AUX_DPHY_TX_REF_CONTROL | 0x16ba | 2 |
+| DP_AUX0_AUX_DPHY_TX_CONTROL | 0x16bb | 2 |
+| DP_AUX0_AUX_DPHY_RX_CONTROL0 | 0x16bc | 2 |
+| DP_AUX0_AUX_DPHY_RX_CONTROL1 | 0x16bd | 2 |
+| DP_AUX0_AUX_DPHY_TX_STATUS | 0x16be | 2 |
+| DP_AUX0_AUX_DPHY_RX_STATUS | 0x16bf | 2 |
+| DP_AUX0_AUX_PHY_WAKE_CNTL | 0x16c1 | 2 |
+| DP_AUX0_AUX_PHY_WAKE_STATUS | 0x16c2 | 2 |
+
+These values are a register-map cross-check only. Do not multiply by four,
+add a guessed base, or treat them as physical MMIO byte offsets. The Haiku
+backend must port the exact generated register-list/address translation and
+BAR aperture mapping from the matching DCN401 IP integration.
+
+## Transaction behavior to preserve
+
+The upstream DCE110 engine implementation reused by DCN401 performs the
+following high-level sequence:
+
+1. Acquire the AUX engine and ensure it is available; engine ownership is
+   separate from the AUX transaction itself.
+2. Clear AUXN/AUXP impedance-calibration error acknowledgements and perform
+   the default calibration override sequence when those registers exist.
+3. Acknowledge the prior software-done interrupt/status.
+4. Wait for the previous AUX software transaction to become idle.
+5. Program start delay and the write-byte count. The hardware byte count
+   includes the four-bit command header and 20-bit address; a nonzero
+   request also includes the payload-length byte. Write payload bytes only
+   for write operations.
+6. Compose the command and 20-bit address into the AUX software data FIFO,
+   program payload bytes, and set AUX_SW_GO.
+7. Poll AUX_SW_STATUS for completion, while treating HPD-low as an immediate
+   disconnect. Distinguish timeout and malformed-reply status.
+8. Read the reply status byte first, then read no more than the caller's
+   requested payload size. ACK, NACK, and DEFER handling belongs in the
+   protocol layer; the hardware engine reports the raw reply.
+9. Release the engine on every exit path.
+
+Haiku's current `Dcn401AuxBackend` is only a bounded transaction adapter over
+injected hardware operations. It does not implement these MMIO details,
+impedance calibration, pin mux, HPD routing, or engine arbitration.
+
+## Implementation gate
+
+Before adding a concrete `Dcn401AuxHardware`:
+
+- Port the exact `AUX_COMMON_REG_LIST0_RI` register fields and the DCN 4.1.0
+  offset/mask/shift definitions.
+- Resolve the generated register-index to BAR/MMIO address mapping using the
+  same DCN401 integration layer, not by arithmetic guesswork.
+- Verify instance-to-connector/AUX-channel mapping from AtomBIOS board data.
+- Implement engine acquire/release, AUXN/AUXP calibration, software-done
+  acknowledgement, FIFO programming, completion decode, timeout, HPD-low
+  handling, and reset.
+- Test with a register mock first, then validate on a Navi 48 board with
+  captured AUX transactions and monitor EDID reads.
+
+## Upstream references
+
+- [Linux DCN401 resource construction](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/display/dc/resource/dcn401/dcn401_resource.c)
+- [Linux DCE AUX engine implementation](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/display/dc/dce/dce_aux.c)
+- [Linux DCN 4.1.0 register offsets](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/include/asic_reg/dcn/dcn_4_1_0_offset.h)
+- [Linux DCN 4.1.0 register masks](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/include/asic_reg/dcn/dcn_4_1_0_sh_mask.h)

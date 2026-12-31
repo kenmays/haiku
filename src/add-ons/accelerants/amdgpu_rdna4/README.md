@@ -23,9 +23,9 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   with bounds checks, alignment checks and ordered volatile 32-bit accesses.
   `kernel/haiku_mmio_platform.cpp` supplies BAR5 mapping and mutex/delay
   primitives, and `kernel/haiku_aux_device.cpp` composes the full AUX channel.
-  The probe-only driver does not yet invoke this path because PCI ownership and
-  real Navi48 IP-discovery offsets are not integrated. Board AUX routing, pad
-  mux and HPD remain outstanding. DCN401 sets AUXN/AUXP impedance-calibration
+  `HaikuRdna4Device` now provides the reusable PCI/TMR/IP-Discovery/AUX
+  lifecycle, but the probe-only driver does not instantiate it yet. Board AUX
+  routing, pad mux and HPD remain outstanding. DCN401 sets AUXN/AUXP impedance-calibration
   register indices to zero, so the reused DCE110 calibration sequence is
   intentionally not used.
 - `renderer/accelerant_2d.h/.cpp`: adapts Haiku's inclusive rectangle,
@@ -82,8 +82,9 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   injected memory-manager provider.
 - `kernel/discovery_acquire.h/.cpp`: coordinates TMR resolution,
   reservation, VRAM reads or read-only system-memory mapping, parser
-  validation and rollback on failure. Platform memory/PSP operations are
-  injected; this is not yet a Haiku PCI/PSP implementation.
+  validation and rollback on failure. The Haiku VRAM reader and ACPI mapper
+  are implemented; TMR reservation remains an injected memory-manager
+  provider, and the probe driver does not yet call the acquisition path.
 - `kernel/ip_discovery.h/.cpp`: bounds-checked AMD IP Discovery binary
   and table parser for binary header versions 0–2 and IP Discovery table v4.
   It verifies signatures and checksums, validates die/record bounds, and
@@ -106,20 +107,14 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   maps validated BAR5, then restores only the memory-decode bit before
   unreserving. It never enables bus mastering and is not called by the
   probe-only driver.
-- `kernel/discovery_registers.h/.cpp`: reads Navi48's global
-  `RCC_CONFIG_MEMSIZE`, `RCC_HW_DEBUG`, `MP0_SMN_C2PMSG_33`, and
-  `DRIVER_SCRATCH_0/1/2` registers through a zero-base MMIO window. It
-  implements the bounded IFWI-ready poll, MiB-to-byte conversion, VF fallback,
-  and scratch TMR snapshot; it does not read the VRAM signature or reserve/read
-  the TMR itself.
-- `kernel/haiku_discovery_registers.h/.cpp`: maps validated BAR5 and
-  constructs the zero-base register window used by the TMR snapshot reader.
-  The caller must establish PCI ownership and memory decode first; the
-  probe-only driver does not instantiate it yet.
-- `kernel/haiku_discovery_tmr.h/.cpp`: read-only page-aligned mapping of
-  ACPI-reserved system-memory TMR regions. PSP scratch/VRAM TMR reservation and
-  VRAM aperture reads intentionally return unsupported until their hardware
-  ownership and memory-window paths are implemented.
+- `kernel/haiku_discovery_registers.h/.cpp`: constructs the zero-base global
+  register window used by the TMR snapshot reader from the already mapped BAR5
+  aperture. It can also own a mapping when used standalone; the top-level
+  device lifecycle supplies its PCI-leased mapping.
+- `kernel/haiku_discovery_tmr.h/.cpp`: read-only, page-aligned mapping helper
+  for ACPI-reserved system-memory TMR regions. VRAM reads are handled by the
+  separate MM_INDEX reader; TMR reservation is delegated to the injected
+  memory-manager provider.
 - `kernel/haiku_aux_device.h/.cpp`: composes the mapped BAR5 window,
   IP-discovery-derived register offsets, selected AUX0–AUX3 engine, hardware
   transaction adapter and native DP AUX channel with ordered teardown. It is
@@ -182,17 +177,20 @@ Navi 44 remains gated on exact display IP and board validation.
 Standalone host tests cover DP 2.1 capabilities/link selection, native AUX
 and E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL and
 SCDC handling, CPU renderer and Haiku hook adapters, ABI validation, PCI
-classification/BAR validation, AMD IP Discovery and TMR acquisition, and
-DCN401 AUX MMIO. The portable suite includes twenty-seven programs and runs
-with `-Wall -Wextra -Werror`. GitHub Actions also syntax-checks the Haiku
+classification/BAR validation, AMD IP Discovery/TMR bootstrap and acquisition,
+MM_INDEX VRAM reads, Navi48 discovery registers, and DCN401 AUX MMIO. The
+portable suite includes twenty-seven programs and runs with
+`-Wall -Wextra -Werror`. GitHub Actions also syntax-checks the Haiku
 probe driver, BAR5 mapping adapter, AUX device composition and protocol
 sources against Haiku headers:
 https://github.com/kenmays/haiku/actions/runs/52907420344.
 
 The probe-only AMDGPU/RDNA4 kernel driver has its own Jamfile and is wired into
-the graphics driver build. The Haiku AUX wrapper composes the mapped BAR5,
-discovery-derived offsets and DP AUX channel, but neither is activated by the
-probe driver. A userspace accelerant target, full PCI ownership/device
-lifecycle, PSP/TMR hardware acquisition, VRAM/GTT management, display resource
-construction and hardware initialization remain unfinished. No GPU hardware
-initialization is performed by the current probe driver.
+the graphics driver build. Reusable Haiku PCI ownership, memory-decode
+save/restore, BAR5 mapping, global-register discovery, MM_INDEX TMR reading,
+IP Discovery parsing and AUX-device composition classes are implemented, but
+the probe driver does not instantiate that lifecycle. The injected TMR
+reservation provider, PSP/ACPI firmware discovery, VRAM/GTT manager, display
+resource construction, userspace accelerant and hardware initialization
+remain unfinished. No GPU hardware initialization is performed by the
+current probe driver.

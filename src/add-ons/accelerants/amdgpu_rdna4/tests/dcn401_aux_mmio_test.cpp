@@ -76,7 +76,7 @@ public:
 			// Model the hardware ownership transition caused by the
 			// software-done handshake. The request bit remains set.
 			if ((value & 0x20000) != 0)
-				value &= ~0x0cU;
+				value &= ~(0x0cU | 0x20000U);
 			else if ((value & 0x10000) != 0)
 				value = (value & ~0x0cU) | 0x04U;
 			fRegisters[registerIndex] = value;

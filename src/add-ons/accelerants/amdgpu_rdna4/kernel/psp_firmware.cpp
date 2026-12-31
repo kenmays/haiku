@@ -298,7 +298,7 @@ ValidatePspV14Sos(const void* data, size_t dataSize, PspFirmwareInfo* info)
 	if (major == 1) {
 		const uint32_t sosOffset = ReadLe32(bytes + 36);
 		const uint32_t sosSize = ReadLe32(bytes + 40);
-		if (sosOffset == 0 || sosSize == 0
+		if (sosSize == 0
 			|| !RangeFits(sosOffset, sosSize, payloadSize)) {
 			return PspFirmwareStatus::InvalidDescriptorRange;
 		}

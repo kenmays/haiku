@@ -95,6 +95,21 @@ HaikuRdna4Device::IsPciAcquired() const
 }
 
 
+volatile uint8_t*
+HaikuRdna4Device::MmioBase() const
+{
+	return fLease.IsMapped() ? fLease.MmioBase() : nullptr;
+}
+
+
+size_t
+HaikuRdna4Device::MmioSize() const
+{
+	return fLease.IsMapped() && fRegisterBar.size <= SIZE_MAX
+		? (size_t)fRegisterBar.size : 0;
+}
+
+
 bool
 HaikuRdna4Device::IsAuxInitialized() const
 {

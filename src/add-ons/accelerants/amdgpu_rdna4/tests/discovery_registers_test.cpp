@@ -103,6 +103,6 @@ main()
 
 	assert(reader.ReadTmrSnapshot(false, 0, 1000, &snapshot)
 		== Dcn401DiscoveryRegisterStatus::InvalidArgument);
-	assert(ops.locks == ops.unlocks);
+	assert(ops.locks > 0 && ops.locks == ops.unlocks);
 	return 0;
 }

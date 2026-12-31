@@ -305,10 +305,11 @@ provides this diagnostic after IP Discovery acquisition.
 
 A `PspV14TaSession` state machine now composes the TA command builders
 into load/invoke/unload lifecycle operations. It accepts a submit-and-wait
-callback that must return only after the corresponding fence completes,
-checks PSP response status and the returned session ID on load, and preserves
-the loaded state after transport or PSP errors so callers can retry. This
-does not allocate TA GPU buffers or implement the ring submit/fence callback.
+callback with an explicit nonzero timeout; the callback must return only
+after the corresponding fence completes or the timeout expires. It checks PSP
+response status and the returned session ID on load, and preserves the loaded
+state after transport or PSP errors so callers can retry. This does not
+allocate TA GPU buffers or implement the ring submit/fence callback.
 
 These are portable ABI and callback-driven protocol helpers only. No KM ring
 GPU allocation, writable MMIO transport, device-integrated ring creation,

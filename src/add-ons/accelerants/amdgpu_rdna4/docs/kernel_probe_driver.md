@@ -56,3 +56,11 @@ selected AUX instance, DCN401 register engine, transaction backend and
 objects before unmapping BAR5. The wrapper is syntax-checked in CI but is not
 constructed by the probe driver, because the probe driver does not yet own the
 PCI function or an acquired discovery blob.
+
+A separate `HaikuDcn401DeviceLease` now wraps the PCI module's
+`reserve_device()` / `unreserve_device()` calls and the BAR5 area mapping.
+It unmaps before unreserving and retains its lease state if release fails so
+the owner can retry. It deliberately does not set PCI command bits or enable
+bus mastering. The probe-only module still does not instantiate this lease;
+a real device owner must do so only after its attach/error/teardown paths are
+ready.

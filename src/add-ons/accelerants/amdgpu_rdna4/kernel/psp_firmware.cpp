@@ -354,7 +354,7 @@ ValidatePspV14Sos(const void* data, size_t dataSize, PspFirmwareInfo* info)
 						return PspFirmwareStatus::InvalidDescriptorTable;
 					seenPrimary[type] = true;
 				}
-				if (i >= auxiliaryIndex) {
+				if (minor == 1 && i >= auxiliaryIndex) {
 					if (seenAuxiliary[type])
 						return PspFirmwareStatus::InvalidDescriptorTable;
 					seenAuxiliary[type] = true;

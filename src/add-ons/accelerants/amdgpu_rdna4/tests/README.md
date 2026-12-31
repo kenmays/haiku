@@ -1,7 +1,7 @@
 # RDNA4 portable display tests
 
 Compile and run the helpers on a host before integrating them into Haiku. A
-GitHub Actions workflow builds and runs all five portable test programs.
+GitHub Actions workflow builds and runs all six portable test programs.
 
 ```sh
 c++ -std=c++17 -Wall -Wextra -Werror \
@@ -33,7 +33,9 @@ c++ -std=c++17 -Wall -Wextra -Werror \
 
 The DP AUX helper uses a hardware backend interface, chunks transfers to the
 16-byte AUX payload limit, retries bounded DEFER responses, rejects NACK and
-short transfers, and reads checksummed 128-byte E-EDID blocks through I2C-over-AUX.
+short transfers, and reads checksummed 128-byte E-EDID blocks through I2C-over-AUX, including the
+extension count and E-DDC segment pointer. The EDID parser extracts detailed
+timings and CTA Video Data Block VIC/native flags.
 The HDMI Forum parser accepts one complete CTA vendor-specific data block
 (including its header), validates its declared length and OUI, and caps sink
 FRL capability at the driver's current FRL12 limit.

@@ -54,6 +54,9 @@ RenderStatus CopyRect(Surface& destination, int64_t destinationX,
 RenderStatus BlendRect(Surface& destination, int64_t destinationX,
 	int64_t destinationY, const Surface& source, Rect sourceRect,
 	uint8_t globalAlpha);
+RenderStatus TransparentCopyRect(Surface& destination,
+	int64_t destinationX, int64_t destinationY, const Surface& source,
+	Rect sourceRect, Color transparentColor);
 
 } // namespace amdgpu_rdna4
 

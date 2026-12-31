@@ -38,7 +38,8 @@ HaikuDcn401VramAccess::HaikuDcn401VramAccess(
 bool
 HaikuDcn401VramAccess::IsValid() const
 {
-	return fRegisterIo.IsValid() && fAllocator.IsInitialized();
+	return fRegisterIo.IsValid() && fAllocator.IsInitialized()
+		&& fAllocator.TotalSize() != 0;
 }
 
 
@@ -47,6 +48,9 @@ HaikuDcn401VramAccess::Read(uint64_t offset, void* destination, size_t size)
 {
 	if (!IsValid())
 		return B_NOT_ALLOWED;
+	const uint64_t totalSize = fAllocator.TotalSize();
+	if (size == 0 || offset > totalSize || size > totalSize - offset)
+		return B_BAD_VALUE;
 	return ToHaikuVramAccessStatus(ReadVramViaMmIndex(fRegisterIo,
 		offset, destination, size));
 }
@@ -57,6 +61,9 @@ HaikuDcn401VramAccess::Write(uint64_t offset, const void* source, size_t size)
 {
 	if (!IsValid())
 		return B_NOT_ALLOWED;
+	const uint64_t totalSize = fAllocator.TotalSize();
+	if (size == 0 || offset > totalSize || size > totalSize - offset)
+		return B_BAD_VALUE;
 	return ToHaikuVramAccessStatus(WriteVramViaMmIndex(fRegisterIo,
 		offset, source, size));
 }

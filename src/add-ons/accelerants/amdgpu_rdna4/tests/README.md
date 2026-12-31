@@ -1,0 +1,25 @@
+# RDNA4 portable display tests
+
+Compile and run the helpers on a host before integrating them into Haiku:
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror \
+  src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dp21_caps.cpp \
+  src/add-ons/accelerants/amdgpu_rdna4/tests/dp21_caps_test.cpp -o dp21_caps_test
+./dp21_caps_test
+
+c++ -std=c++17 -Wall -Wextra -Werror \
+  src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dp21_caps.cpp \
+  src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dp21_link.cpp \
+  src/add-ons/accelerants/amdgpu_rdna4/tests/dp21_link_test.cpp -o dp21_link_test
+./dp21_link_test
+
+c++ -std=c++17 -Wall -Wextra -Werror \
+  src/add-ons/accelerants/amdgpu_rdna4/display/hdmi/frl_link.cpp \
+  src/add-ons/accelerants/amdgpu_rdna4/tests/hdmi_frl_link_test.cpp -o hdmi_frl_link_test
+./hdmi_frl_link_test
+```
+
+These commands are not evidence that tests have been run. Hardware bring-up
+requires the DCN401 AUX/PHY backends, training, FEC, and physical validation.
+Run sanitizer builds when a suitable host toolchain is available.

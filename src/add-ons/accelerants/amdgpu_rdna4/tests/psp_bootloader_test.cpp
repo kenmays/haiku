@@ -110,6 +110,7 @@ int main()
 	fw.secureOs.size = kPspV14StagingBufferSize + 1;
 	assert(RunPspV14Bootloader(fw, 0x12000000, 100, MakeOps(tooLarge))
 		== PspV14BootStatus::InvalidFirmwareSize);
+	assert(tooLarge.commands.empty() && tooLarge.copiedSizes.empty());
 	fw.secureOs.size = 32;
 
 	Fake badCopy;

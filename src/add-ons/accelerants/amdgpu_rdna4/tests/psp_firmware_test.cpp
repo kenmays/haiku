@@ -329,5 +329,130 @@ int main()
 	assert(AcquirePspV14FirmwareBundle(provider, 14, 0, 2,
 		true, &bundle) == PspFirmwareStatus::UnsupportedFirmwareVariant);
 	assert(!bundle.acquired);
+
+	// PSP SOS v1.1 carries TOC/KDB offsets relative to SYS_DRV; v1.2
+	// carries KDB; v1.3 carries TOC/KDB/SPL/RL offsets from ucode-array.
+	auto makeLegacySos = [](uint16_t minor, size_t headerSize,
+		uint32_t payloadSize) {
+		std::vector<uint8_t> b(headerSize + payloadSize, 0);
+		Put32(b, 0, static_cast<uint32_t>(b.size()));
+		Put32(b, 4, static_cast<uint32_t>(headerSize));
+		Put16(b, 8, 1); Put16(b, 10, minor);
+		Put16(b, 12, 14); Put16(b, 14, 0);
+		Put32(b, 16, 0x11110000 + minor);
+		Put32(b, 20, payloadSize); Put32(b, 24, headerSize);
+		Put32(b, 32, 0x22000000 + minor);
+		Put32(b, 36, 32); Put32(b, 40, 16);
+		return b;
+	};
+	auto sos11 = makeLegacySos(1, 68, 64);
+	Put32(sos11, 44, 0x31); Put32(sos11, 48, 4); Put32(sos11, 52, 4);
+	Put32(sos11, 56, 0x32); Put32(sos11, 60, 12); Put32(sos11, 64, 8);
+	assert(ValidatePspV14Sos(sos11.data(), sos11.size(), &info)
+		== PspFirmwareStatus::Ok);
+	PspV14SosComponent sosComponents[kPspV14SosMaxDescriptors] = {};
+	size_t sosCount = 0; uint32_t auxIndex = 99;
+	assert(ResolvePspV14SosFirmware(sos11.data(), sos11.size(),
+		sosComponents, kPspV14SosMaxDescriptors, &sosCount, &auxIndex)
+		== PspFirmwareStatus::Ok);
+	assert(sosCount == 4 && auxIndex == 0);
+	assert(sosComponents[0].type == PspV14SosFirmwareType::SystemDriver);
+	assert(sosComponents[0].firmware.size == 32);
+	assert(sosComponents[1].type == PspV14SosFirmwareType::SecureOs);
+	assert(sosComponents[1].firmware.data == sos11.data() + 100);
+	assert(sosComponents[2].type == PspV14SosFirmwareType::TableOfContents);
+	assert(sosComponents[2].firmware.data == sos11.data() + 104);
+	assert(sosComponents[3].type == PspV14SosFirmwareType::KeyDatabase);
+	assert(sosComponents[3].firmware.data == sos11.data() + 112);
+
+	auto sos12 = makeLegacySos(2, 68, 64);
+	Put32(sos12, 44, 0x41); Put32(sos12, 48, 0); Put32(sos12, 52, 0);
+	Put32(sos12, 56, 0x42); Put32(sos12, 60, 8); Put32(sos12, 64, 8);
+	assert(ResolvePspV14SosFirmware(sos12.data(), sos12.size(),
+		sosComponents, kPspV14SosMaxDescriptors, &sosCount, &auxIndex)
+		== PspFirmwareStatus::Ok);
+	assert(sosCount == 3);
+	assert(sosComponents[2].type == PspV14SosFirmwareType::KeyDatabase);
+	assert(sosComponents[2].firmware.data == sos12.data() + 108);
+
+	auto sos13 = makeLegacySos(3, 116, 96);
+	const uint32_t v13Offsets[] = {4, 8, 40, 56};
+	const uint32_t v13Sizes[] = {4, 8, 8, 8};
+	for (uint32_t i = 0; i < 4; ++i) {
+		Put32(sos13, 44 + i * 12, 0x50 + i);
+		Put32(sos13, 48 + i * 12, v13Offsets[i]);
+		Put32(sos13, 52 + i * 12, v13Sizes[i]);
+	}
+	assert(ResolvePspV14SosFirmware(sos13.data(), sos13.size(),
+		sosComponents, kPspV14SosMaxDescriptors, &sosCount, &auxIndex)
+		== PspFirmwareStatus::Ok);
+	assert(sosCount == 6);
+	assert(sosComponents[2].type == PspV14SosFirmwareType::TableOfContents);
+	assert(sosComponents[2].firmware.data == sos13.data() + 120);
+	assert(sosComponents[4].type == PspV14SosFirmwareType::SplTable);
+	assert(sosComponents[5].type == PspV14SosFirmwareType::RlDriver);
+
+	// Packed SOS v2.0 and v2.1 use 16-byte descriptors. v2.1 adds the
+	// auxiliary split index immediately after the descriptor count.
+	auto makePackedSos = [](uint16_t minor) {
+		const uint32_t count = 3;
+		const size_t tableOffset = minor == 1 ? 40 : 36;
+		const size_t headerSize = tableOffset + count * 16;
+		std::vector<uint8_t> b(headerSize + 48, 0);
+		Put32(b, 0, static_cast<uint32_t>(b.size()));
+		Put32(b, 4, static_cast<uint32_t>(headerSize));
+		Put16(b, 8, 2); Put16(b, 10, minor);
+		Put16(b, 12, 14); Put16(b, 14, 0);
+		Put32(b, 16, 0x33440000 + minor);
+		Put32(b, 20, 48); Put32(b, 24, static_cast<uint32_t>(headerSize));
+		Put32(b, 32, count);
+		if (minor == 1) Put32(b, 36, 2);
+		const uint32_t types[] = {1, 2, 3};
+		for (uint32_t i = 0; i < count; ++i) {
+			const size_t o = tableOffset + i * 16;
+			Put32(b, o, types[i]); Put32(b, o + 4, 0x600 + i);
+			Put32(b, o + 8, i * 16); Put32(b, o + 12, 16);
+		}
+		return b;
+	};
+	auto sos20 = makePackedSos(0);
+	assert(ValidatePspV14Sos(sos20.data(), sos20.size(), &info)
+		== PspFirmwareStatus::Ok);
+	assert(ResolvePspV14SosFirmware(sos20.data(), sos20.size(),
+		sosComponents, kPspV14SosMaxDescriptors, &sosCount, &auxIndex)
+		== PspFirmwareStatus::Ok);
+	assert(sosCount == 3 && auxIndex == 0);
+	assert(sosComponents[0].type == PspV14SosFirmwareType::SecureOs);
+	assert(sosComponents[1].type == PspV14SosFirmwareType::SystemDriver);
+	assert(sosComponents[2].type == PspV14SosFirmwareType::KeyDatabase);
+	assert(sosComponents[2].firmware.data == sos20.data() + info.payloadOffset + 32);
+
+	auto sos21 = makePackedSos(1);
+	assert(ValidatePspV14Sos(sos21.data(), sos21.size(), &info)
+		== PspFirmwareStatus::Ok);
+	assert(ResolvePspV14SosFirmware(sos21.data(), sos21.size(),
+		sosComponents, kPspV14SosMaxDescriptors, &sosCount, &auxIndex)
+		== PspFirmwareStatus::Ok);
+	assert(sosCount == 3 && auxIndex == 2);
+	auto badSos21 = sos21;
+	Put32(badSos21, 36, 4);
+	assert(ValidatePspV14Sos(badSos21.data(), badSos21.size(), nullptr)
+		== PspFirmwareStatus::InvalidDescriptorIndex);
+	badSos21 = sos21;
+	Put32(badSos21, 4, 40);
+	assert(ValidatePspV14Sos(badSos21.data(), badSos21.size(), nullptr)
+		== PspFirmwareStatus::InvalidDescriptorTable);
+	badSos21 = sos21;
+	Put32(badSos21, 32, 26);
+	assert(ValidatePspV14Sos(badSos21.data(), badSos21.size(), nullptr)
+		== PspFirmwareStatus::InvalidDescriptorTable);
+	badSos21 = sos21;
+	Put32(badSos21, 40 + 8, 47);
+	assert(ValidatePspV14Sos(badSos21.data(), badSos21.size(), nullptr)
+		== PspFirmwareStatus::InvalidDescriptorRange);
+	assert(ResolvePspV14SosFirmware(sos21.data(), sos21.size(),
+		sosComponents, 2, &sosCount, &auxIndex)
+		== PspFirmwareStatus::InvalidDescriptorTable);
+
 	return 0;
 }

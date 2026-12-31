@@ -41,6 +41,7 @@ public:
 	VramRangeStatus ReleaseTmr(uint64_t offset, uint64_t size);
 
 	bool IsRangeReserved(uint64_t offset, uint64_t size) const;
+	bool IsAllocatedRange(uint64_t offset, uint64_t size) const;
 	uint64_t TotalSize() const;
 	uint64_t FreeSize() const;
 	bool IsInitialized() const;

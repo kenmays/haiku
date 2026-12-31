@@ -114,8 +114,8 @@ HaikuDcn401AuxDevice::InitializeWithBase(volatile uint8_t* mmioBase,
 
 	fChannel = new(std::nothrow) DpAuxChannel(*fBackend);
 	if (fChannel == nullptr) {
-		Shutdown();
-		return B_NO_MEMORY;
+		status_t cleanupStatus = Shutdown();
+		return cleanupStatus != B_OK ? cleanupStatus : B_NO_MEMORY;
 	}
 	return B_OK;
 }

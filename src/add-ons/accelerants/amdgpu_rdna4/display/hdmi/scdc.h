@@ -52,17 +52,18 @@ enum class ScdcStatus : uint8_t {
 class ScdcTransport {
 public:
 	virtual ~ScdcTransport() {}
-	virtual int32_t Read(uint8_t address, uint8_t* buffer, size_t size) = 0;
-	virtual int32_t Write(uint8_t address, const uint8_t* buffer,
-		size_t size) = 0;
+	virtual int32_t Read(uint8_t i2cAddress, uint8_t registerAddress,
+		uint8_t* buffer, size_t size) = 0;
+	virtual int32_t Write(uint8_t i2cAddress, uint8_t registerAddress,
+		const uint8_t* buffer, size_t size) = 0;
 };
 
 struct ScdcStatusFlags {
 	bool clockDetected;
 	bool fltReady;
 	uint8_t channelLockBits;
-	uint8_t lane3TrainingPattern;
-	uint8_t lane2TrainingPattern;
+	uint8_t evenLaneTrainingPattern;
+	uint8_t oddLaneTrainingPattern;
 };
 
 class ScdcChannel {

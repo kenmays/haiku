@@ -70,6 +70,14 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   from a valid default VRAM signature, PSP-published driver scratch registers,
   or ACPI system-memory fallback. It validates address arithmetic and memory
   bounds but does not read VRAM, map system memory or issue PSP mailbox calls.
+- `kernel/discovery_bootstrap.h/.cpp` and
+  `kernel/haiku_discovery_bootstrap.h/.cpp`: decode/read early AMD IFWI,
+  VRAM-size and PSP scratch registers before IP Discovery parsing.
+- `kernel/vram_mm_index.h/.cpp`: implements the AMD 64-bit MM_INDEX/MM_DATA
+  VRAM read path, including lock and address-window handling.
+- `kernel/haiku_discovery_tmr_reader.h/.cpp`: reads VRAM through MM_INDEX,
+  maps ACPI/system TMR ranges read-only, and delegates reservation to an
+  injected memory-manager provider.
 - `kernel/discovery_acquire.h/.cpp`: coordinates TMR resolution,
   reservation, VRAM reads or read-only system-memory mapping, parser
   validation and rollback on failure. Platform memory/PSP operations are
@@ -165,7 +173,7 @@ Standalone host tests cover DP 2.1 capabilities/link selection, native AUX
 and E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL and
 SCDC handling, CPU renderer and Haiku hook adapters, ABI validation, PCI
 classification/BAR validation, AMD IP Discovery and TMR acquisition, and
-DCN401 AUX MMIO. The portable suite includes twenty-four programs and runs
+DCN401 AUX MMIO. The portable suite includes twenty-six programs and runs
 with `-Wall -Wextra -Werror`. GitHub Actions also syntax-checks the Haiku
 probe driver, BAR5 mapping adapter, AUX device composition and protocol
 sources against Haiku headers:

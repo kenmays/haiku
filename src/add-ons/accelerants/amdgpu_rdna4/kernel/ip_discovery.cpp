@@ -254,6 +254,39 @@ BuildDcn401RegisterOffsets(const IpDiscoveryInfo& info, uint8_t dieId,
 }
 
 
+
+MmhubRegisterBaseStatus
+BuildMmhubRegisterBaseOffset(const IpDiscoveryInfo& info, uint8_t dieId,
+	uint8_t instance, uint32_t* baseOffset)
+{
+	if (baseOffset == nullptr)
+		return MmhubRegisterBaseStatus::InvalidArgument;
+
+	DiscoveredIp mmhub = {};
+	if (!FindDiscoveredIp(info, kMmhubHardwareId, dieId, instance, &mmhub))
+		return MmhubRegisterBaseStatus::MmhubIpNotFound;
+	if (mmhub.baseAddressCount == 0)
+		return MmhubRegisterBaseStatus::NoBaseAddresses;
+	if (mmhub.baseAddressCount <= 2)
+		return MmhubRegisterBaseStatus::InsufficientBaseAddresses;
+
+	const uint64_t base = mmhub.baseAddresses[2];
+	uint32_t normalized = 0;
+	if (info.baseAddresses64Bit) {
+		normalized = static_cast<uint32_t>(base) & 0x3fffffffU;
+	} else {
+		if (base > UINT32_MAX)
+			return MmhubRegisterBaseStatus::InvalidBaseAddress;
+		normalized = static_cast<uint32_t>(base);
+	}
+	if (normalized > UINT32_MAX - 0x0101U)
+		return MmhubRegisterBaseStatus::InvalidBaseAddress;
+
+	*baseOffset = normalized;
+	return MmhubRegisterBaseStatus::Ok;
+}
+
+
 Mp0RegisterBaseStatus
 BuildMp0RegisterBaseOffset(const IpDiscoveryInfo& info, uint8_t dieId,
 	uint8_t instance, uint32_t* baseOffset)

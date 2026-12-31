@@ -109,6 +109,17 @@ following MPASP register indices for the PSP 14.0.2/14.0.3 path used by
 | `MPASP_SMN_C2PMSG_36` | `0x0064` | `0` |
 | `MPASP_SMN_C2PMSG_81` | `0x0091` | `0` |
 
+Linux maps the MP0 logical IP block to IP Discovery hardware ID `255`
+(`MP0_HWID`) and computes a register address using
+`SOC15_REG_OFFSET(MP0, instance, reg)`:
+`adev->reg_offset[MP0_HWIP][instance][BASE_IDX] + reg`. For this header,
+`BASE_IDX` is zero. Therefore the table above supplies only the register's
+in-block dword index; the MP0 instance base must also be resolved from the
+active ASIC's initialized register-base data. The Haiku IP Discovery parser
+currently normalizes DCN/DMU base addresses, but does not yet construct the
+Linux-equivalent MP0 register-base entry. That is the missing bridge before a
+real PSP register transport can be safely enabled.
+
 These values are generated SOC15 register indices, **not PCI BAR byte
 offsets** and must not be added directly to a mapped BAR pointer. Linux accesses
 them through `SOC15_REG_OFFSET(MP0, 0, ...)` and the MP0 register accessors.
@@ -185,7 +196,13 @@ or the PSP boot path.
 - Linux AMDGPU SDMA 7 firmware declarations and implementation:
   https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/sdma_v7_0.c
 - Linux AMDGPU PSP 14 implementation:
-  https://github.com/torvalds/linux/tree/master/drivers/gpu/drm/amd/amdgpu
+  https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/psp_v14_0.c
+- Linux MP0/MPASP register indices:
+  https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/include/asic_reg/mp/mp_14_0_2_offset.h
+- Linux SOC15 register-base translation:
+  https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/soc15_common.h
+- Linux IP Discovery hardware-ID mapping (MP0_HWID = 255):
+  https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/include/soc15_hw_ip.h
 - Linux firmware repository and per-file provenance/license metadata:
   https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/tree/WHENCE
 

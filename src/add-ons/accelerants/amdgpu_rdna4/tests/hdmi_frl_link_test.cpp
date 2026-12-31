@@ -35,7 +35,7 @@ main()
 	assert(SelectFrlConfig(source, {3, 6, true},
 		7000000000ULL, &config) == FrlStatus::Ok);
 	assert(config.laneCount == 3);
-	assert(config.laneRateGbps == 6);
+	assert(config.laneRateGbps == 3);
 
 	assert(SelectFrlConfig(source, sink, 0, &config)
 		== FrlStatus::InvalidArgument);

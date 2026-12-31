@@ -32,7 +32,9 @@ HaikuDiscoveryTmrReader::IsValid() const
 bool
 HaikuDiscoveryTmrReader::ReserveTmr(const DiscoveryTmrLocation& location)
 {
-	if (fReserved || fReservationOps == nullptr
+	if (fReserved || fReservationOps == nullptr || !location.reserveTmr
+		|| location.size == 0
+		|| location.offset > UINT64_MAX - location.size
 		|| !fReservationOps->ReserveTmr(location)) {
 		return false;
 	}
@@ -43,10 +45,13 @@ HaikuDiscoveryTmrReader::ReserveTmr(const DiscoveryTmrLocation& location)
 
 
 void
-HaikuDiscoveryTmrReader::ReleaseTmr(const DiscoveryTmrLocation&)
+HaikuDiscoveryTmrReader::ReleaseTmr(const DiscoveryTmrLocation& location)
 {
-	if (!fReserved)
+	if (!fReserved || location.source != fReservedLocation.source
+		|| location.offset != fReservedLocation.offset
+		|| location.size != fReservedLocation.size) {
 		return;
+	}
 	if (fReservationOps != nullptr)
 		fReservationOps->ReleaseTmr(fReservedLocation);
 	fReserved = false;

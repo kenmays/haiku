@@ -9,7 +9,9 @@ HaikuDcn401DeviceLease::HaikuDcn401DeviceLease()
 	fPci(nullptr),
 	fMappedArea(-1),
 	fMmioBase(nullptr),
-	fReserved(false)
+	fReserved(false),
+	fCommandSaved(false),
+	fOriginalCommand(0)
 {
 	memset(&fInfo, 0, sizeof(fInfo));
 	memset(&fRegisterBar, 0, sizeof(fRegisterBar));
@@ -29,7 +31,9 @@ HaikuDcn401DeviceLease::Acquire(pci_module_info* pci, const pci_info& info,
 	if (fReserved || fMappedArea >= B_OK)
 		return B_BUSY;
 	if (pci == nullptr || pci->reserve_device == nullptr
-		|| pci->unreserve_device == nullptr || registerBar.barIndex != 5) {
+		|| pci->unreserve_device == nullptr
+		|| pci->read_pci_config == nullptr
+		|| pci->write_pci_config == nullptr || registerBar.barIndex != 5) {
 		return B_BAD_VALUE;
 	}
 
@@ -42,6 +46,28 @@ HaikuDcn401DeviceLease::Acquire(pci_module_info* pci, const pci_info& info,
 	fInfo = info;
 	fRegisterBar = registerBar;
 	fReserved = true;
+
+	// reserve_device grants exclusive driver ownership but does not guarantee
+	// that PCI memory decoding is enabled. Save and restore the original
+	// command register; do not enable bus mastering until DMA is implemented.
+	const uint32 command = pci->read_pci_config(info.bus, info.device,
+		info.function, PCI_command, 2);
+	if (command == 0xffffffff) {
+		(void)Release();
+		return B_ERROR;
+	}
+	fOriginalCommand = (uint16)(command & 0xffff);
+	fCommandSaved = true;
+	if ((fOriginalCommand & PCI_command_memory) == 0) {
+		pci->write_pci_config(info.bus, info.device, info.function,
+			PCI_command, 2, fOriginalCommand | PCI_command_memory);
+		const uint32 updatedCommand = pci->read_pci_config(info.bus,
+			info.device, info.function, PCI_command, 2);
+		if ((updatedCommand & PCI_command_memory) == 0) {
+			(void)Release();
+			return B_ERROR;
+		}
+	}
 
 	status = MapDcn401RegisterBar(fRegisterBar, &fMappedArea, &fMmioBase);
 	if (status != B_OK) {
@@ -63,6 +89,15 @@ HaikuDcn401DeviceLease::Release()
 			return status;
 		fMappedArea = -1;
 		fMmioBase = nullptr;
+	}
+
+	if (fCommandSaved) {
+		if (fPci == nullptr || fPci->write_pci_config == nullptr)
+			return B_ERROR;
+		fPci->write_pci_config(fInfo.bus, fInfo.device, fInfo.function,
+			PCI_command, 2, fOriginalCommand);
+		fCommandSaved = false;
+		fOriginalCommand = 0;
 	}
 
 	if (fReserved) {

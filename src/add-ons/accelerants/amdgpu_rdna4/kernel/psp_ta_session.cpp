@@ -36,11 +36,13 @@ PspV14TaSession::Load(uint64_t taGpuAddress, uint32_t taSize,
 	uint32_t responseStatus = 0;
 	uint32_t sessionId = 0;
 	if (ReadPspV14GfxResponse(&command, &responseStatus, &sessionId)
-		!= PspV14KmRingStatus::Ok || sessionId == 0) {
+		!= PspV14KmRingStatus::Ok) {
 		return PspV14TaSessionStatus::InvalidResponse;
 	}
 	if (responseStatus != 0)
 		return PspV14TaSessionStatus::PspCommandFailed;
+	if (sessionId == 0)
+		return PspV14TaSessionStatus::InvalidResponse;
 
 	fSessionId = sessionId;
 	fLoaded = true;

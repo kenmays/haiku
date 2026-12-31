@@ -44,6 +44,10 @@ struct PspV14GfxCommandBuffer {
 	uint8_t bytes[kPspV14GfxCommandBufferSize];
 };
 
+static_assert(sizeof(PspV14GfxCommandBuffer)
+	== kPspV14GfxCommandBufferSize,
+	"PSP GPCOM command buffer must be exactly 1 KiB");
+
 enum class PspV14KmRingStatus {
 	Ok,
 	InvalidArgument,

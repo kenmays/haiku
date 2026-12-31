@@ -102,6 +102,8 @@ SyncPspV14DeviceMemoryForDevice(PspV14DeviceMemory* memory,
 {
 	if (memory == nullptr || !memory->acquired)
 		return PspV14DeviceMemoryStatus::NotAcquired;
+	if (memory->syncForDevice == nullptr)
+		return PspV14DeviceMemoryStatus::InvalidArgument;
 	if (!IsRangeValid(memory->allocation.size, offset, size))
 		return PspV14DeviceMemoryStatus::OutOfRange;
 	return memory->syncForDevice(memory->providerContext,
@@ -117,6 +119,8 @@ SyncPspV14DeviceMemoryForCpu(PspV14DeviceMemory* memory,
 {
 	if (memory == nullptr || !memory->acquired)
 		return PspV14DeviceMemoryStatus::NotAcquired;
+	if (memory->syncForCpu == nullptr)
+		return PspV14DeviceMemoryStatus::InvalidArgument;
 	if (!IsRangeValid(memory->allocation.size, offset, size))
 		return PspV14DeviceMemoryStatus::OutOfRange;
 	return memory->syncForCpu(memory->providerContext,

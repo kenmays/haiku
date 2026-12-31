@@ -35,6 +35,42 @@ public:
 	virtual void DelayMicroseconds(uint32_t delay) = 0;
 };
 
+// Platform lock/delay hooks for the mapped DCN register window.
+class Dcn401AuxMmioPlatformOps {
+public:
+	virtual ~Dcn401AuxMmioPlatformOps() {}
+	virtual bool Lock() = 0;
+	virtual void Unlock() = 0;
+	virtual void DelayMicroseconds(uint32_t delay) = 0;
+};
+
+// Concrete register-index to BAR-window adapter. dcnRegOffsets contains the
+// DCN segment base offsets in dword units, as in Linux's dcn_reg_offsets[].
+class Dcn401AuxMmioWindow : public Dcn401AuxRegisterIo {
+public:
+	Dcn401AuxMmioWindow(volatile uint8_t* mmioBase, size_t mmioSize,
+		const uint32_t* dcnRegOffsets, size_t offsetCount,
+		Dcn401AuxMmioPlatformOps& platformOps);
+
+	bool Lock();
+	void Unlock();
+	bool Read32(uint32_t baseIndex, uint32_t registerIndex,
+		uint32_t* value);
+	bool Write32(uint32_t baseIndex, uint32_t registerIndex,
+		uint32_t value);
+	void DelayMicroseconds(uint32_t delay);
+
+private:
+	bool GetByteOffset(uint32_t baseIndex, uint32_t registerIndex,
+		size_t* byteOffset) const;
+
+	volatile uint8_t* fMmioBase;
+	size_t fMmioSize;
+	const uint32_t* fDcnRegOffsets;
+	size_t fOffsetCount;
+	Dcn401AuxMmioPlatformOps& fPlatformOps;
+};
+
 // Verified AUX0 register indices from Linux DCN 4.1.0 generated headers.
 // These are register indices, not byte offsets into the PCI BAR.
 Dcn401AuxRegisterMap Dcn401Navi48Aux0RegisterMap();

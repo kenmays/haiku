@@ -57,10 +57,14 @@ ClipCopy(const Surface& destination, int64_t destinationX,
 	int64_t bottom = sourceRect.bottom;
 
 	if (left < 0) {
+		if (left == INT64_MIN || destinationX > INT64_MAX + left)
+			return false;
 		destinationX -= left;
 		left = 0;
 	}
 	if (top < 0) {
+		if (top == INT64_MIN || destinationY > INT64_MAX + top)
+			return false;
 		destinationY -= top;
 		top = 0;
 	}
@@ -72,10 +76,14 @@ ClipCopy(const Surface& destination, int64_t destinationX,
 		return false;
 
 	if (destinationX < 0) {
+		if (left > INT64_MAX + destinationX)
+			return false;
 		left -= destinationX;
 		destinationX = 0;
 	}
 	if (destinationY < 0) {
+		if (top > INT64_MAX + destinationY)
+			return false;
 		top -= destinationY;
 		destinationY = 0;
 	}
@@ -162,7 +170,7 @@ ValidateSurface(const Surface& surface)
 		return RenderStatus::UnsupportedFormat;
 	if ((uint64_t)surface.width * 4 > surface.bytesPerRow)
 		return RenderStatus::InvalidArgument;
-	if ((uint64_t)surface.bytesPerRow * surface.height > SIZE_MAX)
+	if (surface.bytesPerRow > SIZE_MAX / surface.height)
 		return RenderStatus::InvalidArgument;
 	return RenderStatus::Ok;
 }
@@ -279,6 +287,16 @@ BlendRect(Surface& destination, int64_t destinationX, int64_t destinationY,
 
 	const int64_t width = sourceClip.right - sourceClip.left;
 	const int64_t height = sourceClip.bottom - sourceClip.top;
+	if (destination.bits == source.bits
+		&& (destinationClip.left != sourceClip.left
+			|| destinationClip.top != sourceClip.top
+			|| destinationClip.right != sourceClip.right
+			|| destinationClip.bottom != sourceClip.bottom)) {
+		// In-place compositing with shifted overlapping rectangles would
+		// overwrite source pixels before they are consumed. Callers can use
+		// a temporary surface when they need that operation.
+		return RenderStatus::InvalidArgument;
+	}
 	for (int64_t y = 0; y < height; ++y) {
 		for (int64_t x = 0; x < width; ++x) {
 			const uint8_t* src = PixelAddress(source,

@@ -3,6 +3,7 @@
  * Distributed under the terms of the MIT license.
  */
 #include "psp_dma_staging.h"
+#include "psp_bootloader.h"
 
 #include <KernelExport.h>
 #include <OS.h>

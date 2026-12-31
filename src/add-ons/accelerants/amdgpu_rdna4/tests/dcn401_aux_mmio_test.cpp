@@ -172,6 +172,10 @@ TestMmioWindow()
 
 	assert(!window.Read32(3, 0x16b2, &value));
 	assert(!window.Write32(2, 0xffffffff, 0));
+	uint8_t unaligned[sizeof(words) + 1] = {};
+	Dcn401AuxMmioWindow unalignedWindow(unaligned + 1,
+		sizeof(unaligned) - 1, offsets, 3, ops);
+	assert(!unalignedWindow.Read32(2, 0x16b2, &value));
 	assert(window.Lock());
 	assert(!window.Lock());
 	window.DelayMicroseconds(17);

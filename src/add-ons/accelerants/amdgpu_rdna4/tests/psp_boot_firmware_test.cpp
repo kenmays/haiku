@@ -85,12 +85,12 @@ int main()
 	bundle.sosData = sos21.data(); bundle.sosSize = sos21.size();
 	assert(BuildPspV14BootFirmware(&bundle, PspV14SosFirmwareSet::Primary,
 		&boot) == PspFirmwareStatus::Ok);
-	assert(boot.sysDriver.data == sos21.data() + 104);
-	assert(boot.secureOs.data == sos21.data() + 88);
+	assert(boot.sysDriver.data == sos21.data() + 120);
+	assert(boot.secureOs.data == sos21.data() + 104);
 	assert(BuildPspV14BootFirmware(&bundle, PspV14SosFirmwareSet::Auxiliary,
 		&boot) == PspFirmwareStatus::Ok);
-	assert(boot.sysDriver.data == sos21.data() + 136);
-	assert(boot.secureOs.data == sos21.data() + 120);
+	assert(boot.sysDriver.data == sos21.data() + 152);
+	assert(boot.secureOs.data == sos21.data() + 136);
 
 	// v2.0 has no alternate set and must not silently select one.
 	auto sos20 = sos21;

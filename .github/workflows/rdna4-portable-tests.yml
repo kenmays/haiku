@@ -221,6 +221,14 @@ jobs:
             "$ROOT/kernel/psp_bootloader.cpp" \
             "$ROOT/tests/psp_bootloader_test.cpp" -o /tmp/psp_bootloader_test
           /tmp/psp_bootloader_test
+      - name: Build and run DCN401 modeset transaction tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dcn401/dcn401_modeset_transaction.cpp" \
+            "$ROOT/tests/dcn401_modeset_transaction_test.cpp" -o /tmp/dcn401_modeset_transaction_test
+          /tmp/dcn401_modeset_transaction_test
       - name: Build and run AMD discovery TMR resolver tests
         run: |
           set -eux

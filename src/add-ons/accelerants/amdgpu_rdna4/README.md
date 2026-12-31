@@ -20,11 +20,14 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   masks for ownership, reset, FIFO submission, completion and reply extraction.
 - `Dcn401AuxMmioWindow` implements the checked register-index translation
   `(dcnRegOffsets[baseIndex] + registerIndex) * 4` into a mapped BAR window,
-  with bounds checks and ordered volatile 32-bit accesses. The kernel must still
-  supply the Navi48 IP-discovery base-offset array, mapped BAR, platform lock/
-  delay hooks, board AUX routing, pad mux and HPD. DCN401 sets AUXN/AUXP
-  impedance-calibration register indices to zero, so the reused DCE110
-  calibration sequence is intentionally not used.
+  with bounds checks, alignment checks and ordered volatile 32-bit accesses.
+  `kernel/haiku_mmio_platform.cpp` supplies BAR5 mapping and mutex/delay
+  primitives, and `kernel/haiku_aux_device.cpp` composes the full AUX channel.
+  The probe-only driver does not yet invoke this path because PCI ownership and
+  real Navi48 IP-discovery offsets are not integrated. Board AUX routing, pad
+  mux and HPD remain outstanding. DCN401 sets AUXN/AUXP impedance-calibration
+  register indices to zero, so the reused DCE110 calibration sequence is
+  intentionally not used.
 - `renderer/accelerant_2d.h/.cpp`: adapts Haiku's inclusive rectangle,
   width-minus-one blit, and span-triplet conventions to the CPU renderer for
   fill, invert, screen-to-screen copy, transparent blits and fill-span hooks. See `docs/accelerant_2d_porting.md` for inclusive
@@ -53,14 +56,16 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 - `display/mode_policy.h/.cpp`: filters detailed timings against pixel-clock,
   resolution, refresh-rate and interlace constraints; orders preferred modes first.
 - `renderer/cpu_renderer.h/.cpp`: portable CPU fallback for clipped fills,
-  inversion, overlap-safe same-format copies, and straight-alpha source-over
-  compositing across RGBA8888/BGRA8888 surfaces. It validates surface stride
-  and addressable storage size. Shifted in-place alpha compositing is rejected
-  rather than silently corrupting the source; use a temporary surface.
-- `kernel/device_abi.h`: fixed-width versioned device/shared-info structures
-  and request-header validation for the future kernel/accelerant boundary.
-  This is an ABI contract only; ioctl dispatch, shared-area ownership, and
-  kernel device initialization are not yet implemented.
+  inversion, overlap-safe same-format copies, transparent color-key copies,
+  and straight-alpha source-over compositing across RGBA8888, BGRA8888 and
+  opaque BGRA8888 surfaces. It validates surface stride and backing allocation
+  size. Shifted in-place alpha compositing is rejected rather than silently
+  corrupting the source; use a temporary surface.
+- `kernel/device_abi.h`: fixed-width ABI v1.1 device/shared-info structures,
+  a shared framebuffer-area descriptor, and major/minor/size compatibility
+  validation for the future kernel/accelerant boundary. The probe driver
+  currently implements only the device-info ioctl; shared-area ownership and
+  accelerant dispatch remain outstanding.
 - `kernel/discovery_tmr.h/.cpp`: resolves the AMD discovery TMR location
   from a valid default VRAM signature, PSP-published driver scratch registers,
   or ACPI system-memory fallback. It validates address arithmetic and memory
@@ -85,7 +90,8 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   available for integration but is not activated by the probe-only driver.
 - `kernel/haiku_mmio_platform.h/.cpp`: Haiku kernel adapter for mapping
   the validated BAR5 aperture and providing mutex/delay operations to the
-  DCN401 AUX engine. The probe-only driver does not invoke the mapping helper.
+  DCN401 AUX engine. BAR mapping includes physical-range overflow, page
+  alignment and size checks. The probe-only driver does not invoke the helper.
 - `src/add-ons/kernel/drivers/graphics/amdgpu_rdna4`: probe-only Haiku
   kernel add-on that enumerates supported PCI functions, validates BAR5 and
   reports fixed-width device information. It deliberately does not reserve
@@ -94,8 +100,8 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 - `kernel/pci_resources.h/.cpp`: validates the RDNA4 register MMIO
   aperture as PCI BAR5 (modern AMDGPU resource index 5), including memory
   resource type, size, alignment, address overflow and BAR width. It returns
-  a checked physical range only; actual reservation and kernel mapping remain
-  part of the kernel device lifecycle.
+  a checked physical range; mapping is a separate kernel operation and must
+  follow PCI ownership and memory-decode setup.
 - `kernel/device_probe_info.h/.cpp`: builds the versioned probe-only
   device-info ABI from PCI identity and BAR-validation state. It intentionally
   reports zero display capabilities, VRAM size and heads until hardware
@@ -105,14 +111,15 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   Only `7550` is marked a display candidate; `7551` and `7590` remain
   probe-only until their board/display paths are independently validated.
   PCI IDs are cross-checked against the pciutils `pci.ids` database.
-- `display/hdmi/scdc.h/.cpp`: portable SCDC register access for sink/source
-- `display/hdmi/frl_training.h/.cpp`: bounded SCDC-driven FRL training coordinator with injected PHY pattern/FFE operations, FLT_READY/FLT_UPDATE polling, per-lane LTP handling, FFE requests, lower-rate requests, and cleanup. Concrete DCN401 PHY programming remains outstanding.
-  versions, TMDS scrambling, FRL rate/FFE configuration, update acknowledgements,
-  status flags, and all four per-lane LTP requests. A real DDC transport and the
-  FRL training/PHY state machine remain unimplemented.
-- The helper accepts normalized source and sink capabilities. Register-level
-  SCDC parsing, DCN401 PHY programming, FRL training, FEC enablement, and video
-  packet scheduling are separate future layers.
+- `display/hdmi/scdc.h/.cpp`: portable SCDC register access helpers for sink
+  version, TMDS scrambling, FRL rate/FFE configuration, update acknowledgements,
+  status flags, and all four per-lane LTP requests. A real DDC transport remains
+  outstanding.
+- `display/hdmi/frl_training.h/.cpp`: bounded SCDC-driven FRL training
+  coordinator with injected PHY pattern/FFE operations, FLT_READY/FLT_UPDATE
+  polling, per-lane LTP handling, FFE requests, lower-rate requests and cleanup.
+  Concrete DCN401 PHY programming, FEC enablement and video packet scheduling
+  remain outstanding.
 - The line-coded capacity helper applies 16b/18b coding only. It is an upper
   bound before FEC and FRL packet overhead. Callers must include those costs
   and an engineering margin in the requested budget. It must not be treated
@@ -139,8 +146,9 @@ Navi 44 remains gated on exact display IP and board validation.
 Standalone host tests cover DP 2.1 capabilities/link selection, native AUX and
 E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL selection,
 HDMI Forum VSDB parsing, SCDC register handling and bounded FRL training, CPU renderer clipping/copy/blend behavior, ABI version/size validation, and PCI ID classification. The portable test suite includes twenty-four standalone programs and is run in GitHub Actions using strict host
-compilation with `-Wall -Wextra -Werror`: https://github.com/kenmays/haiku/actions/runs/52889193640.
-These helpers are intentionally not added to the legacy RadeonHD Jamfile.
-A dedicated AMDGPU/RDNA4 kernel driver and accelerant build target must be
-introduced after the kernel/userspace ABI and device ownership model are
-reviewed. No hardware initialization is performed by these files.
+compilation with `-Wall -Wextra -Werror`: https://github.com/kenmays/haiku/actions/runs/52906182644.
+The probe-only AMDGPU/RDNA4 kernel driver has its own Jamfile and is wired into
+the graphics driver build. A userspace accelerant target, full kernel/device
+ownership lifecycle, and hardware initialization remain gated on the completed
+ABI, PSP/TMR acquisition, display resource and validation work. No GPU hardware
+initialization is performed by the current probe driver.

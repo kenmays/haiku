@@ -120,6 +120,10 @@ HaikuRdna4Device::AcquireDiscoveryTable(bool isVirtualFunction,
 	DiscoveryAcquireStatus acquireStatus = amdgpu_rdna4::AcquireIpDiscovery(
 		inputs, *fTmrReader, buffer, bufferCapacity, info, &acquired);
 	if (acquireStatus != DiscoveryAcquireStatus::Ok) {
+		// A failed rollback is still an owned reservation. Keep the reader and
+		// location alive so Shutdown() can retry rather than losing ownership.
+		if (acquired.tmrReserved)
+			fAcquiredDiscovery = acquired;
 		if (acquireStatus == DiscoveryAcquireStatus::BufferTooSmall
 			|| acquireStatus == DiscoveryAcquireStatus::InvalidArgument) {
 			return B_BAD_VALUE;
@@ -231,8 +235,10 @@ status_t
 HaikuRdna4Device::Shutdown()
 {
 	fAux.Shutdown();
-	if (fTmrReader != nullptr && fAcquiredDiscovery.tmrReserved)
-		ReleaseAcquiredIpDiscovery(*fTmrReader, &fAcquiredDiscovery);
+	if (fTmrReader != nullptr && fAcquiredDiscovery.tmrReserved) {
+		if (!ReleaseAcquiredIpDiscovery(*fTmrReader, &fAcquiredDiscovery))
+			return B_ERROR;
+	}
 	fAcquiredDiscovery = AcquiredIpDiscovery();
 	fHasDiscoveryTable = false;
 	delete fTmrReader;

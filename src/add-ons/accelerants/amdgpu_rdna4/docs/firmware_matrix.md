@@ -107,9 +107,19 @@ upstream relationships and validate the final resolved ranges before copying.
 The SOS image also contains a SYS_DRV region preceding the SOS region; Linux
 derives SYS_DRV size from the SOS offset and loads it as a separate earlier
 bootloader stage. The Haiku parser now resolves the SYS_DRV and SOS views using this
-relationship and bounds-checks the final SOS range. PSP TA firmware is parsed during microcode initialization but
-is not simply another bootloader LOAD_* component; TA activation depends on
-the PSP KM ring/TA APIs and must be implemented as a later phase.
+relationship and bounds-checks the final SOS range. PSP TA firmware is parsed
+during microcode initialization but is not simply another bootloader LOAD_*
+component; TA activation depends on the PSP KM ring/TA APIs and must be
+implemented as a later phase.
+
+A portable `psp_bootloader.*` state machine now models the verified PSP 14
+bootloader stages through injected operations. It enforces the upstream order
+(KDB, SPL, SYS_DRV, SoC driver, interface driver, HADDRV, RAS driver,
+IP-key-manager driver, SOS), skips absent optional stages, validates the
+1 MiB-aligned staging GPU address and 1 MiB firmware-size ceiling, bounds
+ready/sign-of-life waits through the platform callbacks, and applies the
+20 ms pre-sOS-ready delay. It does not perform MMIO or allocate the staging
+buffer; the callbacks and DMA memory provider remain unimplemented on Haiku.
 
 ## Upstream references
 
@@ -131,6 +141,7 @@ legacy descriptor ranges; it can read descriptor metadata without assigning
 generic pointer semantics. It does not authenticate signatures, validate a
 CRC, resolve the PSP-specific TA component relationships, parse newer PSP
 descriptor formats, allocate DMA memory, or issue PSP commands.
-No PSP mailbox command path, SMU/GFX/SDMA firmware boot, DMUB initialization,
+The portable PSP mailbox sequence is not connected to a real MMIO adapter.
+No DMA staging-buffer provider, SMU/GFX/SDMA firmware boot, DMUB initialization,
 or physical Navi 44/Navi 48 validation is implemented yet. The
 current Haiku kernel add-on remains probe-only.

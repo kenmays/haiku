@@ -11,6 +11,7 @@ HaikuDcn401DeviceLease::HaikuDcn401DeviceLease()
 	fMmioBase(nullptr),
 	fReserved(false),
 	fCommandSaved(false),
+	fMemoryDecodeChanged(false),
 	fOriginalCommand(0)
 {
 	memset(&fInfo, 0, sizeof(fInfo));
@@ -63,10 +64,12 @@ HaikuDcn401DeviceLease::Acquire(pci_module_info* pci, const pci_info& info,
 			PCI_command, 2, fOriginalCommand | PCI_command_memory);
 		const uint32 updatedCommand = pci->read_pci_config(info.bus,
 			info.device, info.function, PCI_command, 2);
-		if ((updatedCommand & PCI_command_memory) == 0) {
+		if (updatedCommand == 0xffffffff
+			|| (updatedCommand & PCI_command_memory) == 0) {
 			(void)Release();
 			return B_ERROR;
 		}
+		fMemoryDecodeChanged = true;
 	}
 
 	status = MapDcn401RegisterBar(fRegisterBar, &fMappedArea, &fMmioBase);
@@ -92,11 +95,30 @@ HaikuDcn401DeviceLease::Release()
 	}
 
 	if (fCommandSaved) {
-		if (fPci == nullptr || fPci->write_pci_config == nullptr)
+		if (fPci == nullptr || fPci->read_pci_config == nullptr
+			|| fPci->write_pci_config == nullptr) {
 			return B_ERROR;
-		fPci->write_pci_config(fInfo.bus, fInfo.device, fInfo.function,
-			PCI_command, 2, fOriginalCommand);
+		}
+		if (fMemoryDecodeChanged) {
+			const uint32 currentCommand = fPci->read_pci_config(fInfo.bus,
+				fInfo.device, fInfo.function, PCI_command, 2);
+			if (currentCommand == 0xffffffff)
+				return B_ERROR;
+			uint16 restoreCommand = (uint16)(currentCommand & 0xffff);
+			restoreCommand = (restoreCommand & ~PCI_command_memory)
+				| (fOriginalCommand & PCI_command_memory);
+			fPci->write_pci_config(fInfo.bus, fInfo.device, fInfo.function,
+				PCI_command, 2, restoreCommand);
+			const uint32 verifiedCommand = fPci->read_pci_config(fInfo.bus,
+				fInfo.device, fInfo.function, PCI_command, 2);
+			if (verifiedCommand == 0xffffffff
+				|| (verifiedCommand & PCI_command_memory)
+				!= (fOriginalCommand & PCI_command_memory)) {
+				return B_ERROR;
+			}
+		}
 		fCommandSaved = false;
+		fMemoryDecodeChanged = false;
 		fOriginalCommand = 0;
 	}
 

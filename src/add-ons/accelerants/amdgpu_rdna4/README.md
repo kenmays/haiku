@@ -15,9 +15,9 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   capability intersection across source, sink and reported cable capability.
 - `display/dp21/dcn401_aux_backend.h/.cpp`: bounded AUX engine transaction
   adapter with poll timeout, invalid reply-length rejection, and reset cleanup.
-- `display/dp21/dcn401_aux_mmio.h/.cpp`: register-index-level DCN401 AUX0
-  engine implementation using the verified DCN 4.1.0 AUX0 indices and masks
-  for ownership, reset, FIFO submission, completion and reply extraction.
+- `display/dp21/dcn401_aux_mmio.h/.cpp`: register-index-level DCN401 AUX0–AUX3
+  engine implementation using the verified DCN 4.1.0 register indices and
+  masks for ownership, reset, FIFO submission, completion and reply extraction.
 - `Dcn401AuxMmioWindow` implements the checked register-index translation
   `(dcnRegOffsets[baseIndex] + registerIndex) * 4` into a mapped BAR window,
   with bounds checks and ordered volatile 32-bit accesses. The kernel must still
@@ -27,7 +27,8 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   calibration sequence is intentionally not used.
 - `renderer/accelerant_2d.h/.cpp`: adapts Haiku's inclusive rectangle,
   width-minus-one blit, and span-triplet conventions to the CPU renderer for
-  fill, invert, screen-to-screen copy, and fill-span hooks.
+  fill, invert, screen-to-screen copy, and fill-span hooks. See `docs/accelerant_2d_porting.md` for inclusive
+  bounds, span layout and current app_server compatibility limits.
 - `renderer/haiku_format.h/.cpp`: maps Haiku `B_RGB32` to opaque BGRA
   and `B_RGBA32` to alpha-aware BGRA, rejecting unsupported color spaces.
 - `display/dp21/dp21_bringup.h/.cpp`: integrated UHBR bring-up order that
@@ -60,11 +61,6 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   and request-header validation for the future kernel/accelerant boundary.
   This is an ABI contract only; ioctl dispatch, shared-area ownership, and
   kernel device initialization are not yet implemented.
-- `renderer/accelerant_2d.h/.cpp`: adapts Haiku's legacy inclusive
-  rectangle, invert, screen-blit and fill-span parameter conventions to the
-  CPU renderer. This is a portable fallback/compatibility adapter, not a
-  hardware command submission path. See `docs/accelerant_2d_porting.md` for
-  inclusive bounds, span layout and current app_server compatibility limits.
 - `kernel/discovery_tmr.h/.cpp`: resolves the AMD discovery TMR location
   from a valid default VRAM signature, PSP-published driver scratch registers,
   or ACPI system-memory fallback. It validates address arithmetic and memory

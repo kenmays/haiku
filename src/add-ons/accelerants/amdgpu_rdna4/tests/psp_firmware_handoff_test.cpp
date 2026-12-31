@@ -66,6 +66,15 @@ int main()
 	assert(view.sosSize == sos.size() && view.taSize == ta.size());
 	assert(view.sosData == request.data() + h->sosOffset);
 
+	// The explicit kicker bit is carried through to the device-side exact
+	// IP-revision selector; unknown flag bits remain rejected.
+	bad = request;
+	reinterpret_cast<PspFirmwareHandoffRequest*>(bad.data())->flags
+		= kPspFirmwareHandoffFlagKicker;
+	assert(ValidatePspFirmwareHandoff(bad.data(), bad.size(), &view)
+		== PspFirmwareHandoffStatus::Ok);
+	assert(view.kickerFirmware);
+
 	// The ABI validator must not require the caller's byte buffer to be
 	// naturally aligned.
 	std::vector<uint8_t> unaligned(request.size() + 1, 0);
@@ -94,7 +103,7 @@ int main()
 	assert(ValidatePspFirmwareHandoff(bad.data(), bad.size(), &view)
 		== PspFirmwareHandoffStatus::InvalidHeader);
 	bad = request;
-	reinterpret_cast<PspFirmwareHandoffRequest*>(bad.data())->flags = 1;
+	reinterpret_cast<PspFirmwareHandoffRequest*>(bad.data())->flags = 2;
 	assert(ValidatePspFirmwareHandoff(bad.data(), bad.size(), &view)
 		== PspFirmwareHandoffStatus::InvalidFlags);
 	bad = request;

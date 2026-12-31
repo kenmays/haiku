@@ -8,8 +8,17 @@ HaikuDiscoveryTmrReader::HaikuDiscoveryTmrReader(volatile uint8_t* mmioBase,
 	size_t mmioSize, HaikuTmrReservationOps* reservationOps)
 	:
 	fVramIo(mmioBase, mmioSize),
-	fReservationOps(reservationOps)
+	fReservationOps(reservationOps),
+	fReservedLocation(),
+	fReserved(false)
 {
+}
+
+
+HaikuDiscoveryTmrReader::~HaikuDiscoveryTmrReader()
+{
+	if (fReserved && fReservationOps != nullptr)
+		fReservationOps->ReleaseTmr(fReservedLocation);
 }
 
 
@@ -23,16 +32,25 @@ HaikuDiscoveryTmrReader::IsValid() const
 bool
 HaikuDiscoveryTmrReader::ReserveTmr(const DiscoveryTmrLocation& location)
 {
-	return fReservationOps != nullptr
-		&& fReservationOps->ReserveTmr(location);
+	if (fReserved || fReservationOps == nullptr
+		|| !fReservationOps->ReserveTmr(location)) {
+		return false;
+	}
+	fReservedLocation = location;
+	fReserved = true;
+	return true;
 }
 
 
 void
-HaikuDiscoveryTmrReader::ReleaseTmr(const DiscoveryTmrLocation& location)
+HaikuDiscoveryTmrReader::ReleaseTmr(const DiscoveryTmrLocation&)
 {
+	if (!fReserved)
+		return;
 	if (fReservationOps != nullptr)
-		fReservationOps->ReleaseTmr(location);
+		fReservationOps->ReleaseTmr(fReservedLocation);
+	fReserved = false;
+	fReservedLocation = {};
 }
 
 

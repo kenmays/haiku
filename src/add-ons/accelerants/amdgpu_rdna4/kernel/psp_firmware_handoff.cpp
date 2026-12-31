@@ -51,7 +51,7 @@ ValidatePspFirmwareHandoff(const void* buffer, size_t bufferSize,
 	if (request->headerSize != sizeof(PspFirmwareHandoffRequest)
 		|| request->totalSize != bufferSize)
 		return PspFirmwareHandoffStatus::InvalidHeader;
-	if (request->flags != 0)
+	if ((request->flags & ~kPspFirmwareHandoffFlagKicker) != 0)
 		return PspFirmwareHandoffStatus::InvalidFlags;
 	if (request->sosSize == 0 || request->taSize == 0
 		|| request->sosSize > kPspFirmwareHandoffMaxBlobSize
@@ -83,7 +83,8 @@ ValidatePspFirmwareHandoff(const void* buffer, size_t bufferSize,
 		return PspFirmwareHandoffStatus::InvalidTa;
 
 	PspFirmwareHandoffView result = {sos, request->sosSize,
-		ta, request->taSize};
+		ta, request->taSize,
+		(request->flags & kPspFirmwareHandoffFlagKicker) != 0};
 	*view = result;
 	return PspFirmwareHandoffStatus::Ok;
 }

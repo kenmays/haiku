@@ -112,6 +112,7 @@ int main()
 		== PspV14TaSessionStatus::InvalidArgument);
 	assert(invalid.Load(0x1000, 0x2000, 0, 0, noTimeout)
 		== PspV14TaSessionStatus::InvalidArgument);
+	fake.responseSession = 0x1234;
 	PspV14TaSession noTimeoutSession;
 	assert(noTimeoutSession.Load(0x1000, 0x2000, 0, 0, transport)
 		== PspV14TaSessionStatus::Ok);

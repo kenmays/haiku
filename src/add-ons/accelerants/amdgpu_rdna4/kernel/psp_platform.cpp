@@ -108,6 +108,45 @@ WaitForSosSignOfLifeChange(void* context, uint32_t previousValue,
 
 
 bool
+GetPspV14MailboxRegisterByteOffset(uint32_t mp0BaseDwordOffset,
+	PspV14MailboxRegister reg, size_t mmioSize, size_t* byteOffset)
+{
+	if (byteOffset == nullptr || mmioSize < sizeof(uint32_t))
+		return false;
+
+	uint32_t registerIndex = 0;
+	switch (reg) {
+		case PspV14MailboxRegister::C2pmsg35:
+			registerIndex = 0x0063;
+			break;
+		case PspV14MailboxRegister::C2pmsg36:
+			registerIndex = 0x0064;
+			break;
+		case PspV14MailboxRegister::C2pmsg81:
+			registerIndex = 0x0091;
+			break;
+		default:
+			return false;
+	}
+
+	const uint64_t dwordOffset = (uint64_t)mp0BaseDwordOffset
+		+ registerIndex;
+	if (dwordOffset > UINT32_MAX)
+		return false;
+
+	const uint64_t offset = dwordOffset * sizeof(uint32_t);
+	if (offset > (uint64_t)mmioSize
+		|| (uint64_t)mmioSize - offset < sizeof(uint32_t)
+		|| offset > SIZE_MAX) {
+		return false;
+	}
+
+	*byteOffset = (size_t)offset;
+	return true;
+}
+
+
+bool
 ReadPspV14MailboxSnapshot(const PspV14MailboxIo& mailbox,
 	PspV14MailboxSnapshot* snapshot)
 {

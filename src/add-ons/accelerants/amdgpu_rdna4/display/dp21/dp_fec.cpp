@@ -93,12 +93,15 @@ DpFecController::Prepare()
 	if ((capability & kDpFecCapable) == 0)
 		return DpFecResult::NotSupported;
 
-	if (ClearStatusFlags() != DpFecResult::Ok)
-		return DpFecResult::AuxError;
-
 	DpFecResult result = WriteSinkReady(true);
 	if (result != DpFecResult::Ok)
 		return result;
+
+	// Clear any previous detection event after advertising FEC_READY.
+	if (ClearStatusFlags() != DpFecResult::Ok) {
+		(void)WriteSinkReady(false);
+		return DpFecResult::AuxError;
+	}
 
 	if (!fSource.SetSourceFecReady(true)) {
 		(void)WriteSinkReady(false);

@@ -43,6 +43,7 @@ struct Surface {
 	uint32_t width;
 	uint32_t height;
 	size_t bytesPerRow;
+	size_t bitsSize;
 	PixelFormat format;
 };
 

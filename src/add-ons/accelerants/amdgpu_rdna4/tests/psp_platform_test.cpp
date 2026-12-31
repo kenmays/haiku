@@ -70,6 +70,33 @@ int main()
 	assert(BuildPspV14BootloaderOps(&context, &ops));
 	assert(ops.context == &context);
 
+	size_t registerByteOffset = 0;
+	assert(GetPspV14MailboxRegisterByteOffset(0x1000,
+		PspV14MailboxRegister::C2pmsg35, 0x20000,
+		&registerByteOffset));
+	assert(registerByteOffset == (0x1000 + 0x63) * 4);
+	assert(GetPspV14MailboxRegisterByteOffset(0x1000,
+		PspV14MailboxRegister::C2pmsg36, 0x20000,
+		&registerByteOffset));
+	assert(registerByteOffset == (0x1000 + 0x64) * 4);
+	assert(GetPspV14MailboxRegisterByteOffset(0x1000,
+		PspV14MailboxRegister::C2pmsg81, 0x20000,
+		&registerByteOffset));
+	assert(registerByteOffset == (0x1000 + 0x91) * 4);
+	registerByteOffset = 0x1234;
+	assert(!GetPspV14MailboxRegisterByteOffset(0xffffffff,
+		PspV14MailboxRegister::C2pmsg81, SIZE_MAX,
+		&registerByteOffset));
+	assert(registerByteOffset == 0x1234);
+	assert(!GetPspV14MailboxRegisterByteOffset(0x1000,
+		PspV14MailboxRegister::C2pmsg35, (0x1000 + 0x63) * 4 + 3,
+		&registerByteOffset));
+	assert(!GetPspV14MailboxRegisterByteOffset(0x1000,
+		static_cast<PspV14MailboxRegister>(99), SIZE_MAX,
+		&registerByteOffset));
+	assert(!GetPspV14MailboxRegisterByteOffset(0x1000,
+		PspV14MailboxRegister::C2pmsg35, SIZE_MAX, nullptr));
+
 	PspV14MailboxSnapshot snapshot{};
 	assert(ReadPspV14MailboxSnapshot(context.mailbox, &snapshot));
 	assert(snapshot.bootloaderReady && !snapshot.secureOsAlive);

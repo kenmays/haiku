@@ -188,3 +188,38 @@ Before adding a concrete `Dcn401AuxHardware`:
 - [Linux DCE AUX engine implementation](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/display/dc/dce/dce_aux.c)
 - [Linux DCN 4.1.0 register offsets](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/include/asic_reg/dcn/dcn_4_1_0_offset.h)
 - [Linux DCN 4.1.0 register masks](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/include/asic_reg/dcn/dcn_4_1_0_sh_mask.h)
+
+## PCI register BAR selection
+
+The matching Linux AMDGPU implementation selects PCI resource index 5 for
+ASICs at Bonaire and newer, and index 2 only for older ASICs. Navi 48/RDNA4
+therefore uses **BAR5** for the register MMIO aperture; BAR0 is the VRAM
+aperture and must not be substituted for the register window.
+
+The Haiku PCI bus manager exposes six type-0 BAR entries through
+`pci_info.u.h0.base_registers[]`, `base_register_sizes[]`, and
+`base_register_flags[]`. The platform adapter must translate the selected
+BAR5 entry into `PciBarResource` and pass all six descriptors to
+`GetDcn401RegisterBar()`. The portable validator checks that BAR5 is a
+nonempty memory resource, has 32-bit alignment, is representable by the
+platform descriptor, and does not overflow the physical address range. It
+returns the validated physical base and size; it does not map the BAR.
+
+Do not map BAR5 until the PCI function is reserved and the PCI command register
+has the required memory-space and bus-master settings established by the
+kernel's device lifecycle. Do not enable bus mastering or issue GPU commands
+as part of this BAR validation helper. The 64-bit BAR5 case is rejected
+because a 64-bit BAR at slot 5 would require a nonexistent following BAR
+slot; it must be treated as invalid PCI resource metadata.
+
+Upstream references:
+
+- Linux AMDGPU register aperture mapping:
+  `drivers/gpu/drm/amd/amdgpu/amdgpu_device.c` selects resource 5 for modern
+  ASICs and maps that resource as the register window.
+- Haiku PCI resource layout:
+  `headers/os/drivers/PCI.h` defines six type-0 BAR base, size, and flag
+  entries, including memory-vs-I/O and 32-vs-64-bit attributes.
+- Haiku kernel mapping API:
+  `map_physical_memory()` maps the physical BAR range into kernel virtual
+  memory after resource validation.

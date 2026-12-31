@@ -1,4 +1,5 @@
 #include "../kernel/psp_km_ring_control.h"
+#include "../kernel/psp_km_ring.h"
 
 #include <cassert>
 #include <cstdint>

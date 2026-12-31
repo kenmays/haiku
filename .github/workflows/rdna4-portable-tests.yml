@@ -141,6 +141,14 @@ jobs:
             "$ROOT/kernel/psp_dma_layout.cpp" \
             "$ROOT/tests/psp_dma_layout_test.cpp" -o /tmp/psp_dma_layout_test
           /tmp/psp_dma_layout_test
+      - name: Build and run PSP platform adapter tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_platform.cpp" \
+            "$ROOT/tests/psp_platform_test.cpp" -o /tmp/psp_platform_test
+          /tmp/psp_platform_test
       - name: Build and run PSP 14 bootloader sequence tests
         run: |
           set -eux

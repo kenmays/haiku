@@ -268,7 +268,10 @@ ValidatePspV14Sos(const void* data, size_t dataSize, PspFirmwareInfo* info)
 			case 3: minimumHeaderSize = 116; break;
 			default: return PspFirmwareStatus::UnsupportedHeaderVersion;
 		}
-		if (headerSize < minimumHeaderSize || headerSize > fileSize)
+		// Legacy PSP SOS headers have fixed C layouts for each minor
+		// version. Do not accept a different PSP package (for example a TA
+		// v1.0 header) merely because it is larger than the SOS structure.
+		if (headerSize != minimumHeaderSize || headerSize > fileSize)
 			return PspFirmwareStatus::InvalidHeaderSize;
 	} else if (major == 2) {
 		if (minor > 1)

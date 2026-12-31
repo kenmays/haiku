@@ -37,7 +37,7 @@ features it actually enables.
 
 ### Navi 48 / gfx1201
 
-- PSP: `psp_14_0_3_sos.bin`, `psp_14_0_3_ta.bin`
+- PSP: `psp_14_0_3_sos.bin`, `psp_14_0_3_ta.bin`; the current firmware archive also lists `psp_14_0_3_sos_kicker.bin` and `psp_14_0_3_ta_kicker.bin` as distinct variants. Do not substitute kicker images for the base files without matching the Linux boot path and firmware header.
 - GC: `gc_12_0_1_imu.bin`, `gc_12_0_1_me.bin`,
   `gc_12_0_1_mec.bin`, `gc_12_0_1_pfp.bin`,
   `gc_12_0_1_rlc.bin`, `gc_12_0_1_uni_mes.bin`
@@ -56,9 +56,12 @@ loaded in every boot path.
 
 1. Identify IP versions from the validated IP Discovery table, not PCI marketing
    labels alone.
-2. Validate each firmware container's header, version, size, alignment,
-   checksum/signature metadata and component table before allocating or
-   submitting it.
+2. Validate the AMD common header, exact declared file size, header version,
+   discovered IP major/minor, payload bounds, and every selected component
+   descriptor before allocating or submitting it. Linux's common firmware
+   validator currently checks the declared size against the blob size; do not
+   claim the header CRC field is verified unless a matching CRC algorithm and
+   covered byte range are independently confirmed.
 3. Keep PSP secure-OS (SOS) boot, PSP trusted application (TA), and subsequent
    IP firmware loads as separate, versioned phases. Do not assume the PSP 13.x
    boot sequence applies to RDNA4; these RDNA4 families use PSP 14.x.
@@ -86,7 +89,11 @@ loaded in every boot path.
 
 ## Validation status
 
-This is a firmware-family planning document. No PSP firmware loader, PSP
-mailbox command path, SMU/GFX/SDMA firmware boot, DMUB initialization, or
-physical Navi 44/Navi 48 validation is implemented by this document. The
+A portable PSP common-header and legacy descriptor validator now exists at
+`kernel/psp_firmware.*`, with synthetic SOS and multi-component TA tests. It
+checks exact file size, header format, IP major/minor, payload bounds, and
+component ranges. It does not authenticate signatures, validate a CRC, parse
+all newer PSP descriptor formats, allocate DMA memory, or issue PSP commands.
+No PSP mailbox command path, SMU/GFX/SDMA firmware boot, DMUB initialization,
+or physical Navi 44/Navi 48 validation is implemented yet. The
 current Haiku kernel add-on remains probe-only.

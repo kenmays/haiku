@@ -29,6 +29,18 @@ DpFecController::WriteSinkReady(bool ready)
 }
 
 
+
+DpFecResult
+DpFecController::ClearStatusFlags()
+{
+	const uint8_t clearFlags = kDpFecDecodeEnabledDetected
+		| kDpFecDecodeDisabledDetected;
+	return fAux.NativeWrite(kDpFecStatusAddress, &clearFlags, 1)
+		== DpAuxStatus::Ok ? DpFecResult::Ok : DpFecResult::AuxError;
+}
+
+
+
 DpFecResult
 DpFecController::WaitForStatus(uint8_t mask, uint32_t maxPolls,
 	uint32_t pollIntervalUs, DpFecResult timeoutResult)
@@ -70,10 +82,7 @@ DpFecController::Enable(uint32_t maxPolls, uint32_t pollIntervalUs)
 		return result;
 
 	// The sink's detected bits are write-one-to-clear.
-	const uint8_t clearFlags = kDpFecDecodeEnabledDetected
-		| kDpFecDecodeDisabledDetected;
-	if (fAux.NativeWrite(kDpFecStatusAddress, &clearFlags, 1)
-		!= DpAuxStatus::Ok) {
+	if (ClearStatusFlags() != DpFecResult::Ok) {
 		(void)WriteSinkReady(false);
 		return DpFecResult::AuxError;
 	}
@@ -100,10 +109,14 @@ DpFecController::Disable(uint32_t maxPolls, uint32_t pollIntervalUs)
 	if (maxPolls == 0 || pollIntervalUs == 0)
 		return DpFecResult::InvalidArgument;
 
+	DpFecResult result = ClearStatusFlags();
+	if (result != DpFecResult::Ok)
+		return result;
+
 	if (!fSource.SetSourceFecEnabled(false))
 		return DpFecResult::SourceError;
 
-	DpFecResult result = WriteSinkReady(false);
+	result = WriteSinkReady(false);
 	if (result != DpFecResult::Ok)
 		return result;
 

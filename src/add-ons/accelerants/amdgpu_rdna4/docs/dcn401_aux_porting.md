@@ -113,6 +113,30 @@ register-index-level `Dcn401AuxMmioHardware` implementation. The latter still
 requires the platform MMIO translation and does not implement impedance
 calibration, pin mux, or board-specific HPD routing.
 
+## Exact Linux register-address translation
+
+The remaining address calculation is now confirmed from upstream:
+
+- DCN401's register-list macros compute
+  `ctx->dcn_reg_offsets[reg##_BASE_IDX] + reg`.
+- `amdgpu_dm` supplies `adev->reg_offset[DCE_HWIP][0]` as
+  `dcn_reg_offsets`.
+- The AMDGPU discovery parser populates `adev->reg_offset[hw_ip][instance]`
+  from the IP-discovery table's `base_address`.
+- `amdgpu_device_rreg/wreg` then accesses
+  `rmmio + (registerIndex * 4)`.
+
+Accordingly, the complete mapping is:
+
+`byteOffset = (dcnRegOffsets[baseIndex] + generatedRegisterIndex) * 4`
+
+`Dcn401AuxMmioWindow` implements this checked calculation, including BAR
+bounds checks and ordered volatile 32-bit access. It deliberately receives
+the DCN segment-base array rather than hardcoding the Navi48 DCN base. The
+Haiku kernel still needs to parse/populate the correct Navi48 IP-discovery
+base-address array and map the matching MMIO BAR before this adapter can be
+used on hardware.
+
 ## Haiku register-index transaction implementation
 
 `display/dp21/dcn401_aux_mmio.h/.cpp` now implements the register-index-level
@@ -122,9 +146,9 @@ software FIFO command/address/length/payload programming, GO trigger, bounded
 completion polling, HPD/timeout/invalid-reply detection, reply-byte extraction,
 payload FIFO reads, and abort/reset cleanup.
 
-The `Dcn401AuxRegisterIo` interface is the remaining platform boundary:
-Haiku must implement the register-index/base-index to mapped-MMIO translation,
-locking, and MMIO ordering. The supplied `Dcn401Navi48Aux0RegisterMap()`
+The `Dcn401AuxMmioWindow` implements the checked register-index/base-index to
+mapped-MMIO translation and ordering. Haiku must supply the correctly mapped
+BAR, the DCN segment-base array parsed from IP discovery, and platform locking/delay hooks. The supplied `Dcn401Navi48Aux0RegisterMap()`
 contains only the verified AUX0 generated indices; other AUX instances must
 be populated from their own generated register definitions and board routing.
 

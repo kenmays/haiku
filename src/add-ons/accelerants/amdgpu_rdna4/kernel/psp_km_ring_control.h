@@ -42,9 +42,10 @@ enum class PspV14KmRingControlStatus {
 };
 
 // Models the non-SR-IOV PSP 14 GPCOM ring create/destroy protocol. The caller
-// must provide a device-visible, 4 KiB-aligned 4 KiB ring allocation. The
+// must provide a PSP-visible VRAM/GTT allocation and its MC address, aligned
+// to 4 KiB. This is not a GPU virtual address. The
 // callbacks are injected; this module performs no MMIO itself.
-PspV14KmRingControlStatus CreatePspV14KmRing(uint64_t ringGpuAddress,
+PspV14KmRingControlStatus CreatePspV14KmRing(uint64_t ringMcAddress,
 	uint32_t ringSizeBytes, uint32_t timeoutMs,
 	const PspV14KmRingControlIo& io);
 PspV14KmRingControlStatus DestroyPspV14KmRing(uint32_t timeoutMs,

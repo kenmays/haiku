@@ -78,9 +78,31 @@ following high-level sequence:
    protocol layer; the hardware engine reports the raw reply.
 9. Release the engine on every exit path.
 
-Haiku's current `Dcn401AuxBackend` is only a bounded transaction adapter over
-injected hardware operations. It does not implement these MMIO details,
-impedance calibration, pin mux, HPD routing, or engine arbitration.
+Haiku has both a bounded `Dcn401AuxBackend` transaction adapter and a
+register-index-level `Dcn401AuxMmioHardware` implementation. The latter still
+requires the platform MMIO translation and does not implement impedance
+calibration, pin mux, or board-specific HPD routing.
+
+## Haiku register-index transaction implementation
+
+`display/dp21/dcn401_aux_mmio.h/.cpp` now implements the register-index-level
+transaction engine for the AUX0 map above. It handles the software ownership
+request/release, AUX enable/reset handshake, prior-done acknowledgement,
+software FIFO command/address/length/payload programming, GO trigger, bounded
+completion polling, HPD/timeout/invalid-reply detection, reply-byte extraction,
+payload FIFO reads, and abort/reset cleanup.
+
+The `Dcn401AuxRegisterIo` interface is the remaining platform boundary:
+Haiku must implement the register-index/base-index to mapped-MMIO translation,
+locking, and MMIO ordering. The supplied `Dcn401Navi48Aux0RegisterMap()`
+contains only the verified AUX0 generated indices; other AUX instances must
+be populated from their own generated register definitions and board routing.
+
+The current port intentionally does not yet implement the Linux AUXN/AUXP
+impedance-calibration acknowledgement/override sequence. That path needs the
+matching Navi48/DCN401 register definitions before it can be enabled. GPIO pad
+mux, I3C/PAD setup, AtomBIOS connector mapping, HPD interrupt wiring, and
+physical hardware validation also remain outstanding.
 
 ## Implementation gate
 

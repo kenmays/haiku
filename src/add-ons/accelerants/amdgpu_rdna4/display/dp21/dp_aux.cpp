@@ -9,6 +9,7 @@ static const uint8_t kEdidI2cAddress = 0x50;
 static const uint8_t kEdidSegmentI2cAddress = 0x30;
 static const uint32_t kMaxRetries = 7;
 static const uint32_t kRetryDelayUs = 400;
+static const size_t kEdidBlockBytes = 128;
 
 static bool
 IsValidBuffer(const uint8_t* buffer, size_t size)
@@ -263,8 +264,8 @@ DpAuxChannel::ReadEdid(uint8_t* buffer, size_t capacity,
 	if (buffer == nullptr || bytesRequired == nullptr)
 		return DpAuxStatus::InvalidArgument;
 
-	*bytesRequired = kEdidBlockSize;
-	if (capacity < kEdidBlockSize)
+	*bytesRequired = kEdidBlockBytes;
+	if (capacity < kEdidBlockBytes)
 		return DpAuxStatus::BufferTooSmall;
 
 	DpAuxStatus status = ReadEdidBlock(0, buffer);
@@ -272,14 +273,14 @@ DpAuxChannel::ReadEdid(uint8_t* buffer, size_t capacity,
 		return status;
 
 	const size_t blockCount = (size_t)buffer[126] + 1;
-	const size_t requiredBytes = blockCount * kEdidBlockSize;
+	const size_t requiredBytes = blockCount * kEdidBlockBytes;
 	*bytesRequired = requiredBytes;
 	if (capacity < requiredBytes)
 		return DpAuxStatus::BufferTooSmall;
 
 	for (size_t blockIndex = 1; blockIndex < blockCount; ++blockIndex) {
 		status = ReadEdidBlock((uint8_t)blockIndex,
-			buffer + blockIndex * kEdidBlockSize);
+			buffer + blockIndex * kEdidBlockBytes);
 		if (status != DpAuxStatus::Ok)
 			return status;
 	}

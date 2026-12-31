@@ -74,7 +74,7 @@ main()
 	assert(bgraPixels[0] == 60 && bgraPixels[1] == 40
 		&& bgraPixels[2] == 20 && bgraPixels[3] == 80);
 
-	uint8_t opaquePixels[4] = {0, 0, 255, 0};
+	uint8_t opaquePixels[4] = {255, 0, 0, 0};
 	Surface opaque = {opaquePixels, 1, 1, 4,
 		PixelFormat::BGRA8888Opaque};
 	assert(BlendRect(opaque, 0, 0, source, {0, 0, 1, 1}, 255)

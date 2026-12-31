@@ -6,6 +6,8 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 
 ## Current foundation
 
+- `docs/amdgpu_reference_baseline.md`: reviewed Linux AMDGPU 7.4 mainline / 7.3.11 stable / 6.18.71 LTS and AMD Radeon Software 26.17 / AMDGPU-PRO 25.Q3 reference baseline, with Navi48/DCN401 implementation boundaries.
+
 - `display/hdmi/frl_link.h/.cpp`: portable FRL candidate validation and
   least-demanding-link selection.
 - `display/hdmi/hdmi_forum_caps.h/.cpp`: bounds-checked CTA HDMI Forum VSDB

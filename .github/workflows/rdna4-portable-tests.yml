@@ -162,6 +162,7 @@ jobs:
           ROOT=src/add-ons/accelerants/amdgpu_rdna4
           c++ -std=c++17 -Wall -Wextra -Werror \
             "$ROOT/display/dp21/dcn401_aux_mmio.cpp" \
+            "$ROOT/kernel/discovery_tmr.cpp" \
             "$ROOT/kernel/discovery_registers.cpp" \
             "$ROOT/tests/discovery_registers_test.cpp" -o /tmp/discovery_registers_test
           /tmp/discovery_registers_test

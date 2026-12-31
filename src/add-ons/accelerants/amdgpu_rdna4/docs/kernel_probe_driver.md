@@ -100,9 +100,12 @@ plus the mapped BAR5 pointer/size. The global discovery reader uses the
 already-owned BAR5 mapping and is shut down before the PCI lease is released.
 The top-level device can now create and own a `HaikuDiscoveryTmrReader`
 after PCI acquisition. The reader tracks its reservation and releases it
-during destruction, before the BAR5 lease is released. The caller still must
-provide a real `HaikuTmrReservationOps` implementation; none is wired into
-the probe module yet. `HaikuRdna4Device::AcquireDiscoveryTable()` now connects the phases:
+during destruction, before the BAR5 lease is released. A concrete `HaikuDcn401VramReservationOps` provider now manages VRAM-resident
+TMR reservations through a fixed-capacity range allocator and exposes
+allocate/free operations for future scanout and command buffers. It tracks
+address ranges only; it does not map VRAM or program the memory controller.
+Scratch-register TMR in system RAM still requires a physical-range reservation
+provider. `HaikuRdna4Device::AcquireDiscoveryTable()` now connects the phases:
 read the global register snapshot, create the persistent TMR reader, verify
 the default VRAM signature, apply ACPI fallback metadata, resolve/reserve the
 TMR, read and parse the IP Discovery binary, and retain the reservation for
@@ -112,7 +115,7 @@ DCN401 display IP instance, converts its 64-bit base-address entries into the
 engine. Shutdown releases the retained TMR reservation before deleting the
 reader and releasing BAR5.
 
-The probe driver still does not instantiate this lifecycle. A real
-memory-manager TMR reservation provider is not yet implemented, and the
-MM_INDEX semaphore must be shared with later VRAM indexed-access users before
-concurrent memory-manager operation.
+The probe driver still does not instantiate this lifecycle. The VRAM range provider is implemented but not yet connected to a VRAM
+mapping/GTT manager. System-RAM scratch TMR reservation remains unsupported.
+The MM_INDEX semaphore must be shared with later VRAM indexed-access users
+before concurrent memory-manager operation.

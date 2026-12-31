@@ -107,7 +107,7 @@ HaikuDcn401DiscoveryRegisters::ReadTmrSnapshot(bool isVirtualFunction,
 Dcn401DiscoveryRegisterStatus
 HaikuDcn401DiscoveryRegisters::ApplyTmrSnapshot(
 	const Dcn401DiscoveryTmrSnapshot& snapshot,
-	DiscoveryTmrInputs* inputs) const
+	DiscoveryTmrInputs* inputs)
 {
 	if (fReader == nullptr)
 		return Dcn401DiscoveryRegisterStatus::InvalidArgument;

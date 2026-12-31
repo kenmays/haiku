@@ -109,7 +109,7 @@ ParseIpDiscoveryV4(const uint8_t* binary, size_t binarySize,
 	if (Checksum16(header, tableSize) != tableChecksum)
 		return IpDiscoveryStatus::BadTableChecksum;
 
-	const uint16_t dieCount = ReadLe16(header + 14);
+	const uint16_t dieCount = ReadLe16(header + 12);
 	if (dieCount == 0 || dieCount > kIpDiscoveryMaxDies)
 		return IpDiscoveryStatus::InvalidDieCount;
 

@@ -1,5 +1,6 @@
 #include "../kernel/psp_km_ring_control.h"
 #include "../kernel/psp_km_ring.h"
+#include "../kernel/psp_platform.h"
 
 #include <cassert>
 #include <cstdint>
@@ -43,8 +44,49 @@ static void Delay(void* context, uint32_t milliseconds)
 	static_cast<Fake*>(context)->delayTotal += milliseconds;
 }
 
+static bool ReadMailbox(void* context, PspV14MailboxRegister reg,
+	uint32_t* value)
+{
+	auto& f = *static_cast<Fake*>(context);
+	if (value == nullptr) return false;
+	if (reg == PspV14MailboxRegister::C2pmsg64) *value = f.msg64;
+	else if (reg == PspV14MailboxRegister::C2pmsg67) *value = f.msg67;
+	else *value = 0;
+	return true;
+}
+
+static bool WriteMailbox(void* context, PspV14MailboxRegister reg,
+	uint32_t value)
+{
+	auto& f = *static_cast<Fake*>(context);
+	if (reg == PspV14MailboxRegister::C2pmsg64) f.msg64 = value;
+	if (reg == PspV14MailboxRegister::C2pmsg67) f.msg67 = value;
+	f.writes.push_back(static_cast<PspV14KmRingRegister>(
+		static_cast<uint8_t>(reg) - static_cast<uint8_t>(
+			PspV14MailboxRegister::C2pmsg64)));
+	f.values.push_back(value);
+	return true;
+}
+
+static void DelayMailbox(void* context, uint32_t ms)
+{
+	static_cast<Fake*>(context)->delayTotal += ms;
+}
+
 int main()
 {
+	Fake adaptedFake;
+	PspV14MailboxIo mailbox{&adaptedFake, ReadMailbox, WriteMailbox, DelayMailbox};
+	PspV14KmRingControlIo adaptedIo{};
+	assert(BuildPspV14KmRingControlIo(&mailbox, &adaptedIo));
+	assert(CreatePspV14KmRing(0x1000, kPspV14KmRingSize, 3, adaptedIo)
+		== PspV14KmRingControlStatus::Ok);
+	assert(adaptedFake.writes.size() == 4);
+	assert(adaptedFake.writes[0] == PspV14KmRingRegister::C2pmsg69);
+	PspV14KmRingControlIo incomplete{};
+	PspV14MailboxIo readOnly{&adaptedFake, ReadMailbox, nullptr, DelayMailbox};
+	assert(!BuildPspV14KmRingControlIo(&readOnly, &incomplete));
+
 	Fake fake;
 	PspV14KmRingControlIo io{&fake, Read, Write, Delay};
 	assert(CreatePspV14KmRing(0x123456780000ULL, kPspV14KmRingSize,

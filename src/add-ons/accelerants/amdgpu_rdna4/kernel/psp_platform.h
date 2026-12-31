@@ -23,6 +23,30 @@ enum class PspV14MailboxRegister {
 bool GetPspV14MailboxRegisterByteOffset(uint32_t mp0BaseDwordOffset,
 	PspV14MailboxRegister reg, size_t mmioSize, size_t* byteOffset);
 
+// Read-only MMIO transport. It intentionally exposes no write operation and
+// is suitable only for diagnostics after BAR5 and the MP0 base are verified.
+class PspV14MmioMailboxReader {
+public:
+	PspV14MmioMailboxReader();
+	bool Initialize(volatile uint8_t* mmioBase, size_t mmioSize,
+		uint32_t mp0BaseDwordOffset);
+	void Shutdown();
+	bool IsInitialized() const;
+	PspV14MailboxIo Io();
+
+private:
+	static bool ReadRegisterCallback(void* context,
+		PspV14MailboxRegister reg, uint32_t* value);
+	bool ReadRegister(PspV14MailboxRegister reg, uint32_t* value) const;
+
+	volatile uint8_t* fMmioBase;
+	size_t fMmioSize;
+	size_t fC2pmsg35Offset;
+	size_t fC2pmsg36Offset;
+	size_t fC2pmsg81Offset;
+	bool fInitialized;
+};
+
 struct PspV14MailboxIo {
 	void* context;
 	bool (*readRegister)(void* context, PspV14MailboxRegister reg,

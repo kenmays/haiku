@@ -16,6 +16,7 @@ ToHaikuStatus(VramRangeStatus status)
 		case VramRangeStatus::TooManyRanges:
 			return B_NO_MEMORY;
 		case VramRangeStatus::Overlap:
+		case VramRangeStatus::Pinned:
 			return B_BUSY;
 		case VramRangeStatus::InvalidArgument:
 		case VramRangeStatus::OutOfRange:
@@ -122,6 +123,35 @@ HaikuDcn401VramReservationOps::Free(uint64_t offset, uint64_t size)
 	if (acquire_sem(fLock) != B_OK)
 		return B_ERROR;
 	VramRangeStatus status = fAllocator.Free(offset, size);
+	release_sem(fLock);
+	return ToHaikuStatus(status);
+}
+
+
+
+status_t
+HaikuDcn401VramReservationOps::PinAllocatedRange(uint64_t offset,
+	uint64_t size)
+{
+	if (!fInitialized || fLock < B_OK)
+		return B_NOT_ALLOWED;
+	if (acquire_sem(fLock) != B_OK)
+		return B_ERROR;
+	VramRangeStatus status = fAllocator.PinAllocatedRange(offset, size);
+	release_sem(fLock);
+	return ToHaikuStatus(status);
+}
+
+
+status_t
+HaikuDcn401VramReservationOps::UnpinAllocatedRange(uint64_t offset,
+	uint64_t size)
+{
+	if (!fInitialized || fLock < B_OK)
+		return B_NOT_ALLOWED;
+	if (acquire_sem(fLock) != B_OK)
+		return B_ERROR;
+	VramRangeStatus status = fAllocator.UnpinAllocatedRange(offset, size);
 	release_sem(fLock);
 	return ToHaikuStatus(status);
 }

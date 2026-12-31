@@ -15,8 +15,10 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #include "device_abi.h"
+#include "psp_firmware_handoff.h"
 #include "device_probe_info.h"
 #include "pci_ids.h"
 #include "pci_resources.h"
@@ -31,6 +33,8 @@ struct Rdna4ProbeDevice {
 	Dcn401RegisterBar registerBar;
 	bool registerBarValid;
 	Rdna4DeviceInfo info;
+	void* pspFirmwareBuffer;
+	size_t pspFirmwareSize;
 	char name[64];
 };
 
@@ -38,6 +42,7 @@ static pci_module_info* sPci = NULL;
 static Rdna4ProbeDevice sDevices[kMaxDevices];
 static uint32 sDeviceCount = 0;
 static const char* sDeviceNames[kMaxDevices + 1];
+static sem_id sFirmwareLock = -1;
 
 int32 api_version = B_CUR_DRIVER_API_VERSION;
 
@@ -109,24 +114,77 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 {
 	if (cookie == NULL)
 		return B_BAD_VALUE;
-	if (operation != RDNA4_IOCTL_GET_DEVICE_INFO)
-		return B_DEV_INVALID_IOCTL;
-	if (buffer == NULL || length < sizeof(Rdna4AbiHeader))
-		return B_BAD_VALUE;
 
-	Rdna4AbiHeader requestHeader;
-	if (user_memcpy(&requestHeader, buffer, sizeof(requestHeader)) < B_OK)
-		return B_BAD_ADDRESS;
-	if (ValidateRdna4AbiHeader(&requestHeader, length,
-			sizeof(Rdna4DeviceInfo), sizeof(Rdna4DeviceInfo))
-			!= Rdna4AbiStatus::Ok) {
-		return B_BAD_VALUE;
+	Rdna4ProbeDevice* device = (Rdna4ProbeDevice*)cookie;
+	if (operation == RDNA4_IOCTL_GET_DEVICE_INFO) {
+		if (buffer == NULL || length < sizeof(Rdna4AbiHeader))
+			return B_BAD_VALUE;
+
+		Rdna4AbiHeader requestHeader;
+		if (user_memcpy(&requestHeader, buffer, sizeof(requestHeader)) < B_OK)
+			return B_BAD_ADDRESS;
+		if (ValidateRdna4AbiHeader(&requestHeader, length,
+				sizeof(Rdna4DeviceInfo), sizeof(Rdna4DeviceInfo))
+				!= Rdna4AbiStatus::Ok) {
+			return B_BAD_VALUE;
+		}
+		if (user_memcpy(buffer, &device->info, sizeof(device->info)) < B_OK)
+			return B_BAD_ADDRESS;
+		return B_OK;
 	}
 
-	const Rdna4ProbeDevice* device = (const Rdna4ProbeDevice*)cookie;
-	if (user_memcpy(buffer, &device->info, sizeof(device->info)) < B_OK)
-		return B_BAD_ADDRESS;
-	return B_OK;
+	if (operation == RDNA4_IOCTL_SET_PSP_FIRMWARE) {
+		if (buffer == NULL
+			|| length < sizeof(amd::rdna4::PspFirmwareHandoffRequest)
+			|| length > amd::rdna4::kPspFirmwareHandoffMaxRequestSize) {
+			return B_BAD_VALUE;
+		}
+
+		// Copy the complete flat request before parsing it. No user pointer is
+		// retained and no validation is performed against mutable user memory.
+		void* staged = malloc(length);
+		if (staged == NULL)
+			return B_NO_MEMORY;
+		if (user_memcpy(staged, buffer, length) < B_OK) {
+			free(staged);
+			return B_BAD_ADDRESS;
+		}
+
+		amd::rdna4::PspFirmwareHandoffView view;
+		if (amd::rdna4::ValidatePspFirmwareHandoff(staged, length, &view)
+				!= amd::rdna4::PspFirmwareHandoffStatus::Ok) {
+			free(staged);
+			return B_BAD_DATA;
+		}
+
+		status_t lockStatus = acquire_sem(sFirmwareLock);
+		if (lockStatus != B_OK) {
+			free(staged);
+			return lockStatus;
+		}
+		void* oldBuffer = device->pspFirmwareBuffer;
+		device->pspFirmwareBuffer = staged;
+		device->pspFirmwareSize = length;
+		release_sem(sFirmwareLock);
+		free(oldBuffer);
+		return B_OK;
+	}
+
+	if (operation == RDNA4_IOCTL_CLEAR_PSP_FIRMWARE) {
+		if (buffer != NULL || length != 0)
+			return B_BAD_VALUE;
+		status_t lockStatus = acquire_sem(sFirmwareLock);
+		if (lockStatus != B_OK)
+			return lockStatus;
+		void* oldBuffer = device->pspFirmwareBuffer;
+		device->pspFirmwareBuffer = NULL;
+		device->pspFirmwareSize = 0;
+		release_sem(sFirmwareLock);
+		free(oldBuffer);
+		return B_OK;
+	}
+
+	return B_DEV_INVALID_IOCTL;
 }
 
 
@@ -191,6 +249,13 @@ init_driver(void)
 	if (status != B_OK)
 		return status;
 
+	sFirmwareLock = create_sem(1, "rdna4 PSP firmware staging");
+	if (sFirmwareLock < B_OK) {
+		put_module(B_PCI_MODULE_NAME);
+		sPci = NULL;
+		return (status_t)sFirmwareLock;
+	}
+
 	memset(sDevices, 0, sizeof(sDevices));
 	sDeviceCount = 0;
 	pci_info info;
@@ -201,6 +266,8 @@ init_driver(void)
 			continue;
 
 		Rdna4ProbeDevice& device = sDevices[sDeviceCount];
+		device.pspFirmwareBuffer = NULL;
+		device.pspFirmwareSize = 0;
 		device.pci = info;
 		device.pciId = pciId;
 
@@ -224,6 +291,8 @@ init_driver(void)
 	sDeviceNames[sDeviceCount] = NULL;
 
 	if (sDeviceCount == 0) {
+		delete_sem(sFirmwareLock);
+		sFirmwareLock = -1;
 		put_module(B_PCI_MODULE_NAME);
 		sPci = NULL;
 		return B_ENTRY_NOT_FOUND;
@@ -235,8 +304,17 @@ init_driver(void)
 extern "C" void
 uninit_driver(void)
 {
+	for (uint32 i = 0; i < sDeviceCount; ++i) {
+		free(sDevices[i].pspFirmwareBuffer);
+		sDevices[i].pspFirmwareBuffer = NULL;
+		sDevices[i].pspFirmwareSize = 0;
+	}
 	sDeviceCount = 0;
 	sDeviceNames[0] = NULL;
+	if (sFirmwareLock >= B_OK) {
+		delete_sem(sFirmwareLock);
+		sFirmwareLock = -1;
+	}
 	if (sPci != NULL) {
 		put_module(B_PCI_MODULE_NAME);
 		sPci = NULL;

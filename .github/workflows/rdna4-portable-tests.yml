@@ -114,6 +114,15 @@ jobs:
             "$ROOT/display/hdmi/scdc.cpp" \
             "$ROOT/tests/scdc_test.cpp" -o /tmp/scdc_test
           /tmp/scdc_test
+      - name: Build and run HDMI FRL training tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/hdmi/scdc.cpp" \
+            "$ROOT/display/hdmi/frl_training.cpp" \
+            "$ROOT/tests/frl_training_test.cpp" -o /tmp/frl_training_test
+          /tmp/frl_training_test
       - name: Build and run HDMI Forum VSDB parser tests
         run: |
           set -eux

@@ -65,6 +65,23 @@ RunPspV14Bootloader(const PspV14BootFirmware& firmware,
 		return PspV14BootStatus::InvalidStagingAddress;
 	}
 
+	// Preflight every supplied image before the first mailbox operation so a
+	// malformed late-stage image cannot leave the PSP partially initialized.
+	const PspV14FirmwareComponent* components[] = {
+		&firmware.keyDatabase, &firmware.splTable, &firmware.sysDriver,
+		&firmware.socDriver, &firmware.interfaceDriver,
+		&firmware.hardwareAuthDriver, &firmware.rasDriver,
+		&firmware.ipKeyManagerDriver, &firmware.secureOs
+	};
+	for (const PspV14FirmwareComponent* component : components) {
+		if ((component->data == nullptr) != (component->size == 0)
+			|| (component->size > kPspV14StagingBufferSize)) {
+			return PspV14BootStatus::InvalidFirmwareSize;
+		}
+	}
+	if (!IsPresent(firmware.secureOs))
+		return PspV14BootStatus::InvalidFirmwareSize;
+
 	uint32_t sosValue = 0;
 	if (!ops.readSosSignOfLife(ops.context, &sosValue))
 		return PspV14BootStatus::IoError;

@@ -361,9 +361,9 @@ int main()
 	assert(sosComponents[1].type == PspV14SosFirmwareType::SecureOs);
 	assert(sosComponents[1].firmware.data == sos11.data() + 100);
 	assert(sosComponents[2].type == PspV14SosFirmwareType::TableOfContents);
-	assert(sosComponents[2].firmware.data == sos11.data() + 104);
+	assert(sosComponents[2].firmware.data == sos11.data() + 72);
 	assert(sosComponents[3].type == PspV14SosFirmwareType::KeyDatabase);
-	assert(sosComponents[3].firmware.data == sos11.data() + 112);
+	assert(sosComponents[3].firmware.data == sos11.data() + 80);
 
 	auto sos12 = makeLegacySos(2, 68, 64);
 	Put32(sos12, 44, 0x41); Put32(sos12, 48, 0); Put32(sos12, 52, 0);
@@ -373,7 +373,7 @@ int main()
 		== PspFirmwareStatus::Ok);
 	assert(sosCount == 3);
 	assert(sosComponents[2].type == PspV14SosFirmwareType::KeyDatabase);
-	assert(sosComponents[2].firmware.data == sos12.data() + 108);
+	assert(sosComponents[2].firmware.data == sos12.data() + 76);
 
 	auto sos13 = makeLegacySos(3, 116, 96);
 	const uint32_t v13Offsets[] = {4, 8, 40, 56};

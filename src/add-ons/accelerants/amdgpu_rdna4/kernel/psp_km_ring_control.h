@@ -7,6 +7,8 @@
 
 #include <cstdint>
 
+#include "psp_device_memory.h"
+
 namespace amd::rdna4 {
 
 struct PspV14MailboxIo;
@@ -48,6 +50,14 @@ enum class PspV14KmRingControlStatus {
 PspV14KmRingControlStatus CreatePspV14KmRing(uint64_t ringMcAddress,
 	uint32_t ringSizeBytes, uint32_t timeoutMs,
 	const PspV14KmRingControlIo& io);
+// These overloads bind ring creation/destruction to an owned VRAM/GTT object.
+// The allocation must remain alive after a failed create/destroy so cleanup
+// can be retried; successful destroy releases it.
+PspV14KmRingControlStatus CreatePspV14KmRing(PspV14DeviceMemory* ringMemory,
+	uint32_t timeoutMs, const PspV14KmRingControlIo& io);
+PspV14KmRingControlStatus DestroyPspV14KmRing(PspV14DeviceMemory* ringMemory,
+	uint32_t timeoutMs, const PspV14KmRingControlIo& io);
+
 PspV14KmRingControlStatus DestroyPspV14KmRing(uint32_t timeoutMs,
 	const PspV14KmRingControlIo& io);
 

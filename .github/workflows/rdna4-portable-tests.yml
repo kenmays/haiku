@@ -163,6 +163,7 @@ jobs:
           ROOT=src/add-ons/accelerants/amdgpu_rdna4
           c++ -std=c++17 -Wall -Wextra -Werror \
             "$ROOT/kernel/psp_km_ring.cpp" \
+            "$ROOT/kernel/psp_device_memory.cpp" \
             "$ROOT/kernel/psp_km_ring_control.cpp" \
             "$ROOT/tests/psp_km_ring_control_test.cpp" -o /tmp/psp_km_ring_control_test
           /tmp/psp_km_ring_control_test

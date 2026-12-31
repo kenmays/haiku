@@ -123,6 +123,14 @@ jobs:
             "$ROOT/kernel/pci_resources.cpp" \
             "$ROOT/tests/pci_resources_test.cpp" -o /tmp/pci_resources_test
           /tmp/pci_resources_test
+      - name: Build and run PSP 14 firmware container validation tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_firmware.cpp" \
+            "$ROOT/tests/psp_firmware_test.cpp" -o /tmp/psp_firmware_test
+          /tmp/psp_firmware_test
       - name: Build and run AMD discovery TMR resolver tests
         run: |
           set -eux

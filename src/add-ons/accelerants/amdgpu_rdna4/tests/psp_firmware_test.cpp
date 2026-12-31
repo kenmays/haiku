@@ -457,7 +457,7 @@ int main()
 	assert(ValidatePspV14Sos(badSos21.data(), badSos21.size(), nullptr)
 		== PspFirmwareStatus::InvalidDescriptorTable);
 	badSos21 = sos21;
-	Put32(badSos21, 40 + 8, 47);
+	Put32(badSos21, 40 + 8, 60);
 	assert(ValidatePspV14Sos(badSos21.data(), badSos21.size(), nullptr)
 		== PspFirmwareStatus::InvalidDescriptorRange);
 	assert(ResolvePspV14SosFirmware(sos21.data(), sos21.size(),

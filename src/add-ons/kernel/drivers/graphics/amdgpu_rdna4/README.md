@@ -39,7 +39,7 @@ The probe node now accepts two additional ioctls:
   atomically replaces the staged pair under a semaphore.
 - `RDNA4_IOCTL_CLEAR_PSP_FIRMWARE`: releases the staged pair.
 
-The request is capped at a 28-byte header plus two 16 MiB blobs. The kernel
+The request is capped at a 32-byte header plus two 16 MiB blobs. The kernel
 never retains user pointers. Failed copies or validation leave the previous
 staged pair intact. The driver releases staged memory on unload. This is only
 firmware staging: there is no ioctl to execute firmware, no PSP boot, and no

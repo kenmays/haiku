@@ -23,6 +23,9 @@ struct Fake {
 	bool write = true;
 	bool aliveRead = true;
 	bool changed = true;
+	bool lockSucceeds = true;
+	uint32_t lockCalls = 0;
+	uint32_t unlockCalls = 0;
 };
 
 static bool ReadAlive(void* c, uint32_t* value)
@@ -81,10 +84,20 @@ static bool WaitChanged(void* c, uint32_t previous, uint32_t timeout)
 	return f.changed;
 }
 
+static bool LockMailbox(void* c)
+{
+	auto& f = *static_cast<Fake*>(c);
+	++f.lockCalls;
+	return f.lockSucceeds;
+}
+static void UnlockMailbox(void* c)
+{
+	++static_cast<Fake*>(c)->unlockCalls;
+}
 static PspV14BootloaderOps MakeOps(Fake& f)
 {
 	return {&f, ReadAlive, WaitReady, Clear, Copy, Sync, WriteAddress,
-		WriteCommand, Delay, WaitChanged};
+		WriteCommand, Delay, WaitChanged, LockMailbox, UnlockMailbox};
 }
 
 int main()
@@ -106,6 +119,13 @@ int main()
 	assert(fake.syncCalls == 3);
 	assert(fake.readyCalls == 5);
 	assert(fake.delayMs == 20 && fake.changedWaits == 1);
+	assert(fake.lockCalls == 1 && fake.unlockCalls == 1);
+
+	Fake lockFailure;
+	lockFailure.lockSucceeds = false;
+	assert(RunPspV14Bootloader(fw, 0x12000000, 100,
+		MakeOps(lockFailure)) == PspV14BootStatus::IoError);
+	assert(lockFailure.commands.empty() && lockFailure.unlockCalls == 0);
 
 	Fake alive;
 	alive.aliveValue = 1;

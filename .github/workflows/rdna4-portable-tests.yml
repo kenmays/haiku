@@ -175,6 +175,14 @@ jobs:
             "$ROOT/kernel/psp_ta_session.cpp" \
             "$ROOT/tests/psp_ta_session_test.cpp" -o /tmp/psp_ta_session_test
           /tmp/psp_ta_session_test
+      - name: Build and run PSP device-visible memory provider tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_device_memory.cpp" \
+            "$ROOT/tests/psp_device_memory_test.cpp" -o /tmp/psp_device_memory_test
+          /tmp/psp_device_memory_test
       - name: Build and run PSP 14 bootloader sequence tests
         run: |
           set -eux

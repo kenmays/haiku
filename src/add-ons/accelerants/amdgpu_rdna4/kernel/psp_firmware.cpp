@@ -329,7 +329,13 @@ ValidatePspV14Sos(const void* data, size_t dataSize, PspFirmwareInfo* info)
 	} else {
 		const uint32_t count = ReadLe32(bytes + 32);
 		const size_t tableOffset = major == 2 && minor == 1 ? 40 : 36;
-		bool seen[13] = {};
+		bool seenPrimary[13] = {};
+		bool seenAuxiliary[13] = {};
+		const uint32_t auxiliaryIndex = minor == 1
+			? ReadLe32(bytes + 36) : 0;
+		if (minor == 1 && auxiliaryIndex > count)
+			return PspFirmwareStatus::InvalidDescriptorIndex;
+		const uint32_t primaryCount = count - auxiliaryIndex;
 		for (uint32_t i = 0; i < count; ++i) {
 			const uint8_t* entry = bytes + tableOffset
 				+ static_cast<size_t>(i) * 16;
@@ -341,13 +347,20 @@ ValidatePspV14Sos(const void* data, size_t dataSize, PspFirmwareInfo* info)
 				return PspFirmwareStatus::InvalidDescriptorRange;
 			}
 			if (type < 13) {
-				if (seen[type])
-					return PspFirmwareStatus::InvalidDescriptorTable;
-				seen[type] = true;
+				// v2.1 packages can legitimately repeat component types
+				// across the standard and auxiliary descriptor windows.
+				if (i < primaryCount) {
+					if (seenPrimary[type])
+						return PspFirmwareStatus::InvalidDescriptorTable;
+					seenPrimary[type] = true;
+				}
+				if (i >= auxiliaryIndex) {
+					if (seenAuxiliary[type])
+						return PspFirmwareStatus::InvalidDescriptorTable;
+					seenAuxiliary[type] = true;
+				}
 			}
 		}
-		if (minor == 1 && ReadLe32(bytes + 36) > count)
-			return PspFirmwareStatus::InvalidDescriptorIndex;
 	}
 
 	if (info != nullptr) {

@@ -1,6 +1,7 @@
 #include "haiku_rdna4_device.h"
 #include "haiku_discovery_tmr_reader.h"
 
+#include <new>
 #include <string.h>
 
 namespace amdgpu_rdna4 {

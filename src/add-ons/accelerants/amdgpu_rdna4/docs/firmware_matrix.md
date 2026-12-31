@@ -66,9 +66,10 @@ loaded in every boot path.
    IP firmware loads as separate, versioned phases. Do not assume the PSP 13.x
    boot sequence applies to RDNA4; these RDNA4 families use PSP 14.x.
 4. Model the PSP 14.x bootloader stages separately from TA initialization.
-   The current upstream Linux PSP hardware-start path loads optional KDB, SPL,
-   SYS_DRV, SoC driver, interface driver, HADDRV (the former debug driver),
-   RAS driver, IP-key-manager driver and SPDM driver, then SOS. Each optional
+   The current upstream Linux PSP 14.0.2/14.0.3 hardware-start path loads optional
+   KDB, SPL, SYS_DRV, SoC driver, interface driver, HADDRV (the former debug
+   driver), RAS driver and IP-key-manager driver, then SOS. Do not add an SPDM
+   bootloader stage unless a matching upstream PSP 14.x path explicitly does so. Each optional
    component is skipped if its descriptor is absent. Only after that sequence
    does Linux create the PSP KM ring and continue TMR setup. Do not collapse
    this into a guessed SOS-then-TA sequence.
@@ -130,9 +131,10 @@ A portable `psp_bootloader.*` state machine now models the verified PSP 14
 bootloader stages through injected operations. It enforces the upstream order
 (KDB, SPL, SYS_DRV, SoC driver, interface driver, HADDRV, RAS driver,
 IP-key-manager driver, SOS), skips absent optional stages, validates the
-1 MiB-aligned staging GPU address and 1 MiB firmware-size ceiling, bounds
-ready/sign-of-life waits through the platform callbacks, and applies the
-20 ms pre-sOS-ready delay. It does not perform MMIO or allocate the staging
+1 MiB-aligned staging GPU address and 1 MiB firmware-size ceiling, clears the
+full staging area before each copy, requires an explicit device-visibility
+sync callback before each mailbox submission, bounds ready/sign-of-life waits
+through platform callbacks, and applies the 20 ms pre-sOS-ready delay. It does not perform MMIO or allocate the staging
 buffer; the callbacks and DMA memory provider remain unimplemented on Haiku.
 
 ## Upstream references
@@ -155,9 +157,12 @@ legacy descriptor ranges; it can read descriptor metadata without assigning
 generic pointer semantics. It does not authenticate signatures, validate a
 CRC, resolve the PSP-specific TA component relationships, parse newer PSP
 descriptor formats, or allocate DMA memory. The portable bootloader state
-machine emits the verified command sequence only through injected callbacks;
-it is not connected to a real MMIO adapter and does not issue hardware
-mailbox writes.
+machine emits the verified command sequence only through injected callbacks.
+Each component is copied only after the staging area is cleared, then the
+platform must explicitly synchronize CPU writes for device visibility before
+the mailbox doorbell. The callback contract is tested, but there is no Haiku
+DMA allocator, cache-maintenance implementation, MMIO adapter, or hardware
+mailbox write path yet.
 No DMA staging-buffer provider, SMU/GFX/SDMA firmware boot, DMUB initialization,
 or physical Navi 44/Navi 48 validation is implemented yet. The
 current Haiku kernel add-on remains probe-only.

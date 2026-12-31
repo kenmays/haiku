@@ -22,7 +22,7 @@ public:
 	bool ReadVram(uint64_t offset, uint8_t* destination, size_t size);
 	bool MapSystemMemory(uint64_t physicalAddress, size_t size,
 		const uint8_t** address, void** cookie);
-	void UnmapSystemMemory(void* cookie, const uint8_t* address,
+	bool UnmapSystemMemory(void* cookie, const uint8_t* address,
 		size_t size);
 };
 

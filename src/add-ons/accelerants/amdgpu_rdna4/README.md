@@ -23,6 +23,8 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   with bounds checks and ordered volatile 32-bit accesses. The kernel must still
   supply the Navi48 IP-discovery base-offset array, mapped BAR, platform lock/
   delay hooks, AUXN/AUXP calibration, board AUX routing, pad mux and HPD.
+- `renderer/haiku_format.h/.cpp`: maps Haiku `B_RGB32` to opaque BGRA
+  and `B_RGBA32` to alpha-aware BGRA, rejecting unsupported color spaces.
 - `display/dp21/dp21_bringup.h/.cpp`: integrated UHBR bring-up order that
   prepares FEC before link training, trains TPS1/TPS2/TPS2_CDS, then enables
   FEC after the 7-us post-training guard; it rolls FEC back on training or
@@ -91,7 +93,7 @@ Navi 44 remains gated on exact display IP and board validation.
 
 Standalone host tests cover DP 2.1 capabilities/link selection, native AUX and
 E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL selection,
-HDMI Forum VSDB parsing, SCDC register handling and bounded FRL training, CPU renderer clipping/copy/blend behavior, ABI version/size validation, and PCI ID classification. The portable test suite includes seventeen standalone programs and is run in GitHub Actions using strict host
+HDMI Forum VSDB parsing, SCDC register handling and bounded FRL training, CPU renderer clipping/copy/blend behavior, ABI version/size validation, and PCI ID classification. The portable test suite includes eighteen standalone programs and is run in GitHub Actions using strict host
 compilation with `-Wall -Wextra -Werror`: https://github.com/kenmays/haiku/actions/runs/52889193640.
 These helpers are intentionally not added to the legacy RadeonHD Jamfile.
 A dedicated AMDGPU/RDNA4 kernel driver and accelerant build target must be

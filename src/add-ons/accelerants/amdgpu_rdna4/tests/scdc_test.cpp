@@ -74,6 +74,12 @@ main()
 	transport.fRegisters[kScdcUpdate0] = 0x21;
 	assert(scdc.ReadUpdateFlags(&update) == ScdcStatus::Ok);
 	assert(update == 0x21);
+	assert(scdc.ClearUpdateFlags(kScdcUpdateFltUpdate) == ScdcStatus::Ok);
+	assert(transport.fRegisters[kScdcUpdate0] == kScdcUpdateFltUpdate);
+	uint8_t ltp[4] = {};
+	assert(scdc.ReadLtpRequests(ltp) == ScdcStatus::Ok);
+	assert(ltp[0] == 3 && ltp[1] == 5
+		&& ltp[2] == 4 && ltp[3] == 2);
 
 	assert(scdc.ConfigureTmds(true, true) == ScdcStatus::Ok);
 	assert(transport.fRegisters[kScdcTmdsConfig]
@@ -107,6 +113,7 @@ main()
 
 	assert(scdc.ReadSinkVersion(nullptr) == ScdcStatus::InvalidArgument);
 	assert(scdc.ReadFrlStatus(nullptr) == ScdcStatus::InvalidArgument);
+	assert(scdc.ReadLtpRequests(nullptr) == ScdcStatus::InvalidArgument);
 
 	transport.fReadResult = 0;
 	assert(scdc.ReadSinkVersion(&version) == ScdcStatus::TransportError);

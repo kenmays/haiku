@@ -162,12 +162,12 @@ main()
 	assert(ParseIpDiscoveryV4(binary, size, &info)
 		== IpDiscoveryStatus::InvalidDieId);
 
-	// The table header carries an ID as well as its signature.
+	// The inner header ID is retained as an opaque field by Linux and
+	// must not be treated as the binary table-list ID.
 	size = MakeBinary(binary, false);
-	Put32(binary + 128 + 8, 1);
-	RefreshBinaryChecksum(binary);
-	assert(ParseIpDiscoveryV4(binary, size, &info)
-		== IpDiscoveryStatus::BadTableSignature);
+	Put32(binary + 128 + 8, 0x12345678);
+	RefreshTableAndBinaryChecksum(binary);
+	assert(ParseIpDiscoveryV4(binary, size, &info) == IpDiscoveryStatus::Ok);
 
 	// Some firmware leaves table_info.size unset; the inner table size is
 	// authoritative and must still be validated.

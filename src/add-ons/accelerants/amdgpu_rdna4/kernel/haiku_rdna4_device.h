@@ -10,6 +10,7 @@
 #include "haiku_pci_device.h"
 #include "haiku_aux_device.h"
 #include "haiku_discovery_registers.h"
+#include "discovery_acquire.h"
 
 namespace amdgpu_rdna4 {
 
@@ -25,6 +26,12 @@ public:
 	Dcn401DiscoveryRegisterStatus ApplyTmrSnapshot(
 		const Dcn401DiscoveryTmrSnapshot& snapshot,
 		DiscoveryTmrInputs* inputs) const;
+	status_t AcquireDiscoveryTable(bool isVirtualFunction,
+		bool defaultVramSignatureValid, bool hasAcpiTmr,
+		uint64_t acpiTmrBase, uint64_t acpiTmrSize,
+		HaikuTmrReservationOps* reservationOps, uint8_t* buffer,
+		size_t bufferCapacity, IpDiscoveryInfo* info);
+	bool HasDiscoveryTable() const;
 	status_t InitializeAux(uint8_t auxInstance,
 		const uint32_t* dcnRegOffsets, size_t offsetCount);
 	status_t Initialize(pci_module_info* pci, const pci_info& info,
@@ -47,6 +54,9 @@ private:
 	HaikuDcn401DiscoveryRegisters fDiscoveryRegisters;
 	HaikuDcn401AuxDevice fAux;
 	Dcn401RegisterBar fRegisterBar;
+	AcquiredIpDiscovery fAcquiredDiscovery;
+	HaikuTmrReservationOps* fTmrReservationOps;
+	bool fHasDiscoveryTable;
 };
 
 } // namespace amdgpu_rdna4

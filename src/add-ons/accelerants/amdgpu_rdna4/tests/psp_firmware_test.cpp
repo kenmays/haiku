@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 using namespace amd::rdna4;
@@ -57,6 +58,30 @@ static std::vector<uint8_t> MakeSos()
 
 int main()
 {
+	PspV14FirmwareNames firmwareNames{};
+	assert(SelectPspV14FirmwareNames(14, 0, 2, false, &firmwareNames)
+		== PspV14FirmwareSelectionStatus::Ok);
+	assert(std::strcmp(firmwareNames.sos, "amdgpu/psp_14_0_2_sos.bin") == 0);
+	assert(std::strcmp(firmwareNames.ta, "amdgpu/psp_14_0_2_ta.bin") == 0);
+	assert(SelectPspV14FirmwareNames(14, 0, 2, true, &firmwareNames)
+		== PspV14FirmwareSelectionStatus::UnsupportedKickerVariant);
+	assert(SelectPspV14FirmwareNames(14, 0, 3, false, &firmwareNames)
+		== PspV14FirmwareSelectionStatus::Ok);
+	assert(std::strcmp(firmwareNames.sos, "amdgpu/psp_14_0_3_sos.bin") == 0);
+	assert(SelectPspV14FirmwareNames(14, 0, 3, true, &firmwareNames)
+		== PspV14FirmwareSelectionStatus::Ok);
+	assert(std::strcmp(firmwareNames.sos,
+		"amdgpu/psp_14_0_3_sos_kicker.bin") == 0);
+	assert(std::strcmp(firmwareNames.ta,
+		"amdgpu/psp_14_0_3_ta_kicker.bin") == 0);
+	assert(SelectPspV14FirmwareNames(14, 0, 4, false, &firmwareNames)
+		== PspV14FirmwareSelectionStatus::UnsupportedIpVersion);
+	assert(SelectPspV14FirmwareNames(13, 0, 3, false, &firmwareNames)
+		== PspV14FirmwareSelectionStatus::UnsupportedIpVersion);
+	assert(SelectPspV14FirmwareNames(14, 0, 3, false, nullptr)
+		== PspV14FirmwareSelectionStatus::InvalidArgument);
+
+
 	auto blob = MakeSos();
 	PspFirmwareInfo info{};
 	assert(ValidatePspV14Sos(blob.data(), blob.size(), &info)

@@ -193,6 +193,16 @@ main()
 	assert(!io.fLocked);
 	assert(io.fResetCount >= 2);
 
+	io.fAutoComplete = true;
+	assert(hardware.Submit(kDpAuxNativeRead, 0x200, nullptr, 2)
+		== Dcn401AuxIoStatus::Ok);
+	io.fRegisters[map.auxSwStatus] |= 0x00000200; // HPD disconnected.
+	assert(hardware.Poll(result) == Dcn401AuxPollStatus::Error);
+	assert(io.fLocked);
+	const uint32_t resetsBeforeErrorCleanup = io.fResetCount;
+	hardware.AbortAndReset();
+	assert(!io.fLocked && io.fResetCount > resetsBeforeErrorCleanup);
+
 	io.fRegisters[map.auxArbControl] = 0x08; // DMCU owns AUX.
 	assert(hardware.Submit(kDpAuxNativeRead, 0x200, nullptr, 2)
 		== Dcn401AuxIoStatus::Busy);

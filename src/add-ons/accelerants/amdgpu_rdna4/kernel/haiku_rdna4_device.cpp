@@ -64,7 +64,19 @@ HaikuRdna4Device::ApplyTmrSnapshot(
 	const Dcn401DiscoveryTmrSnapshot& snapshot,
 	DiscoveryTmrInputs* inputs)
 {
-	return fDiscoveryRegisters.ApplyTmrSnapshot(snapshot, inputs);
+	if (fTmrReader == nullptr || !fTmrReader->IsValid())
+		return Dcn401DiscoveryRegisterStatus::InvalidArgument;
+
+	Dcn401DiscoveryRegisterStatus status
+		= fDiscoveryRegisters.ApplyTmrSnapshot(snapshot, inputs);
+	if (status != Dcn401DiscoveryRegisterStatus::Ok)
+		return status;
+
+	// Verify the default VRAM TMR signature exactly once while constructing
+	// resolver inputs. A valid default region takes precedence over scratch.
+	inputs->defaultVramSignatureValid
+		= IsDefaultVramTmrSignatureValid(*fTmrReader, inputs->vramSizeBytes);
+	return Dcn401DiscoveryRegisterStatus::Ok;
 }
 
 status_t
@@ -89,14 +101,14 @@ HaikuRdna4Device::AcquireDiscoveryTable(bool isVirtualFunction,
 	if (!snapshot.ifwiReady)
 		return B_NOT_ALLOWED;
 
+	status_t readerStatus = InitializeTmrReader(reservationOps);
+	if (readerStatus != B_OK)
+		return readerStatus;
+
 	DiscoveryTmrInputs inputs = {};
 	registerStatus = ApplyTmrSnapshot(snapshot, &inputs);
 	if (registerStatus != Dcn401DiscoveryRegisterStatus::Ok)
 		return B_ERROR;
-
-	status_t readerStatus = InitializeTmrReader(reservationOps);
-	if (readerStatus != B_OK)
-		return readerStatus;
 	inputs.hasAcpiTmr = hasAcpiTmr;
 	inputs.acpiTmrBase = acpiTmrBase;
 	inputs.acpiTmrSize = acpiTmrSize;

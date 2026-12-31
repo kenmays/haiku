@@ -64,6 +64,87 @@ SelectPspV14FirmwareNames(uint8_t ipMajor, uint8_t ipMinor,
 
 
 PspFirmwareStatus
+AcquirePspV14FirmwareBundle(const PspV14FirmwareProvider& provider,
+	uint8_t ipMajor, uint8_t ipMinor, uint8_t ipRevision,
+	bool kickerFirmware, PspV14FirmwareBundle* bundle)
+{
+	if (bundle == nullptr || provider.load == nullptr
+		|| provider.release == nullptr) {
+		return PspFirmwareStatus::InvalidProvider;
+	}
+
+	PspV14FirmwareNames names{};
+	const PspV14FirmwareSelectionStatus selection
+		= SelectPspV14FirmwareNames(ipMajor, ipMinor, ipRevision,
+			kickerFirmware, &names);
+	if (selection != PspV14FirmwareSelectionStatus::Ok) {
+		return selection == PspV14FirmwareSelectionStatus::UnsupportedIpVersion
+			? PspFirmwareStatus::UnexpectedIpVersion
+			: PspFirmwareStatus::UnsupportedFirmwareVariant;
+	}
+
+	PspV14FirmwareBundle acquired{};
+	acquired.providerContext = provider.context;
+	acquired.release = provider.release;
+
+	if (!provider.load(provider.context, names.sos, &acquired.sosData,
+			&acquired.sosSize, &acquired.sosToken)
+		|| acquired.sosData == nullptr || acquired.sosSize == 0
+		|| acquired.sosToken == nullptr) {
+		if (acquired.sosToken != nullptr)
+			provider.release(provider.context, acquired.sosToken);
+		return PspFirmwareStatus::FirmwareUnavailable;
+	}
+
+	PspFirmwareStatus status
+		= ValidatePspV14Sos(acquired.sosData, acquired.sosSize, nullptr);
+	if (status != PspFirmwareStatus::Ok) {
+		provider.release(provider.context, acquired.sosToken);
+		return status;
+	}
+
+	if (!provider.load(provider.context, names.ta, &acquired.taData,
+			&acquired.taSize, &acquired.taToken)
+		|| acquired.taData == nullptr || acquired.taSize < 12
+		|| acquired.taToken == nullptr) {
+		if (acquired.taToken != nullptr)
+			provider.release(provider.context, acquired.taToken);
+		provider.release(provider.context, acquired.sosToken);
+		return PspFirmwareStatus::FirmwareUnavailable;
+	}
+
+	const uint16_t taHeaderMajor = ReadLe16(acquired.taData + 8);
+	if (taHeaderMajor == 1) {
+		status = ValidatePspV14Ta(acquired.taData, acquired.taSize, nullptr);
+	} else if (taHeaderMajor == 2) {
+		status = ValidatePspV14TaV2(acquired.taData, acquired.taSize, nullptr);
+	} else {
+		status = PspFirmwareStatus::UnsupportedHeaderVersion;
+	}
+	if (status != PspFirmwareStatus::Ok) {
+		provider.release(provider.context, acquired.taToken);
+		provider.release(provider.context, acquired.sosToken);
+		return status;
+	}
+
+	acquired.acquired = true;
+	*bundle = acquired;
+	return PspFirmwareStatus::Ok;
+}
+
+
+void
+ReleasePspV14FirmwareBundle(PspV14FirmwareBundle* bundle)
+{
+	if (bundle == nullptr || !bundle->acquired || bundle->release == nullptr)
+		return;
+	bundle->release(bundle->providerContext, bundle->taToken);
+	bundle->release(bundle->providerContext, bundle->sosToken);
+	*bundle = {};
+}
+
+
+PspFirmwareStatus
 ValidatePspFirmwareContainer(const void* data, size_t dataSize,
 	uint16_t expectedIpMajor, uint16_t expectedIpMinor,
 	size_t descriptorTableOffset, uint32_t descriptorCount,

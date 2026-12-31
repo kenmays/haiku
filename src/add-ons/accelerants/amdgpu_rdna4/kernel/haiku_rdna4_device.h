@@ -37,6 +37,8 @@ public:
 		HaikuTmrReservationOps* reservationOps, uint8_t* buffer,
 		size_t bufferCapacity, IpDiscoveryInfo* info);
 	bool HasDiscoveryTable() const;
+	status_t InitializeAuxFromDiscovery(const IpDiscoveryInfo& info,
+		uint8_t dieId, uint8_t displayIpInstance, uint8_t auxInstance);
 	status_t InitializeAux(uint8_t auxInstance,
 		const uint32_t* dcnRegOffsets, size_t offsetCount);
 	status_t Initialize(pci_module_info* pci, const pci_info& info,
@@ -61,6 +63,8 @@ private:
 	HaikuDcn401AuxDevice fAux;
 	Dcn401RegisterBar fRegisterBar;
 	AcquiredIpDiscovery fAcquiredDiscovery;
+	// The reservation callback object must outlive this device while a TMR
+	// reservation is retained.
 	HaikuTmrReservationOps* fTmrReservationOps;
 	bool fHasDiscoveryTable;
 };

@@ -6,6 +6,7 @@
 #define AMDGPU_RDNA4_PSP_KM_RING_TRANSPORT_H
 
 #include "psp_device_memory.h"
+#include "psp_km_ring.h"
 #include "psp_km_ring_control.h"
 
 namespace amd::rdna4 {

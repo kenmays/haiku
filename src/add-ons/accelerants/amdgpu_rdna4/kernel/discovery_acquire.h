@@ -48,6 +48,9 @@ enum class DiscoveryAcquireStatus : uint8_t {
 	ParseFailed
 };
 
+bool IsDefaultVramTmrSignatureValid(DiscoveryTmrReader& reader,
+	uint64_t vramSizeBytes);
+
 DiscoveryAcquireStatus AcquireIpDiscovery(const DiscoveryTmrInputs& inputs,
 	DiscoveryTmrReader& reader, uint8_t* buffer, size_t bufferCapacity,
 	IpDiscoveryInfo* info, AcquiredIpDiscovery* acquired);

@@ -20,6 +20,14 @@
 
 #define RDNA4_MAX_DISPLAY_HEADS 6
 
+// Probe-only kernel ioctl. It returns Rdna4DeviceInfo and never exposes BAR
+// addresses or mapped kernel pointers.
+#define RDNA4_IOCTL_GET_DEVICE_INFO 0x52440001U
+
+enum Rdna4AbiFlag : uint32_t {
+	RDNA4_ABI_FLAG_REGISTER_BAR_VALID = 1U << 0
+};
+
 enum Rdna4AsicFamily : uint32_t {
 	RDNA4_ASIC_UNKNOWN = 0,
 	RDNA4_ASIC_NAVI44 = 1,

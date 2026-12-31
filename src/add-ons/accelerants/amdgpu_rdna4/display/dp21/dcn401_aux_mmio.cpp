@@ -145,18 +145,50 @@ Dcn401AuxMmioWindow::DelayMicroseconds(uint32_t delay)
 }
 
 
+bool
+Dcn401Navi48AuxRegisterMap(uint8_t instance,
+	Dcn401AuxRegisterMap* registerMap)
+{
+	static const uint32_t kAuxControl[4] = {
+		0x16b2, 0x16ce, 0x16ea, 0x1706
+	};
+	static const uint32_t kAuxSwControl[4] = {
+		0x16b3, 0x16cf, 0x16eb, 0x1707
+	};
+	static const uint32_t kAuxArbControl[4] = {
+		0x16b4, 0x16d0, 0x16ec, 0x1708
+	};
+	static const uint32_t kAuxInterruptControl[4] = {
+		0x16b5, 0x16d1, 0x16ed, 0x1709
+	};
+	static const uint32_t kAuxSwStatus[4] = {
+		0x16b6, 0x16d2, 0x16ee, 0x170a
+	};
+	static const uint32_t kAuxSwData[4] = {
+		0x16b8, 0x16d4, 0x16f0, 0x170c
+	};
+	if (registerMap == nullptr || instance >= 4)
+		return false;
+
+	Dcn401AuxRegisterMap map = {};
+	map.baseIndex = 2;
+	map.auxControl = kAuxControl[instance];
+	map.auxSwControl = kAuxSwControl[instance];
+	map.auxArbControl = kAuxArbControl[instance];
+	map.auxInterruptControl = kAuxInterruptControl[instance];
+	map.auxSwStatus = kAuxSwStatus[instance];
+	map.auxSwData = kAuxSwData[instance];
+	map.auxResetMask = kAuxControlResetMask;
+	*registerMap = map;
+	return true;
+}
+
+
 Dcn401AuxRegisterMap
 Dcn401Navi48Aux0RegisterMap()
 {
 	Dcn401AuxRegisterMap map = {};
-	map.baseIndex = 2;
-	map.auxControl = 0x16b2;
-	map.auxSwControl = 0x16b3;
-	map.auxArbControl = 0x16b4;
-	map.auxInterruptControl = 0x16b5;
-	map.auxSwStatus = 0x16b6;
-	map.auxSwData = 0x16b8;
-	map.auxResetMask = kAuxControlResetMask;
+	(void)Dcn401Navi48AuxRegisterMap(0, &map);
 	return map;
 }
 

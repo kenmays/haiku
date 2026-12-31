@@ -1,6 +1,7 @@
 #include "haiku_mmio_platform.h"
 
 #include <limits.h>
+#include <stdint.h>
 
 namespace amdgpu_rdna4 {
 
@@ -16,6 +17,7 @@ MapDcn401RegisterBar(const Dcn401RegisterBar& registerBar,
 	if (registerBar.barIndex != 5 || registerBar.physicalBase == 0
 		|| registerBar.size < B_PAGE_SIZE
 		|| registerBar.size > SIZE_MAX
+		|| registerBar.physicalBase > UINT64_MAX - registerBar.size
 		|| (registerBar.physicalBase & (B_PAGE_SIZE - 1)) != 0
 		|| (registerBar.size & (B_PAGE_SIZE - 1)) != 0) {
 		return B_BAD_VALUE;

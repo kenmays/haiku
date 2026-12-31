@@ -26,6 +26,7 @@ class HaikuDiscoveryTmrReader : public DiscoveryTmrReader {
 public:
 	HaikuDiscoveryTmrReader(volatile uint8_t* mmioBase, size_t mmioSize,
 		HaikuTmrReservationOps* reservationOps);
+	~HaikuDiscoveryTmrReader();
 
 	bool IsValid() const;
 
@@ -39,6 +40,8 @@ public:
 private:
 	HaikuVramIndexRegisterIo fVramIo;
 	HaikuTmrReservationOps* fReservationOps;
+	DiscoveryTmrLocation fReservedLocation;
+	bool fReserved;
 };
 
 } // namespace amdgpu_rdna4

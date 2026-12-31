@@ -9,6 +9,8 @@
 
 namespace amd::rdna4 {
 
+struct PspV14MailboxIo;
+
 constexpr uint32_t kPspV14KmRingReadyMask = 0x80000000;
 constexpr uint32_t kPspV14KmRingCreateCommand = 0x00020000;
 constexpr uint32_t kPspV14KmRingDestroyCommand = 0x00030000;
@@ -47,6 +49,11 @@ PspV14KmRingControlStatus CreatePspV14KmRing(uint64_t ringGpuAddress,
 	const PspV14KmRingControlIo& io);
 PspV14KmRingControlStatus DestroyPspV14KmRing(uint32_t timeoutMs,
 	const PspV14KmRingControlIo& io);
+
+// Bridges the KM ring protocol to the common PSP mailbox callback object.
+// The mailbox object must outlive the returned control IO context.
+bool BuildPspV14KmRingControlIo(PspV14MailboxIo* mailbox,
+	PspV14KmRingControlIo* io);
 
 PspV14KmRingControlStatus ReadPspV14KmRingWritePointer(
 	const PspV14KmRingControlIo& io, uint32_t* writePointerDwords);

@@ -141,6 +141,114 @@ ValidatePspV14Ta(const void* data, size_t dataSize, PspFirmwareInfo* info)
 
 
 PspFirmwareStatus
+ValidatePspV14TaV2(const void* data, size_t dataSize, PspFirmwareInfo* info)
+{
+	if (data == nullptr)
+		return PspFirmwareStatus::NullData;
+	if (dataSize < 36)
+		return PspFirmwareStatus::Truncated;
+
+	const uint8_t* bytes = static_cast<const uint8_t*>(data);
+	const uint32_t fileSize = ReadLe32(bytes);
+	const uint32_t headerSize = ReadLe32(bytes + 4);
+	const uint16_t headerMajor = ReadLe16(bytes + 8);
+	const uint16_t headerMinor = ReadLe16(bytes + 10);
+	const uint16_t ipMajor = ReadLe16(bytes + 12);
+	const uint16_t ipMinor = ReadLe16(bytes + 14);
+	const uint32_t firmwareVersion = ReadLe32(bytes + 16);
+	const uint32_t payloadSize = ReadLe32(bytes + 20);
+	const uint32_t payloadOffset = ReadLe32(bytes + 24);
+	const uint32_t descriptorCount = ReadLe32(bytes + 32);
+
+	if (fileSize != dataSize)
+		return PspFirmwareStatus::FileSizeMismatch;
+	if (headerSize < 36 || headerSize > fileSize)
+		return PspFirmwareStatus::InvalidHeaderSize;
+	if (headerMajor != 2 || headerMinor != 0)
+		return PspFirmwareStatus::UnsupportedHeaderVersion;
+	if (ipMajor != 14 || ipMinor != 0)
+		return PspFirmwareStatus::UnexpectedIpVersion;
+	if (payloadSize == 0 || payloadOffset < headerSize
+		|| !RangeFits(payloadOffset, payloadSize, fileSize)) {
+		return PspFirmwareStatus::InvalidPayloadRange;
+	}
+	if (descriptorCount > kPspV14TaV2MaxDescriptors
+		|| !RangeFits(36, static_cast<size_t>(descriptorCount) * 16,
+			headerSize)) {
+		return PspFirmwareStatus::InvalidDescriptorTable;
+	}
+
+	bool seen[9] = {};
+	for (uint32_t i = 0; i < descriptorCount; ++i) {
+		const uint8_t* entry = bytes + 36 + static_cast<size_t>(i) * 16;
+		const uint32_t type = ReadLe32(entry);
+		const uint32_t offset = ReadLe32(entry + 8);
+		const uint32_t size = ReadLe32(entry + 12);
+		if ((size == 0 && offset != 0)
+			|| (size != 0 && !RangeFits(offset, size, payloadSize))) {
+			return PspFirmwareStatus::InvalidDescriptorRange;
+		}
+		if (type < 9) {
+			if (seen[type])
+				return PspFirmwareStatus::InvalidDescriptorTable;
+			seen[type] = true;
+		}
+	}
+
+	if (info != nullptr) {
+		info->fileSize = fileSize;
+		info->firmwareVersion = firmwareVersion;
+		info->headerMajor = headerMajor;
+		info->headerMinor = headerMinor;
+		info->ipMajor = ipMajor;
+		info->ipMinor = ipMinor;
+		info->payloadOffset = payloadOffset;
+		info->payloadSize = payloadSize;
+		info->descriptorCount = descriptorCount;
+	}
+	return PspFirmwareStatus::Ok;
+}
+
+
+PspFirmwareStatus
+ResolvePspV14TaV2Components(const void* data, size_t dataSize,
+	PspV14TaV2Component* components, size_t componentCapacity,
+	size_t* componentCount)
+{
+	if (data == nullptr || componentCount == nullptr)
+		return PspFirmwareStatus::NullData;
+	PspFirmwareInfo info{};
+	PspFirmwareStatus status = ValidatePspV14TaV2(data, dataSize, &info);
+	if (status != PspFirmwareStatus::Ok)
+		return status;
+	if (components == nullptr && info.descriptorCount != 0)
+		return PspFirmwareStatus::NullData;
+	if (componentCapacity < info.descriptorCount)
+		return PspFirmwareStatus::InvalidDescriptorTable;
+
+	const uint8_t* bytes = static_cast<const uint8_t*>(data);
+	const uint8_t* payload = bytes + info.payloadOffset;
+	PspV14TaV2Component resolved[kPspV14TaV2MaxDescriptors] = {};
+	for (uint32_t i = 0; i < info.descriptorCount; ++i) {
+		const uint8_t* entry = bytes + 36 + static_cast<size_t>(i) * 16;
+		const uint32_t type = ReadLe32(entry);
+		const uint32_t version = ReadLe32(entry + 4);
+		const uint32_t offset = ReadLe32(entry + 8);
+		const uint32_t size = ReadLe32(entry + 12);
+		resolved[i].type = static_cast<PspV14TaV2FirmwareType>(type);
+		resolved[i].firmware.firmwareVersion = version;
+		resolved[i].firmware.size = size;
+		if (size != 0)
+			resolved[i].firmware.data = payload + offset;
+	}
+	for (uint32_t i = 0; i < info.descriptorCount; ++i)
+		components[i] = resolved[i];
+	*componentCount = info.descriptorCount;
+	return PspFirmwareStatus::Ok;
+}
+
+
+PspFirmwareStatus
 ResolvePspV14SosComponents(const void* data, size_t dataSize,
 	PspFirmwareComponent* sysDriver, PspFirmwareComponent* secureOs)
 {

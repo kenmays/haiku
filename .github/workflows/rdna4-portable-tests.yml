@@ -217,7 +217,7 @@ jobs:
         run: |
           set -eux
           c++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only \
-            -Iheaders -Iheaders/os -Iheaders/os/kernel -Iheaders/os/drivers -Iheaders/os/storage -Iheaders/os/support \
+            -Iheaders/build -Iheaders -Iheaders/os -Iheaders/os/kernel -Iheaders/os/drivers -Iheaders/os/storage -Iheaders/os/support \
             -Iheaders/private/kernel -Iheaders/private/system \
             -Iheaders/private/shared -Iheaders/private/graphics \
             -Isrc/add-ons/accelerants/amdgpu_rdna4/kernel \

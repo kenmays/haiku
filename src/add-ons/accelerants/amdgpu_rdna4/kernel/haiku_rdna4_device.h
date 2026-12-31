@@ -20,6 +20,10 @@ class HaikuTmrReservationOps;
 class HaikuRdna4Device {
 public:
 	HaikuRdna4Device();
+
+	// Owners must call Shutdown() and keep this object alive if it fails.
+	// The destructor makes a final best-effort retry, but cannot report or
+	// transfer ownership of resources that the kernel refuses to release.
 	~HaikuRdna4Device();
 
 	status_t AcquirePci(pci_module_info* pci, const pci_info& info,
@@ -44,6 +48,9 @@ public:
 	status_t Initialize(pci_module_info* pci, const pci_info& info,
 		const Dcn401RegisterBar& registerBar, uint8_t auxInstance,
 		const uint32_t* dcnRegOffsets, size_t offsetCount);
+	// A failed shutdown leaves the corresponding ownership state intact.
+	// Retry Shutdown() before destroying this object or releasing callback
+	// and PCI module dependencies.
 	status_t Shutdown();
 
 	bool IsPciAcquired() const;

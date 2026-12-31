@@ -97,7 +97,7 @@ struct Rdna4SharedInfo {
 	uint32_t head_count;
 	Rdna4DisplayHeadInfo heads[RDNA4_MAX_DISPLAY_HEADS];
 	Rdna4FramebufferInfo framebuffer;
-	uint32_t reserved[12];
+	uint32_t reserved[8];
 };
 
 enum class Rdna4AbiStatus : uint8_t {
@@ -135,7 +135,7 @@ ValidateRdna4AbiHeader(const Rdna4AbiHeader* header, size_t bufferSize,
 	// A newer minor structure may append fields. Reject undersized known
 	// requests, but do not require the caller to match this build's size.
 	if (header->struct_size < knownSize
-		&& header->minor_version > RDNA4_ABI_MINOR) {
+		&& header->minor_version >= RDNA4_ABI_MINOR) {
 		return Rdna4AbiStatus::UnsupportedSize;
 	}
 	return Rdna4AbiStatus::Ok;

@@ -72,3 +72,28 @@ tears down the AUX engine before unmapping and unreserving. It intentionally
 does not enable bus mastering or modify PCI command bits. The caller must
 quiesce AUX users before teardown and must provide validated DCN register
 offsets; the probe driver does not yet construct this object.
+
+## Early discovery bootstrap and TMR reader
+
+`HaikuDiscoveryBootstrapReader` reads the SoC-consistent early registers
+documented in Linux `amdgpu_discovery.c`: `RCC_CONFIG_MEMSIZE`,
+`MP0_SMN_C2PMSG_33`, and `DRIVER_SCRATCH_0..2`. It waits up to two seconds
+for the IFWI-ready bit, then returns VRAM size in MiB and the PSP-published
+64-bit TMR offset/size. Unlike Linux's best-effort poll, this implementation
+returns a timeout if IFWI is not ready; no later initialization is attempted.
+
+`BuildDiscoveryTmrInputs()` converts those values into the portable TMR
+resolver inputs. `ReadVramViaMmIndex()` implements Linux's indexed VRAM read
+path using `MM_INDEX` (0), `MM_INDEX_HI` (6) and `MM_DATA` (1), including
+the 64-bit address split and a serialized register transaction. The Haiku
+TMR reader uses this path for VRAM, maps ACPI/system memory read-only, and
+delegates reservation/release to an injected `HaikuTmrReservationOps`
+provider.
+
+The top-level device now exposes staged `AcquirePci()`,
+`ReadDiscoveryBootstrap()`, and `InitializeAux()` phases plus the mapped
+BAR5 pointer/size so early discovery can run before the AUX engine is
+constructed. The probe driver still does not instantiate this lifecycle.
+A real memory-manager TMR reservation provider is not yet implemented, and
+the MM_INDEX semaphore must be shared with any later VRAM indexed-access
+users before concurrent memory-manager operation.

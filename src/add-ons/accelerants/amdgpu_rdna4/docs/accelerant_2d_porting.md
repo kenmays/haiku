@@ -12,7 +12,8 @@ hooks.
   bottom edges to exclusive bounds before calling the renderer.
 - Screen blit `width` and `height` are coordinate differences; the copied
   pixel dimensions are therefore each field plus one. The adapter performs
-  overlap-safe copies through `CopyRect()`.
+  overlap-safe copies through `CopyRect()`. Transparent blits use the same
+  bounds and overlap direction rules, skipping pixels matching the color key.
 - Fill-span records are triples in the order `y, left, right`, with inclusive
   horizontal endpoints. This is consistent with the legacy Haiku Mach64
   accelerant implementation. The adapter rejects inverted spans and guards

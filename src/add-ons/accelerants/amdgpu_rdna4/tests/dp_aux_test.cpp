@@ -25,6 +25,7 @@ public:
 		fEdid[0] = 0x00; fEdid[1] = 0xff; fEdid[2] = 0xff;
 		fEdid[3] = 0xff; fEdid[4] = 0xff; fEdid[5] = 0xff;
 		fEdid[6] = 0xff; fEdid[7] = 0x00;
+		fEdid[126] = 1;
 		uint8_t sum = 0;
 		for (size_t i = 0; i < 127; ++i)
 			sum += fEdid[i];
@@ -134,6 +135,17 @@ main()
 	backend.fEdidByte = 0;
 	assert(aux.ReadEdidBlock(2, edid) == DpAuxStatus::Ok);
 	assert(backend.fSawSegmentOne);
+
+	uint8_t fullEdid[256] = {};
+	size_t bytesRequired = 0;
+	backend.fEdidByte = 0;
+	assert(aux.ReadEdid(fullEdid, sizeof(fullEdid), &bytesRequired)
+		== DpAuxStatus::Ok);
+	assert(bytesRequired == sizeof(fullEdid));
+	assert(fullEdid[126] == 1);
+	assert(aux.ReadEdid(fullEdid, 128, &bytesRequired)
+		== DpAuxStatus::BufferTooSmall);
+	assert(bytesRequired == sizeof(fullEdid));
 
 	assert(aux.NativeRead(0x100000, data, 1)
 		== DpAuxStatus::InvalidArgument);

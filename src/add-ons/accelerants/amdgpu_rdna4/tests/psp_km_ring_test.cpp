@@ -52,6 +52,9 @@ int main()
 	assert(GetPspV14KmRingFrameOffset(1, 4096, &offset, &next)
 		== PspV14KmRingStatus::InvalidWritePointer);
 	assert(GetPspV14KmRingFrameOffset(1024, 4096, &offset, &next)
+		== PspV14KmRingStatus::Ok);
+	assert(offset == 0 && next == 16);
+	assert(GetPspV14KmRingFrameOffset(1040, 4096, &offset, &next)
 		== PspV14KmRingStatus::InvalidWritePointer);
 	assert(GetPspV14KmRingFrameOffset(0, 63, &offset, &next)
 		== PspV14KmRingStatus::InvalidSize);

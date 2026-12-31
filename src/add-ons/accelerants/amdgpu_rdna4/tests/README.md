@@ -1,7 +1,7 @@
 # RDNA4 portable display tests
 
 Compile and run the helpers on a host before integrating them into Haiku. A
-GitHub Actions workflow now builds and runs all four portable test programs:
+GitHub Actions workflow now builds and runs all five portable test programs:
 
 ```sh
 c++ -std=c++17 -Wall -Wextra -Werror \
@@ -20,6 +20,11 @@ c++ -std=c++17 -Wall -Wextra -Werror \
   src/add-ons/accelerants/amdgpu_rdna4/tests/hdmi_frl_link_test.cpp -o hdmi_frl_link_test
 ./hdmi_frl_link_test
 ```
+
+c++ -std=c++17 -Wall -Wextra -Werror \\
+  src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dp_aux.cpp \\
+  src/add-ons/accelerants/amdgpu_rdna4/tests/dp_aux_test.cpp -o dp_aux_test
+./dp_aux_test
 
 These commands are not evidence that tests have been run. The HDMI Forum
 parser accepts one complete CTA vendor-specific data block (including its

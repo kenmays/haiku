@@ -56,6 +56,40 @@ static std::vector<uint8_t> MakeSos()
 	return b;
 }
 
+struct FakeFirmwareSource {
+	std::vector<uint8_t>* sos;
+	std::vector<uint8_t>* ta;
+	int loads;
+	int releases;
+	bool failTa;
+};
+
+static bool LoadFakeFirmware(void* context, const char* path,
+	const uint8_t** data, size_t* size, void** token)
+{
+	auto& source = *static_cast<FakeFirmwareSource*>(context);
+	if (path == nullptr || data == nullptr || size == nullptr || token == nullptr)
+		return false;
+	const bool isSos = std::strstr(path, "_sos") != nullptr;
+	if (!isSos && source.failTa) {
+		*token = reinterpret_cast<void*>(static_cast<uintptr_t>(2));
+		return false;
+	}
+	std::vector<uint8_t>& blob = isSos ? *source.sos : *source.ta;
+	*data = blob.data();
+	*size = blob.size();
+	++source.loads;
+	*token = reinterpret_cast<void*>(static_cast<uintptr_t>(source.loads));
+	return true;
+}
+
+static void ReleaseFakeFirmware(void* context, void* token)
+{
+	auto& source = *static_cast<FakeFirmwareSource*>(context);
+	assert(token != nullptr);
+	++source.releases;
+}
+
 int main()
 {
 	PspV14FirmwareNames firmwareNames{};
@@ -241,5 +275,45 @@ int main()
 		48, 1, nullptr) == PspFirmwareStatus::InvalidDescriptorTable);
 	assert(ReadPspFirmwareDescriptor(blob.data(), blob.size(), 32, 1, 0,
 		nullptr) == PspFirmwareStatus::NullData);
+
+	auto providerSos = MakeSos();
+	auto providerTa = MakeTa();
+	FakeFirmwareSource source{&providerSos, &providerTa, 0, 0, false};
+	PspV14FirmwareProvider provider{&source, LoadFakeFirmware,
+		ReleaseFakeFirmware};
+	PspV14FirmwareBundle bundle{};
+	assert(AcquirePspV14FirmwareBundle(provider, 14, 0, 2, false, &bundle)
+		== PspFirmwareStatus::Ok);
+	assert(bundle.acquired && bundle.sosData == providerSos.data()
+		&& bundle.taData == providerTa.data());
+	assert(source.loads == 2 && source.releases == 0);
+	ReleasePspV14FirmwareBundle(&bundle);
+	assert(!bundle.acquired && source.releases == 2);
+
+	// A failed TA fetch releases the already-acquired SOS token and any
+	// partially returned TA token, without publishing a partial bundle.
+	source.loads = 0;
+	source.releases = 0;
+	source.failTa = true;
+	assert(AcquirePspV14FirmwareBundle(provider, 14, 0, 2, false, &bundle)
+		== PspFirmwareStatus::FirmwareUnavailable);
+	assert(!bundle.acquired && source.releases == 2);
+
+	source.failTa = false;
+	auto invalidTa = providerTa;
+	Put32(invalidTa, 4, 31);
+	source.ta = &invalidTa;
+	source.releases = 0;
+	assert(AcquirePspV14FirmwareBundle(provider, 14, 0, 2, false, &bundle)
+		== PspFirmwareStatus::InvalidHeaderSize);
+	assert(source.releases == 2 && !bundle.acquired);
+	source.ta = &providerTa;
+
+	const PspV14FirmwareProvider invalidProvider{&source, LoadFakeFirmware, nullptr};
+	assert(AcquirePspV14FirmwareBundle(invalidProvider, 14, 0, 2,
+		false, &bundle) == PspFirmwareStatus::InvalidProvider);
+	assert(AcquirePspV14FirmwareBundle(provider, 14, 0, 2,
+		true, &bundle) == PspFirmwareStatus::UnsupportedFirmwareVariant);
+	assert(!bundle.acquired);
 	return 0;
 }

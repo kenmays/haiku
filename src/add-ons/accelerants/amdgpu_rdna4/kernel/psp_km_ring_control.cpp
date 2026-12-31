@@ -6,6 +6,7 @@
 
 #include "psp_km_ring.h"
 #include "psp_platform.h"
+#include "psp_device_memory.h"
 
 namespace amd::rdna4 {
 namespace {
@@ -170,6 +171,42 @@ DestroyPspV14KmRing(uint32_t timeoutMs,
 		kPspV14KmRingReadyMask, timeoutMs);
 }
 
+
+
+PspV14KmRingControlStatus
+CreatePspV14KmRing(PspV14DeviceMemory* ringMemory, uint32_t timeoutMs,
+	const PspV14KmRingControlIo& io)
+{
+	if (ringMemory == nullptr || !ringMemory->acquired)
+		return PspV14KmRingControlStatus::InvalidArgument;
+	if (ringMemory->allocation.size < kPspV14KmRingSize)
+		return PspV14KmRingControlStatus::InvalidSize;
+
+	uint64_t ringMcAddress = 0;
+	if (GetPspV14DeviceMemoryAddress(ringMemory, 0, kPspV14KmRingSize,
+			&ringMcAddress) != PspV14DeviceMemoryStatus::Ok) {
+		return PspV14KmRingControlStatus::InvalidAddress;
+	}
+	if (SyncPspV14DeviceMemoryForDevice(ringMemory, 0,
+			kPspV14KmRingSize) != PspV14DeviceMemoryStatus::Ok) {
+		return PspV14KmRingControlStatus::IoError;
+	}
+	return CreatePspV14KmRing(ringMcAddress, kPspV14KmRingSize,
+		timeoutMs, io);
+}
+
+
+PspV14KmRingControlStatus
+DestroyPspV14KmRing(PspV14DeviceMemory* ringMemory, uint32_t timeoutMs,
+	const PspV14KmRingControlIo& io)
+{
+	if (ringMemory == nullptr || !ringMemory->acquired)
+		return PspV14KmRingControlStatus::InvalidArgument;
+	PspV14KmRingControlStatus status = DestroyPspV14KmRing(timeoutMs, io);
+	if (status == PspV14KmRingControlStatus::Ok)
+		ReleasePspV14DeviceMemory(ringMemory);
+	return status;
+}
 
 PspV14KmRingControlStatus
 ReadPspV14KmRingWritePointer(const PspV14KmRingControlIo& io,

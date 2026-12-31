@@ -139,6 +139,15 @@ jobs:
             "$ROOT/kernel/ip_discovery.cpp" \
             "$ROOT/tests/ip_discovery_test.cpp" -o /tmp/ip_discovery_test
           /tmp/ip_discovery_test
+      - name: Build and run AMD discovery bootstrap tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/discovery_tmr.cpp" \
+            "$ROOT/kernel/discovery_bootstrap.cpp" \
+            "$ROOT/tests/discovery_bootstrap_test.cpp" -o /tmp/discovery_bootstrap_test
+          /tmp/discovery_bootstrap_test
       - name: Build and run AMD discovery acquisition tests
         run: |
           set -eux

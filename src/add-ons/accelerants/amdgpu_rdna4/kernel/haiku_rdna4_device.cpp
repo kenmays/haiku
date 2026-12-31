@@ -162,6 +162,29 @@ HaikuRdna4Device::TmrReader() const
 
 
 status_t
+HaikuRdna4Device::InitializeAuxFromDiscovery(const IpDiscoveryInfo& info,
+	uint8_t dieId, uint8_t displayIpInstance, uint8_t auxInstance)
+{
+	if (!fHasDiscoveryTable || !fLease.IsMapped())
+		return B_NOT_ALLOWED;
+	if (fAux.IsInitialized())
+		return B_BUSY;
+
+	uint32_t offsets[kIpDiscoveryMaxBaseAddresses] = {};
+	size_t offsetCount = 0;
+	RegisterOffsetStatus status = BuildDcn401RegisterOffsets(info, dieId,
+		displayIpInstance, offsets, kIpDiscoveryMaxBaseAddresses,
+		&offsetCount);
+	if (status != RegisterOffsetStatus::Ok)
+		return B_BAD_VALUE;
+
+	// HaikuDcn401AuxDevice copies the offsets into its owned storage before
+	// this stack buffer goes out of scope.
+	return InitializeAux(auxInstance, offsets, offsetCount);
+}
+
+
+status_t
 HaikuRdna4Device::InitializeAux(uint8_t auxInstance,
 	const uint32_t* dcnRegOffsets, size_t offsetCount)
 {

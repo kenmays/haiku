@@ -181,6 +181,10 @@ CreatePspV14KmRing(PspV14DeviceMemory* ringMemory, uint32_t timeoutMs,
 		return PspV14KmRingControlStatus::InvalidArgument;
 	if (ringMemory->allocation.size < kPspV14KmRingSize)
 		return PspV14KmRingControlStatus::InvalidSize;
+	if (ringMemory->allocation.domain != PspV14MemoryDomain::Vram
+		&& ringMemory->allocation.domain != PspV14MemoryDomain::Gtt) {
+		return PspV14KmRingControlStatus::InvalidAddress;
+	}
 
 	uint64_t ringMcAddress = 0;
 	if (GetPspV14DeviceMemoryAddress(ringMemory, 0, kPspV14KmRingSize,

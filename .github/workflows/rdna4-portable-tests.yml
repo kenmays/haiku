@@ -83,6 +83,14 @@ jobs:
             "$ROOT/display/hdmi/frl_link.cpp" \
             "$ROOT/tests/hdmi_frl_link_test.cpp" -o /tmp/hdmi_frl_link_test
           /tmp/hdmi_frl_link_test
+      - name: Build and run CPU 2D renderer tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/renderer/cpu_renderer.cpp" \
+            "$ROOT/tests/cpu_renderer_test.cpp" -o /tmp/cpu_renderer_test
+          /tmp/cpu_renderer_test
       - name: Build and run HDMI Forum VSDB parser tests
         run: |
           set -eux

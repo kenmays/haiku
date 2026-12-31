@@ -5,6 +5,7 @@
 #include "psp_km_ring_control.h"
 
 #include "psp_km_ring.h"
+#include "psp_platform.h"
 
 namespace amd::rdna4 {
 namespace {
@@ -32,7 +33,90 @@ WaitForMask(const PspV14KmRingControlIo& io, PspV14KmRingRegister reg,
 	return PspV14KmRingControlStatus::Timeout;
 }
 
+
+bool
+MapRingRegister(PspV14KmRingRegister ringRegister,
+	PspV14MailboxRegister* mailboxRegister)
+{
+	if (mailboxRegister == nullptr)
+		return false;
+	switch (ringRegister) {
+		case PspV14KmRingRegister::C2pmsg64:
+			*mailboxRegister = PspV14MailboxRegister::C2pmsg64;
+			return true;
+		case PspV14KmRingRegister::C2pmsg67:
+			*mailboxRegister = PspV14MailboxRegister::C2pmsg67;
+			return true;
+		case PspV14KmRingRegister::C2pmsg69:
+			*mailboxRegister = PspV14MailboxRegister::C2pmsg69;
+			return true;
+		case PspV14KmRingRegister::C2pmsg70:
+			*mailboxRegister = PspV14MailboxRegister::C2pmsg70;
+			return true;
+		case PspV14KmRingRegister::C2pmsg71:
+			*mailboxRegister = PspV14MailboxRegister::C2pmsg71;
+			return true;
+	}
+	return false;
+}
+
+
+bool
+ReadMailboxRegister(void* context, PspV14KmRingRegister reg, uint32_t* value)
+{
+	if (context == nullptr || value == nullptr)
+		return false;
+	auto* mailbox = static_cast<PspV14MailboxIo*>(context);
+	PspV14MailboxRegister mailboxRegister;
+	return mailbox->readRegister != nullptr
+		&& MapRingRegister(reg, &mailboxRegister)
+		&& mailbox->readRegister(mailbox->context, mailboxRegister, value);
+}
+
+
+bool
+WriteMailboxRegister(void* context, PspV14KmRingRegister reg, uint32_t value)
+{
+	if (context == nullptr)
+		return false;
+	auto* mailbox = static_cast<PspV14MailboxIo*>(context);
+	PspV14MailboxRegister mailboxRegister;
+	return mailbox->writeRegister != nullptr
+		&& MapRingRegister(reg, &mailboxRegister)
+		&& mailbox->writeRegister(mailbox->context, mailboxRegister, value);
+}
+
+
+void
+DelayMailbox(void* context, uint32_t milliseconds)
+{
+	if (context == nullptr)
+		return;
+	auto* mailbox = static_cast<PspV14MailboxIo*>(context);
+	if (mailbox->delayMilliseconds != nullptr)
+		mailbox->delayMilliseconds(mailbox->context, milliseconds);
+}
+
+
 } // namespace
+
+
+bool
+BuildPspV14KmRingControlIo(PspV14MailboxIo* mailbox,
+	PspV14KmRingControlIo* io)
+{
+	if (mailbox == nullptr || io == nullptr
+		|| mailbox->readRegister == nullptr
+		|| mailbox->writeRegister == nullptr
+		|| mailbox->delayMilliseconds == nullptr) {
+		return false;
+	}
+	io->context = mailbox;
+	io->readRegister = ReadMailboxRegister;
+	io->writeRegister = WriteMailboxRegister;
+	io->delayMilliseconds = DelayMailbox;
+	return true;
+}
 
 
 PspV14KmRingControlStatus

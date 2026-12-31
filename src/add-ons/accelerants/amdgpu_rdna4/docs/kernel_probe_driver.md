@@ -86,9 +86,9 @@ reads follow Linux's best-effort behavior. Virtual functions skip the IFWI
 poll and use the `RCC_HW_DEBUG` fallback when the memory-size register is
 zero.
 
-`ReadVramViaMmIndex()` implements Linux's indexed VRAM read path using
-`MM_INDEX` (0), `MM_INDEX_HI` (6) and `MM_DATA` (1), including the 64-bit
-address split and a serialized register transaction. The Haiku TMR reader
+`ReadVramViaMmIndex()` and `WriteVramViaMmIndex()` implement Linux's indexed
+VRAM access path using `MM_INDEX` (0), `MM_INDEX_HI` (6) and `MM_DATA` (1),
+including the 64-bit address split and a serialized register transaction. The Haiku TMR reader
 uses this path for VRAM, maps ACPI/system memory read-only, and delegates
 reservation/release to an injected `HaikuTmrReservationOps` provider. The
 caller can read the default TMR signature through this path before applying
@@ -104,6 +104,12 @@ during destruction, before the BAR5 lease is released. A concrete `HaikuDcn401Vr
 TMR reservations through a fixed-capacity range allocator and exposes
 allocate/free operations for future scanout and command buffers. It tracks
 address ranges only; it does not map VRAM or program the memory controller.
+`HaikuDcn401VramAccess` exposes CPU read/write operations over the same
+MM_INDEX lock used by the TMR reader. It bounds accesses to the discovered VRAM
+size and requires the entire range to lie within a normal allocated range;
+TMR-reserved and free ranges cannot be written through this interface. This is
+a correctness/bring-up path, not a fast BAR aperture or scanout mapping.
+
 Scratch-register TMR in system RAM still requires a physical-range reservation
 provider. `HaikuRdna4Device::AcquireDiscoveryTable()` now connects the phases:
 read the global register snapshot, create the persistent TMR reader, verify

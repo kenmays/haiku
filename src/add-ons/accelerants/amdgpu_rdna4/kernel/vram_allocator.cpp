@@ -250,6 +250,26 @@ VramRangeAllocator::IsRangeReserved(uint64_t offset, uint64_t size) const
 }
 
 
+bool
+VramRangeAllocator::IsAllocatedRange(uint64_t offset, uint64_t size) const
+{
+	if (!fInitialized || size == 0 || offset > fTotalSize
+		|| size > fTotalSize - offset) {
+		return false;
+	}
+	const uint64_t end = offset + size;
+	for (size_t i = 0; i < fUsedCount; ++i) {
+		const uint64_t usedEnd = fUsedRanges[i].offset
+			+ fUsedRanges[i].size;
+		if (fUsedRanges[i].kind == VramRangeKind::Allocation
+			&& offset >= fUsedRanges[i].offset && end <= usedEnd) {
+			return true;
+		}
+	}
+	return false;
+}
+
+
 uint64_t
 VramRangeAllocator::TotalSize() const
 {

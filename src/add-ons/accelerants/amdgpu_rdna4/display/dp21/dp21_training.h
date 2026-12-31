@@ -23,6 +23,37 @@ struct Dp21TrainingStatus {
 	uint8_t requestedFfePreset[kDp21LaneCountMax];
 };
 
+enum class Dp21UhbrTrainingPattern : uint8_t {
+	Disabled,
+	Tps1,
+	Tps2,
+	Tps2Cds
+};
+
+enum class Dp21UhbrTrainingResult : uint8_t {
+	Success,
+	InvalidArgument,
+	AuxError,
+	PhyError,
+	SinkReportedFailure,
+	ClockRecoveryFailed,
+	ChannelEqualizationFailed,
+	CdsFailed
+};
+
+class Dp21UhbrTrainingOps {
+public:
+	virtual ~Dp21UhbrTrainingOps() {}
+	virtual bool SetPattern(Dp21UhbrTrainingPattern pattern) = 0;
+	virtual bool SetLaneFfePreset(uint8_t lane, uint8_t preset) = 0;
+	virtual bool ReadLinkStatus(uint8_t status[kDp21LinkStatusSize]) = 0;
+	virtual void DelayMicroseconds(uint32_t delay) = 0;
+};
+
+Dp21UhbrTrainingResult TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops,
+	uint8_t laneCount, uint32_t channelEqDelayUs,
+	uint8_t maxAttemptsPerPhase);
+
 enum class Dp21TrainingStatusCode : uint8_t {
 	Ok,
 	InvalidArgument,

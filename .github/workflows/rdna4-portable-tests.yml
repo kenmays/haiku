@@ -271,6 +271,9 @@ jobs:
             src/add-ons/accelerants/amdgpu_rdna4/kernel/ip_discovery.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_acquire.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/vram_mm_index.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/vram_allocator.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_reservation.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_access.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dcn401_aux_mmio.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dcn401_aux_backend.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dp_aux.cpp

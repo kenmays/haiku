@@ -54,6 +54,33 @@ main()
 	assert(ValidateRdna4AbiHeader(&header, sizeof(info),
 		sizeof(Rdna4AbiHeader), sizeof(info)) == Rdna4AbiStatus::Ok);
 
+	Rdna4SharedInfo shared = {};
+	shared.header.magic = RDNA4_ABI_MAGIC;
+	shared.header.struct_size = sizeof(shared);
+	shared.header.major_version = RDNA4_ABI_MAJOR;
+	shared.header.minor_version = RDNA4_ABI_MINOR;
+	shared.framebuffer.area_id = 42;
+	shared.framebuffer.width = 3840;
+	shared.framebuffer.height = 2160;
+	shared.framebuffer.bytes_per_row = 15360;
+	shared.framebuffer.color_space = 0x0008;
+	shared.framebuffer.flags = RDNA4_FB_SCANOUT | RDNA4_FB_CPU_MAPPABLE;
+	shared.framebuffer.size_bytes = 33177600;
+	assert(ValidateRdna4AbiHeader(&shared.header, sizeof(shared),
+		sizeof(Rdna4AbiHeader), sizeof(shared)) == Rdna4AbiStatus::Ok);
+
+	// A v0 client can supply the prefix that existed before the framebuffer
+	// descriptor was appended; a v1 client must supply the complete v1 size.
+	Rdna4AbiHeader oldHeader = shared.header;
+	oldHeader.minor_version = 0;
+	oldHeader.struct_size = offsetof(Rdna4SharedInfo, framebuffer);
+	assert(ValidateRdna4AbiHeader(&oldHeader, sizeof(shared),
+		sizeof(Rdna4AbiHeader), sizeof(shared)) == Rdna4AbiStatus::Ok);
+	oldHeader.minor_version = RDNA4_ABI_MINOR;
+	assert(ValidateRdna4AbiHeader(&oldHeader, sizeof(shared),
+		sizeof(Rdna4AbiHeader), sizeof(shared))
+		== Rdna4AbiStatus::UnsupportedSize);
+
 	assert(ValidateRdna4AbiHeader(nullptr, sizeof(info),
 		sizeof(Rdna4AbiHeader), sizeof(info))
 		== Rdna4AbiStatus::InvalidArgument);

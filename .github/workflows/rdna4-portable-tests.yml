@@ -217,7 +217,7 @@ jobs:
         run: |
           set -eux
           c++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only \
-            -Iheaders -Iheaders/os -Iheaders/os/drivers -Iheaders/os/support \
+            -Iheaders -Iheaders/os -Iheaders/os/kernel -Iheaders/os/drivers -Iheaders/os/support \
             -Iheaders/private/kernel -Iheaders/private/system \
             -Iheaders/private/shared -Iheaders/private/graphics \
             src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/driver.cpp

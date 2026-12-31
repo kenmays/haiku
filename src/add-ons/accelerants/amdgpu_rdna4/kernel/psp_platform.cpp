@@ -108,10 +108,30 @@ WaitForSosSignOfLifeChange(void* context, uint32_t previousValue,
 
 
 bool
+ReadPspV14MailboxSnapshot(const PspV14MailboxIo& mailbox,
+	PspV14MailboxSnapshot* snapshot)
+{
+	if (snapshot == nullptr || mailbox.readRegister == nullptr)
+		return false;
+	PspV14MailboxSnapshot result{};
+	if (!mailbox.readRegister(mailbox.context,
+			PspV14MailboxRegister::C2pmsg35, &result.c2pmsg35)
+		|| !mailbox.readRegister(mailbox.context,
+			PspV14MailboxRegister::C2pmsg81, &result.c2pmsg81)) {
+		return false;
+	}
+	result.bootloaderReady = (result.c2pmsg35 & kPspV14C2pmsg35Ready) != 0;
+	result.secureOsAlive = result.c2pmsg81 != 0;
+	*snapshot = result;
+	return true;
+}
+
+
+bool
 BuildPspV14BootloaderOps(PspV14PlatformContext* context,
 	PspV14BootloaderOps* ops)
 {
-	if (context == nullptr || ops == nullptr
+	if (context == nullptr || ops == nullptr || context->stagingContext == nullptr
 		|| context->clearStagingBuffer == nullptr
 		|| context->copyToStagingBuffer == nullptr
 		|| context->syncStagingBufferForDevice == nullptr

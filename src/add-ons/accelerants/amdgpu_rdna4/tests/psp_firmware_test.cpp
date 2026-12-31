@@ -313,6 +313,16 @@ int main()
 	assert(source.releases == 2 && !bundle.acquired);
 	source.ta = &providerTa;
 
+	source.ta = &taV2;
+	source.loads = 0;
+	source.releases = 0;
+	assert(AcquirePspV14FirmwareBundle(provider, 14, 0, 3, false, &bundle)
+		== PspFirmwareStatus::Ok);
+	assert(bundle.taData == taV2.data() && bundle.taSize == taV2.size());
+	ReleasePspV14FirmwareBundle(&bundle);
+	assert(source.releases == 2);
+	source.ta = &providerTa;
+
 	const PspV14FirmwareProvider invalidProvider{&source, LoadFakeFirmware, nullptr};
 	assert(AcquirePspV14FirmwareBundle(invalidProvider, 14, 0, 2,
 		false, &bundle) == PspFirmwareStatus::InvalidProvider);

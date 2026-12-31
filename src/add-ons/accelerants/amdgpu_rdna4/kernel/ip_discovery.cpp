@@ -124,7 +124,7 @@ ParseIpDiscoveryV4(const uint8_t* binary, size_t binarySize,
 
 	const size_t tableEnd = tableOffset + tableSize;
 	for (size_t dieIndex = 0; dieIndex < dieCount; ++dieIndex) {
-		const size_t dieInfoOffset = tableOffset + 16 + dieIndex * 4;
+		const size_t dieInfoOffset = tableOffset + 14 + dieIndex * 4;
 		const size_t dieOffset = ReadLe16(binary + dieInfoOffset + 2);
 		if (!RangeIsValid(dieOffset, 4, tableEnd)
 			|| dieOffset < tableOffset) {
@@ -162,7 +162,6 @@ ParseIpDiscoveryV4(const uint8_t* binary, size_t binarySize,
 			ip.revision = record[6];
 			ip.subRevision = record[7] & 0x0f;
 			ip.variant = (record[7] >> 4) & 0x0f;
-			ip.harvest = ip.subRevision; // v4 nibble is not the legacy harvest flag.
 			ip.baseAddressCount = baseCount;
 			for (size_t address = 0; address < baseCount; ++address) {
 				const uint8_t* addressBytes = record + 8

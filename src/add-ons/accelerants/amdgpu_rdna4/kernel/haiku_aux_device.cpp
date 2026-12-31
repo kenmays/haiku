@@ -30,7 +30,7 @@ status_t
 HaikuDcn401AuxDevice::Initialize(const Dcn401RegisterBar& registerBar,
 	uint8_t auxInstance, const uint32_t* dcnRegOffsets, size_t offsetCount)
 {
-	if (IsInitialized())
+	if (IsInitialized() || (fOwnsMapping && fMappedArea >= B_OK))
 		return B_BUSY;
 	if (dcnRegOffsets == nullptr || offsetCount == 0
 		|| offsetCount > kMaxRegisterOffsets) {
@@ -117,7 +117,7 @@ HaikuDcn401AuxDevice::InitializeWithBase(volatile uint8_t* mmioBase,
 	return B_OK;
 }
 
-void
+status_t
 HaikuDcn401AuxDevice::Shutdown()
 {
 	// The owner must quiesce AUX callers before teardown. If a transfer left
@@ -134,12 +134,16 @@ HaikuDcn401AuxDevice::Shutdown()
 	delete fWindow;
 	fWindow = nullptr;
 
-	if (fOwnsMapping && fMappedArea >= B_OK)
-		UnmapDcn401RegisterBar(fMappedArea);
+	if (fOwnsMapping && fMappedArea >= B_OK) {
+		status_t status = UnmapDcn401RegisterBar(fMappedArea);
+		if (status != B_OK)
+			return status;
+	}
 	fMappedArea = -1;
 	fMmioBase = nullptr;
 	fOwnsMapping = false;
 	memset(fDcnRegOffsets, 0, sizeof(fDcnRegOffsets));
+	return B_OK;
 }
 
 

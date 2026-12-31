@@ -65,16 +65,51 @@ loaded in every boot path.
 3. Keep PSP secure-OS (SOS) boot, PSP trusted application (TA), and subsequent
    IP firmware loads as separate, versioned phases. Do not assume the PSP 13.x
    boot sequence applies to RDNA4; these RDNA4 families use PSP 14.x.
-4. Keep firmware buffers and command memory alive until PSP completion/fence
+4. Model the PSP 14.x bootloader stages separately from TA initialization.
+   The current upstream Linux PSP hardware-start path loads optional KDB, SPL,
+   SYS_DRV, SoC driver, interface driver, HADDRV (the former debug driver),
+   RAS driver, IP-key-manager driver and SPDM driver, then SOS. Each optional
+   component is skipped if its descriptor is absent. Only after that sequence
+   does Linux create the PSP KM ring and continue TMR setup. Do not collapse
+   this into a guessed SOS-then-TA sequence.
+5. Keep firmware buffers and command memory alive until PSP completion/fence
    confirms consumption. Bound every wait and return a recoverable error.
-5. Do not enable bus mastering or issue DMA until DMA-visible memory,
+6. Do not enable bus mastering or issue DMA until DMA-visible memory,
    addressability, cache coherency, and IOMMU behavior are established.
-6. Treat any PSP timeout, malformed response, or partial firmware load as a
+7. Treat any PSP timeout, malformed response, or partial firmware load as a
    failed device initialization. Quiesce/reset only through a verified,
    generation-correct path.
-7. Do not bundle binary firmware in this repository. Distribute firmware
+8. Do not bundle binary firmware in this repository. Distribute firmware
    separately under the applicable linux-firmware / AMD redistribution terms;
    preserve provenance and license metadata for every image.
+
+## PSP 14.0.x bootloader protocol notes
+
+The current upstream Linux PSP 14 implementation uses MP0 mailbox registers
+C2PMSG_35, C2PMSG_36 and C2PMSG_81 for the bootloader path. The bootloader-ready
+poll checks bit 31 of C2PMSG_35. For ordinary component loads, Linux copies the
+selected component to its PSP firmware staging buffer, writes the staging
+address in 1 MiB units to C2PMSG_36, writes the bootloader command to
+C2PMSG_35, and waits for the bootloader-ready indication again. SOS has a
+separate path: it submits LOAD_SOSDRV and waits for C2PMSG_81 to change after
+the mailbox handshake. Linux treats a nonzero C2PMSG_81 as the sOS sign of
+life. These are reference semantics, not yet a Haiku hardware implementation.
+
+The common firmware header exposes a single SOS descriptor for PSP firmware
+v1.0. The PSP TA v1.0 header contains five fixed legacy descriptors (XGMI,
+RAS, HDCP, DTM and Secure Display). Linux's TA v1 parser applies distinct
+base/relative-offset rules to these entries; a generic descriptor offset
+cannot safely be turned into a payload pointer for every TA component.
+Therefore the Haiku parser currently validates descriptor ranges and reads
+descriptor metadata only. A component-specific resolver must reproduce the
+upstream relationships and validate the final resolved ranges before copying.
+
+The SOS image also contains a SYS_DRV region preceding the SOS region; Linux
+derives SYS_DRV size from the SOS offset and loads it as a separate earlier
+bootloader stage. The current Haiku parser does not yet expose this derived
+SYS_DRV slice. PSP TA firmware is parsed during microcode initialization but
+is not simply another bootloader LOAD_* component; TA activation depends on
+the PSP KM ring/TA APIs and must be implemented as a later phase.
 
 ## Upstream references
 
@@ -92,8 +127,10 @@ loaded in every boot path.
 A portable PSP common-header and legacy descriptor validator now exists at
 `kernel/psp_firmware.*`, with synthetic SOS and multi-component TA tests. It
 checks exact file size, header format, IP major/minor, payload bounds, and
-component ranges. It does not authenticate signatures, validate a CRC, parse
-all newer PSP descriptor formats, allocate DMA memory, or issue PSP commands.
+legacy descriptor ranges; it can read descriptor metadata without assigning
+generic pointer semantics. It does not authenticate signatures, validate a
+CRC, resolve the PSP-specific TA component relationships or SOS SYS_DRV slice,
+parse newer PSP descriptor formats, allocate DMA memory, or issue PSP commands.
 No PSP mailbox command path, SMU/GFX/SDMA firmware boot, DMUB initialization,
 or physical Navi 44/Navi 48 validation is implemented yet. The
 current Haiku kernel add-on remains probe-only.

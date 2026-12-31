@@ -236,12 +236,14 @@ DpAuxChannel::ReadEdidBlock(uint8_t blockNumber, uint8_t block[128])
 	const uint8_t offset = (blockNumber & 1) ? 0x80 : 0x00;
 	DpAuxStatus status;
 
-	if (segment != 0) {
-		status = I2cWrite(kEdidSegmentI2cAddress, &segment, 1, true);
-		if (status != DpAuxStatus::Ok) {
-			(void)StopI2c(kEdidSegmentI2cAddress);
-			return status;
-		}
+	// Always program the E-DDC segment pointer. In particular, explicitly
+	// restore segment zero after reading an extension in a later segment;
+	// otherwise a subsequent base/early-block read can address the wrong
+	// 128-byte window on sinks that retain the segment pointer.
+	status = I2cWrite(kEdidSegmentI2cAddress, &segment, 1, true);
+	if (status != DpAuxStatus::Ok) {
+		(void)StopI2c(kEdidSegmentI2cAddress);
+		return status;
 	}
 
 	status = I2cWrite(kEdidI2cAddress, &offset, 1, true);

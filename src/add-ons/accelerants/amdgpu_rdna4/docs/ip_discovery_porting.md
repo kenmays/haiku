@@ -110,6 +110,7 @@ The interface is deliberately platform-neutral. Haiku's
 ACPI-reserved fallback only. Its VRAM read and TMR reservation operations
 intentionally fail until the GPU memory aperture, PSP ownership and exact
 Navi48 scratch-register sequence are implemented. The probe-only driver does
-not yet instantiate the global-register reader or acquisition coordinator.
+not yet instantiate `HaikuDcn401DiscoveryRegisters` or the acquisition
+coordinator.
 The fake-reader test validates coordinator rollback only; the ACPI mapper has
 a kernel syntax check but no physical firmware-region validation.

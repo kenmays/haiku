@@ -100,8 +100,6 @@ ParseIpDiscoveryV4(const uint8_t* binary, size_t binarySize,
 	const uint8_t* header = binary + tableOffset;
 	if (ReadLe32(header) != kIpDiscoveryTableSignature)
 		return IpDiscoveryStatus::BadTableSignature;
-	if (ReadLe32(header + 8) != 0)
-		return IpDiscoveryStatus::BadTableSignature;
 	const uint16_t tableVersion = ReadLe16(header + 4);
 	const size_t tableSize = ReadLe16(header + 6);
 	if (tableVersion != 4)

@@ -14,6 +14,11 @@ namespace amd::rdna4 {
 enum class PspV14MailboxRegister {
 	C2pmsg35,
 	C2pmsg36,
+	C2pmsg64,
+	C2pmsg67,
+	C2pmsg69,
+	C2pmsg70,
+	C2pmsg71,
 	C2pmsg81
 };
 
@@ -52,9 +57,25 @@ private:
 	size_t fMmioSize;
 	size_t fC2pmsg35Offset;
 	size_t fC2pmsg36Offset;
+	size_t fC2pmsg64Offset;
+	size_t fC2pmsg67Offset;
+	size_t fC2pmsg69Offset;
+	size_t fC2pmsg70Offset;
+	size_t fC2pmsg71Offset;
 	size_t fC2pmsg81Offset;
 	bool fInitialized;
 };
+
+struct PspV14KmRingMailboxSnapshot {
+	uint32_t c2pmsg64;
+	uint32_t c2pmsg67;
+	bool ringReady;
+	uint32_t writePointerDwords;
+};
+
+// Read-only ring diagnostics; does not create, destroy or advance the ring.
+bool ReadPspV14KmRingMailboxSnapshot(const PspV14MailboxIo& mailbox,
+	PspV14KmRingMailboxSnapshot* snapshot);
 
 struct PspV14MailboxSnapshot {
 	uint32_t c2pmsg35;

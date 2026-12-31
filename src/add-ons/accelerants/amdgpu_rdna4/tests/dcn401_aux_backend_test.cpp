@@ -88,6 +88,13 @@ main()
 	assert(backend.Transfer(message) == 0);
 	assert(readData[0] == 0xaa && readData[1] == 0x55);
 
+	message = {kDpAuxI2cRead | kDpAuxI2cMot, 0x50, readData, 2, 0, 0};
+	hardware.fResult.transferred = 2;
+	hardware.fResult.data[0] = 0x12;
+	hardware.fResult.data[1] = 0x34;
+	assert(backend.Transfer(message) == 0);
+	assert(readData[0] == 0x12 && readData[1] == 0x34);
+
 	hardware.fSubmitStatus = Dcn401AuxIoStatus::Busy;
 	assert(backend.Transfer(message) == -2);
 	hardware.fSubmitStatus = Dcn401AuxIoStatus::Ok;
@@ -101,6 +108,9 @@ main()
 	assert(hardware.fResets == 2);
 
 	message.size = 17;
+	assert(backend.Transfer(message) == -1);
+	message.size = 1;
+	message.request = 0x0a;
 	assert(backend.Transfer(message) == -1);
 	return 0;
 }

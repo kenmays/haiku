@@ -69,7 +69,7 @@ main()
 	FakeModesetOps link(FakeModesetOps::kLink);
 	result = ExecuteDcn401Modeset(&link);
 	assert(result.status == Dcn401ModesetStatus::LinkConfigureFailed);
-	assert(link.events == std::vector<int>({1, 2, 3, 4, 8, 9}));
+	assert(link.events == std::vector<int>({1, 2, 3, 4, 7, 8, 9}));
 
 	FakeModesetOps stream(FakeModesetOps::kStream);
 	result = ExecuteDcn401Modeset(&stream);

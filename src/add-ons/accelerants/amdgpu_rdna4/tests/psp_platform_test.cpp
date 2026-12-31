@@ -58,6 +58,29 @@ static bool Sync(void* context)
 
 int main()
 {
+	// Exercise the read-only MMIO transport against an aligned fake BAR.
+	alignas(4) uint8_t fakeBar[0x6000] = {};
+	PspV14MmioMailboxReader mmioReader;
+	assert(mmioReader.Initialize(fakeBar, sizeof(fakeBar), 0x1000));
+	PspV14MailboxIo mmioIo = mmioReader.Io();
+	assert(mmioIo.readRegister != nullptr);
+	assert(mmioIo.writeRegister == nullptr);
+	assert(mmioIo.delayMilliseconds == nullptr);
+	const size_t msg35Offset = (0x1000 + 0x63) * 4;
+	const size_t msg81Offset = (0x1000 + 0x91) * 4;
+	*reinterpret_cast<uint32_t*>(fakeBar + msg35Offset)
+		= kPspV14C2pmsg35Ready;
+	*reinterpret_cast<uint32_t*>(fakeBar + msg81Offset) = 0x55aa;
+	PspV14MailboxSnapshot mmioSnapshot{};
+	assert(ReadPspV14MailboxSnapshot(mmioIo, &mmioSnapshot));
+	assert(mmioSnapshot.bootloaderReady && mmioSnapshot.secureOsAlive);
+	assert(mmioSnapshot.c2pmsg81 == 0x55aa);
+	assert(!mmioReader.Initialize(fakeBar, msg81Offset + 3, 0x1000));
+	assert(mmioReader.IsInitialized()); // Failed re-init preserves old map.
+	mmioReader.Shutdown();
+	assert(!mmioReader.IsInitialized());
+	assert(!ReadPspV14MailboxSnapshot(mmioReader.Io(), &mmioSnapshot));
+
 	Fake fake;
 	PspV14PlatformContext context{};
 	context.stagingContext = &fake;

@@ -52,6 +52,99 @@ SetField(uint32_t original, uint32_t mask, uint8_t shift, uint32_t value)
 } // anonymous namespace
 
 
+
+Dcn401AuxMmioWindow::Dcn401AuxMmioWindow(volatile uint8_t* mmioBase,
+	size_t mmioSize, const uint32_t* dcnRegOffsets, size_t offsetCount,
+	Dcn401AuxMmioPlatformOps& platformOps)
+	:
+	fMmioBase(mmioBase),
+	fMmioSize(mmioSize),
+	fDcnRegOffsets(dcnRegOffsets),
+	fOffsetCount(offsetCount),
+	fPlatformOps(platformOps)
+{
+}
+
+
+bool
+Dcn401AuxMmioWindow::Lock()
+{
+	return fPlatformOps.Lock();
+}
+
+
+void
+Dcn401AuxMmioWindow::Unlock()
+{
+	fPlatformOps.Unlock();
+}
+
+
+bool
+Dcn401AuxMmioWindow::GetByteOffset(uint32_t baseIndex,
+	uint32_t registerIndex, size_t* byteOffset) const
+{
+	if (byteOffset == nullptr || fMmioBase == nullptr
+		|| fDcnRegOffsets == nullptr || baseIndex >= fOffsetCount
+		|| fMmioSize < sizeof(uint32_t)) {
+		return false;
+	}
+
+	const uint64_t registerOffset = (uint64_t)fDcnRegOffsets[baseIndex]
+		+ registerIndex;
+	const uint64_t offset = registerOffset * sizeof(uint32_t);
+	if (offset > fMmioSize - sizeof(uint32_t)
+		|| (offset & (sizeof(uint32_t) - 1)) != 0) {
+		return false;
+	}
+	*byteOffset = (size_t)offset;
+	return true;
+}
+
+
+bool
+Dcn401AuxMmioWindow::Read32(uint32_t baseIndex, uint32_t registerIndex,
+	uint32_t* value)
+{
+	if (value == nullptr)
+		return false;
+	size_t byteOffset = 0;
+	if (!GetByteOffset(baseIndex, registerIndex, &byteOffset))
+		return false;
+
+	__sync_synchronize();
+	const volatile uint32_t* address
+		= (const volatile uint32_t*)(fMmioBase + byteOffset);
+	*value = *address;
+	__sync_synchronize();
+	return true;
+}
+
+
+bool
+Dcn401AuxMmioWindow::Write32(uint32_t baseIndex, uint32_t registerIndex,
+	uint32_t value)
+{
+	size_t byteOffset = 0;
+	if (!GetByteOffset(baseIndex, registerIndex, &byteOffset))
+		return false;
+
+	__sync_synchronize();
+	volatile uint32_t* address
+		= (volatile uint32_t*)(fMmioBase + byteOffset);
+	*address = value;
+	__sync_synchronize();
+	return true;
+}
+
+
+void
+Dcn401AuxMmioWindow::DelayMicroseconds(uint32_t delay)
+{
+	fPlatformOps.DelayMicroseconds(delay);
+}
+
+
 Dcn401AuxRegisterMap
 Dcn401Navi48Aux0RegisterMap()
 {

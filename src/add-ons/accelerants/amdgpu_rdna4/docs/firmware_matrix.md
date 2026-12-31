@@ -112,13 +112,22 @@ following MPASP register indices for the PSP 14.0.2/14.0.3 path used by
 These values are generated SOC15 register indices, **not PCI BAR byte
 offsets** and must not be added directly to a mapped BAR pointer. Linux accesses
 them through `SOC15_REG_OFFSET(MP0, 0, ...)` and the MP0 register accessors.
-The Haiku implementation still needs a verified Navi 48 MP0 register-window
-mapping and the correct SOC15/SMN access path before a transport can be
-implemented. In particular, do not infer that the BAR5 framebuffer/aperture
-mapping is the MP0 register window. Until that mapping is independently
-confirmed against the Navi 48 register specification and Haiku PCI resource
-layout, the adapter remains callback-only and the read-only mailbox snapshot
-must only be used with a separately verified transport.
+Linux AMDGPU maps PCI BAR5 as its register-MMIO aperture for Bonaire and
+newer ASICs; its source selects `pci_resource_start(..., 5)` and
+`pci_resource_len(..., 5)` for `rmmio_base/rmmio_size`, then accesses
+SOC15 registers through that mapping. The Haiku branch's BAR5 selection is
+therefore consistent with the established AMDGPU register-BAR convention.
+This does **not** make the MPASP indices above direct byte offsets: the
+Haiku transport still needs to reproduce the MP0/SOC15 register-index
+translation, access width, ordering, and any required indexed/indirect
+register semantics, then verify the result against Navi 48 hardware. Until
+that work is complete, the adapter remains callback-only and the read-only
+mailbox snapshot must only be used with a separately verified transport.
+
+The BAR5 mapping choice is corroborated by upstream Linux
+`amdgpu_device.c`, which maps BAR5 for register MMIO on Bonaire and newer
+ASICs. This is distinct from the VRAM aperture and doorbell BARs; do not
+conflate the three resources when building the Haiku device context.
 
 The current `psp_platform.*` layer exposes that read-only snapshot: it reads
 C2PMSG_35 and C2PMSG_81, derives the ready and secure-OS-alive flags, and

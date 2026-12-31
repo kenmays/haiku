@@ -190,6 +190,24 @@ main()
 	assert(map.auxControl == 0x16b2);
 	assert(map.auxSwData == 0x16b8);
 
+	const uint32_t expectedControl[] = {0x16b2, 0x16ce, 0x16ea, 0x1706};
+	const uint32_t expectedSwControl[] = {0x16b3, 0x16cf, 0x16eb, 0x1707};
+	const uint32_t expectedArb[] = {0x16b4, 0x16d0, 0x16ec, 0x1708};
+	const uint32_t expectedSwData[] = {0x16b8, 0x16d4, 0x16f0, 0x170c};
+	for (uint8_t instance = 0; instance < 4; ++instance) {
+		Dcn401AuxRegisterMap instanceMap = {};
+		assert(Dcn401Navi48AuxRegisterMap(instance, &instanceMap));
+		assert(instanceMap.baseIndex == 2);
+		assert(instanceMap.auxControl == expectedControl[instance]);
+		assert(instanceMap.auxSwControl == expectedSwControl[instance]);
+		assert(instanceMap.auxArbControl == expectedArb[instance]);
+		assert(instanceMap.auxSwData == expectedSwData[instance]);
+		assert(instanceMap.auxResetMask == 0x10);
+	}
+	assert(!Dcn401Navi48AuxRegisterMap(4, nullptr));
+	Dcn401AuxRegisterMap invalidMap = {};
+	assert(!Dcn401Navi48AuxRegisterMap(4, &invalidMap));
+
 	FakeDcn401AuxRegisterIo io(map);
 	Dcn401AuxMmioHardware hardware(io, map, 8, 1);
 	const uint8_t tx[] = {0x11, 0x22};

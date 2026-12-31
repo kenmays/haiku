@@ -16,7 +16,8 @@ class DiscoveryTmrReader {
 public:
 	virtual ~DiscoveryTmrReader() {}
 	virtual bool ReserveTmr(const DiscoveryTmrLocation& location) = 0;
-	virtual void ReleaseTmr(const DiscoveryTmrLocation& location) = 0;
+	// False means ownership is still retained and the caller must retry.
+	virtual bool ReleaseTmr(const DiscoveryTmrLocation& location) = 0;
 	virtual bool ReadVram(uint64_t offset, uint8_t* destination,
 		size_t size) = 0;
 	virtual bool MapSystemMemory(uint64_t physicalAddress, size_t size,
@@ -45,7 +46,8 @@ enum class DiscoveryAcquireStatus : uint8_t {
 	ReserveFailed,
 	ReadFailed,
 	MapFailed,
-	ParseFailed
+	ParseFailed,
+	TmrReleaseFailed
 };
 
 bool IsDefaultVramTmrSignatureValid(DiscoveryTmrReader& reader,

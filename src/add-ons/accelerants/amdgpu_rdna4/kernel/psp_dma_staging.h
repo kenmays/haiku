@@ -1,0 +1,38 @@
+/*
+ * Copyright 2026 Haiku RDNA4 driver contributors.
+ * Distributed under the terms of the MIT license.
+ */
+#ifndef AMDGPU_RDNA4_PSP_DMA_STAGING_H
+#define AMDGPU_RDNA4_PSP_DMA_STAGING_H
+
+#include <PCI.h>
+#include <SupportDefs.h>
+
+#include <cstddef>
+#include <cstdint>
+
+namespace amd::rdna4 {
+
+constexpr size_t kPspV14DmaAllocationSize = 2 * 1024 * 1024;
+
+struct PspDmaStagingBuffer {
+	area_id area;
+	void* allocationBase;
+	uint8_t* cpuAddress;
+	phys_addr_t physicalAddress;
+	phys_addr_t gpuAddress;
+	size_t allocationSize;
+	size_t stagingSize;
+};
+
+status_t CreatePspDmaStagingBuffer(pci_module_info* pci,
+	PspDmaStagingBuffer* buffer);
+void DestroyPspDmaStagingBuffer(PspDmaStagingBuffer* buffer);
+bool ClearPspDmaStagingBuffer(PspDmaStagingBuffer* buffer);
+bool CopyPspDmaStagingBuffer(PspDmaStagingBuffer* buffer,
+	const uint8_t* data, uint32_t size);
+bool SyncPspDmaStagingBufferForDevice(PspDmaStagingBuffer* buffer);
+
+} // namespace amd::rdna4
+
+#endif

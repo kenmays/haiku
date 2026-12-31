@@ -136,6 +136,38 @@ ValidatePspV14Ta(const void* data, size_t dataSize, PspFirmwareInfo* info)
 }
 
 
+PspFirmwareStatus
+ExtractPspFirmwareComponent(const void* data, size_t dataSize,
+	size_t descriptorTableOffset, uint32_t descriptorCount,
+	uint32_t descriptorIndex, PspFirmwareComponent* component)
+{
+	if (component == nullptr)
+		return PspFirmwareStatus::NullData;
+	if (descriptorIndex >= descriptorCount)
+		return PspFirmwareStatus::InvalidDescriptorIndex;
+
+	PspFirmwareInfo info{};
+	PspFirmwareStatus status = ValidatePspFirmwareContainer(data, dataSize,
+		14, 0, descriptorTableOffset, descriptorCount, &info);
+	if (status != PspFirmwareStatus::Ok)
+		return status;
+
+	const uint8_t* bytes = static_cast<const uint8_t*>(data);
+	const uint8_t* descriptor = bytes + descriptorTableOffset
+		+ static_cast<size_t>(descriptorIndex) * 12;
+	const uint32_t version = ReadLe32(descriptor);
+	const uint32_t offset = ReadLe32(descriptor + 4);
+	const uint32_t size = ReadLe32(descriptor + 8);
+
+	// Validation above proves offset+size fits the payload; this addition
+	// therefore also fits the declared file size.
+	component->data = bytes + info.payloadOffset + offset;
+	component->size = size;
+	component->firmwareVersion = version;
+	return PspFirmwareStatus::Ok;
+}
+
+
 const char*
 PspFirmwareStatusName(PspFirmwareStatus status)
 {
@@ -150,6 +182,7 @@ PspFirmwareStatusName(PspFirmwareStatus status)
 		case PspFirmwareStatus::InvalidPayloadRange: return "invalid payload range";
 		case PspFirmwareStatus::InvalidDescriptorTable: return "invalid descriptor table";
 		case PspFirmwareStatus::InvalidDescriptorRange: return "invalid descriptor range";
+		case PspFirmwareStatus::InvalidDescriptorIndex: return "invalid descriptor index";
 	}
 	return "unknown";
 }

@@ -77,10 +77,13 @@ project.
 1. Keep Navi48 / gfx1201 / DCN4.0.1 identification separate from other
    RDNA4 products. Do not infer board connector routing, PHY availability,
    maximum DP rate, or HDMI FRL rate from the ASIC PCI ID.
-2. Match PSP firmware to the discovered MP0 IP version and the exact firmware
-   variant. Validate the SOS and TA containers before ownership transfer.
-   Firmware authenticity/signature policy is a separate requirement from
-   structural validation and must not be implied by a successful parser.
+2. Match PSP firmware selection to the discovered MP0 IP version and reject
+   unsupported variants. Validate the SOS and TA containers before ownership
+   transfer. The current flat handoff carries a caller-asserted kicker bit but
+   no filename or signed variant binding; it therefore cannot prove that the
+   supplied blobs are the selected variant. Firmware authenticity/signature
+   policy is separate from structural validation and must not be implied by a
+   successful parser.
 3. Treat the DMCUB firmware for DCN4.0.1 as a distinct required firmware
    dependency. Validate the exact filename, content and packaging rather than
    accepting a symlink or fallback merely because a similarly named firmware
@@ -99,7 +102,8 @@ project.
 The current Haiku branch contains portable protocol parsers, validators,
 state machines, AUX/EDID handling, CPU rendering and a probe-only kernel
 driver. Its PSP firmware staging and per-device firmware-adoption API are
-foundational only. The probe driver does not yet instantiate
+foundational only; the handoff's kicker bit is an untrusted caller assertion,
+not cryptographic or filename-based proof of the blob variant. The probe driver does not yet instantiate
 `HaikuRdna4Device`, acquire IP Discovery through the complete device
 lifecycle, transfer staged firmware into that persistent device, boot PSP,
 or initialize GPU engines. No hardware bring-up or physical Navi48 validation

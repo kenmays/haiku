@@ -81,6 +81,11 @@ HaikuDcn401AuxDevice::Initialize(const Dcn401RegisterBar& registerBar,
 void
 HaikuDcn401AuxDevice::Shutdown()
 {
+	// The owner must quiesce AUX callers before teardown. If a transfer left
+	// the engine active, release software ownership before unmapping BAR5.
+	if (fHardware != nullptr)
+		fHardware->AbortAndReset();
+
 	delete fChannel;
 	fChannel = nullptr;
 	delete fBackend;

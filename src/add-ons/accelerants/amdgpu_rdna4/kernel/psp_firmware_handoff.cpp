@@ -2,7 +2,7 @@
 
 #include "psp_firmware.h"
 
-#include <cstring>
+#include <string.h>
 
 namespace amd::rdna4 {
 namespace {

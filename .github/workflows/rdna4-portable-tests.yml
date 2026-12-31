@@ -149,6 +149,14 @@ jobs:
             "$ROOT/kernel/psp_platform.cpp" \
             "$ROOT/tests/psp_platform_test.cpp" -o /tmp/psp_platform_test
           /tmp/psp_platform_test
+      - name: Build and run PSP 14 KM ring and TA command ABI tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_km_ring.cpp" \
+            "$ROOT/tests/psp_km_ring_test.cpp" -o /tmp/psp_km_ring_test
+          /tmp/psp_km_ring_test
       - name: Build and run PSP 14 bootloader sequence tests
         run: |
           set -eux

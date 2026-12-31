@@ -4,6 +4,32 @@
 
 namespace amdgpu_rdna4 {
 
+namespace {
+
+static bool
+IsReadRequest(uint8_t request)
+{
+	return request == kDpAuxNativeRead
+		|| ((request & 0x08) == 0
+			&& (request & 0x03) == kDpAuxI2cRead);
+}
+
+static bool
+IsValidRequest(uint8_t request)
+{
+	if (request == kDpAuxNativeRead || request == kDpAuxNativeWrite)
+		return true;
+	if ((request & 0x08) != 0)
+		return false;
+	const uint8_t baseRequest = request & 0x03;
+	return baseRequest == kDpAuxI2cWrite
+		|| baseRequest == kDpAuxI2cRead
+		|| baseRequest == kDpAuxI2cWriteStatusUpdate;
+}
+
+} // anonymous namespace
+
+
 Dcn401AuxBackend::Dcn401AuxBackend(Dcn401AuxHardware& hardware,
 	uint32_t pollLimit, uint32_t pollDelayUs)
 	:
@@ -17,7 +43,8 @@ Dcn401AuxBackend::Dcn401AuxBackend(Dcn401AuxHardware& hardware,
 int32_t
 Dcn401AuxBackend::Transfer(DpAuxMessage& message)
 {
-	if (message.size > kDpAuxMaxPayload
+	if (!IsValidRequest(message.request)
+		|| message.size > kDpAuxMaxPayload
 		|| (message.size != 0 && message.buffer == nullptr)
 		|| message.address > 0xfffff || fPollLimit == 0) {
 		return -1;
@@ -27,9 +54,7 @@ Dcn401AuxBackend::Transfer(DpAuxMessage& message)
 	message.transferred = 0;
 
 	const uint8_t* txData = nullptr;
-	if (message.size != 0
-		&& (message.request & 0x09) != kDpAuxNativeRead
-		&& (message.request & 0x03) != kDpAuxI2cRead) {
+	if (message.size != 0 && !IsReadRequest(message.request)) {
 		txData = message.buffer;
 	}
 
@@ -53,9 +78,7 @@ Dcn401AuxBackend::Transfer(DpAuxMessage& message)
 			message.reply = result.reply;
 			message.transferred = result.transferred;
 			if (message.buffer != nullptr && result.transferred != 0
-				&& (message.request & 0x09) == kDpAuxNativeRead
-				|| (message.buffer != nullptr && result.transferred != 0
-					&& (message.request & 0x03) == kDpAuxI2cRead)) {
+				&& IsReadRequest(message.request)) {
 				memcpy(message.buffer, result.data, result.transferred);
 			}
 			return 0;

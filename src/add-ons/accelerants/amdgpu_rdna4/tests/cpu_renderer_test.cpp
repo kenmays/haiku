@@ -12,7 +12,8 @@ Get(const Surface& surface, uint32_t x, uint32_t y)
 	const uint8_t* p = surface.bits + (size_t)y * surface.bytesPerRow + x * 4;
 	if (surface.format == PixelFormat::RGBA8888)
 		return {p[0], p[1], p[2], p[3]};
-	return {p[2], p[1], p[0], p[3]};
+	return {p[2], p[1], p[0],
+		surface.format == PixelFormat::BGRA8888Opaque ? (uint8_t)255 : p[3]};
 }
 
 int
@@ -72,6 +73,15 @@ main()
 		== RenderStatus::Ok);
 	assert(bgraPixels[0] == 60 && bgraPixels[1] == 40
 		&& bgraPixels[2] == 20 && bgraPixels[3] == 80);
+
+	uint8_t opaquePixels[4] = {0, 0, 255, 0};
+	Surface opaque = {opaquePixels, 1, 1, 4,
+		PixelFormat::BGRA8888Opaque};
+	assert(BlendRect(opaque, 0, 0, source, {0, 0, 1, 1}, 255)
+		== RenderStatus::Ok);
+	Color opaqueBlend = Get(opaque, 0, 0);
+	assert(opaqueBlend.alpha == 255 && opaquePixels[3] == 255);
+	assert(opaqueBlend.red >= 127 && opaqueBlend.red <= 129);
 
 	// Copy clips against both source and destination bounds.
 	uint8_t copyPixels[16] = {};

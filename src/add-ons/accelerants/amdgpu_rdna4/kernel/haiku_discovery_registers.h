@@ -27,6 +27,9 @@ public:
 	void Shutdown();
 	bool IsInitialized() const;
 
+	Dcn401DiscoveryRegisterStatus ReadMmhubVramBase(
+		const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mmhubInstance,
+		uint64_t* vramMcBase);
 	Dcn401DiscoveryRegisterStatus ReadTmrSnapshot(bool isVirtualFunction,
 		Dcn401DiscoveryTmrSnapshot* snapshot);
 

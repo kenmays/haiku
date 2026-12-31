@@ -9,6 +9,7 @@ HaikuRdna4Device::HaikuRdna4Device()
 	:
 	fLease(),
 	fDiscoveryRegisters(),
+	fTmrReader(nullptr),
 	fAux(),
 	fRegisterBar(),
 	fAcquiredDiscovery(),
@@ -127,6 +128,37 @@ HaikuRdna4Device::HasDiscoveryTable() const
 {
 	return fHasDiscoveryTable;
 }
+
+status_t
+HaikuRdna4Device::InitializeTmrReader(
+	HaikuTmrReservationOps* reservationOps)
+{
+	if (!fLease.IsMapped())
+		return B_NOT_ALLOWED;
+	if (fTmrReader != nullptr)
+		return B_BUSY;
+	if (reservationOps == nullptr)
+		return B_BAD_VALUE;
+
+	fTmrReader = new(std::nothrow) HaikuDiscoveryTmrReader(
+		fLease.MmioBase(), (size_t)fRegisterBar.size, reservationOps);
+	if (fTmrReader == nullptr)
+		return B_NO_MEMORY;
+	if (!fTmrReader->IsValid()) {
+		delete fTmrReader;
+		fTmrReader = nullptr;
+		return B_NO_MEMORY;
+	}
+	return B_OK;
+}
+
+
+HaikuDiscoveryTmrReader*
+HaikuRdna4Device::TmrReader() const
+{
+	return fTmrReader;
+}
+
 
 status_t
 HaikuRdna4Device::InitializeAux(uint8_t auxInstance,

@@ -192,11 +192,11 @@ and E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL and
 SCDC handling, CPU renderer and Haiku hook adapters, ABI validation, PCI
 classification/BAR validation, AMD IP Discovery/TMR bootstrap and acquisition,
 MM_INDEX VRAM reads, Navi48 discovery registers, and DCN401 AUX MMIO. The
-portable suite includes twenty-eight programs and runs with
+portable suite includes twenty-nine programs and runs with
 `-Wall -Wextra -Werror`. GitHub Actions also syntax-checks the Haiku
 probe driver, BAR5 mapping adapter, AUX device composition and protocol
 sources against Haiku headers:
-https://github.com/kenmays/haiku/actions/runs/52910147304.
+https://github.com/kenmays/haiku/actions/runs/52911169468.
 
 The probe-only AMDGPU/RDNA4 kernel driver has its own Jamfile and is wired into
 the graphics driver build. Reusable Haiku PCI ownership, memory-decode

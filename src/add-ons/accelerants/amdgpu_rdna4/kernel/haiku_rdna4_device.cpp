@@ -1,5 +1,9 @@
 #include "haiku_rdna4_device.h"
 #include "haiku_discovery_tmr_reader.h"
+#include "haiku_vram_reservation.h"
+#include "haiku_vram_index_io.h"
+#include "haiku_vram_access.h"
+#include "haiku_psp_vram_memory.h"
 
 #include <new>
 #include <string.h>
@@ -16,6 +20,9 @@ HaikuRdna4Device::HaikuRdna4Device()
 	fAcquiredDiscovery(),
 	fTmrReservationOps(nullptr),
 	fPspFirmwareBundle{},
+	fVramIndexIo(nullptr),
+	fVramAccess(nullptr),
+	fPspVramMemoryProvider(nullptr),
 	fHasDiscoveryTable(false)
 {
 }
@@ -181,6 +188,82 @@ HaikuRdna4Device::PspFirmwareBundle() const
 }
 
 
+
+status_t
+HaikuRdna4Device::InitializePspVramMemoryProvider(const IpDiscoveryInfo& info,
+	uint8_t dieId, uint8_t mmhubInstance,
+	HaikuDcn401VramReservationOps* reservationOps)
+{
+	if (!fHasDiscoveryTable || !fLease.IsMapped())
+		return B_NOT_ALLOWED;
+	if (reservationOps == nullptr
+		|| static_cast<HaikuTmrReservationOps*>(reservationOps)
+			!= fTmrReservationOps
+		|| !reservationOps->IsInitialized()) {
+		return B_BAD_VALUE;
+	}
+	if (fPspVramMemoryProvider != nullptr || fVramAccess != nullptr
+		|| fVramIndexIo != nullptr) {
+		return B_BUSY;
+	}
+
+	uint64_t vramMcBase = 0;
+	Dcn401DiscoveryRegisterStatus readStatus
+		= fDiscoveryRegisters.ReadMmhubVramBase(info, dieId, mmhubInstance,
+			&vramMcBase);
+	if (readStatus != Dcn401DiscoveryRegisterStatus::Ok)
+		return readStatus == Dcn401DiscoveryRegisterStatus::UnsupportedMmhubVersion
+			? B_NOT_SUPPORTED : B_ERROR;
+
+	fVramIndexIo = new(std::nothrow) HaikuVramIndexRegisterIo(
+		fLease.MmioBase(), MmioSize());
+	if (fVramIndexIo == nullptr || !fVramIndexIo->IsValid()) {
+		delete fVramIndexIo;
+		fVramIndexIo = nullptr;
+		return B_NO_MEMORY;
+	}
+
+	fVramAccess = new(std::nothrow) HaikuDcn401VramAccess(*fVramIndexIo,
+		*reservationOps);
+	if (fVramAccess == nullptr || !fVramAccess->IsValid()) {
+		delete fVramAccess;
+		fVramAccess = nullptr;
+		delete fVramIndexIo;
+		fVramIndexIo = nullptr;
+		return B_NOT_ALLOWED;
+	}
+
+	fPspVramMemoryProvider = new(std::nothrow)
+		HaikuPspVramMemoryProvider(*fVramAccess, vramMcBase);
+	if (fPspVramMemoryProvider == nullptr
+		|| !fPspVramMemoryProvider->IsValid()) {
+		delete fPspVramMemoryProvider;
+		fPspVramMemoryProvider = nullptr;
+		delete fVramAccess;
+		fVramAccess = nullptr;
+		delete fVramIndexIo;
+		fVramIndexIo = nullptr;
+		return B_NOT_ALLOWED;
+	}
+	return B_OK;
+}
+
+
+status_t
+HaikuRdna4Device::GetPspVramMemoryProvider(
+	amd::rdna4::PspV14MemoryProvider* provider) const
+{
+	if (provider == nullptr)
+		return B_BAD_VALUE;
+	if (fPspVramMemoryProvider == nullptr
+		|| !fPspVramMemoryProvider->IsValid()) {
+		return B_NOT_ALLOWED;
+	}
+	*provider = fPspVramMemoryProvider->GetProvider();
+	return B_OK;
+}
+
+
 status_t
 HaikuRdna4Device::ReadPspKmRingSnapshot(const IpDiscoveryInfo& info,
 	uint8_t dieId, uint8_t mp0Instance,
@@ -334,6 +417,16 @@ HaikuRdna4Device::Shutdown()
 	status_t auxStatus = fAux.Shutdown();
 	if (auxStatus != B_OK)
 		return auxStatus;
+	if (fPspVramMemoryProvider != nullptr) {
+		if (fPspVramMemoryProvider->OutstandingAllocations() != 0)
+			return B_BUSY;
+		delete fPspVramMemoryProvider;
+		fPspVramMemoryProvider = nullptr;
+	}
+	delete fVramAccess;
+	fVramAccess = nullptr;
+	delete fVramIndexIo;
+	fVramIndexIo = nullptr;
 	if (fAcquiredDiscovery.tmrReserved
 		|| fAcquiredDiscovery.systemMemoryMapped) {
 		if (fTmrReader == nullptr)
@@ -367,7 +460,8 @@ HaikuRdna4Device::HasPendingCleanup() const
 {
 	return fAux.HasPendingCleanup() || fLease.HasPendingCleanup()
 		|| fTmrReader != nullptr || fHasDiscoveryTable
-		|| fPspFirmwareBundle.acquired
+		|| fPspFirmwareBundle.acquired || fVramIndexIo != nullptr
+		|| fVramAccess != nullptr || fPspVramMemoryProvider != nullptr
 		|| fAcquiredDiscovery.tmrReserved
 		|| fAcquiredDiscovery.systemMemoryMapped;
 }

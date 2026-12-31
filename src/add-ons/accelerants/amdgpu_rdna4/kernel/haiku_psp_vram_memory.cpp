@@ -24,7 +24,8 @@ HaikuPspVramMemoryProvider::HaikuPspVramMemoryProvider(
 	HaikuDcn401VramAccess& vramAccess, uint64_t vramMcBase)
 	:
 	fVramAccess(vramAccess),
-	fVramMcBase(vramMcBase)
+	fVramMcBase(vramMcBase),
+	fOutstandingAllocations(0)
 {
 }
 
@@ -36,6 +37,13 @@ HaikuPspVramMemoryProvider::IsValid() const
 		? fVramAccess.TotalSize() : 0;
 	return totalSize != 0
 		&& totalSize <= std::numeric_limits<uint64_t>::max() - fVramMcBase;
+}
+
+
+int32
+HaikuPspVramMemoryProvider::OutstandingAllocations()
+{
+	return atomic_get(&fOutstandingAllocations);
 }
 
 
@@ -99,6 +107,7 @@ HaikuPspVramMemoryProvider::Allocate(void* context, uint64_t size,
 	allocation->size = size;
 	allocation->handle = handle;
 	allocation->domain = amd::rdna4::PspV14MemoryDomain::Vram;
+	atomic_add(&provider->fOutstandingAllocations, 1);
 	return true;
 }
 
@@ -121,6 +130,7 @@ HaikuPspVramMemoryProvider::Release(void* context,
 	provider->fVramAccess.Free(handle->vramOffset, handle->size);
 	std::free(handle->cpuShadow);
 	std::free(handle);
+	atomic_add(&provider->fOutstandingAllocations, -1);
 	*allocation = {};
 }
 

@@ -22,8 +22,10 @@ AcquireIpDiscovery(const DiscoveryTmrInputs& inputs,
 	DiscoveryTmrReader& reader, uint8_t* buffer, size_t bufferCapacity,
 	IpDiscoveryInfo* info, AcquiredIpDiscovery* acquired)
 {
-	if (buffer == nullptr || info == nullptr || acquired == nullptr)
+	if (buffer == nullptr || info == nullptr || acquired == nullptr
+		|| acquired->tmrReserved) {
 		return DiscoveryAcquireStatus::InvalidArgument;
+	}
 
 	DiscoveryTmrLocation location = {};
 	if (ResolveDiscoveryTmr(inputs, &location) != DiscoveryTmrStatus::Ok)

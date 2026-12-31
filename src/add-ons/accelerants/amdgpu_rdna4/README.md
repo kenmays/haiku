@@ -79,6 +79,11 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   already-acquired discovery binary; PSP, TMR/VRAM acquisition and board-level
   register-map validation are not implemented. See
   `docs/ip_discovery_porting.md`.
+- `src/add-ons/kernel/drivers/graphics/amdgpu_rdna4`: probe-only Haiku
+  kernel add-on that enumerates supported PCI functions, validates BAR5 and
+  reports fixed-width device information. It deliberately does not reserve
+  the GPU, map MMIO, enable bus mastering, initialize hardware or advertise an
+  accelerant. See `docs/kernel_probe_driver.md`.
 - `kernel/pci_resources.h/.cpp`: validates the RDNA4 register MMIO
   aperture as PCI BAR5 (modern AMDGPU resource index 5), including memory
   resource type, size, alignment, address overflow and BAR width. It returns

@@ -62,6 +62,16 @@ public:
 			++highWrites;
 			return true;
 		}
+		if (index == 1) {
+			const uint64_t address = ((uint64_t)highIndex << 31)
+				| (lowIndex & 0x7fffffff);
+			if (address < baseOffset
+				|| address - baseOffset > sizeof(memory) - 4) {
+				return false;
+			}
+			memcpy(memory + (size_t)(address - baseOffset), &value, 4);
+			return true;
+		}
 		return false;
 	}
 
@@ -101,6 +111,22 @@ main()
 	assert(io.highIndex == 2);
 	assert(io.highWrites == 1);
 	assert(!io.locked && io.unlockCount == 2);
+
+	const uint8_t input[8] = {0xf1, 0xe2, 0xd3, 0xc4, 0xb5, 0xa6, 0x97, 0x88};
+	assert(WriteVramViaMmIndex(io, io.baseOffset, input, sizeof(input))
+		== VramWriteStatus::Ok);
+	assert(memcmp(io.memory, input, sizeof(input)) == 0);
+	uint8_t readback[8] = {};
+	assert(ReadVramViaMmIndex(io, io.baseOffset, readback, sizeof(readback))
+		== VramReadStatus::Ok);
+	assert(memcmp(readback, input, sizeof(input)) == 0);
+	assert(!io.locked);
+	assert(WriteVramViaMmIndex(io, 1, input, 4)
+		== VramWriteStatus::UnalignedRange);
+	assert(WriteVramViaMmIndex(io, 0, nullptr, 4)
+		== VramWriteStatus::InvalidArgument);
+	assert(WriteVramViaMmIndex(io, 0x7ffffffffffffffcULL, input, 8)
+		== VramWriteStatus::AddressOverflow);
 
 	assert(ReadVramViaMmIndex(io, 1, output, 4)
 		== VramReadStatus::UnalignedRange);

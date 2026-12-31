@@ -41,11 +41,11 @@ CreatePspV14KmRing(uint64_t ringGpuAddress, uint32_t ringSizeBytes,
 {
 	if (!IsValidIo(io) || timeoutMs == 0)
 		return PspV14KmRingControlStatus::InvalidArgument;
-	if (ringGpuAddress == 0 || (ringGpuAddress & 0xfff) != 0
-		|| ringGpuAddress > UINT64_MAX - (ringSizeBytes - 1))
-		return PspV14KmRingControlStatus::InvalidAddress;
 	if (ringSizeBytes != kPspV14KmRingSize)
 		return PspV14KmRingControlStatus::InvalidSize;
+	if (ringGpuAddress == 0 || (ringGpuAddress & 0xfff) != 0
+		|| ringGpuAddress > UINT64_MAX - (uint64_t)(ringSizeBytes - 1))
+		return PspV14KmRingControlStatus::InvalidAddress;
 
 	PspV14KmRingControlStatus status = WaitForMask(io,
 		PspV14KmRingRegister::C2pmsg64, kPspV14KmRingReadyMask, timeoutMs);

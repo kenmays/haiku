@@ -92,7 +92,7 @@ ScdcChannel::ReadFrlStatus(ScdcStatusFlags* status)
 {
 	if (status == nullptr)
 		return ScdcStatus::InvalidArgument;
-	uint8_t flags[2] = {};
+	uint8_t flags[3] = {};
 	ScdcStatus result = ReadRegister(kScdcStatusFlags0, flags, sizeof(flags));
 	if (result != ScdcStatus::Ok)
 		return result;
@@ -101,8 +101,12 @@ ScdcChannel::ReadFrlStatus(ScdcStatusFlags* status)
 	decoded.clockDetected = (flags[0] & kScdcClockDetect) != 0;
 	decoded.fltReady = (flags[0] & kScdcFltReady) != 0;
 	decoded.channelLockBits = flags[0] & kScdcChannelLockMask;
-	decoded.evenLaneTrainingPattern = flags[1] & 0x0f;
-	decoded.oddLaneTrainingPattern = flags[1] >> 4;
+	decoded.dscDecodeFail = (flags[0] & kScdcDscDecodeFail) != 0;
+	// The two bytes at 0x41-0x42 are the FRL per-lane LTP request nibbles.
+	decoded.laneTrainingPattern[0] = flags[1] & 0x0f;
+	decoded.laneTrainingPattern[1] = flags[1] >> 4;
+	decoded.laneTrainingPattern[2] = flags[2] & 0x0f;
+	decoded.laneTrainingPattern[3] = flags[2] >> 4;
 	*status = decoded;
 	return ScdcStatus::Ok;
 }

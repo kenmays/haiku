@@ -76,6 +76,21 @@ timeout policy, and fallback behavior must be ported and validated against
 HDMI 2.1/2.1b requirements and real hardware. Do not infer a complete FRL
 training sequence from SCDC register access alone.
 
+`display/hdmi/frl_training.h/.cpp` now implements a bounded portable
+coordinator for the basic FRL training path: clear the previous rate, check
+sink version, advertise source version 1, poll FLT_READY, program FRL rate/FFE
+allowance, poll FLT_UPDATE, read and acknowledge four-lane LTP requests, handle
+the `0xE` next-FFE and `0xF` lower-rate requests, and stop when all active
+lanes report completion. PHY pattern and FFE operations are injected through
+`FrlTrainingPhyOps`.
+
+The coordinator deliberately leaves the following to later work: exact
+DCN401/HPO FRL PHY pattern encoding, per-lane electrical programming,
+cable-ID-based pre-shoot/de-emphasis policy, FRL_START event monitoring,
+FEC/DSC enablement, video packet scheduling, and electrical/compliance
+validation. The 3-lane path currently parks lane 3 at pattern index zero;
+this must be confirmed against the selected DCN401 PHY programming model.
+
 ## Upstream references
 
 - [Linux SCDC register definitions](https://github.com/torvalds/linux/blob/master/include/drm/display/drm_scdc.h)

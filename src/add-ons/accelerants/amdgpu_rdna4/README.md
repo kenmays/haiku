@@ -22,7 +22,9 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   `(dcnRegOffsets[baseIndex] + registerIndex) * 4` into a mapped BAR window,
   with bounds checks and ordered volatile 32-bit accesses. The kernel must still
   supply the Navi48 IP-discovery base-offset array, mapped BAR, platform lock/
-  delay hooks, AUXN/AUXP calibration, board AUX routing, pad mux and HPD.
+  delay hooks, board AUX routing, pad mux and HPD. DCN401 sets AUXN/AUXP
+  impedance-calibration register indices to zero, so the reused DCE110
+  calibration sequence is intentionally not used.
 - `renderer/haiku_format.h/.cpp`: maps Haiku `B_RGB32` to opaque BGRA
   and `B_RGBA32` to alpha-aware BGRA, rejecting unsupported color spaces.
 - `display/dp21/dp21_bringup.h/.cpp`: integrated UHBR bring-up order that

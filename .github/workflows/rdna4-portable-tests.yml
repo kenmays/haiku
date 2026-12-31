@@ -164,6 +164,14 @@ jobs:
             "$ROOT/kernel/discovery_bootstrap.cpp" \
             "$ROOT/tests/discovery_bootstrap_test.cpp" -o /tmp/discovery_bootstrap_test
           /tmp/discovery_bootstrap_test
+      - name: Build and run TMR reservation registry tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/tmr_reservation.cpp" \
+            "$ROOT/tests/tmr_reservation_test.cpp" -o /tmp/tmr_reservation_test
+          /tmp/tmr_reservation_test
       - name: Build and run Navi48 discovery register tests
         run: |
           set -eux

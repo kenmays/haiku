@@ -1,0 +1,59 @@
+/*
+ * Copyright 2026 Haiku RDNA4 driver contributors.
+ * Distributed under the MIT license.
+ */
+#ifndef AMDGPU_RDNA4_PSP_KM_RING_CONTROL_H
+#define AMDGPU_RDNA4_PSP_KM_RING_CONTROL_H
+
+#include <cstdint>
+
+namespace amd::rdna4 {
+
+constexpr uint32_t kPspV14KmRingReadyMask = 0x80000000;
+constexpr uint32_t kPspV14KmRingCreateCommand = 0x00020000;
+constexpr uint32_t kPspV14KmRingDestroyCommand = 0x00030000;
+
+enum class PspV14KmRingRegister : uint8_t {
+	C2pmsg64,
+	C2pmsg67,
+	C2pmsg69,
+	C2pmsg70,
+	C2pmsg71
+};
+
+struct PspV14KmRingControlIo {
+	void* context;
+	bool (*readRegister)(void* context, PspV14KmRingRegister reg,
+		uint32_t* value);
+	bool (*writeRegister)(void* context, PspV14KmRingRegister reg,
+		uint32_t value);
+	void (*delayMilliseconds)(void* context, uint32_t milliseconds);
+};
+
+enum class PspV14KmRingControlStatus {
+	Ok,
+	InvalidArgument,
+	InvalidAddress,
+	InvalidSize,
+	IoError,
+	Timeout
+};
+
+// Models the non-SR-IOV PSP 14 GPCOM ring create/destroy protocol. The caller
+// must provide a device-visible, 4 KiB-aligned 4 KiB ring allocation. The
+// callbacks are injected; this module performs no MMIO itself.
+PspV14KmRingControlStatus CreatePspV14KmRing(uint64_t ringGpuAddress,
+	uint32_t ringSizeBytes, uint32_t timeoutMs,
+	const PspV14KmRingControlIo& io);
+PspV14KmRingControlStatus DestroyPspV14KmRing(uint32_t timeoutMs,
+	const PspV14KmRingControlIo& io);
+
+PspV14KmRingControlStatus ReadPspV14KmRingWritePointer(
+	const PspV14KmRingControlIo& io, uint32_t* writePointerDwords);
+PspV14KmRingControlStatus WritePspV14KmRingWritePointer(
+	const PspV14KmRingControlIo& io, uint32_t writePointerDwords,
+	uint32_t ringSizeBytes);
+
+} // namespace amd::rdna4
+
+#endif

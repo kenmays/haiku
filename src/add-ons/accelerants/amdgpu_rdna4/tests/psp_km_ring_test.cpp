@@ -22,7 +22,8 @@ int main()
 		0x0000000fedcba000ULL, 0x1234, &frame) == PspV14KmRingStatus::Ok);
 	assert(frame.commandBufferAddressLow == 0x89abc000U);
 	assert(frame.commandBufferAddressHigh == 0x01234567U);
-	assert(frame.fenceAddressLow == 0xfedcba000U);
+	assert(frame.fenceAddressLow == 0xedcba000U);
+	assert(frame.fenceAddressHigh == 0xfU);
 	assert(frame.fenceValue == 0x1234);
 	assert(frame.commandBufferSize == 0);
 	assert(frame.vmid == 0 && frame.frameType == 0);

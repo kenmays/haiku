@@ -21,6 +21,10 @@ public:
 
 	status_t Acquire(pci_module_info* pci, const pci_info& info,
 		const Dcn401RegisterBar& registerBar);
+
+	// Call Release() explicitly before destroying the lease. If Release()
+	// fails, keep this object alive and retry; its reservation cookie and
+	// remaining ownership state are required for a safe retry.
 	status_t Release();
 
 	bool IsAcquired() const;

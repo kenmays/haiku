@@ -96,9 +96,11 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   `docs/ip_discovery_porting.md`.
 - `kernel/haiku_rdna4_device.h/.cpp`: top-level device lifecycle that
   reserves the PCI function, reads global discovery registers, owns the TMR
-  reader, initializes AUX against caller-supplied discovery offsets, and tears
-  down TMR/AUX before unmapping and unreserving. TMR reservation still requires
-  an injected memory-manager provider. It is not used by the probe-only driver.
+  reader, acquires/parses IP Discovery, derives DCN401 register offsets, and
+  initializes the selected AUX engine. It releases the retained TMR reservation
+  and AUX ownership before unmapping/unreserving. TMR reservation still
+  requires an injected memory-manager provider. It is not used by the probe-only
+  driver.
 - `kernel/haiku_pci_device.h/.cpp`: provides a Haiku PCI reservation
   lease that reserves the function, maps validated BAR5, and unmaps before
   unreserving. It does not enable bus mastering or alter PCI command bits, and

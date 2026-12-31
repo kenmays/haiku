@@ -20,17 +20,6 @@ ReleaseOnFailure(DiscoveryTmrReader& reader, AcquiredIpDiscovery* acquired)
 	}
 	if (!acquired->tmrReserved)
 		return true;
-	if (acquired->systemMemoryMapped) {
-		if (!reader.UnmapSystemMemory(acquired->systemMemoryCookie,
-				acquired->systemMemoryAddress, acquired->systemMemorySize))
-			return false;
-		acquired->systemMemoryMapped = false;
-		acquired->systemMemoryCookie = nullptr;
-		acquired->systemMemoryAddress = nullptr;
-		acquired->systemMemorySize = 0;
-	}
-	if (!acquired->tmrReserved)
-		return true;
 	if (!reader.ReleaseTmr(acquired->location))
 		return false;
 	acquired->tmrReserved = false;
@@ -66,7 +55,7 @@ AcquireIpDiscovery(const DiscoveryTmrInputs& inputs,
 	IpDiscoveryInfo* info, AcquiredIpDiscovery* acquired)
 {
 	if (buffer == nullptr || info == nullptr || acquired == nullptr
-		|| acquired->tmrReserved) {
+		|| acquired->tmrReserved || acquired->systemMemoryMapped) {
 		return DiscoveryAcquireStatus::InvalidArgument;
 	}
 
@@ -130,6 +119,15 @@ ReleaseAcquiredIpDiscovery(DiscoveryTmrReader& reader,
 {
 	if (acquired == nullptr)
 		return false;
+	if (acquired->systemMemoryMapped) {
+		if (!reader.UnmapSystemMemory(acquired->systemMemoryCookie,
+				acquired->systemMemoryAddress, acquired->systemMemorySize))
+			return false;
+		acquired->systemMemoryMapped = false;
+		acquired->systemMemoryCookie = nullptr;
+		acquired->systemMemoryAddress = nullptr;
+		acquired->systemMemorySize = 0;
+	}
 	if (!acquired->tmrReserved)
 		return true;
 	if (!reader.ReleaseTmr(acquired->location))

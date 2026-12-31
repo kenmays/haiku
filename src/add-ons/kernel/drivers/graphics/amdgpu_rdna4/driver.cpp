@@ -8,10 +8,10 @@
  * BAR metadata. It intentionally does not reserve the GPU, map MMIO, enable
  * bus mastering, reset hardware, load firmware or advertise an accelerant.
  */
+#include <SupportDefs.h>
 #include <KernelExport.h>
 #include <Drivers.h>
 #include <PCI.h>
-#include <SupportDefs.h>
 
 #include <stdio.h>
 #include <string.h>

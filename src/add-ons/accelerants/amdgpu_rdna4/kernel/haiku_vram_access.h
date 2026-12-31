@@ -16,6 +16,9 @@ namespace amdgpu_rdna4 {
 
 class HaikuDcn401VramAccess {
 public:
+	// Pass the same HaikuVramIndexRegisterIo instance used by the discovery
+	// TMR reader for this BAR. MM_INDEX/MM_DATA is a shared indirect window;
+	// separate semaphore instances would permit register-index races.
 	HaikuDcn401VramAccess(HaikuVramIndexRegisterIo& registerIo,
 		HaikuDcn401VramReservationOps& allocator);
 

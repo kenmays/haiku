@@ -9,7 +9,7 @@ using namespace amd::rdna4;
 struct Fake {
 	uint32_t msg35 = kPspV14C2pmsg35Ready;
 	uint32_t msg81 = 0;
-	uint32_t msg64 = kPspV14KmRingReadyMask;
+	uint32_t msg64 = kPspV14C2pmsg35Ready;
 	uint32_t msg67 = 16;
 	uint32_t delayTotal = 0;
 	uint32_t clearCalls = 0;
@@ -82,7 +82,7 @@ int main()
 		= kPspV14C2pmsg35Ready;
 	*reinterpret_cast<uint32_t*>(fakeBar + msg81Offset) = 0x55aa;
 	*reinterpret_cast<uint32_t*>(fakeBar + msg64Offset)
-		= kPspV14KmRingReadyMask;
+		= kPspV14C2pmsg35Ready;
 	*reinterpret_cast<uint32_t*>(fakeBar + msg67Offset) = 32;
 	PspV14MailboxSnapshot mmioSnapshot{};
 	assert(ReadPspV14MailboxSnapshot(mmioIo, &mmioSnapshot));

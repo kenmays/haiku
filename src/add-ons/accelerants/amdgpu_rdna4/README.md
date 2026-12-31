@@ -48,8 +48,8 @@ Navi 44 remains gated on exact display IP and board validation.
 
 Standalone host tests cover DP 2.1 capabilities/link selection, native AUX and
 E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL selection,
-and HDMI Forum VSDB parsing. The prior six tests passed GitHub Actions run #40;
-the mode-policy test is being added to the next CI run.
+and HDMI Forum VSDB parsing. All seven portable tests passed GitHub Actions run #55 using strict host
+compilation with `-Wall -Wextra -Werror`.
 These helpers are intentionally not added to the legacy RadeonHD Jamfile.
 A dedicated AMDGPU/RDNA4 kernel driver and accelerant build target must be
 introduced after the kernel/userspace ABI and device ownership model are

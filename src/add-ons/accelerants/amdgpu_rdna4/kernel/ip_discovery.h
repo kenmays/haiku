@@ -70,6 +70,7 @@ bool FindDiscoveredIp(const IpDiscoveryInfo& info, uint16_t hardwareId,
 
 // Linux maps the logical DCE_HWIP block to the DMU hardware ID.
 static const uint16_t kDcn401DisplayHardwareId = 271;
+static const uint16_t kMp0HardwareId = 255;
 bool FindDcn401DisplayIp(const IpDiscoveryInfo& info, uint8_t dieId,
 	uint8_t instance, DiscoveredIp* result);
 
@@ -86,6 +87,19 @@ enum class RegisterOffsetStatus : uint8_t {
 RegisterOffsetStatus BuildDcn401RegisterOffsets(const IpDiscoveryInfo& info,
 	uint8_t dieId, uint8_t instance, uint32_t* offsets,
 	size_t offsetCapacity, size_t* offsetCount);
+
+enum class Mp0RegisterBaseStatus : uint8_t {
+	Ok,
+	InvalidArgument,
+	Mp0IpNotFound,
+	NoBaseAddresses,
+	InvalidBaseAddress
+};
+
+// Returns the normalized MP0 base in dword units, matching Linux's
+// reg_offset[MP0_HWIP][instance][BASE_IDX] initialization.
+Mp0RegisterBaseStatus BuildMp0RegisterBaseOffset(const IpDiscoveryInfo& info,
+	uint8_t dieId, uint8_t instance, uint32_t* baseOffset);
 
 } // namespace amdgpu_rdna4
 

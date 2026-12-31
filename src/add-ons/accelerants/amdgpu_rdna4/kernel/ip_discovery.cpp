@@ -70,7 +70,7 @@ ParseIpDiscoveryV4(const uint8_t* binary, size_t binarySize,
 	}
 
 	size_t tableListOffset = 12;
-	size_t tableCount = 7;
+	size_t tableCount = 8;
 	if (binaryMajor == 2) {
 		if (!RangeIsValid(12, 4, declaredBinarySize))
 			return IpDiscoveryStatus::TruncatedBinary;
@@ -87,6 +87,8 @@ ParseIpDiscoveryV4(const uint8_t* binary, size_t binarySize,
 
 	// Table ID zero is the IP Discovery table.
 	const uint8_t* tableInfo = binary + tableListOffset;
+	if (binaryMajor == 2 && ReadLe16(tableInfo + 6) != 0)
+		return IpDiscoveryStatus::BadTableSignature;
 	const size_t tableOffset = ReadLe16(tableInfo);
 	const uint16_t tableChecksum = ReadLe16(tableInfo + 2);
 	const size_t infoTableSize = ReadLe16(tableInfo + 4);
@@ -97,6 +99,8 @@ ParseIpDiscoveryV4(const uint8_t* binary, size_t binarySize,
 
 	const uint8_t* header = binary + tableOffset;
 	if (ReadLe32(header) != kIpDiscoveryTableSignature)
+		return IpDiscoveryStatus::BadTableSignature;
+	if (ReadLe32(header + 8) != 0)
 		return IpDiscoveryStatus::BadTableSignature;
 	const uint16_t tableVersion = ReadLe16(header + 4);
 	const size_t tableSize = ReadLe16(header + 6);
@@ -125,14 +129,15 @@ ParseIpDiscoveryV4(const uint8_t* binary, size_t binarySize,
 	const size_t tableEnd = tableOffset + tableSize;
 	for (size_t dieIndex = 0; dieIndex < dieCount; ++dieIndex) {
 		const size_t dieInfoOffset = tableOffset + 14 + dieIndex * 4;
+		const uint16_t expectedDieId = ReadLe16(binary + dieInfoOffset);
 		const size_t dieOffset = ReadLe16(binary + dieInfoOffset + 2);
 		if (!RangeIsValid(dieOffset, 4, tableEnd)
-			|| dieOffset < tableOffset) {
+			|| dieOffset < tableOffset + 80) {
 			return IpDiscoveryStatus::InvalidDieOffset;
 		}
 		const uint16_t dieId = ReadLe16(binary + dieOffset);
 		const uint16_t ipCount = ReadLe16(binary + dieOffset + 2);
-		if (dieId != dieIndex)
+		if (dieId != expectedDieId)
 			return IpDiscoveryStatus::InvalidDieId;
 
 		size_t ipOffset = dieOffset + 4;

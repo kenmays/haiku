@@ -48,6 +48,11 @@ enum class PciResourceStatus : uint8_t {
 PciResourceStatus GetDcn401RegisterBar(const PciBarResource* bars,
 	size_t barCount, Dcn401RegisterBar* result);
 
+// Restore only the PCI memory-decode bit changed by this driver, preserving
+// bus-master and unrelated command-register state owned by other components.
+uint16_t RestorePciMemoryDecodeBit(uint16_t currentCommand,
+	uint16_t originalCommand);
+
 } // namespace amdgpu_rdna4
 
 #endif

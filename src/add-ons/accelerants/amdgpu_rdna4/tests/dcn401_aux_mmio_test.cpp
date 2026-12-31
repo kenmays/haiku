@@ -1,4 +1,6 @@
 #include "../display/dp21/dcn401_aux_mmio.h"
+#include "../display/dp21/dcn401_aux_backend.h"
+#include "../display/dp21/dp_aux.h"
 
 #include <assert.h>
 #include <string.h>
@@ -252,5 +254,23 @@ main()
 
 	assert(hardware.Submit(0x0a, 0, nullptr, 0)
 		== Dcn401AuxIoStatus::Error);
+
+	// Exercise the complete protocol -> transaction adapter -> register
+	// engine stack, not just each layer independently.
+	io.fRegisters[map.auxSwStatus] = 0;
+	io.fReplyCode = 0;
+	io.fAutoComplete = true;
+	io.fRxFifo[0] = 0x9a;
+	io.fRxFifo[1] = 0xbc;
+	io.fRxCount = 2;
+	io.fRxIndex = 0;
+	Dcn401AuxBackend transactionBackend(hardware, 8, 1);
+	DpAuxChannel aux(transactionBackend);
+	uint8_t dpcdBytes[2] = {};
+	assert(aux.NativeRead(0x00020, dpcdBytes, sizeof(dpcdBytes))
+		== DpAuxStatus::Ok);
+	assert(dpcdBytes[0] == 0x9a && dpcdBytes[1] == 0xbc);
+	assert(!io.fLocked);
+
 	return 0;
 }

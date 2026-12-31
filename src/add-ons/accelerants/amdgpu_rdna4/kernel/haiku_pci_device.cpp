@@ -54,8 +54,8 @@ HaikuDcn401DeviceLease::Acquire(pci_module_info* pci, const pci_info& info,
 	const uint32 command = pci->read_pci_config(info.bus, info.device,
 		info.function, PCI_command, 2);
 	if (command == 0xffffffff) {
-		(void)Release();
-		return B_ERROR;
+		status_t cleanupStatus = Release();
+		return cleanupStatus != B_OK ? cleanupStatus : B_ERROR;
 	}
 	fOriginalCommand = (uint16)(command & 0xffff);
 	fCommandSaved = true;
@@ -67,8 +67,8 @@ HaikuDcn401DeviceLease::Acquire(pci_module_info* pci, const pci_info& info,
 			info.device, info.function, PCI_command, 2);
 		if (updatedCommand == 0xffffffff
 			|| (updatedCommand & PCI_command_memory) == 0) {
-			(void)Release();
-			return B_ERROR;
+			status_t cleanupStatus = Release();
+			return cleanupStatus != B_OK ? cleanupStatus : B_ERROR;
 		}
 	}
 
@@ -76,8 +76,8 @@ HaikuDcn401DeviceLease::Acquire(pci_module_info* pci, const pci_info& info,
 	if (status != B_OK) {
 		// Release the PCI reservation if mapping failed. If unreserve fails,
 		// retain the lease state so the caller can retry Release().
-		(void)Release();
-		return status;
+		status_t cleanupStatus = Release();
+		return cleanupStatus != B_OK ? cleanupStatus : status;
 	}
 	return B_OK;
 }

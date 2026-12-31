@@ -40,17 +40,17 @@ static std::vector<uint8_t> MakeSos13()
 
 static std::vector<uint8_t> MakeSos20()
 {
-	const uint32_t count = 2;
+	const uint32_t count = 3;
 	const size_t headerSize = 36 + count * 16;
-	std::vector<uint8_t> b(headerSize + 32, 0);
+	std::vector<uint8_t> b(headerSize + 48, 0);
 	Put32(b, 0, static_cast<uint32_t>(b.size()));
 	Put32(b, 4, static_cast<uint32_t>(headerSize));
 	Put16(b, 8, 2); Put16(b, 10, 0);
 	Put16(b, 12, 14); Put16(b, 14, 0);
-	Put32(b, 16, 0x380); Put32(b, 20, 32);
+	Put32(b, 16, 0x380); Put32(b, 20, 48);
 	Put32(b, 24, static_cast<uint32_t>(headerSize));
 	Put32(b, 32, count);
-	const uint32_t types[] = {1, 2};
+	const uint32_t types[] = {1, 2, 12};
 	for (uint32_t i = 0; i < count; ++i) {
 		const size_t o = 36 + i * 16;
 		Put32(b, o, types[i]); Put32(b, o + 4, 0x390 + i);
@@ -116,6 +116,11 @@ int main()
 	// v2.0 has no alternate set and must not silently select one.
 	auto sos20 = MakeSos20();
 	bundle.sosData = sos20.data(); bundle.sosSize = sos20.size();
+	assert(BuildPspV14BootFirmware(&bundle, PspV14SosFirmwareSet::Primary,
+		&boot) == PspFirmwareStatus::Ok);
+	assert(boot.sysDriver.data == sos20.data() + headerSize + 16);
+	assert(boot.secureOs.data == sos20.data() + headerSize);
+	// SPDM is parsed and bounds-checked but is not a PSP 14.0 boot stage.
 	assert(BuildPspV14BootFirmware(&bundle, PspV14SosFirmwareSet::Auxiliary,
 		&boot) == PspFirmwareStatus::UnsupportedFirmwareVariant);
 

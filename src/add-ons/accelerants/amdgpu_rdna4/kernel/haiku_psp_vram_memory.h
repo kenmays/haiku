@@ -16,6 +16,7 @@ class HaikuPspVramMemoryProvider {
 public:
 	// vramMcBase must be the MMHUB/GMC framebuffer base address, not the
 	// BAR aperture base. The provider adds allocator-relative offsets to it.
+	// This provider must outlive every PspV14DeviceMemory allocated through it.
 	HaikuPspVramMemoryProvider(HaikuDcn401VramAccess& vramAccess,
 		uint64_t vramMcBase);
 

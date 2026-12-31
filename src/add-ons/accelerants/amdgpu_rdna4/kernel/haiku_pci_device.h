@@ -38,6 +38,8 @@ private:
 	area_id fMappedArea;
 	volatile uint8_t* fMmioBase;
 	bool fReserved;
+	bool fCommandSaved;
+	uint16 fOriginalCommand;
 };
 
 } // namespace amdgpu_rdna4

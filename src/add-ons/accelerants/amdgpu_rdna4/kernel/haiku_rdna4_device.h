@@ -50,6 +50,7 @@ public:
 	status_t AcquirePspFirmware(const amd::rdna4::PspV14FirmwareProvider& provider,
 		const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mp0Instance,
 		bool kickerFirmware);
+	const amd::rdna4::PspV14FirmwareBundle* PspFirmwareBundle() const;
 	status_t ReadPspMailboxSnapshot(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t mp0Instance,
 		amd::rdna4::PspV14MailboxSnapshot* snapshot);

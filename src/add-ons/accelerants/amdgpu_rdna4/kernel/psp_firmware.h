@@ -81,7 +81,9 @@ enum class PspV14SosFirmwareType : uint32_t {
 	HardwareAuthDriver = 9,
 	RasDriver = 10,
 	IpKeyManagerDriver = 11,
-	SpdmDriver = 12
+	SpdmDriver = 12,
+	AuxSystemDriver = 0x100,
+	AuxSecureOs = 0x101
 };
 
 constexpr uint32_t kPspV14SosMaxDescriptors = 25;
@@ -89,6 +91,8 @@ constexpr uint32_t kPspV14SosMaxDescriptors = 25;
 struct PspV14SosComponent {
 	PspV14SosFirmwareType type;
 	PspFirmwareComponent firmware;
+	// Original descriptor index, used to apply PSP v2.1 set selection.
+	uint32_t descriptorIndex;
 };
 
 // v2.1 packages may contain a second, auxiliary firmware set. The parser

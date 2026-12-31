@@ -20,14 +20,20 @@ enum class PspFirmwareStatus {
 	UnexpectedIpVersion,
 	InvalidPayloadRange,
 	InvalidDescriptorTable,
-	InvalidDescriptorRange
+	InvalidDescriptorRange,
+	InvalidDescriptorIndex
 };
 
 struct PspFirmwareDescriptor {
-	uint32_t type;
-	uint32_t version;
+	uint32_t firmwareVersion;
 	uint32_t offset;
 	uint32_t size;
+};
+
+struct PspFirmwareComponent {
+	const uint8_t* data;
+	uint32_t size;
+	uint32_t firmwareVersion;
 };
 
 struct PspFirmwareInfo {
@@ -54,6 +60,12 @@ PspFirmwareStatus ValidatePspV14Sos(const void* data, size_t dataSize,
 	PspFirmwareInfo* info);
 PspFirmwareStatus ValidatePspV14Ta(const void* data, size_t dataSize,
 	PspFirmwareInfo* info);
+
+// Returns a bounded, non-owning view into the firmware payload. The caller
+// must keep the original firmware blob alive for the lifetime of the view.
+PspFirmwareStatus ExtractPspFirmwareComponent(const void* data,
+	size_t dataSize, size_t descriptorTableOffset, uint32_t descriptorCount,
+	uint32_t descriptorIndex, PspFirmwareComponent* component);
 
 const char* PspFirmwareStatusName(PspFirmwareStatus status);
 

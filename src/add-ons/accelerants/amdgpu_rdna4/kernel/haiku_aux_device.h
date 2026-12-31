@@ -28,6 +28,8 @@ public:
 
 	DpAuxChannel* Channel() const;
 	bool IsInitialized() const;
+	// Includes a retained BAR mapping after a failed delete_area().
+	bool HasPendingCleanup() const;
 
 private:
 	HaikuDcn401AuxDevice(const HaikuDcn401AuxDevice&);

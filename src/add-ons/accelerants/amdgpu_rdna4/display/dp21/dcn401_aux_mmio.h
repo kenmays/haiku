@@ -66,8 +66,6 @@ private:
 	Dcn401AuxRegisterMap fRegisters;
 	uint32_t fPollLimit;
 	uint32_t fPollDelayUs;
-	uint8_t fRequest;
-	uint32_t fAddress;
 	uint8_t fSize;
 	bool fActive;
 	bool fOwnsEngine;

@@ -11,9 +11,27 @@ main()
 	Dp21Capabilities caps = {};
 	Dp21SinkRegisters registers = {};
 
-	// Sink advertises UHBR10/13.5/20. Unknown cable data leaves the
+	// Verify the DPCD wire mapping independently with one-hot values:
+	// bit 0 = UHBR10, bit 1 = UHBR20, bit 2 = UHBR13.5.
+	registers.supportedRates = 0x01;
+	registers.cableAttributesRead = true;
+	assert(DecodeDp21Capabilities(registers, Uhbr10 | Uhbr13_5 | Uhbr20,
+		&caps) == Dp21Status::Ok);
+	assert(caps.sinkRates == Uhbr10);
+
+	registers.supportedRates = 0x02;
+	assert(DecodeDp21Capabilities(registers, Uhbr10 | Uhbr13_5 | Uhbr20,
+		&caps) == Dp21Status::Ok);
+	assert(caps.sinkRates == Uhbr20);
+
+	registers.supportedRates = 0x04;
+	assert(DecodeDp21Capabilities(registers, Uhbr10 | Uhbr13_5 | Uhbr20,
+		&caps) == Dp21Status::Ok);
+	assert(caps.sinkRates == Uhbr13_5);
+
+	// Sink advertises all three rates. Unknown cable data leaves the
 	// rate set unconstrained; source limits it to UHBR10 and 13.5.
-	registers.supportedRates = Uhbr10 | Uhbr13_5 | Uhbr20;
+	registers.supportedRates = 0x07;
 	registers.cableAttributesRead = true;
 	assert(DecodeDp21Capabilities(registers, Uhbr10 | Uhbr13_5, &caps)
 		== Dp21Status::Ok);

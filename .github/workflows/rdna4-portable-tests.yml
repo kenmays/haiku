@@ -133,6 +133,15 @@ jobs:
             "$ROOT/kernel/psp_firmware.cpp" \
             "$ROOT/tests/psp_firmware_test.cpp" -o /tmp/psp_firmware_test
           /tmp/psp_firmware_test
+      - name: Build and run PSP firmware handoff ABI tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_firmware.cpp" \
+            "$ROOT/kernel/psp_firmware_handoff.cpp" \
+            "$ROOT/tests/psp_firmware_handoff_test.cpp" -o /tmp/psp_firmware_handoff_test
+          /tmp/psp_firmware_handoff_test
       - name: Build and run PSP SOS boot firmware adapter tests
         run: |
           set -eux

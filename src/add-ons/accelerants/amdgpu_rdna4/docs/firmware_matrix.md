@@ -255,7 +255,9 @@ GPU address to C2PMSG_69/70, write the 4 KiB size to C2PMSG_71, issue the KM
 ring create command through C2PMSG_64, delay 20 ms, and wait for the response
 flag. Destroy uses the upstream destroy command and the same bounded response
 wait. C2PMSG_67 read/write helpers validate dword-frame pointer alignment.
-This state machine is tested with fake callbacks only.
+This state machine is tested with fake callbacks only. A separate read-only snapshot now exposes
+C2PMSG_64 readiness and the C2PMSG_67 write pointer through the verified
+MP0-base/BAR5 address calculator; the snapshot cannot advance the pointer.
 
 This is deliberately an ABI/data-layout layer only. No KM ring allocation,
 ring creation, C2PMSG_64/67/69/70/71 access, fence allocation/polling,

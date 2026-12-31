@@ -21,7 +21,8 @@ enum class PspFirmwareStatus {
 	InvalidPayloadRange,
 	InvalidDescriptorTable,
 	InvalidDescriptorRange,
-	InvalidDescriptorIndex
+	InvalidDescriptorIndex,
+	InvalidComponentLayout
 };
 
 struct PspFirmwareDescriptor {
@@ -31,6 +32,12 @@ struct PspFirmwareDescriptor {
 };
 
 
+
+struct PspFirmwareComponent {
+	const uint8_t* data;
+	uint32_t size;
+	uint32_t firmwareVersion;
+};
 
 struct PspFirmwareInfo {
 	uint32_t fileSize;
@@ -56,6 +63,12 @@ PspFirmwareStatus ValidatePspV14Sos(const void* data, size_t dataSize,
 	PspFirmwareInfo* info);
 PspFirmwareStatus ValidatePspV14Ta(const void* data, size_t dataSize,
 	PspFirmwareInfo* info);
+
+// PSP v1.0 SOS packages SYS_DRV immediately before SOS. Resolve both ranges
+// using the upstream layout; the returned views borrow the original blob.
+PspFirmwareStatus ResolvePspV14SosComponents(const void* data,
+	size_t dataSize, PspFirmwareComponent* sysDriver,
+	PspFirmwareComponent* secureOs);
 
 // Reads validated descriptor metadata without interpreting component-relative
 // offsets. PSP SOS and legacy TA v1 use different offset relationships.

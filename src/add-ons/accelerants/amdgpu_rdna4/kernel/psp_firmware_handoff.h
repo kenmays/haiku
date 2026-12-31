@@ -16,6 +16,7 @@ namespace amd::rdna4 {
 
 constexpr uint32_t kPspFirmwareHandoffMagic = 0x31465350; // "PSF1"
 constexpr uint16_t kPspFirmwareHandoffVersion = 1;
+constexpr uint32_t kPspFirmwareHandoffFlagKicker = 1u << 0;
 constexpr uint32_t kPspFirmwareHandoffMaxBlobSize = 16 * 1024 * 1024;
 constexpr size_t kPspFirmwareHandoffMaxRequestSize
 	= sizeof(uint32_t) * 7 + sizeof(uint16_t) * 2
@@ -55,6 +56,7 @@ struct PspFirmwareHandoffView {
 	size_t sosSize;
 	const uint8_t* taData;
 	size_t taSize;
+	bool kickerFirmware;
 };
 
 // Validates a single flat request and both PSP firmware containers. Returned

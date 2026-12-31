@@ -14,7 +14,8 @@ namespace amdgpu_rdna4 {
 
 enum class PixelFormat : uint8_t {
 	RGBA8888,
-	BGRA8888
+	BGRA8888,
+	BGRA8888Opaque
 };
 
 enum class RenderStatus : uint8_t {

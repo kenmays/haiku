@@ -56,6 +56,7 @@ RunPspV14Bootloader(const PspV14BootFirmware& firmware,
 {
 	if (ops.readSosSignOfLife == nullptr
 		|| ops.waitForBootloaderReady == nullptr
+		|| ops.clearStagingBuffer == nullptr
 		|| ops.copyToStagingBuffer == nullptr
 		|| ops.writeC2pmsg36 == nullptr || ops.writeC2pmsg35 == nullptr
 		|| ops.delayMilliseconds == nullptr

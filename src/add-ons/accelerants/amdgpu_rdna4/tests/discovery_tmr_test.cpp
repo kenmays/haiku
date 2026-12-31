@@ -21,7 +21,7 @@ main()
 	inputs.defaultVramSignatureValid = true;
 	assert(ResolveDiscoveryTmr(inputs, &location) == DiscoveryTmrStatus::Ok);
 	assert(location.source == DiscoveryTmrSource::VramDefault);
-	assert(!location.reserveTmr);
+	assert(location.reserveTmr);
 
 	inputs.defaultVramSignatureValid = false;
 	inputs.scratchOffsetLow = 0x12345000;

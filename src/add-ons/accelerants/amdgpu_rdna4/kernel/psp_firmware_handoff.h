@@ -17,6 +17,9 @@ namespace amd::rdna4 {
 constexpr uint32_t kPspFirmwareHandoffMagic = 0x31465350; // "PSF1"
 constexpr uint16_t kPspFirmwareHandoffVersion = 1;
 constexpr uint32_t kPspFirmwareHandoffMaxBlobSize = 16 * 1024 * 1024;
+constexpr size_t kPspFirmwareHandoffMaxRequestSize
+	= sizeof(uint32_t) * 7 + sizeof(uint16_t) * 2
+		+ 2 * kPspFirmwareHandoffMaxBlobSize;
 
 struct PspFirmwareHandoffRequest {
 	uint32_t magic;
@@ -29,6 +32,9 @@ struct PspFirmwareHandoffRequest {
 	uint32_t taOffset;
 	uint32_t taSize;
 };
+
+static_assert(sizeof(PspFirmwareHandoffRequest) == 28,
+	"PSP firmware handoff ABI must remain 28 bytes");
 
 enum class PspFirmwareHandoffStatus : uint8_t {
 	Ok,

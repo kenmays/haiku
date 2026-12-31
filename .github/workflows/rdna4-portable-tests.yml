@@ -46,8 +46,8 @@ jobs:
         run: |
           set -eux
           ROOT=src/add-ons/accelerants/amdgpu_rdna4
-          c++ -std=c++17 -Wall -Wextra -Werror \\
-            "$ROOT/display/dp21/edid_parser.cpp" \\
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/edid_parser.cpp" \
             "$ROOT/tests/edid_parser_test.cpp" -o /tmp/edid_parser_test
           /tmp/edid_parser_test
       - name: Build and run HDMI FRL selector tests

@@ -31,6 +31,8 @@ HaikuDcn401AuxDevice::Initialize(const Dcn401RegisterBar& registerBar,
 {
 	if (IsInitialized())
 		return B_BUSY;
+	if (!fPlatformOps.IsValid())
+		return B_NO_MEMORY;
 	if (dcnRegOffsets == nullptr || offsetCount == 0
 		|| offsetCount > kMaxRegisterOffsets) {
 		return B_BAD_VALUE;

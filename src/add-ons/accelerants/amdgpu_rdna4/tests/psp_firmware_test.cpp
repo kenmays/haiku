@@ -50,8 +50,8 @@ static std::vector<uint8_t> MakeSos()
 	Put32(b, 20, 20); // ucode payload bytes
 	Put32(b, 24, 44); // payload starts immediately after header
 	Put32(b, 32, 0x10203040); // SOS firmware version
-	Put32(b, 36, 0); // SOS descriptor offset relative to payload
-	Put32(b, 40, 20);
+	Put32(b, 36, 8); // SYS_DRV length; SOS follows it in the payload
+	Put32(b, 40, 12);
 	return b;
 }
 
@@ -71,7 +71,14 @@ int main()
 	assert(ReadPspFirmwareDescriptor(blob.data(), blob.size(), 32, 1, 0,
 		&descriptor) == PspFirmwareStatus::Ok);
 	assert(descriptor.size == 20 && descriptor.firmwareVersion == 0x10203040);
-	assert(descriptor.offset == 0);
+	assert(descriptor.offset == 8);
+
+	PspFirmwareComponent sysDriver{}, secureOs{};
+	assert(ResolvePspV14SosComponents(blob.data(), blob.size(),
+		&sysDriver, &secureOs) == PspFirmwareStatus::Ok);
+	assert(sysDriver.data == blob.data() + 44 && sysDriver.size == 8);
+	assert(secureOs.data == blob.data() + 52 && secureOs.size == 12);
+	assert(secureOs.firmwareVersion == 0x10203040);
 	assert(ReadPspFirmwareDescriptor(blob.data(), blob.size(), 32, 1, 1,
 		&descriptor) == PspFirmwareStatus::InvalidDescriptorIndex);
 
@@ -118,6 +125,10 @@ int main()
 	Put32(bad, 40, 21);
 	assert(ValidatePspFirmwareContainer(bad.data(), bad.size(), 14, 0,
 		32, 1, nullptr) == PspFirmwareStatus::InvalidDescriptorRange);
+	bad = blob;
+	Put32(bad, 36, 0);
+	assert(ResolvePspV14SosComponents(bad.data(), bad.size(),
+		&sysDriver, &secureOs) == PspFirmwareStatus::InvalidComponentLayout);
 	bad = blob;
 	Put32(bad, 36, 0xffffffffu);
 	assert(ValidatePspFirmwareContainer(bad.data(), bad.size(), 14, 0,

@@ -98,6 +98,14 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror \
             "$ROOT/tests/device_abi_test.cpp" -o /tmp/device_abi_test
           /tmp/device_abi_test
+      - name: Build and run RDNA4 PCI ID tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/pci_ids.cpp" \
+            "$ROOT/tests/pci_ids_test.cpp" -o /tmp/pci_ids_test
+          /tmp/pci_ids_test
       - name: Build and run HDMI Forum VSDB parser tests
         run: |
           set -eux

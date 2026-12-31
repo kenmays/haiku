@@ -368,6 +368,7 @@ jobs:
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_psp_vram_memory.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_psp_mailbox.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_firmware.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_boot_firmware.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_bootloader.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_dma_staging.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_dma_layout.cpp \

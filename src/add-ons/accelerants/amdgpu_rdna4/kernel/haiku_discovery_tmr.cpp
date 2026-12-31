@@ -13,7 +13,6 @@ struct SystemMemoryMapping {
 	size_t requestedSize;
 };
 
-
 } // anonymous namespace
 
 
@@ -27,9 +26,10 @@ HaikuSystemMemoryTmrReader::ReserveTmr(const DiscoveryTmrLocation&)
 }
 
 
-void
+bool
 HaikuSystemMemoryTmrReader::ReleaseTmr(const DiscoveryTmrLocation&)
 {
+	return false;
 }
 
 
@@ -106,6 +106,5 @@ HaikuSystemMemoryTmrReader::UnmapSystemMemory(void* cookie,
 		delete_area(mapping->area);
 	delete mapping;
 }
-
 
 } // namespace amdgpu_rdna4

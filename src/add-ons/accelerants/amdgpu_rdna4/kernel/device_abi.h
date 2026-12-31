@@ -1,0 +1,126 @@
+/*
+ * Copyright 2026, Haiku, Inc.
+ * Distributed under the terms of the MIT License.
+ *
+ * Fixed-width, versioned kernel/accelerant ABI data structures.
+ *
+ * This header intentionally contains no MMIO addresses, userspace pointers,
+ * or architecture-sized types. The ioctl dispatch and shared-area lifetime
+ * contract are implemented by the kernel driver, not this portable header.
+ */
+#ifndef HAIKU_AMDGPU_RDNA4_DEVICE_ABI_H
+#define HAIKU_AMDGPU_RDNA4_DEVICE_ABI_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define RDNA4_ABI_MAGIC 0x344E4452U /* "RDNA4" */
+#define RDNA4_ABI_MAJOR 1
+#define RDNA4_ABI_MINOR 0
+
+#define RDNA4_MAX_DISPLAY_HEADS 6
+
+enum Rdna4AsicFamily : uint32_t {
+	RDNA4_ASIC_UNKNOWN = 0,
+	RDNA4_ASIC_NAVI44 = 1,
+	RDNA4_ASIC_NAVI48 = 2
+};
+
+enum Rdna4DeviceCapability : uint64_t {
+	RDNA4_CAP_DISPLAY = 1ULL << 0,
+	RDNA4_CAP_DP_UHBR = 1ULL << 1,
+	RDNA4_CAP_HDMI_FRL = 1ULL << 2,
+	RDNA4_CAP_CPU_2D_FALLBACK = 1ULL << 3,
+	RDNA4_CAP_GPU_2D = 1ULL << 4
+};
+
+enum Rdna4SharedFlag : uint32_t {
+	RDNA4_SHARED_DEVICE_READY = 1U << 0,
+	RDNA4_SHARED_DISPLAY_READY = 1U << 1,
+	RDNA4_SHARED_HARDWARE_ACCELERATION = 1U << 2
+};
+
+struct Rdna4AbiHeader {
+	uint32_t magic;
+	uint32_t struct_size;
+	uint16_t major_version;
+	uint16_t minor_version;
+	uint32_t flags;
+};
+
+struct Rdna4DeviceInfo {
+	Rdna4AbiHeader header;
+	uint16_t pci_vendor_id;
+	uint16_t pci_device_id;
+	uint16_t pci_subsystem_vendor_id;
+	uint16_t pci_subsystem_device_id;
+	uint32_t asic_family;
+	uint32_t gfx_ip_version;
+	uint32_t display_ip_version;
+	uint64_t capabilities;
+	uint64_t vram_size_bytes;
+	uint32_t display_head_count;
+	uint32_t reserved[7];
+};
+
+struct Rdna4DisplayHeadInfo {
+	uint32_t head_id;
+	uint32_t flags;
+	uint32_t max_pixel_clock_khz;
+	uint32_t max_width;
+	uint32_t max_height;
+	uint32_t reserved[3];
+};
+
+struct Rdna4SharedInfo {
+	Rdna4AbiHeader header;
+	uint64_t generation;
+	uint64_t capabilities;
+	uint32_t active_head_mask;
+	uint32_t head_count;
+	Rdna4DisplayHeadInfo heads[RDNA4_MAX_DISPLAY_HEADS];
+	uint32_t reserved[16];
+};
+
+enum class Rdna4AbiStatus : uint8_t {
+	Ok,
+	InvalidArgument,
+	BadMagic,
+	UnsupportedMajor,
+	Truncated,
+	UnsupportedSize
+};
+
+/*
+ * A request may be larger than this build's known structure to permit
+ * compatible minor-version extension. The caller must still provide the
+ * complete declared size. The kernel copies only fields it understands.
+ */
+static inline Rdna4AbiStatus
+ValidateRdna4AbiHeader(const Rdna4AbiHeader* header, size_t bufferSize,
+	size_t minimumSize, size_t knownSize)
+{
+	if (header == nullptr || minimumSize < sizeof(Rdna4AbiHeader)
+		|| knownSize < minimumSize) {
+		return Rdna4AbiStatus::InvalidArgument;
+	}
+	if (bufferSize < sizeof(Rdna4AbiHeader))
+		return Rdna4AbiStatus::Truncated;
+	if (header->magic != RDNA4_ABI_MAGIC)
+		return Rdna4AbiStatus::BadMagic;
+	if (header->major_version != RDNA4_ABI_MAJOR)
+		return Rdna4AbiStatus::UnsupportedMajor;
+	if (header->struct_size < minimumSize
+		|| header->struct_size > bufferSize) {
+		return Rdna4AbiStatus::Truncated;
+	}
+	// A newer minor structure may append fields. Reject undersized known
+	// requests, but do not require the caller to match this build's size.
+	if (header->struct_size < knownSize
+		&& header->minor_version > RDNA4_ABI_MINOR) {
+		return Rdna4AbiStatus::UnsupportedSize;
+	}
+	return Rdna4AbiStatus::Ok;
+}
+
+#endif

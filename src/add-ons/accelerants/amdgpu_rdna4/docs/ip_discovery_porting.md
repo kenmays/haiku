@@ -38,6 +38,16 @@ The synthetic test's hardware ID 271 validates the mapping contract; it is
 not a captured Navi48 firmware binary. A real Navi48 IP Discovery blob is
 still required to validate the actual instance, version and base-address
 values.
+The helper `BuildDcn401RegisterOffsets()` applies Linux AMDGPU's
+normalization rule before a discovered base-address array is used as
+`reg_offset[DCE_HWIP][instance]`: 32-bit values are kept as 32-bit dword
+offsets; for a v4 table using 64-bit base addresses, only the low 30 bits of
+the low dword are retained (`lower_32_bits(address) & 0x3fffffff`). The high
+bits use ASIC-specific encoding and are not copied into the generic register
+offset array. This matches the upstream `amdgpu_discovery_reg_base_init()`
+behavior. The normalized array still must be compared against the exact
+DCN401 register-list segment indices before it is used to program hardware.
+
 
 ## Upstream reference points
 

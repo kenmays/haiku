@@ -298,9 +298,10 @@ This state machine is tested with fake callbacks only. `BuildPspV14KmRingControl
 object to the ring-control callbacks, with an explicit C2PMSG register map.
 The mailbox object must outlive the adapter. The only concrete BAR transport
 provided by this branch remains read-only, so this adapter does not make ring
-creation executable on hardware yet. A separate read-only snapshot now exposes
-C2PMSG_64 readiness and the C2PMSG_67 write pointer through the verified
-MP0-base/BAR5 address calculator; the snapshot cannot advance the pointer.
+creation executable on hardware yet. A separate read-only snapshot now exposes C2PMSG_64 readiness and the
+C2PMSG_67 write pointer through the MP0-base/BAR5 address calculator; the
+snapshot cannot advance the pointer. `HaikuRdna4Device::ReadPspKmRingSnapshot()`
+provides this diagnostic after IP Discovery acquisition.
 
 This is deliberately an ABI/data-layout layer only. No KM ring allocation,
 ring creation, C2PMSG_64/67/69/70/71 access, fence allocation/polling,

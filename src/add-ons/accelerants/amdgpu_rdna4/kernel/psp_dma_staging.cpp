@@ -98,7 +98,7 @@ DestroyPspDmaStagingBuffer(PspDmaStagingBuffer* buffer)
 	if (buffer->area >= B_OK)
 		delete_area(buffer->area);
 	*buffer = {};
-	buffer->area = B_BAD_AREA_ID;
+	buffer->area = kInvalidArea;
 }
 
 

@@ -26,16 +26,17 @@ HaikuTmrReservationRegistry::ReserveTmr(const DiscoveryTmrLocation& location)
 }
 
 
-void
+bool
 HaikuTmrReservationRegistry::ReleaseTmr(const DiscoveryTmrLocation& location)
 {
 	if (!fReserved || location.source != fLocation.source
 		|| location.offset != fLocation.offset
 		|| location.size != fLocation.size) {
-		return;
+		return false;
 	}
 	fLocation = {};
 	fReserved = false;
+	return true;
 }
 
 

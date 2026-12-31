@@ -53,7 +53,7 @@ HaikuPspVramMemoryProvider::Allocate(void* context, uint64_t size,
 {
 	auto* provider = static_cast<HaikuPspVramMemoryProvider*>(context);
 	if (provider == nullptr || allocation == nullptr || !provider->IsValid()
-		|| size == 0 || size > std::numeric_limits<size_t>::max()
+		|| size == 0 || static_cast<uint64_t>(static_cast<size_t>(size)) != size
 		|| alignment == 0 || (alignment & (alignment - 1)) != 0
 		|| (allowedDomains & amd::rdna4::kPspV14MemoryDomainVram) == 0
 		|| (allowedDomains & ~amd::rdna4::kPspV14MemoryDomainMask) != 0) {

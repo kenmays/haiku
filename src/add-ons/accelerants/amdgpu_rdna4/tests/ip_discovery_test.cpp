@@ -37,17 +37,30 @@ RefreshBinaryChecksum(uint8_t* binary)
 	Put16(binary + 8, Checksum(binary + 10, 502));
 }
 
+static void
+RefreshTableAndBinaryChecksum(uint8_t* binary)
+{
+	Put16(binary + 14, Checksum(binary + 128, 160));
+	RefreshBinaryChecksum(binary);
+}
+
 static size_t
-MakeBinary(uint8_t* binary, bool use64Bit)
+MakeBinary(uint8_t* binary, bool use64Bit, uint16_t binaryMajor = 1)
 {
 	memset(binary, 0, 512);
 	Put32(binary, kIpDiscoveryBinarySignature);
-	Put16(binary + 4, 1);
+	Put16(binary + 4, binaryMajor);
 	Put16(binary + 6, 0);
 	Put16(binary + 10, 512);
-	Put16(binary + 12, 128); // IP discovery table offset.
-	Put16(binary + 14, 0);   // Table checksum, filled later.
-	Put16(binary + 16, 160); // Table size.
+	const size_t tableInfoOffset = binaryMajor == 2 ? 16 : 12;
+	if (binaryMajor == 2) {
+		Put16(binary + 12, 8); // Number of table entries.
+		Put16(binary + 14, 0); // Padding.
+	}
+	Put16(binary + tableInfoOffset, 128); // IP discovery table offset.
+	Put16(binary + tableInfoOffset + 2, 0); // Table checksum.
+	Put16(binary + tableInfoOffset + 4, 160); // Table size.
+	Put16(binary + tableInfoOffset + 6, 0); // IP_DISCOVERY table ID.
 
 	uint8_t* table = binary + 128;
 	Put32(table, kIpDiscoveryTableSignature);
@@ -82,7 +95,7 @@ MakeBinary(uint8_t* binary, bool use64Bit)
 		Put32(ip + 12, 0x9abcdef0);
 	}
 	const size_t tableChecksum = Checksum(table, 160);
-	Put16(binary + 14, (uint16_t)tableChecksum);
+	Put16(binary + tableInfoOffset + 2, (uint16_t)tableChecksum);
 	Put16(binary + 8, Checksum(binary + 10, 502));
 	return 512;
 }
@@ -127,6 +140,34 @@ main()
 		&registerOffsetCount) == RegisterOffsetStatus::Ok);
 	assert(registerOffsets[0] == (0x9abcdef0U & 0x3fffffffU));
 	assert(registerOffsets[1] == (0x87654321U & 0x3fffffffU));
+
+	// Version 2 uses a counted table list and a table ID in table_info.
+	size = MakeBinary(binary, false, 2);
+	assert(ParseIpDiscoveryV4(binary, size, &info) == IpDiscoveryStatus::Ok);
+	assert(info.binaryVersionMajor == 2 && info.tableVersion == 4);
+
+	// Die IDs are matched against the die_info record, not assumed to equal
+	// the die's ordinal in the table.
+	size = MakeBinary(binary, false);
+	Put16(binary + 128 + 14, 3);
+	Put16(binary + 208, 3);
+	RefreshTableAndBinaryChecksum(binary);
+	assert(ParseIpDiscoveryV4(binary, size, &info) == IpDiscoveryStatus::Ok);
+	assert(FindDcn401DisplayIp(info, 3, 0, &displayIp));
+
+	// Reject a mismatched die header ID.
+	size = MakeBinary(binary, false);
+	Put16(binary + 208, 1);
+	RefreshTableAndBinaryChecksum(binary);
+	assert(ParseIpDiscoveryV4(binary, size, &info)
+		== IpDiscoveryStatus::InvalidDieId);
+
+	// The table header carries an ID as well as its signature.
+	size = MakeBinary(binary, false);
+	Put32(binary + 128 + 8, 1);
+	RefreshBinaryChecksum(binary);
+	assert(ParseIpDiscoveryV4(binary, size, &info)
+		== IpDiscoveryStatus::BadTableSignature);
 
 	// Some firmware leaves table_info.size unset; the inner table size is
 	// authoritative and must still be validated.

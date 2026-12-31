@@ -73,6 +73,7 @@ public:
 		fReserveOk(true),
 		fReadOk(true),
 		fMapOk(true),
+		fUnmapOk(true),
 		fReleaseOk(true),
 		fReserved(false),
 		fUnmaps(0),
@@ -122,15 +123,19 @@ public:
 		return true;
 	}
 
-	void UnmapSystemMemory(void* cookie, const uint8_t* address, size_t)
+	bool UnmapSystemMemory(void* cookie, const uint8_t* address, size_t)
 	{
 		assert(cookie == this && address == fMemory);
 		++fUnmaps;
+		if (!fUnmapOk)
+			return false;
+		return true;
 	}
 
 	bool fReserveOk;
 	bool fReadOk;
 	bool fMapOk;
+	bool fUnmapOk;
 	bool fReleaseOk;
 	bool fReserved;
 	uint32_t fUnmaps;
@@ -210,6 +215,15 @@ main()
 	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
 		&info, &acquired) == DiscoveryAcquireStatus::MapFailed);
 	reader.fMapOk = true;
+
+	// A failed system-memory unmap retains its cookie for explicit retry.
+	reader.fUnmapOk = false;
+	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
+		&info, &acquired) == DiscoveryAcquireStatus::SystemMemoryUnmapFailed);
+	assert(acquired.systemMemoryMapped);
+	reader.fUnmapOk = true;
+	assert(ReleaseAcquiredIpDiscovery(reader, &acquired));
+	assert(!acquired.systemMemoryMapped);
 
 	// Invalid binary must not leak a reserved TMR.
 	inputs = {};

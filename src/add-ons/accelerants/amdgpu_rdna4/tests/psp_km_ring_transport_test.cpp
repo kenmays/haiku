@@ -140,7 +140,12 @@ int main()
 	assert(commandSync.toDevice == 1 && fenceSync.toDevice == 1
 		&& ringSync.toDevice == 1);
 	assert(fenceSync.toCpu == 1 && commandSync.toCpu == 1);
-	assert(ReadPspV14KmRingResponse(&transport, nullptr, nullptr)
+	uint32_t responseStatus = 99;
+	uint32_t sessionId = 99;
+	assert(ReadPspV14KmRingResponse(&transport, &responseStatus, &sessionId)
+		== PspV14KmRingTransportStatus::Ok);
+	assert(responseStatus == 0 && sessionId == 0);
+	assert(ReadPspV14KmRingResponse(&transport, nullptr, &sessionId)
 		== PspV14KmRingTransportStatus::InvalidArgument);
 
 	// Timeout preserves the in-flight fence; a second submission is blocked

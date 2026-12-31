@@ -13,6 +13,8 @@ main()
 		== VramRangeStatus::NotInitialized);
 	assert(allocator.Initialize(64ULL * 1024 * 1024)
 		== VramRangeStatus::Ok);
+	assert(allocator.Initialize(32ULL * 1024 * 1024)
+		== VramRangeStatus::AlreadyInitialized);
 	assert(allocator.FreeSize() == 64ULL * 1024 * 1024);
 
 	assert(allocator.Allocate(1024 * 1024, 64 * 1024, &offset)

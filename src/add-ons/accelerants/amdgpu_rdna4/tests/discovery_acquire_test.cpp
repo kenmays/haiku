@@ -150,8 +150,10 @@ main()
 	assert(directLocation.size == kDiscoveryTmrSize);
 	assert(ParseIpDiscoveryV4(reader.fMemory, sizeof(reader.fMemory), &info)
 		== IpDiscoveryStatus::Ok);
-	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
-		&info, &acquired) == DiscoveryAcquireStatus::Ok);
+	const DiscoveryAcquireStatus firstAcquire = AcquireIpDiscovery(inputs,
+		reader, buffer, sizeof(buffer), &info, &acquired);
+	if (firstAcquire != DiscoveryAcquireStatus::Ok)
+		return 100 + (int)firstAcquire;
 	assert(info.ipCount == 1);
 	assert(info.ips[0].hardwareId == kDcn401DisplayHardwareId);
 	assert(reader.fReserved);

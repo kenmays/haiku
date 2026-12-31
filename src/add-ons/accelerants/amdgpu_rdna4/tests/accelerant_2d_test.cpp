@@ -43,6 +43,20 @@ main()
 	assert(Get(surface, 2, 0).blue == 255);
 	assert(Get(surface, 3, 0).blue == 255);
 
+	// Overlapping transparent blit must not overwrite unread source pixels.
+	uint8_t overlapPixels[16] = {
+		0, 0, 255, 255, 255, 0, 0, 255,
+		0, 255, 0, 255, 0, 0, 0, 255
+	};
+	Surface overlap = {overlapPixels, 4, 1, 16,
+		PixelFormat::BGRA8888Opaque};
+	Rdna4BlitParams transparentBlit = {0, 0, 1, 0, 2, 0};
+	assert(TransparentBlitList(overlap, 0x000000ff,
+		&transparentBlit, 1) == RenderStatus::Ok);
+	assert(Get(overlap, 1, 0).red == 255);
+	assert(Get(overlap, 2, 0).green == 255);
+	assert(Get(overlap, 3, 0).green == 255);
+
 	assert(FillRectangleList(surface, 0, nullptr, 1)
 		== RenderStatus::InvalidArgument);
 	const Rdna4FillRectParams invalid = {2, 2, 1, 1};

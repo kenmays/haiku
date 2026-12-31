@@ -95,8 +95,8 @@ HaikuDcn401AuxDevice::InitializeWithBase(volatile uint8_t* mmioBase,
 	fWindow = new(std::nothrow) Dcn401AuxMmioWindow(fMmioBase,
 		mmioSize, fDcnRegOffsets, offsetCount, fPlatformOps);
 	if (fWindow == nullptr) {
-		Shutdown();
-		return B_NO_MEMORY;
+		status_t cleanupStatus = Shutdown();
+		return cleanupStatus != B_OK ? cleanupStatus : B_NO_MEMORY;
 	}
 
 	fHardware = new(std::nothrow) Dcn401AuxMmioHardware(*fWindow,
@@ -161,6 +161,14 @@ bool
 HaikuDcn401AuxDevice::IsInitialized() const
 {
 	return fChannel != nullptr;
+}
+
+
+bool
+HaikuDcn401AuxDevice::HasPendingCleanup() const
+{
+	return fChannel != nullptr || fBackend != nullptr || fHardware != nullptr
+		|| fWindow != nullptr || (fOwnsMapping && fMappedArea >= B_OK);
 }
 
 } // namespace amdgpu_rdna4

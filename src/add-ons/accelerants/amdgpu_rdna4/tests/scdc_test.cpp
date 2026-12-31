@@ -19,9 +19,11 @@ public:
 		memset(fRegisters, 0, sizeof(fRegisters));
 	}
 
-	int32_t Read(uint8_t address, uint8_t* buffer, size_t size)
+	int32_t Read(uint8_t address, uint8_t reg, uint8_t* buffer,
+		size_t size)
 	{
 		fReadAddress = address;
+		fRegisterPointer = reg;
 		++fReadCount;
 		if (fReadResult >= 0)
 			return fReadResult;
@@ -30,19 +32,16 @@ public:
 		return (int32_t)size;
 	}
 
-	int32_t Write(uint8_t address, const uint8_t* buffer, size_t size)
+	int32_t Write(uint8_t address, uint8_t reg, const uint8_t* buffer,
+		size_t size)
 	{
 		fWriteAddress = address;
+		fRegisterPointer = reg;
 		++fWriteCount;
 		if (fWriteResult >= 0)
 			return fWriteResult;
-		if (size == 1) {
-			fRegisterPointer = buffer[0];
-			return 1;
-		}
-		fRegisterPointer = buffer[0];
-		for (size_t i = 1; i < size; ++i)
-			fRegisters[fRegisterPointer++] = buffer[i];
+		for (size_t i = 0; i < size; ++i)
+			fRegisters[reg + i] = buffer[i];
 		return (int32_t)size;
 	}
 
@@ -99,8 +98,8 @@ main()
 	assert(scdc.ReadFrlStatus(&flags) == ScdcStatus::Ok);
 	assert(flags.clockDetected && flags.fltReady);
 	assert(flags.channelLockBits == 0x06);
-	assert(flags.lane3TrainingPattern == 5);
-	assert(flags.lane2TrainingPattern == 3);
+	assert(flags.oddLaneTrainingPattern == 5);
+	assert(flags.evenLaneTrainingPattern == 3);
 
 	assert(scdc.ReadSinkVersion(nullptr) == ScdcStatus::InvalidArgument);
 	assert(scdc.ReadFrlStatus(nullptr) == ScdcStatus::InvalidArgument);

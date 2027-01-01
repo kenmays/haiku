@@ -29,7 +29,10 @@ status_t
 HaikuDcn401DeviceLease::Acquire(pci_module_info* pci, const pci_info& info,
 	const Dcn401RegisterBar& registerBar)
 {
-	if (fReserved || fMappedArea >= B_OK)
+	// A previous failed Release() may have left command-register state
+	// pending even after the mapping or reservation was already dropped.
+	// Do not overwrite that cleanup state with a new acquisition.
+	if (HasPendingCleanup())
 		return B_BUSY;
 	if (pci == nullptr || pci->reserve_device == nullptr
 		|| pci->unreserve_device == nullptr

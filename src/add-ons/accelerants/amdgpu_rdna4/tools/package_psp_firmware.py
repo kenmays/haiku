@@ -129,9 +129,13 @@ def verify_package(package: Path) -> dict:
     lock_path = package / "firmware-lock.json"
     _require_safe_regular_file(lock_path)
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
-    if lock.get("schema") != 1 or lock.get("upstream_commit") != SOURCE_COMMIT:
+    if (lock.get("schema") != 1
+            or lock.get("upstream_commit") != SOURCE_COMMIT
+            or lock.get("upstream_repository") != "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git"):
         raise ValueError("unsupported or unpinned firmware lock")
-    if lock.get("license") != "LICENSE.amdgpu" or lock.get("provenance") != "WHENCE":
+    if (lock.get("license") != "LICENSE.amdgpu"
+            or lock.get("provenance") != "WHENCE"
+            or lock.get("license_source_path") not in ("LICENSES/LICENSE.amdgpu", "LICENSE.amdgpu")):
         raise ValueError("firmware lock is missing required license/provenance metadata")
     entries = lock.get("files")
     if not isinstance(entries, list) or {e.get("source_path") for e in entries} != set(FILES) or len(entries) != len(FILES):

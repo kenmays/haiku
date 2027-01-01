@@ -71,6 +71,7 @@ is_valid_efi_memory_map(size_t memoryMapSize,
 	efi_memory_descriptor* memoryMap, size_t descriptorSize)
 {
 	if (memoryMap == NULL || memoryMapSize == 0
+		|| memoryMapSize > (~(addr_t)0) - (addr_t)memoryMap
 		|| descriptorSize < sizeof(efi_memory_descriptor)
 		|| descriptorSize % sizeof(uint64) != 0
 		|| memoryMapSize % descriptorSize != 0) {

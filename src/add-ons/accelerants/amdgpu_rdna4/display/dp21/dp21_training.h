@@ -74,9 +74,13 @@ bool IsDp21UhbrChannelEqualizationComplete(const Dp21TrainingStatus& status,
 bool IsDp21UhbrCdsComplete(const Dp21TrainingStatus& status,
 	uint8_t laneCount);
 
-// DPCD 0x2216 interval: (value + 1) * 1ms when bit 7 is set,
-// otherwise (value + 1) * 2ms. The zero value is the 400us special case.
+// Generic DPCD 0x2216 AUX interval reader: (low7 + 1) * 1ms when
+// bit 7 is set, otherwise (low7 + 1) * 2ms. Raw 0x00 is 2ms.
 uint32_t DecodeDp21TrainingAuxIntervalUs(uint8_t dpcdValue);
+
+// Separate DPRX UHBR channel-EQ delay decoder. The low-seven-bit code maps
+// 0..6 to 400us, 4/8/12/16/32/64ms. Unknown codes fail closed.
+bool DecodeDp21ChannelEqDelayUs(uint8_t dpcdValue, uint32_t* delayUs);
 
 } // namespace amdgpu_rdna4
 

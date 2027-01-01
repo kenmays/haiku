@@ -56,3 +56,20 @@ FRL capability at the driver's current FRL12 limit.
 GitHub Actions run #55 passed all seven portable test programs, including strict
 `-Wall -Wextra -Werror` compilation. Hardware bring-up still requires the DCN401
 AUX/PHY backend, link training, FEC, and physical validation.
+
+The AMD XCC ACPI `_DSM` parser is also covered by a bounded external-object
+validation test. It checks integer results, TMR packages, nested pointer
+bounds, alignment, overflow, and PF PCI mapping extraction:
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror \
+  src/add-ons/accelerants/amdgpu_rdna4/kernel/xcc_dsm.cpp \
+  src/add-ons/accelerants/amdgpu_rdna4/tests/xcc_dsm_test.cpp \
+  -o xcc_dsm_test
+./xcc_dsm_test
+```
+
+The Haiku adapter uses the ACPI module's caller-owned `acpi_data` output
+buffer and is included in the kernel add-on syntax check. The probe driver
+optionally queries XCC TMR metadata by PCI domain/BDF; it does not map or read
+system-memory TMR until a kernel reserved-range verification/lease exists.

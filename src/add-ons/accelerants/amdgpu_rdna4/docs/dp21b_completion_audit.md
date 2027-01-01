@@ -254,9 +254,14 @@ count. Tests cover successful direct I2C/HPD decoding, optional LUT decoding,
 both encoder records, missing records, undersized records and invalid record
 sizes.
 
-The remaining BIOS mapping work is substantial: decode GPIO pin assignments
-to resolve the raw I2C and HPD identifiers into actual AUX/HPD hardware
-resources; resolve the internal encoder object to the DCN401 transmitter
+The branch also now has a bounded GPIO pin LUT v2.1 parser in
+`kernel/atom_gpio_pin_lut.h/.cpp`. It validates the table revision, declared
+size, complete eight-byte assignment array, register index, and bit shifts;
+lookup rejects missing or duplicate GPIO IDs. This allows an HPD record's
+raw pin ID to be resolved to its GPIO register index and data/mask shifts.
+
+The remaining BIOS mapping work is substantial: connect the GPIO assignment
+to Haiku's GPIO/interrupt service and derive the actual HPD interrupt source; resolve the internal encoder object to the DCN401 transmitter
 index using validated object-table data; handle external-display connection
 information/OPM paths; and reconcile the result with actual board lane
 mapping, polarity, mux and retimer data. The I2C record decoder is now paired with `DecodeAtomI2cIdConfig()`,

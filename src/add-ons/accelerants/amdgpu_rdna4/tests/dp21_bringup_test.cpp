@@ -52,13 +52,6 @@ public:
 		}
 		return -1;
 	}
-	Dp21UhbrOperationStatus ReadTrainingAuxIntervalUs(uint32_t* delayUs)
-	{
-		if (delayUs == nullptr)
-			return Dp21UhbrOperationStatus::AuxError;
-		*delayUs = 1000;
-		return Dp21UhbrOperationStatus::Ok;
-	}
 	void DelayMicroseconds(uint32_t) {}
 	uint8_t fCapability;
 	uint8_t fStatus;
@@ -84,7 +77,7 @@ public:
 			return false;
 		fEnabled = enabled;
 		fAux.fSourceEnabled = enabled;
-		return Dp21UhbrOperationStatus::Ok;
+		return true;
 	}
 	void DelayMicroseconds(uint32_t delay) { fDelayTotal += delay; }
 	FakeFecAux& fAux;
@@ -125,6 +118,13 @@ public:
 		memcpy(status, fStatuses[index], kDp21LinkStatusSize);
 		++fStatusIndex;
 		++fReadCount;
+		return Dp21UhbrOperationStatus::Ok;
+	}
+	Dp21UhbrOperationStatus ReadTrainingAuxIntervalUs(uint32_t* delayUs)
+	{
+		if (delayUs == nullptr)
+			return Dp21UhbrOperationStatus::AuxError;
+		*delayUs = 1000;
 		return Dp21UhbrOperationStatus::Ok;
 	}
 	void DelayMicroseconds(uint32_t) {}

@@ -789,3 +789,67 @@ No code or ABI changes were made in this audit. Before implementation,
 the remaining audit is to identify the platform header definitions and
 trace every boot entry/architecture path that constructs or consumes the
 handoff, then select the smallest compatible v2 shape.
+
+
+### Follow-up: platform header and range-capacity audit (2026-12-31)
+
+The complete repository tree for the audited branch was searched for
+`platform_kernel_args.h` and `arch_kernel_args.h`. The range capacities
+are platform-specific compile-time constants, not architecture-wide
+constants.
+
+#### Platform capacities
+
+| Platform header | Physical memory ranges | Physical allocated ranges | Virtual allocated ranges | SMP CPUs |
+|---|---:|---:|---:|---:|
+| `bios_ia32` | 32 | 32 | 32 | 64 |
+| `efi` | 32 | 32 | 32 | 64 |
+| `pxe_ia32` | inherits BIOS | inherits BIOS | inherits BIOS | inherits BIOS |
+| `openfirmware` | 32 | 32 | 32 | 1 |
+| `amiga_m68k` | 4 | 8 | 32 | 1 |
+| `atari_m68k` | 4 | 8 | 32 | 1 |
+| `routerboard_mipsel` | 4 | 8 | 32 | 1 |
+| `u-boot` | 4 | 8 | 32 | 1 |
+
+The loader test fixture at
+`src/tests/system/boot/loader/platform_kernel_args.h` uses capacities
+4/4/4 and four CPUs; it is a test configuration, not a production platform.
+
+The EFI platform header explicitly says it currently reuses the BIOS IA-32
+platform-argument shape. PXE directly includes the BIOS platform header.
+These shared definitions should remain shared rather than be duplicated
+in an RDNA4-specific header.
+
+#### Architecture scope
+
+The tree contains architecture argument headers for ARM, ARM64, M68K,
+MIPSel, PPC, RISC-V 64, SPARC, and x86. The common physical-memory range
+arrays are in `boot/kernel_args.h`; their capacities are supplied by the
+selected platform header. The x86 architecture header defines the x86
+architecture-specific payload and is the relevant architecture payload for
+the x86/x86-64 boot paths. The other architecture headers have different
+architecture-specific payloads and must not be assumed to share the x86
+layout.
+
+#### Implications for a typed reservation extension
+
+- A fixed array sized to 32 records would exceed the existing physical-range
+  capacities on several embedded/legacy platforms (4 records), while the
+  x86 EFI/BIOS configuration has 32. Do not derive the new descriptor
+  capacity from a single platform's existing array.
+- The typed list needs its own explicit capacity and completeness flag.
+  If it fills, set completeness false and make TMR leasing unavailable;
+  never silently drop a descriptor.
+- Since the RDNA4 driver targets x86-64, the initial implementation can
+  scope collection to EFI x86-64 and BIOS/PXE x86 only if the source
+  policy is explicit. Other platforms should compile with an empty,
+  unsupported extension and no TMR lease, rather than inherit guessed
+  semantics.
+- The platform header is selected by the build's platform include path.
+  The new extension's ABI definitions should live in a common boot header
+  and avoid adding AMD-specific types to generic kernel arguments.
+
+No source or ABI changes were made in this audit. The next source pass
+must inspect the actual platform selection/build include paths and
+boot-entry paths for x86 BIOS, PXE, EFI IA-32, and EFI x86-64, then
+design the x86-only v2 handoff so non-x86 builds remain unaffected.

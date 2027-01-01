@@ -70,6 +70,7 @@ struct AtomConnectorI2cInfo {
 };
 
 struct AtomI2cIdConfig {
+	uint8_t rawId;
 	bool present;
 	bool hardwareCapable;
 	uint8_t hardwareEngineId;

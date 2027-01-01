@@ -62,6 +62,19 @@ private:
 	Dcn401HpdInterruptMap fMap;
 };
 
+class Dcn401HpdPollingService {
+public:
+	explicit Dcn401HpdPollingService(
+		Dcn401HpdInterruptController& controller);
+	Dcn401HpdIrqStatus Poll(bool* changed, bool* connected);
+	void Reset();
+
+private:
+	Dcn401HpdInterruptController& fController;
+	bool fHasSample;
+	bool fLastConnected;
+};
+
 } // namespace amdgpu_rdna4
 
 #endif

@@ -532,3 +532,30 @@ SR-IOV virtual-function handling is not implemented in this probe path.
 The current TMR snapshot call uses the physical-function IFWI readiness
 polling behavior. Do not add VF PCI IDs to the supported table until the
 driver can identify VFs and select the correct VF-specific discovery path.
+
+
+IP Discovery TMR address-space resolution
+-----------------------------------------
+
+The Navi48 discovery resolver now follows the upstream AMDGPU address-space
+contract. Linux derives `is_tmr_in_sysmem` from the validated
+`RCC_CONFIG_MEMSIZE` value (after the VF-specific `RCC_HW_DEBUG` fallback):
+zero selects system memory and nonzero selects VRAM. It then prefers a valid
+default VRAM discovery signature, otherwise uses the PSP-published
+`DRIVER_SCRATCH_2` size and `DRIVER_SCRATCH_0/1` address, and finally uses
+the ACPI TMR range when VRAM and scratch metadata are absent. The source is
+`drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c` in upstream Linux.
+
+The Haiku register snapshot now carries this address-space classification
+into `DiscoveryTmrInputs`. A scratch descriptor with nonzero VRAM size is
+range-checked against VRAM and reserved in the VRAM allocator. A scratch
+descriptor with zero VRAM size is treated as a firmware-owned, read-only
+system-memory range and mapped through the system-memory reader; it is not
+passed to the VRAM allocator. The ACPI fallback remains a separate
+system-memory path. Unknown address spaces and overflowed ranges remain
+rejected.
+
+This is a source-level alignment and portable-test change. It does not add a
+system-memory reservation API, enable VF discovery, or prove that a physical
+Navi48 platform publishes valid scratch/ACPI metadata. Hardware validation
+and full Haiku kernel/add-on build remain outstanding.

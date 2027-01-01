@@ -25,8 +25,11 @@ The branch currently has:
   allowlist, root-owned/non-writable directory checks, bounded reads, and
   firmware ownership tokens. The provider now also rejects hard-linked files.
 - Portable PSP container, handoff, DMA-layout, KM-ring, TA-session and
-  bootloader-sequence components/tests. These are not evidence of a connected
-  PSP boot on Navi48.
+  bootloader-sequence components/tests. The bootloader now caps caller timeouts
+  at 30 seconds and reports a distinct recovery-required result whenever a
+  mailbox command may have reached PSP but completion is uncertain. This
+  prevents a caller from treating a partial boot as a clean retry. These are
+  not evidence of a connected PSP boot on Navi48.
 - Portable DCN401 AUX MMIO, DP 2.1b capability/training helpers, I2C-over-AUX,
   E-EDID acquisition, EDID/CTA parsing, mode filtering, HDMI Forum capability
   parsing, SCDC/FRL coordination, and CPU 2D renderer/Haiku 2D hook adapters.

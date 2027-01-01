@@ -87,7 +87,7 @@ struct Rdna4DeviceInfo {
 enum Rdna4HardwareStateFlag : uint32_t {
 	RDNA4_HW_STATE_PCI_ACQUIRED = 1U << 0,
 	RDNA4_HW_STATE_MMIO_MAPPED = 1U << 1,
-	RDNA4_HW_STATE_CLEANUP_PENDING = 1U << 2
+	RDNA4_HW_STATE_CLEANUP_REQUIRED = 1U << 2
 };
 
 struct Rdna4HardwareState {

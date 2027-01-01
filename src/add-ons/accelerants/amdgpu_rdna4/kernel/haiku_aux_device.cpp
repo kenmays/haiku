@@ -157,6 +157,13 @@ HaikuDcn401AuxDevice::Channel() const
 }
 
 
+Dcn401AuxRegisterIo*
+HaikuDcn401AuxDevice::RegisterIo() const
+{
+	return fChannel != nullptr ? fWindow : nullptr;
+}
+
+
 bool
 HaikuDcn401AuxDevice::IsInitialized() const
 {

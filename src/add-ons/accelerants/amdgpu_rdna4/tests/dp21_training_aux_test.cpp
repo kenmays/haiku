@@ -124,6 +124,13 @@ main()
 	assert(ops.SetPattern(Dp21UhbrTrainingPattern::Tps1)
 		== Dp21UhbrOperationStatus::AuxError);
 	backend.fFailWrite = false;
+	assert(ops.WaitForIntraHopClear(500, 500000)
+		== Dp21UhbrOperationStatus::Ok);
+	backend.dpcd[kDpSinkStatusAddress] = kDpIntraHopAuxReplyIndication;
+	assert(ops.WaitForIntraHopClear(10, 20)
+		== Dp21UhbrOperationStatus::Timeout);
+	assert(backend.fDelayTotal == 270);
+
 	backend.fFailRead = true;
 	assert(ops.ReadLinkStatus(status) == Dp21UhbrOperationStatus::AuxError);
 	assert(ops.ReadTrainingAuxIntervalUs(&delayUs)

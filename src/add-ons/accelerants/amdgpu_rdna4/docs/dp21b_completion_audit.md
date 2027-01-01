@@ -278,6 +278,14 @@ ATOMBIOS bit layout; it still does not infer that a BIOS I2C engine index is
 identical to a DCN401 AUX channel. The raw I2C ID and HPD pin ID are not
 themselves guaranteed to be AUX channel and HPD source indices.
 
+The branch also decodes the 16-bit AtomBIOS graphics object ID and maps
+internal UNIPHY encoder IDs to the DCN401 transmitter register-array indices:
+UNIPHY A/B -> 0/1 and UNIPHY1 C/D -> 2/3. Internal UNIPHY2 E/F and UNIPHY3 G
+are recognized but rejected as unsupported by the four-entry DCN401 link
+encoder arrays. This follows the Linux object-ID and transmitter mapping;
+it deliberately does not fold the wider A-G namespace into a guessed
+four-entry mapping.
+
 A path with zero `encoderobjid` remains a generic/non-connector path and is
 rejected by the resolver rather than replaced by a guessed index. No target
 Navi48 VBIOS image has been supplied or parsed yet.

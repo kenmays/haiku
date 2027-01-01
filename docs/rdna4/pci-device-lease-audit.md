@@ -179,3 +179,16 @@ The test is registered as
 `.github/workflows/rdna4-portable-tests.yml`. It compiles with
 `-Wall -Wextra -Werror`. This validates lease sequencing and retry state on
 the host, but not the kernel ABI, real area mapping, or Navi48 hardware.
+
+
+Composition-root teardown contract
+----------------------------------
+
+`HaikuRdna4Device::~HaikuRdna4Device()` now checks the result of
+`Shutdown()` and then verifies `HasPendingCleanup()`. If either indicates
+unfinished ownership, it calls the kernel panic path rather than silently
+destroying the device composition root. This complements the lease-level
+destructor guard: the device owner must retain the object and retry
+`Shutdown()` after a reported cleanup failure. This is an intentional
+fail-stop contract, not graceful recovery from a destructor; normal callers
+must complete shutdown before deleting the object.

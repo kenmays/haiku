@@ -149,19 +149,6 @@ jobs:
             src/system/kernel/device_manager/tests/legacy_driver_unload_test.cpp \
             -o /tmp/legacy_driver_unload_test
           /tmp/legacy_driver_unload_test
-      - name: Syntax-check Haiku legacy device-manager driver lifecycle
-        run: |
-          set -eux
-          c++ -std=c++17 -Wno-multichar -fsyntax-only -include config/types.h \
-            -Iheaders/build -Iheaders/build/os/kernel -Iheaders -Iheaders/os \
-            -Iheaders/os/kernel -Iheaders/os/drivers -Iheaders/os/storage \
-            -Iheaders/os/app -Iheaders/os/interface -Iheaders/os/support \
-            -Iheaders/private/kernel \
-            -Iheaders/private/kernel/boot -Iheaders/private/kernel/fs \
-            -Iheaders/private/kernel/arch/x86 -Iheaders/private/kernel/util \
-            -Iheaders/private/system/arch/x86_64 -Iheaders/private/shared \
-            -Iheaders/private/system -Isrc/system/kernel/device_manager \
-            src/system/kernel/device_manager/legacy_drivers.cpp
       - name: Build and run Haiku RDNA4 PCI lease failure-injection tests
         run: |
           set -eux

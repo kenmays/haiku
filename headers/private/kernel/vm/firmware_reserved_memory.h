@@ -17,11 +17,17 @@ enum {
 	FIRMWARE_MEMORY_TYPE_ACPI_NVS = 10 // EfiACPIMemoryNVS
 };
 
+// EFI cacheability attributes. map_physical_memory() uses the normal
+// write-back mapping, so reject descriptors with any other cache type.
+static const uint64_t FIRMWARE_MEMORY_ATTRIBUTE_CACHE_MASK = 0x1f;
+static const uint64_t FIRMWARE_MEMORY_ATTRIBUTE_WB = 0x8;
+
 
 struct firmware_reserved_memory_range {
 	uint32_t type;
 	uint64_t physicalStart;
 	uint64_t size;
+	uint64_t attributes;
 };
 
 
@@ -91,7 +97,9 @@ IsFirmwareReservedPhysicalRange(
 
 		if (covering == nullptr
 			|| (covering->type != FIRMWARE_MEMORY_TYPE_RESERVED
-				&& covering->type != FIRMWARE_MEMORY_TYPE_ACPI_NVS)) {
+				&& covering->type != FIRMWARE_MEMORY_TYPE_ACPI_NVS)
+			|| (covering->attributes & FIRMWARE_MEMORY_ATTRIBUTE_CACHE_MASK)
+				!= FIRMWARE_MEMORY_ATTRIBUTE_WB) {
 			return false;
 		}
 		cursor = coveringEnd < end ? coveringEnd : end;

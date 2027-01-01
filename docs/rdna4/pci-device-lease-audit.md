@@ -571,3 +571,15 @@ requires `systemMemoryTmrRangeReserved` before allowing the read-only mapping.
 The register snapshot reader never sets this trust flag. No Haiku physical
 memory-map/ACPI reservation validator supplies it yet, so system-memory
 scratch mapping remains fail-closed until that validator is implemented.
+
+
+Reservation gate clarification
+------------------------------
+
+The `systemMemoryTmrRangeReserved` gate applies to both PSP scratch-register
+system-memory TMRs and the ACPI fallback. The register snapshot reader does
+not set this flag, and no Haiku physical memory-map/ACPI reservation validator
+currently supplies it. Consequently neither system-memory path is enabled
+until a trusted platform reservation check is implemented. The earlier
+address-space section describes the resolver's source classification, not
+authorization to map those pages.

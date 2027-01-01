@@ -50,6 +50,9 @@ struct Dcn401AtomBiosTransmitterControlRequest {
 
 bool BuildDcn401AtomBiosFfeRequest(const Dcn401HpoDpPhyContext& context,
 	uint8_t preset, Dcn401AtomBiosTransmitterControlRequest* request);
+bool BuildDcn401AtomBiosOutputRequest(const Dcn401HpoDpPhyContext& context,
+	Dcn401AtomBiosTransmitterAction action,
+	Dcn401AtomBiosTransmitterControlRequest* request);
 
 class Dcn401HpoDpPhyBackend {
 public:

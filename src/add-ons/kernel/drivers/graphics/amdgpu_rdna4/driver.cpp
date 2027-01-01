@@ -233,8 +233,8 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 		state.header.struct_size = sizeof(state);
 		state.header.major_version = RDNA4_ABI_MAJOR;
 		state.header.minor_version = RDNA4_ABI_MINOR;
-		if (device->hardwareOwner->IsPciAcquired())
-			state.flags |= RDNA4_HW_STATE_PCI_ACQUIRED;
+		if (device->hardwareOwner->IsPciReserved())
+			state.flags |= RDNA4_HW_STATE_PCI_RESERVED;
 		if (device->hardwareOwner->MmioBase() != NULL)
 			state.flags |= RDNA4_HW_STATE_MMIO_MAPPED;
 		if (device->hardwareOwner->HasPendingCleanup())

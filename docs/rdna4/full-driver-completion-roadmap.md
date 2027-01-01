@@ -116,6 +116,14 @@ Remaining:
   this transaction, its bus-master exclusion, or the SMU/PSP reset backend.
   Therefore `RecoveryRequired` remains terminal for the current device
   session; no automatic retry or direct register reset is authorized.
+- The same pinned Linux PSP 14.0 function table wires bootloader load,
+  ring management and memory training callbacks, but has no `.mode1_reset`
+  callback. The generic `psp_mode1_reset()` helper returns false/zero when
+  that callback is absent. Consequently, the generic MODE1 wrapper's PSP
+  fallback cannot be assumed to perform a reset for PSP 14.0.2/14.0.3.
+  Navi48 recovery must first establish whether the matching SMU 14.x
+  `amdgpu_dpm_is_mode1_reset_supported()` path is available and qualified;
+  otherwise a separately documented hardware reset mechanism is required.
 - Next reset research gate: trace the exact generic `psp_mode1_reset` command
   implementation, PSP KM-ring requirements, SMU reset support predicates,
   NBIO memory-size semantics and PCI config restore behavior for the target

@@ -39,7 +39,7 @@ public:
 		return preset <= fMaxFfePreset;
 	}
 
-	Dp21UhbrOperationStatus SetLaneFfePreset(uint8_t, uint8_t)
+	Dp21UhbrOperationStatus SetLaneFfePresets(const uint8_t*, uint8_t)
 	{
 		++fFfeWrites;
 		return fFailFfe ? Dp21UhbrOperationStatus::PhyError

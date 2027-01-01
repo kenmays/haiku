@@ -60,6 +60,25 @@ main()
 		ambiguousRoutes, 2, &result)
 		== AtomTopologyStatus::AmbiguousInternalEncoderRoute);
 
+	// Path layout v3 has no second-encoder object or record offset.
+	const AtomDisplayPath pathV3[] = {
+		{0x300, 0x31, 0, 3, 0, 3, 0x20, 0x30, 0}
+	};
+	assert(ResolveDcn401ConnectorRoute(0x300, pathV3, 1, routes, 2,
+		&result) == AtomTopologyStatus::Ok);
+
+	const AtomDisplayPath malformedV3[] = {
+		{0x300, 0x31, 0x21, 3, 0, 3, 0x20, 0x30, 0x40}
+	};
+	assert(ResolveDcn401ConnectorRoute(0x300, malformedV3, 1, routes, 2,
+		&result) == AtomTopologyStatus::InvalidPathRecord);
+
+	const AtomDisplayPath unknownVersion[] = {
+		{0x300, 0x31, 0, 3, 0, 4, 0x20, 0x30, 0}
+	};
+	assert(ResolveDcn401ConnectorRoute(0x300, unknownVersion, 1, routes, 2,
+		&result) == AtomTopologyStatus::InvalidPathRecord);
+
 	const AtomInternalEncoderRoute invalidAux[] = {{0x21, 1, 0, 0}};
 	assert(ResolveDcn401ConnectorRoute(0x100, paths, 2, invalidAux, 1,
 		&result) == AtomTopologyStatus::InvalidHardwareIndex);

@@ -56,6 +56,13 @@ ResolveDcn401ConnectorRoute(uint16_t connectorObjectId,
 	}
 	if (path == nullptr)
 		return AtomTopologyStatus::ConnectorNotFound;
+	if (path->pathLayoutVersion != 2 && path->pathLayoutVersion != 3)
+		return AtomTopologyStatus::InvalidPathRecord;
+	if (path->pathLayoutVersion == 3
+		&& (path->externalEncoderObjectId != 0
+			|| path->externalEncoderRecordOffset != 0)) {
+		return AtomTopologyStatus::InvalidPathRecord;
+	}
 
 	bool firstDuplicate = false;
 	bool secondDuplicate = false;

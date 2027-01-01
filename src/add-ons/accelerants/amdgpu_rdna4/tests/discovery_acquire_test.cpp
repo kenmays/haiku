@@ -75,12 +75,18 @@ public:
 		fMapOk(true),
 		fUnmapOk(true),
 		fReleaseOk(true),
+		fSystemMemoryReserved(false),
 		fReserved(false),
 		fUnmaps(0),
 		fLastOffset(0),
 		fLastSize(0)
 	{
 		memset(fMemory, 0, sizeof(fMemory));
+	}
+
+	bool IsSystemMemoryRangeReserved(uint64_t, size_t) const
+	{
+		return fSystemMemoryReserved;
 	}
 
 	bool ReserveTmr(const DiscoveryTmrLocation& location)
@@ -137,6 +143,7 @@ public:
 	bool fMapOk;
 	bool fUnmapOk;
 	bool fReleaseOk;
+	bool fSystemMemoryReserved;
 	bool fReserved;
 	uint32_t fUnmaps;
 	uint64_t fLastOffset;
@@ -207,7 +214,10 @@ main()
 	reader.fMapOk = true;
 	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
 		&info, &acquired) == DiscoveryAcquireStatus::ResolveFailed);
-	inputs.systemMemoryTmrRangeReserved = true;
+	inputs.systemMemoryTmrRangeReserved = true; // Must not override the reader.
+	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
+		&info, &acquired) == DiscoveryAcquireStatus::ResolveFailed);
+	reader.fSystemMemoryReserved = true;
 	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
 		&info, &acquired) == DiscoveryAcquireStatus::Ok);
 	assert(reader.fUnmaps == 1);

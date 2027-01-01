@@ -34,6 +34,8 @@ struct FakePci {
  bool readFails = false;
  bool writeFails = false;
  bool failRestoreRead = false;
+ int failReadAt = -1;
+ int failWriteAt = -1;
  int reads = 0, writes = 0, reserves = 0, unreserves = 0;
 };
 static FakePci* sFake;
@@ -51,14 +53,15 @@ static status_t Unreserve(uint8, uint8, uint8, const char*, void*)
 static uint32 ReadConfig(uint8, uint8, uint8, uint16, uint8)
 {
  ++sFake->reads;
- if (sFake->readFails || (sFake->failRestoreRead && sFake->writes > 0))
+ if (sFake->readFails || sFake->reads == sFake->failReadAt
+  || (sFake->failRestoreRead && sFake->writes > 0))
   return 0xffffffff;
  return sFake->command;
 }
 static void WriteConfig(uint8, uint8, uint8, uint16, uint8, uint32 value)
 {
  ++sFake->writes;
- if (!sFake->writeFails)
+ if (!sFake->writeFails && sFake->writes != sFake->failWriteAt)
   sFake->command = (uint16)value;
 }
 
@@ -144,6 +147,53 @@ int main()
   fake.unreserveFails = false;
   assert(lease.Release() == B_OK);
   assert(!lease.HasPendingCleanup() && fake.unreserves == 2);
+ }
+
+ // Initial command-register read failure rolls back the PCI reservation.
+ {
+  FakePci fake{}; fake.readFails = true;
+  auto module = MakeModule(fake);
+  HaikuDcn401DeviceLease lease;
+  assert(lease.Acquire(&module, MakeInfo(), MakeBar()) == B_ERROR);
+  assert(!lease.HasPendingCleanup());
+  assert(fake.reads == 1 && fake.writes == 0);
+  assert(fake.reserves == 1 && fake.unreserves == 1);
+ }
+
+ // A failed memory-decode enable write is caught by command readback.
+ {
+  FakePci fake{}; fake.failWriteAt = 1;
+  auto module = MakeModule(fake);
+  HaikuDcn401DeviceLease lease;
+  assert(lease.Acquire(&module, MakeInfo(), MakeBar()) == B_ERROR);
+  assert(!lease.HasPendingCleanup());
+  assert(fake.command == 0 && fake.reserves == 1 && fake.unreserves == 1);
+ }
+
+ // A failed readback after enabling decode triggers complete acquisition rollback.
+ {
+  FakePci fake{}; fake.failReadAt = 2;
+  auto module = MakeModule(fake);
+  HaikuDcn401DeviceLease lease;
+  assert(lease.Acquire(&module, MakeInfo(), MakeBar()) == B_ERROR);
+  assert(!lease.HasPendingCleanup());
+  assert(fake.command == 0 && fake.reserves == 1 && fake.unreserves == 1);
+ }
+
+ // A failed restore write is detected, retained, and succeeds on retry.
+ {
+  FakePci fake{}; auto module = MakeModule(fake);
+  sMapStatus = B_OK; sUnmapStatus = B_OK;
+  HaikuDcn401DeviceLease lease;
+  assert(lease.Acquire(&module, MakeInfo(), MakeBar()) == B_OK);
+  fake.failWriteAt = 2;
+  assert(lease.Release() == B_ERROR);
+  assert(lease.HasPendingCleanup() && !lease.IsMapped());
+  assert((fake.command & PCI_command_memory) != 0);
+  fake.failWriteAt = -1;
+  assert(lease.Release() == B_OK);
+  assert(!lease.HasPendingCleanup());
+  assert((fake.command & PCI_command_memory) == 0);
  }
 
  // A pre-enabled memory decode bit is never cleared by this lease.

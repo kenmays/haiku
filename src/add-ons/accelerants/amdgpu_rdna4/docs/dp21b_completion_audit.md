@@ -690,3 +690,16 @@ for mapping the object ID to the firmware transmitter enum and invoking the
 bounded `TRANSMITTER_CONTROL` command table. The portable policy layer does
 not pretend that constructing this request is equivalent to executing the
 firmware command.
+
+
+### Portable CI validation for the HPO/UHBR integration
+
+Workflow run `53218023530` completed successfully for code commit
+`0bd4a66ab8a522109d29c99317c2b064750a13c7`. It passed the new DP UHBR
+AUX training adapter tests, spec-ordered UHBR training tests, DCN401 HPO
+DP source-PHY policy tests, HPD interrupt controller tests, GPIO pin tests,
+GPIO register translation tests, ATOMBIOS connector route tests, and the
+remaining existing portable display/firmware tests. This is host-side
+portable validation only; it does not execute the HPO register writer,
+ATOMBIOS transmitter-control command table, full Haiku kernel build, or
+physical Navi48 link training.

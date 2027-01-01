@@ -66,6 +66,10 @@ public:
 		return Dp21UhbrOperationStatus::Ok;
 	}
 
+	Dp21UhbrOperationStatus WaitForIntraHopClear(uint32_t, uint32_t)
+	{
+		return Dp21UhbrOperationStatus::Ok;
+	}
 	void DelayMicroseconds(uint32_t delay) { fDelayTotal += delay; }
 
 	uint8_t fStatuses[3][kDp21LinkStatusSize];

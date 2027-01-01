@@ -1,0 +1,56 @@
+/*
+ * Copyright 2026, Haiku, Inc.
+ * Distributed under the terms of the MIT License.
+ *
+ * ATOMBIOS connector-to-DCN401 route input integration.
+ */
+#ifndef HAIKU_AMDGPU_RDNA4_ATOM_CONNECTOR_ROUTE_H
+#define HAIKU_AMDGPU_RDNA4_ATOM_CONNECTOR_ROUTE_H
+
+#include "atom_gpio_pin_lut.h"
+#include "atom_object_id.h"
+#include "atom_object_info.h"
+
+namespace amdgpu_rdna4 {
+
+// This is a validated intermediate, not a complete hardware route.
+// HPD GPIO identity is retained separately from the DCN HPD source index;
+// the latter must be resolved by the platform GPIO/interrupt implementation.
+struct AtomConnectorRouteInputs {
+	uint16_t connectorObjectId;
+	uint16_t encoderObjectId;
+	uint8_t transmitterIndex;
+	uint8_t auxLineMux; // Zero-based ATOMBIOS line mux / DCN AUX instance.
+	uint8_t auxChannel; // One-based DCN401 link-encoder channel.
+	AtomGpioPinAssignment i2cGpio;
+	AtomGpioPinAssignment hpdGpio;
+	uint8_t hpdPinId;
+};
+
+enum class AtomConnectorRouteStatus : uint8_t {
+	Ok,
+	InvalidArgument,
+	InvalidPath,
+	EncoderNotFound,
+	AmbiguousEncoder,
+	UnsupportedTransmitter,
+	I2cRecordUnavailable,
+	HpdRecordUnavailable,
+	InvalidAuxChannel,
+	I2cGpioNotFound,
+	HpdGpioNotFound,
+	AmbiguousGpioId
+};
+
+// Builds the BIOS-derived portion of a connector route. auxEngineCount must
+// be the validated runtime DCN401 AUX/DDC engine count (not the static max).
+// No HPD source index is inferred here.
+AtomConnectorRouteStatus BuildAtomConnectorRouteInputs(
+	const uint8_t* objectTable, size_t objectTableSize,
+	const AtomDisplayObjectInfo& objectInfo, const AtomDisplayPath& path,
+	const AtomGpioPinLut& gpioLut, uint8_t auxEngineCount,
+	AtomConnectorRouteInputs* result);
+
+} // namespace amdgpu_rdna4
+
+#endif

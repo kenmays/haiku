@@ -74,7 +74,7 @@ main()
 	hardwareState.header.struct_size = sizeof(hardwareState);
 	hardwareState.header.major_version = RDNA4_ABI_MAJOR;
 	hardwareState.header.minor_version = RDNA4_ABI_MINOR;
-	hardwareState.flags = RDNA4_HW_STATE_PCI_ACQUIRED
+	hardwareState.flags = RDNA4_HW_STATE_PCI_RESERVED
 		| RDNA4_HW_STATE_MMIO_MAPPED;
 	assert(ValidateRdna4AbiHeader(&hardwareState.header,
 		sizeof(hardwareState), sizeof(Rdna4AbiHeader),

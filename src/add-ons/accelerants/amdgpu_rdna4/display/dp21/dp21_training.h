@@ -58,12 +58,13 @@ public:
 		uint8_t lane, uint8_t preset) = 0;
 	virtual Dp21UhbrOperationStatus ReadLinkStatus(
 		uint8_t status[kDp21LinkStatusSize]) = 0;
+	virtual Dp21UhbrOperationStatus ReadTrainingAuxIntervalUs(
+		uint32_t* delayUs) = 0;
 	virtual void DelayMicroseconds(uint32_t delay) = 0;
 };
 
 Dp21UhbrTrainingResult TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops,
-	uint8_t laneCount, uint32_t channelEqDelayUs,
-	uint8_t maxAttemptsPerPhase);
+	uint8_t laneCount, uint8_t maxAttemptsPerPhase);
 
 enum class Dp21TrainingStatusCode : uint8_t {
 	Ok,
@@ -80,6 +81,7 @@ bool IsDp21UhbrClockRecoveryComplete(const Dp21TrainingStatus& status,
 	uint8_t laneCount);
 bool IsDp21UhbrChannelEqualizationComplete(const Dp21TrainingStatus& status,
 	uint8_t laneCount);
+bool IsDp21UhbrInterlaneAlignComplete(const Dp21TrainingStatus& status);
 bool IsDp21UhbrCdsComplete(const Dp21TrainingStatus& status,
 	uint8_t laneCount);
 

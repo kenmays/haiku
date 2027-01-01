@@ -97,6 +97,7 @@ LoadFirmware(void*, const char* relativePath, const uint8_t** data,
 	status_t status = _kern_read_stat(firmwareFile, NULL, false, &st,
 		sizeof(st));
 	if (status != B_OK || !S_ISREG(st.st_mode) || st.st_uid != 0
+		|| st.st_nlink != 1
 		|| (st.st_mode & (S_IWGRP | S_IWOTH)) != 0
 		|| st.st_size <= 0
 		|| static_cast<uint64>(st.st_size) > kMaximumFirmwareSize) {

@@ -27,7 +27,7 @@ Contains(const ValidationState& state, const void* pointer, size_t size)
 }
 
 bool
-ValidateObject(const ValidationState& state,
+ValidateObject(ValidationState& state,
 	const XccAcpiExternalObject* object, uint32_t depth)
 {
 	if (depth > kXccDsmMaxDepth
@@ -35,7 +35,7 @@ ValidateObject(const ValidationState& state,
 		|| ((uintptr_t)object % alignof(XccAcpiExternalObject)) != 0) {
 		return false;
 	}
-	if (++const_cast<ValidationState&>(state).objectCount > kXccDsmMaxObjects)
+	if (++state.objectCount > kXccDsmMaxObjects)
 		return false;
 
 	XccAcpiExternalObject value;
@@ -148,7 +148,8 @@ ParseXccTmrPackage(const void* buffer, size_t length, XccTmrInfo* info)
 	}
 	XccTmrInfo parsed = {base.integer.value, size.integer.value};
 	if (parsed.base == 0 || parsed.size == 0
-		|| parsed.base > UINT64_MAX - parsed.size) {
+		|| parsed.base > UINT64_MAX - parsed.size
+		|| (parsed.base & 0xfff) != 0 || (parsed.size & 0xfff) != 0) {
 		return XccDsmStatus::InvalidTmrRange;
 	}
 	*info = parsed;

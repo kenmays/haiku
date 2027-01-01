@@ -198,23 +198,24 @@ TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
 	if (result != Dp21UhbrTrainingResult::Success)
 		goto cleanup;
 
-	// Read and apply the initial sink FFE requests while TPS1 is active.
+	// Read AUX_RD_INTERVAL and the initial sink FFE requests while TPS1 is
+	// active. Keep that interval for the first TPS2 status poll.
+	uint32_t auxIntervalUs = 0;
+	const Dp21UhbrOperationStatus initialIntervalStatus =
+		ops.ReadTrainingAuxIntervalUs(&auxIntervalUs);
+	if (initialIntervalStatus != Dp21UhbrOperationStatus::Ok) {
+		result = MapOperationError(initialIntervalStatus);
+		goto cleanup;
+	}
+	if (auxIntervalUs == 0) {
+		result = Dp21UhbrTrainingResult::InvalidArgument;
+		goto cleanup;
+	}
 	{
 		Dp21TrainingStatus status = {};
 		result = ReadTrainingStatus(ops, laneCount, &status);
 		if (result != Dp21UhbrTrainingResult::Success)
 			goto cleanup;
-		uint32_t auxIntervalUs = 0;
-		const Dp21UhbrOperationStatus intervalStatus =
-			ops.ReadTrainingAuxIntervalUs(&auxIntervalUs);
-		if (intervalStatus != Dp21UhbrOperationStatus::Ok) {
-			result = MapOperationError(intervalStatus);
-			goto cleanup;
-		}
-		if (auxIntervalUs == 0) {
-			result = Dp21UhbrTrainingResult::InvalidArgument;
-			goto cleanup;
-		}
 		result = ApplyRequestedFfePresets(ops, status, laneCount);
 		if (result != Dp21UhbrTrainingResult::Success)
 			goto cleanup;
@@ -227,13 +228,6 @@ TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
 	// LANEx_EQ_DONE: poll using the sink AUX_RD_INTERVAL. Refresh the interval
 	// immediately before each subsequent FFE update.
 	{
-		uint32_t auxIntervalUs = 0;
-		const Dp21UhbrOperationStatus intervalStatus =
-			ops.ReadTrainingAuxIntervalUs(&auxIntervalUs);
-		if (intervalStatus != Dp21UhbrOperationStatus::Ok) {
-			result = MapOperationError(intervalStatus);
-			goto cleanup;
-		}
 		bool laneEqDone = false;
 		for (uint8_t attempt = 0; attempt < maxAttemptsPerPhase; ++attempt) {
 			if (auxIntervalUs == 0) {

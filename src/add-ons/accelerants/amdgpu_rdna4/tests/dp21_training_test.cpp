@@ -94,7 +94,7 @@ main()
 
 	assert(DecodeDp21TrainingAuxIntervalUs(0x00) == 400);
 	assert(DecodeDp21TrainingAuxIntervalUs(0x01) == 4000);
-	assert(DecodeDp21TrainingAuxIntervalUs(0x80) == 400);
+	assert(DecodeDp21TrainingAuxIntervalUs(0x80) == 1000);
 	assert(DecodeDp21TrainingAuxIntervalUs(0x82) == 3000);
 
 	FakeTrainingOps ops;

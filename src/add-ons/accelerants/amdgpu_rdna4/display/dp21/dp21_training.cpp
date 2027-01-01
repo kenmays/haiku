@@ -162,16 +162,16 @@ static Dp21UhbrTrainingResult
 ApplyRequestedFfePresets(Dp21UhbrTrainingOps& ops,
 	const Dp21TrainingStatus& status, uint8_t laneCount)
 {
+	uint8_t presets[kDp21LaneCountMax] = {};
 	for (uint8_t lane = 0; lane < laneCount; ++lane) {
-		const uint8_t preset = status.requestedFfePreset[lane];
-		if (!ops.IsLaneFfePresetSupported(lane, preset))
+		presets[lane] = status.requestedFfePreset[lane];
+		if (!ops.IsLaneFfePresetSupported(lane, presets[lane]))
 			return Dp21UhbrTrainingResult::FfePresetUnsupported;
-		const Dp21UhbrOperationStatus setStatus =
-			ops.SetLaneFfePreset(lane, preset);
-		if (setStatus != Dp21UhbrOperationStatus::Ok)
-			return MapOperationError(setStatus);
 	}
-	return Dp21UhbrTrainingResult::Success;
+	const Dp21UhbrOperationStatus setStatus =
+		ops.SetLaneFfePresets(presets, laneCount);
+	return setStatus == Dp21UhbrOperationStatus::Ok
+		? Dp21UhbrTrainingResult::Success : MapOperationError(setStatus);
 }
 
 

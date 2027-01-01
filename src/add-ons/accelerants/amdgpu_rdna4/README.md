@@ -8,6 +8,7 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 
 - `docs/amdgpu_reference_baseline.md`: reviewed Linux AMDGPU 7.4 mainline / 7.3.11 stable / 6.18.71 LTS and AMD Radeon Software 26.17 / AMDGPU-PRO 25.Q3 reference baseline, with Navi48/DCN401 implementation boundaries.
 - `docs/dcn401_completion_audit.md`: block-by-block DCN 4.0.1 completion audit, current implementation boundary, missing hardware subsystems, staged bring-up plan, regression watch and acceptance criteria.
+- `docs/rdna4/amdgpu-pro-feature-pci-id-audit.md`: AMDGPU versus AMDGPU-PRO feature split, shared kernel PCI-ID model, Haiku PCI-ID inventory, probe-only gating correction and remaining feature gaps.
 - `docs/dcn401_resource_pool_dmcub_porting.md`: upstream DCN401 resource-pool and hardware-sequencer architecture, DMCUB lifecycle, PHY ownership hazards, transactional modeset design and hardware-enable test gates.
 
 - `display/dcn401/dcn401_modeset_transaction.h/.cpp`: failure-safe single-pipeline modeset transaction coordinator. It validates before mutation, records attempted stages, and rolls back stream/link/pipe/clocks in reverse order even when a forward stage partially fails. It is backend-neutral and is not yet connected to real DCN401 register or DMCUB operations.
@@ -28,8 +29,11 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   with bounds checks, alignment checks and ordered volatile 32-bit accesses.
   `kernel/haiku_mmio_platform.cpp` supplies BAR5 mapping and mutex/delay
   primitives, and `kernel/haiku_aux_device.cpp` composes the full AUX channel.
-  `HaikuRdna4Device` now provides the reusable PCI/TMR/IP-Discovery/AUX
-  lifecycle, but the probe-only driver does not instantiate it yet. Board AUX
+  `HaikuRdna4Device` provides the reusable PCI/TMR/IP-Discovery/AUX
+  lifecycle; the probe driver now creates a persistent owner per PCI function
+  and exposes explicit PCI acquire/release and read-only TMR snapshot ioctls
+  for the 7550 display-qualified target. Full display bring-up remains absent.
+  Board AUX
   routing, pad mux and HPD remain outstanding. DCN401 sets AUXN/AUXP impedance-calibration
   register indices to zero, so the reused DCE110 calibration sequence is
   intentionally not used.
@@ -66,11 +70,10 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   opaque BGRA8888 surfaces. It validates surface stride and backing allocation
   size. Shifted in-place alpha compositing is rejected rather than silently
   corrupting the source; use a temporary surface.
-- `kernel/device_abi.h`: fixed-width ABI v1.1 device/shared-info structures,
-  a shared framebuffer-area descriptor, and major/minor/size compatibility
-  validation for the future kernel/accelerant boundary. The probe driver
-  currently implements only the device-info ioctl; shared-area ownership and
-  accelerant dispatch remain outstanding.
+- `kernel/device_abi.h`: fixed-width ABI v1.3 device/shared-info structures,
+  shared framebuffer-area descriptor, explicit PCI lease/state/TMR snapshot
+  ioctls and major/minor/size compatibility validation. Shared-area ownership,
+  live display state and accelerant dispatch remain outstanding.
 - `kernel/discovery_tmr.h/.cpp`: resolves the AMD discovery TMR location
   from a valid default VRAM signature, PSP-published driver scratch registers,
   or ACPI system-memory fallback. It validates address arithmetic and memory
@@ -123,8 +126,8 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 - `kernel/haiku_pci_device.h/.cpp`: provides a Haiku PCI reservation
   lease that saves PCI command state, enables memory decoding after reservation,
   maps validated BAR5, then restores only the memory-decode bit before
-  unreserving. It never enables bus mastering and is not called by the
-  probe-only driver.
+  unreserving. It never enables bus mastering. The probe driver's explicit
+  acquire/release ioctls use this lease for display-qualified 7550 only.
 - `kernel/haiku_discovery_registers.h/.cpp`: constructs the zero-base global
   register window used by the TMR snapshot reader from the already mapped BAR5
   aperture. It can also own a mapping when used standalone; the top-level
@@ -143,9 +146,12 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   alignment and size checks. The probe-only driver does not invoke the helper.
 - `src/add-ons/kernel/drivers/graphics/amdgpu_rdna4`: probe-only Haiku
   kernel add-on that enumerates supported PCI functions, validates BAR5 and
-  reports fixed-width device information. It deliberately does not reserve
-  the GPU, map MMIO, enable bus mastering, initialize hardware or advertise an
-  accelerant. See `docs/kernel_probe_driver.md`.
+  reports fixed-width device information. It creates persistent per-function
+  owners and supports explicit, root-only PCI lease acquisition/release and a
+  read-only TMR snapshot for the display-qualified 7550 ID. It does not enable
+  bus mastering, reset the GPU, execute PSP firmware, initialize the full IP
+  stack, modeset, or advertise a working accelerant. See
+  `docs/kernel_probe_driver.md`.
 - `kernel/pci_resources.h/.cpp`: validates the RDNA4 register MMIO
   aperture as PCI BAR5 (modern AMDGPU resource index 5), including memory
   resource type, size, alignment, address overflow and BAR width. It returns

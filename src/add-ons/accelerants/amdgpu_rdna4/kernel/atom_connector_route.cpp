@@ -31,7 +31,7 @@ BuildAtomConnectorRouteInputs(const uint8_t* objectTable,
 	size_t objectTableSize, const AtomDisplayObjectInfo& objectInfo,
 	const AtomDisplayPath& path, const AtomGpioPinLut& gpioLut,
 	uint8_t auxEngineCount, uint8_t hpdSourceCount,
-	AtomConnectorRouteInputs* result)
+	uint8_t transmitterCount, AtomConnectorRouteInputs* result)
 {
 	if (objectTable == nullptr || result == nullptr || path.displayObjectId == 0
 		|| objectInfo.tableSize != objectTableSize
@@ -42,6 +42,8 @@ BuildAtomConnectorRouteInputs(const uint8_t* objectTable,
 		return AtomConnectorRouteStatus::InvalidAuxChannel;
 	if (hpdSourceCount == 0 || hpdSourceCount > kDcn401HpdSourceCount)
 		return AtomConnectorRouteStatus::InvalidHpdSource;
+	if (transmitterCount == 0 || transmitterCount > kDcn401LinkEncoderCount)
+		return AtomConnectorRouteStatus::InvalidTransmitter;
 	if (path.encoderObjectId == 0
 		|| (path.pathLayoutVersion == 3
 			&& (path.externalEncoderObjectId != 0
@@ -79,6 +81,8 @@ BuildAtomConnectorRouteInputs(const uint8_t* objectTable,
 		? path.encoderObjectId : path.externalEncoderObjectId;
 	const uint8_t transmitterIndex = firstIsInternal
 		? firstTransmitter : secondTransmitter;
+	if (transmitterIndex >= transmitterCount)
+		return AtomConnectorRouteStatus::InvalidTransmitter;
 
 	AtomConnectorI2cInfo i2cInfo = {};
 	if (DecodeAtomConnectorI2cInfo(objectTable, objectTableSize,
@@ -94,6 +98,10 @@ BuildAtomConnectorRouteInputs(const uint8_t* objectTable,
 	// Linux Display Core uses i2c_id & I2C_HW_LANE_MUX as the zero-based
 	// AUX/DDC line selector. DCN401's link-encoder constructor consumes a
 	// one-based channel and indexes its AUX array with channel - 1.
+	AtomI2cIdConfig i2cConfig = {};
+	DecodeAtomI2cIdConfig(i2cInfo.i2cId, &i2cConfig);
+	if (!i2cConfig.present)
+		return AtomConnectorRouteStatus::I2cRecordUnavailable;
 	const uint8_t auxLineMux = i2cInfo.i2cId & 0x0f;
 	if (auxLineMux >= auxEngineCount)
 		return AtomConnectorRouteStatus::InvalidAuxChannel;
@@ -123,6 +131,7 @@ BuildAtomConnectorRouteInputs(const uint8_t* objectTable,
 	decoded.connectorObjectId = path.displayObjectId;
 	decoded.encoderObjectId = encoderObjectId;
 	decoded.transmitterIndex = transmitterIndex;
+	decoded.i2cConfig = i2cConfig;
 	decoded.auxLineMux = auxLineMux;
 	decoded.auxChannel = auxLineMux + 1;
 	decoded.i2cGpio = i2cGpio;
@@ -134,3 +143,57 @@ BuildAtomConnectorRouteInputs(const uint8_t* objectTable,
 }
 
 } // namespace amdgpu_rdna4
+
+
+AtomTopologyStatus
+BuildDcn401ConnectorRouteFromAtomBios(uint16_t connectorObjectId,
+	const uint8_t* objectTable, size_t objectTableSize,
+	const AtomDisplayObjectInfo& objectInfo, const AtomGpioPinLut& gpioLut,
+	const Dcn401RoutingLimits& limits, Dcn401ConnectorRoute* result)
+{
+	if (connectorObjectId == 0 || objectTable == nullptr || result == nullptr)
+		return AtomTopologyStatus::InvalidArgument;
+	if (limits.transmitterCount == 0 || limits.transmitterCount > kDcn401LinkEncoderCount
+		|| limits.auxChannelCount == 0 || limits.auxChannelCount > kDcn401AuxChannelCount
+		|| limits.hpdSourceCount == 0 || limits.hpdSourceCount > kDcn401HpdSourceCount)
+		return AtomTopologyStatus::InvalidResourceLimits;
+	if (objectInfo.tableSize != objectTableSize
+		|| objectInfo.pathCount > kAtomDisplayObjectInfoMaxPaths)
+		return AtomTopologyStatus::InvalidArgument;
+
+	const AtomDisplayPath* match = nullptr;
+	for (size_t i = 0; i < objectInfo.pathCount; ++i) {
+		if (objectInfo.paths[i].displayObjectId != connectorObjectId)
+			continue;
+		if (match != nullptr)
+			return AtomTopologyStatus::DuplicateConnectorPath;
+		match = &objectInfo.paths[i];
+	}
+	if (match == nullptr)
+		return AtomTopologyStatus::ConnectorNotFound;
+
+	AtomConnectorRouteInputs inputs = {};
+	const AtomConnectorRouteStatus status = BuildAtomConnectorRouteInputs(
+		objectTable, objectTableSize, objectInfo, *match, gpioLut,
+		limits.auxChannelCount, limits.hpdSourceCount,
+		limits.transmitterCount, &inputs);
+	if (status == AtomConnectorRouteStatus::EncoderNotFound)
+		return AtomTopologyStatus::NoInternalEncoderRoute;
+	if (status == AtomConnectorRouteStatus::AmbiguousEncoder)
+		return AtomTopologyStatus::AmbiguousInternalEncoderRoute;
+	if (status == AtomConnectorRouteStatus::InvalidTransmitter
+		|| status == AtomConnectorRouteStatus::InvalidAuxChannel
+		|| status == AtomConnectorRouteStatus::InvalidHpdSource)
+		return AtomTopologyStatus::InvalidHardwareIndex;
+	if (status != AtomConnectorRouteStatus::Ok)
+		return AtomTopologyStatus::InvalidPathRecord;
+
+	Dcn401ConnectorRoute route = {};
+	route.connectorObjectId = inputs.connectorObjectId;
+	route.encoderObjectId = inputs.encoderObjectId;
+	route.transmitterIndex = inputs.transmitterIndex;
+	route.auxChannel = inputs.auxChannel;
+	route.hpdSource = inputs.hpdSource;
+	*result = route;
+	return AtomTopologyStatus::Ok;
+}

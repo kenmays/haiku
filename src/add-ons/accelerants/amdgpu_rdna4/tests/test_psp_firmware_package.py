@@ -114,6 +114,47 @@ class PackageVerificationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MODULE.verify_package(self.package)
 
+    def _make_installed_tree(self):
+        boot = self.root / "boot"
+        target = boot / "system/data/firmware/amdgpu"
+        target.mkdir(parents=True)
+        for source in MODULE.FILES:
+            staged = self.firmware / Path(source).name
+            installed = target / Path(source).name
+            installed.write_bytes(staged.read_bytes())
+            installed.chmod(0o644)
+        for directory in (boot, boot / "system", boot / "system/data",
+                          boot / "system/data/firmware", target):
+            directory.chmod(0o755)
+        lock = self.root / "firmware-lock.json"
+        lock.write_text((self.package / "firmware-lock.json").read_text())
+        return boot, target, lock
+
+    def test_installed_tree_verifies(self):
+        boot, _, lock = self._make_installed_tree()
+        result = MODULE.verify_installed_tree(boot, lock, expected_uid=__import__("os").getuid())
+        self.assertEqual(result["upstream_commit"], MODULE.SOURCE_COMMIT)
+
+    def test_installed_tree_rejects_modified_firmware(self):
+        boot, target, lock = self._make_installed_tree()
+        (target / Path(MODULE.FILES[0]).name).write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            MODULE.verify_installed_tree(boot, lock, expected_uid=__import__("os").getuid())
+
+    def test_installed_tree_rejects_unlisted_file(self):
+        boot, target, lock = self._make_installed_tree()
+        (target / "extra.bin").write_bytes(b"extra")
+        with self.assertRaises(ValueError):
+            MODULE.verify_installed_tree(boot, lock, expected_uid=__import__("os").getuid())
+
+    def test_installed_tree_rejects_hard_link(self):
+        boot, target, lock = self._make_installed_tree()
+        source = target / Path(MODULE.FILES[0]).name
+        alias = self.root / "installed-alias"
+        alias.hardlink_to(source)
+        with self.assertRaises(ValueError):
+            MODULE.verify_installed_tree(boot, lock, expected_uid=__import__("os").getuid())
+
     def test_unlisted_documentation_fails(self):
         (self.docs / "extra.txt").write_text("extra")
         with self.assertRaises(ValueError):

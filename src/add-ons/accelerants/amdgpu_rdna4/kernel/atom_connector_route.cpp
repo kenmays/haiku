@@ -30,7 +30,8 @@ AtomConnectorRouteStatus
 BuildAtomConnectorRouteInputs(const uint8_t* objectTable,
 	size_t objectTableSize, const AtomDisplayObjectInfo& objectInfo,
 	const AtomDisplayPath& path, const AtomGpioPinLut& gpioLut,
-	uint8_t auxEngineCount, AtomConnectorRouteInputs* result)
+	uint8_t auxEngineCount, uint8_t hpdSourceCount,
+	AtomConnectorRouteInputs* result)
 {
 	if (objectTable == nullptr || result == nullptr || path.displayObjectId == 0
 		|| objectInfo.tableSize != objectTableSize
@@ -39,6 +40,8 @@ BuildAtomConnectorRouteInputs(const uint8_t* objectTable,
 	}
 	if (auxEngineCount == 0 || auxEngineCount > kDcn401AuxChannelCount)
 		return AtomConnectorRouteStatus::InvalidAuxChannel;
+	if (hpdSourceCount == 0 || hpdSourceCount > kDcn401HpdSourceCount)
+		return AtomConnectorRouteStatus::InvalidHpdSource;
 	if (path.encoderObjectId == 0
 		|| (path.pathLayoutVersion == 3
 			&& (path.externalEncoderObjectId != 0
@@ -103,6 +106,11 @@ BuildAtomConnectorRouteInputs(const uint8_t* objectTable,
 	if (i2cGpioStatus != AtomGpioPinLookupStatus::Ok)
 		return AtomConnectorRouteStatus::AmbiguousGpioId;
 
+	// AMD Display Core maps the AtomBIOS HPD GPIO UID to the DCN HPD
+	// source with UID - 1. Bound it by the runtime resource pool.
+	if (hpdInfo.pinId == 0 || hpdInfo.pinId > hpdSourceCount)
+		return AtomConnectorRouteStatus::InvalidHpdSource;
+
 	AtomGpioPinAssignment hpdGpio = {};
 	const AtomGpioPinLookupStatus hpdGpioStatus =
 		FindAtomGpioPinAssignment(gpioLut, hpdInfo.pinId, &hpdGpio);
@@ -119,7 +127,8 @@ BuildAtomConnectorRouteInputs(const uint8_t* objectTable,
 	decoded.auxChannel = auxLineMux + 1;
 	decoded.i2cGpio = i2cGpio;
 	decoded.hpdGpio = hpdGpio;
-	decoded.hpdPinId = hpdInfo.pinId;\n\tdecoded.hpdSource = hpdInfo.pinId - 1;
+	decoded.hpdPinId = hpdInfo.pinId;
+	decoded.hpdSource = hpdInfo.pinId - 1;
 	*result = decoded;
 	return AtomConnectorRouteStatus::Ok;
 }

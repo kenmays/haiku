@@ -66,6 +66,7 @@ ParseAtomDisplayObjectInfo(const uint8_t* biosImage, size_t biosSize,
 	parsed.tableSize = (uint16_t)tableSize;
 	parsed.supportedDevices = ReadLe16(table + 4);
 	parsed.pathCount = pathCount;
+	parsed.recordAreaOffset = (uint16_t)pathArrayEnd;
 
 	for (size_t i = 0; i < pathCount; ++i) {
 		const uint8_t* record = table + kAtomDisplayObjectInfoHeaderSize
@@ -115,6 +116,116 @@ ParseAtomDisplayObjectInfo(const uint8_t* biosImage, size_t biosSize,
 
 	*result = parsed;
 	return AtomObjectInfoStatus::Ok;
+}
+
+
+AtomObjectRecordStatus
+FindAtomObjectRecord(const uint8_t* table, size_t tableSize,
+	uint16_t recordAreaOffset, uint16_t recordOffset, uint8_t recordType,
+	uint8_t minimumRecordSize, AtomObjectRecordView* result)
+{
+	if (table == nullptr || result == nullptr || recordType == kAtomRecordEndType
+		|| minimumRecordSize < 2) {
+		return AtomObjectRecordStatus::InvalidArgument;
+	}
+	if (recordOffset == 0)
+		return AtomObjectRecordStatus::RecordNotFound;
+	if (recordAreaOffset > tableSize || recordOffset < recordAreaOffset
+		|| recordOffset >= tableSize) {
+		return AtomObjectRecordStatus::InvalidRecordOffset;
+	}
+
+	size_t offset = recordOffset;
+	for (size_t i = 0; i < kAtomObjectRecordMaxCount; ++i) {
+		if (!RangeIsValid(offset, 2, tableSize))
+			return AtomObjectRecordStatus::TruncatedRecordHeader;
+		const uint8_t type = table[offset];
+		const uint8_t size = table[offset + 1];
+		if (type == kAtomRecordEndType || size == 0)
+			return AtomObjectRecordStatus::RecordNotFound;
+		if (size < 2 || !RangeIsValid(offset, size, tableSize))
+			return AtomObjectRecordStatus::InvalidRecordSize;
+		if (type == recordType) {
+			if (size < minimumRecordSize)
+				return AtomObjectRecordStatus::RecordTooSmall;
+			AtomObjectRecordView view = {};
+			view.offset = (uint16_t)offset;
+			view.type = type;
+			view.size = size;
+			*result = view;
+			return AtomObjectRecordStatus::Ok;
+		}
+		offset += size;
+	}
+	return AtomObjectRecordStatus::TooManyRecords;
+}
+
+
+AtomObjectRecordStatus
+DecodeAtomConnectorLut(const uint8_t* table, size_t tableSize,
+	const AtomDisplayObjectInfo& objectInfo, const AtomDisplayPath& path,
+	uint8_t recordType, AtomConnectorLut* result)
+{
+	if (table == nullptr || result == nullptr
+		|| (recordType != kAtomConnectorHpdPinLutRecordType
+			&& recordType != kAtomConnectorAuxDdcLutRecordType)) {
+		return AtomObjectRecordStatus::InvalidArgument;
+	}
+	if (objectInfo.tableSize != tableSize
+		|| path.displayRecordOffset == 0) {
+		return AtomObjectRecordStatus::InvalidRecordOffset;
+	}
+	AtomObjectRecordView view = {};
+	const AtomObjectRecordStatus status = FindAtomObjectRecord(table,
+		tableSize, objectInfo.recordAreaOffset, path.displayRecordOffset,
+		recordType, 10, &view);
+	if (status != AtomObjectRecordStatus::Ok)
+		return status;
+
+	AtomConnectorLut decoded = {};
+	for (size_t i = 0; i < 8; ++i)
+		decoded.map[i] = table[view.offset + 2 + i];
+	*result = decoded;
+	return AtomObjectRecordStatus::Ok;
+}
+
+
+AtomObjectRecordStatus
+DecodeAtomEncoderCapabilities(const uint8_t* table, size_t tableSize,
+	const AtomDisplayObjectInfo& objectInfo, const AtomDisplayPath& path,
+	uint16_t encoderObjectId, AtomEncoderCapabilities* result)
+{
+	if (table == nullptr || result == nullptr || encoderObjectId == 0)
+		return AtomObjectRecordStatus::InvalidArgument;
+	if (objectInfo.tableSize != tableSize)
+		return AtomObjectRecordStatus::InvalidArgument;
+	if (objectInfo.tableMinorVersion != 4 || path.pathLayoutVersion != 2)
+		return AtomObjectRecordStatus::CapabilityRecordUnavailable;
+
+	uint16_t recordOffset = 0;
+	if (encoderObjectId == path.encoderObjectId)
+		recordOffset = path.encoderRecordOffset;
+	else if (encoderObjectId == path.externalEncoderObjectId)
+		recordOffset = path.externalEncoderRecordOffset;
+	else
+		return AtomObjectRecordStatus::InvalidArgument;
+	if (recordOffset == 0)
+		return AtomObjectRecordStatus::CapabilityRecordUnavailable;
+
+	AtomObjectRecordView view = {};
+	const AtomObjectRecordStatus status = FindAtomObjectRecord(table,
+		tableSize, objectInfo.recordAreaOffset, recordOffset,
+		kAtomEncoderCapsRecordType, 6, &view);
+	if (status != AtomObjectRecordStatus::Ok)
+		return status;
+
+	AtomEncoderCapabilities decoded = {};
+	decoded.flags = (uint32_t)table[view.offset + 2]
+		| ((uint32_t)table[view.offset + 3] << 8)
+		| ((uint32_t)table[view.offset + 4] << 16)
+		| ((uint32_t)table[view.offset + 5] << 24);
+	*result = decoded;
+	return AtomObjectRecordStatus::Ok;
 }
 
 } // namespace amdgpu_rdna4

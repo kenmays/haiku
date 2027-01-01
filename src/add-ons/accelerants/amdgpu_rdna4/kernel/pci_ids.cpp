@@ -47,4 +47,14 @@ Rdna4PciIdCount()
 	return sizeof(kRdna4PciIds) / sizeof(kRdna4PciIds[0]);
 }
 
+
+bool
+IsRdna4DisplayQualified(const Rdna4PciId* pciId)
+{
+	return pciId != nullptr
+		&& pciId->asic == Rdna4PciAsic::Navi48
+		&& (pciId->flags & RDNA4_PCI_DISPLAY_CANDIDATE) != 0
+		&& (pciId->flags & RDNA4_PCI_PROBE_ONLY) == 0;
+}
+
 } // namespace amdgpu_rdna4

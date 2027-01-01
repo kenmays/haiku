@@ -591,3 +591,40 @@ queried on physical Navi48 hardware. The returned TMR still must pass a
 kernel-supported reserved-memory verification/lease before any system-memory
 mapping or IP Discovery read is permitted. This integration does not enable
 system-memory TMR acquisition, GPU initialization, or display modesetting.
+
+### Follow-up: kernel-argument ABI and EFI metadata handoff audit (2026-12-31)
+
+The next source pass examined the boot-to-kernel handoff layout before changing it. Adding a reserved-range array directly to the current structure is not a local bootloader edit.
+
+#### Current handoff contract
+
+- `headers/private/kernel/boot/kernel_args.h` defines `CURRENT_KERNEL_ARGS_VERSION` as 1. The packed `kernel_args` structure carries `kernel_args_size` and `version` at its start.
+- The structure transports usable physical ranges and bootloader-allocated physical ranges, but no typed list of firmware descriptors removed from the usable list.
+- `kernel_args_size_v1` is defined as the current structure size minus the final microcode pointer and size fields. This compatibility convention is not permission to append fields without checking all size/version consumers.
+- EFI range lists are normalized and sorted before handoff. The EFI generic helper adds only LoaderCode, LoaderData, BootServicesCode, BootServicesData, and ConventionalMemory, then removes every other EFI descriptor that overlaps the candidate usable list.
+- EFI LoaderData is separately represented as allocated physical memory by the x86-64 path and the generic EFI helper.
+
+#### Why a typed reserved list is still needed
+
+The usable-range complement is not a sufficient TMR proof. It also includes MMIO, address holes, runtime-service regions, unusable memory, and other non-usable EFI types. The driver must distinguish explicitly reserved RAM (such as ACPI NVS or applicable firmware-reserved descriptors) from non-RAM address space and reclaimable memory. A successful `_DSM` response supplies a candidate address and size, but does not encode the EFI/E820 memory type backing those pages.
+
+A future handoff needs typed provenance, not just a second untyped `addr_range[]`. At minimum it must retain a normalized type identifier and a completeness/overflow state. Only documented reserved-RAM types should be eligible for a non-owning TMR lease. MMIO, ACPI reclaim, runtime code/data, unusable memory, and unknown types must not be promoted to eligible RAM merely because they are absent from `physical_memory_range[]`.
+
+#### Required compatibility and capacity work before coding
+
+1. Trace every writer and reader of `kernel_args_size`, `kernel_args_size_v1`, and `version` across loader, boot platforms, kernel startup, and architecture code. Establish the deployed ABI compatibility contract before incrementing the version.
+2. Inspect definitions and insertion semantics of `MAX_PHYSICAL_MEMORY_RANGE`, `MAX_PHYSICAL_ALLOCATED_RANGE`, and the `insert_physical_*_range()` helpers. The reserved descriptor list needs an explicit capacity policy; silent truncation is unsafe.
+3. Preserve descriptor type and full 64-bit physical base/length before clipping to the architecture's supported physical map. Reject overflow in EFI PhysicalStart plus NumberOfPages times page size, and in E820 base plus length.
+4. Normalize only eligible reserved-RAM types, sort them, and reject or explicitly merge overlaps only when source types and provenance permit it. Mark metadata incomplete if capacity is exceeded or a descriptor is malformed; an incomplete list must make the TMR lease fail.
+5. Validate at kernel startup that every reserved record is page-aligned, nonzero, non-overflowing, and non-overlapping with usable or bootloader-allocated ranges, and is within the physical address span represented by the VM. Drivers must not infer the maximum physical address from the `_DSM` payload.
+6. Add a kernel-exported read-only lease/query interface only after metadata is retained and validated. It must verify full containment in an eligible reserved-RAM record, reject duplicate/conflicting claims, return an opaque token, and support safe release. A non-owning release drops only the driver's claim; it never returns firmware-owned pages to the allocator.
+
+#### EFI and BIOS source classification
+
+- EFI x86-64: `arch_mmu_post_efi_setup()` has direct access to each EFI descriptor; preserve typed provenance there before the memory map is discarded.
+- EFI x86: the architecture path delegates to `build_physical_memory_list()` and `build_physical_allocated_list()` in `arch/generic/generic_mmu.cpp`. A typed collector should share policy there rather than duplicate it in the x86 wrapper.
+- BIOS E820: the `extended_memory` record retains base, length, and type. Only type 1 enters the usable list; all other types are removed. Preserve original E820 types and do not classify unknown types as eligible reserved RAM. E820 type 2 and type 4 are candidates for explicit reserved-RAM policy; type 3 (ACPI reclaim) remains ineligible absent a separate documented lifetime contract.
+
+#### Current decision
+
+No kernel-argument layout or allocator behavior has been changed in this step. The version/size readers and range-capacity semantics must be fully traced first. The safe implementation boundary is typed firmware descriptor provenance in boot arguments, kernel validation, then an opaque non-owning lease. Until all three exist, the system-memory TMR reader remains disabled and no TMR physical mapping or IP Discovery read may occur.

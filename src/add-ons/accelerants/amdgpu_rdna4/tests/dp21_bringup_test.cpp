@@ -118,7 +118,7 @@ public:
 		memcpy(status, fStatuses[index], kDp21LinkStatusSize);
 		++fStatusIndex;
 		++fReadCount;
-		return true;
+		return Dp21UhbrOperationStatus::Ok;
 	}
 	void DelayMicroseconds(uint32_t) {}
 	FakeFecSource& fSource;

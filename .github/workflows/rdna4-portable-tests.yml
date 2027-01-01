@@ -318,6 +318,14 @@ jobs:
             "$ROOT/kernel/atombios_topology.cpp" \
             "$ROOT/tests/atombios_topology_test.cpp" -o /tmp/atombios_topology_test
           /tmp/atombios_topology_test
+      - name: Build and run ATOMBIOS display object-info parser tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/atom_object_info.cpp" \
+            "$ROOT/tests/atom_object_info_test.cpp" -o /tmp/atom_object_info_test
+          /tmp/atom_object_info_test
       - name: Build and run VRAM allocator and pinned-range lifetime tests
         run: |
           set -eux

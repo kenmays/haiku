@@ -12,9 +12,11 @@
 
 namespace amdgpu_rdna4 {
 
-// DCN401 register resources in the pinned Linux reference contain four
-// link-encoder, AUX, and HPD register instances. AUX channels are one-based
-// in encoder_init_data; transmitter and HPD selectors are zero-based.
+// Pinned DCN401 reference: four link-encoder registers are populated. AUX
+// and HPD register arrays are declared with five slots, but only slots 0..3
+// are initialized in dcn401_link_encoder_create(). Treat four as the usable
+// maximum until a fifth register block is explicitly populated. AUX channels
+// are one-based; transmitter and HPD selectors are zero-based.
 static const uint8_t kDcn401LinkEncoderCount = 4;
 static const uint8_t kDcn401AuxChannelCount = 4;
 static const uint8_t kDcn401HpdSourceCount = 4;

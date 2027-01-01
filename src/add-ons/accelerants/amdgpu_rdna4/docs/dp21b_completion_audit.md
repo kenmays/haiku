@@ -164,8 +164,12 @@ The resolved record preserves independent selectors:
 The test fixture deliberately shuffles connector path order, models an
 external first encoder with an internal second encoder, tests the maximum
 valid indices, and checks missing, duplicate, ambiguous, null, and
-out-of-range cases. The test source has been committed, but has not yet been
-compiled or run in CI; do not count it as a passing test.
+out-of-range cases. The test source and standalone runner
+`tests/run_atombios_topology_test.sh` have been committed. The resolver and
+fixture were compiled and executed in a local host-side C++17 check with
+`-Wall -Wextra -Werror`; all assertions passed. This is a portable unit test,
+not a Haiku kernel build, a CI result, or physical hardware validation. No
+GitHub Actions run has been reported for the latest commit.
 
 ### Version and record-offset qualification
 

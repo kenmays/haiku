@@ -116,6 +116,8 @@ public:
 	bool IsAuxInitialized() const;
 	bool IsInitialized() const;
 	DpAuxChannel* AuxChannel() const;
+	// Borrowed MMIO register interface; valid only while AUX is initialized.
+	Dcn401AuxRegisterIo* DisplayRegisterIo() const;
 
 private:
 	HaikuRdna4Device(const HaikuRdna4Device&);

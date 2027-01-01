@@ -115,6 +115,30 @@ Dp21UhbrAuxTrainingOps::ReadTrainingAuxIntervalUs(uint32_t* delayUs)
 }
 
 
+Dp21UhbrOperationStatus
+Dp21UhbrAuxTrainingOps::WaitForIntraHopClear(uint32_t pollIntervalUs,
+	uint32_t timeoutUs)
+{
+	if (pollIntervalUs == 0 || timeoutUs == 0)
+		return Dp21UhbrOperationStatus::PhyError;
+
+	uint32_t elapsedUs = 0;
+	while (true) {
+		uint8_t sinkStatus = 0;
+		if (fAux.NativeRead(kDpSinkStatusAddress, &sinkStatus, 1)
+			!= DpAuxStatus::Ok) {
+			return Dp21UhbrOperationStatus::AuxError;
+		}
+		if ((sinkStatus & kDpIntraHopAuxReplyIndication) == 0)
+			return Dp21UhbrOperationStatus::Ok;
+		if (pollIntervalUs > timeoutUs - elapsedUs)
+			return Dp21UhbrOperationStatus::Timeout;
+		fAux.DelayMicroseconds(pollIntervalUs);
+		elapsedUs += pollIntervalUs;
+	}
+}
+
+
 void
 Dp21UhbrAuxTrainingOps::DelayMicroseconds(uint32_t delay)
 {

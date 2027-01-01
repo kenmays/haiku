@@ -611,3 +611,16 @@ A portable test covers descriptor types, page rounding, adjacent ranges,
 gaps, overlap, malformed descriptors, incomplete maps, and overflow. The
 full Haiku kernel/add-on build and Navi48 hardware validation remain
 outstanding.
+
+
+EFI memory cache-attribute validation
+-------------------------------------
+
+The physical-memory validator now carries EFI descriptor attributes through
+the boot handoff and requires the EFI write-back cacheability attribute for
+system-memory TMR mappings. The RDNA4 system-memory reader creates a normal
+write-back kernel mapping; accepting a reserved descriptor marked UC, WC, WT,
+or UCE could create an unsafe cacheability alias. The validator therefore
+rejects non-WB cache types while continuing to allow unrelated descriptor
+attributes. This is deliberately fail-closed; unsupported or missing cache
+attributes prevent system-memory TMR mapping.

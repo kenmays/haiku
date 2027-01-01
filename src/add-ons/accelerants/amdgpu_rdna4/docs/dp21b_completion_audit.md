@@ -68,17 +68,24 @@ the same connector wiring.
 
 The DCN401 resource code provides the following verified facts:
 
-- The link encoder register array has four instances, initialized with
+- The link-encoder register array has four instances, initialized with
   `LE_DCN401_REG_LIST_RI(0..3)`, and the link-encoder constructor indexes it
   with `enc_init_data->transmitter`.
-- AUX register resources and HPD register resources are separate arrays.
-  The constructor indexes AUX registers with
+- AUX and HPD register arrays are each *declared* with five slots, but the
+  pinned `dcn401_link_encoder_create()` initializes only slots 0..3. The
+  fifth slot remains zero-initialized. The constructor's HPD bounds check
+  uses the declared array size (five), which is not sufficient evidence that
+  slot 4 is a usable hardware source. Haiku therefore treats only four
+  initialized AUX/HPD slots as usable until a fifth register block is
+  explicitly initialized and qualified.
+- The constructor indexes AUX registers with
   `enc_init_data->channel - 1` and HPD registers with
   `enc_init_data->hpd_source`. These are three independent selectors:
   transmitter, AUX channel, and HPD source.
-- The constructor rejects an HPD source outside its register-array bounds.
-  Haiku must also reject invalid transmitter indices, zero/out-of-range AUX
-  channel numbers, and HPD indices before any register access.
+- The DCN401 GPIO factory declares five HPD GPIO pins, but the link-encoder
+  register construction initializes only four HPD register slots. The
+  AtomBIOS UID-to-source conversion is `UID - 1`; Haiku must additionally
+  reject UID 5 until the fifth DCN401 HPD register block is actually mapped.
 - The DCN401 resource pool creates AUX and hardware-I2C engines in a loop
   over `res_cap->num_ddc`. The reference AUX engine constructor receives
   an instance index and binds it to the matching AUX register structure.
@@ -425,3 +432,23 @@ The initial integrated route-input test exposed a fixture error: the
 "missing I2C GPIO" case retained the I2C assignment instead of supplying an
 empty lookup table. The fixture was corrected to contain zero assignments;
 the subsequent complete portable workflow passed as recorded above.
+
+
+### DCN401 HPD/AUX initialized-slot qualification
+
+A closer inspection of the pinned `dcn401_resource.c` found a subtle
+array-bound trap: `link_enc_aux_regs` and `link_enc_hpd_regs` are declared
+as five-element arrays, while the constructor populates only entries 0, 1, 2,
+and 3. The HPD constructor guard checks `ARRAY_SIZE(link_enc_hpd_regs)`,
+which would allow source index 4 to reach a zero-initialized fifth slot. The
+DCN401 GPIO factory separately advertises five HPD GPIO pins. Haiku's
+route-input builder deliberately accepts only a runtime initialized HPD
+resource count of four and rejects an AtomBIOS HPD UID of five rather than
+following the looser array-size guard into an uninitialized register block.
+The AUX arrays have the same declared-five/initialized-four pattern, and the
+actual AUX engine count remains controlled by `res_cap->num_ddc` (four in the
+pinned DCN401 resource capability data).
+
+This is a source-level safety qualification, not a statement that the fifth
+physical HPD pad is absent on every board. A future extension must first
+supply and validate the fifth register list and interrupt path.

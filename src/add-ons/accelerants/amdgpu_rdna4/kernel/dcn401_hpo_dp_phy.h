@@ -23,10 +23,12 @@ struct Dcn401HpoDpPhyContext {
 };
 
 bool BuildDcn401HpoDpPhyContext(const Dcn401ConnectorRoute& route,
-	uint8_t hpoEncoderInstance, uint8_t hpoEngineId, uint8_t laneCount,
-	uint32_t pixelClockKHz, Dcn401HpoDpPhyContext* context);
+	uint8_t hpoEncoderInstance, uint8_t hpoEngineId,
+	const Dp21UhbrLinkConfig& config, Dcn401HpoDpPhyContext* context);
 
 enum class Dcn401AtomBiosTransmitterAction : uint8_t {
+	EnableOutput,
+	DisableOutput,
 	SetVoltageAndPreemphasis
 };
 
@@ -34,7 +36,7 @@ enum class Dcn401AtomBiosSignal : uint8_t {
 	DisplayPortMst
 };
 
-struct Dcn401AtomBiosFfeRequest {
+struct Dcn401AtomBiosTransmitterControlRequest {
 	Dcn401AtomBiosTransmitterAction action;
 	Dcn401AtomBiosSignal signal;
 	uint16_t encoderObjectId;
@@ -47,18 +49,21 @@ struct Dcn401AtomBiosFfeRequest {
 };
 
 bool BuildDcn401AtomBiosFfeRequest(const Dcn401HpoDpPhyContext& context,
-	uint8_t preset, Dcn401AtomBiosFfeRequest* request);
+	uint8_t preset, Dcn401AtomBiosTransmitterControlRequest* request);
 
 class Dcn401HpoDpPhyBackend {
 public:
 	virtual ~Dcn401HpoDpPhyBackend() {}
+	virtual bool EnableHpoDpOutput(const Dcn401HpoDpPhyContext& context,
+		const Dp21UhbrLinkConfig& config) = 0;
+	virtual bool DisableHpoDpOutput(const Dcn401HpoDpPhyContext& context) = 0;
 	virtual bool SetHpoTrainingPattern(uint8_t hpoEncoderInstance,
 		Dp21UhbrTrainingPattern pattern) = 0;
 	virtual bool IsFfePresetSupported(uint8_t preset) const = 0;
 	// The command executor maps encoderObjectId to ATOM transmitter ID and
 	// executes TRANSMITTER_CONTROL_SET_VOLTAGE_AND_PREEMPASIS.
 	virtual bool ExecuteTransmitterControl(
-		const Dcn401AtomBiosFfeRequest& request) = 0;
+		const Dcn401AtomBiosTransmitterControlRequest& request) = 0;
 };
 
 class Dcn401HpoDpSourcePhyOps : public Dp21UhbrSourcePhyOps {
@@ -67,6 +72,8 @@ public:
 		const Dcn401HpoDpPhyContext& context);
 
 	bool IsValid() const;
+	bool ConfigureLink(const Dp21UhbrLinkConfig& config);
+	bool DisableLink();
 	bool SetTrainingPattern(Dp21UhbrTrainingPattern pattern);
 	bool IsLaneFfePresetSupported(uint8_t lane, uint8_t preset) const;
 	bool SetLaneFfePresets(

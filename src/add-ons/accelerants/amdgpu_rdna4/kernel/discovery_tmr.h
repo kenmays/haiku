@@ -44,8 +44,8 @@ struct DiscoveryTmrInputs {
 	uint32_t scratchOffsetHigh;
 	uint32_t scratchSize;
 	DiscoveryTmrScratchAddressSpace scratchAddressSpace;
-	// Set only after the platform has verified that a system-memory TMR
-	// range is reserved from general physical-memory allocation.
+	// Resolver gate. AcquireIpDiscovery() always overwrites this from the
+	// active reader's firmware-reservation validator before resolving.
 	bool systemMemoryTmrRangeReserved;
 	bool hasAcpiTmr;
 	uint64_t acpiTmrBase;

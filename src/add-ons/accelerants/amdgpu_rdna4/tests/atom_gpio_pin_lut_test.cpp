@@ -39,7 +39,7 @@ main()
 	WriteLe32(bios + 20, 0x87654321);
 	bios[24] = 9;
 	bios[25] = 11;
-	bios[26] = 0x92;
+	bios[26] = 0x06;
 
 	assert(ParseAtomGpioPinLutV2_1(bios, sizeof(bios), 8, &lut)
 		== AtomGpioPinLutStatus::Ok);
@@ -65,7 +65,7 @@ main()
 		== AtomGpioPinLookupStatus::NotFound);
 
 	lut.assignments[1].gpioId = 0x92;
-	assert(FindAtomGpioPinAssignment(lut, 0x06, &assignment)
+	assert(FindAtomGpioPinAssignment(lut, 0x92, &assignment)
 		== AtomGpioPinLookupStatus::AmbiguousId);
 	assert(FindAtomGpioPinAssignment(lut, 0x06, nullptr)
 		== AtomGpioPinLookupStatus::InvalidArgument);
@@ -93,10 +93,10 @@ main()
 
 	// Duplicate GPIO IDs fail lookup rather than choosing table order.
 	bios[16] = 3;
-	bios[26] = 0x06;
+	bios[26] = 0x92;
 	assert(ParseAtomGpioPinLutV2_1(bios, sizeof(bios), 8, &lut)
 		== AtomGpioPinLutStatus::Ok);
-	assert(FindAtomGpioPinAssignment(lut, 0x06, &assignment)
+	assert(FindAtomGpioPinAssignment(lut, 0x92, &assignment)
 		== AtomGpioPinLookupStatus::AmbiguousId);
 
 	return 0;

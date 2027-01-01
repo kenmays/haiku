@@ -14,6 +14,7 @@ main()
 	route.i2cConfig.hardwareCapable = true;
 	route.i2cConfig.hardwareEngineId = 1;
 	route.i2cConfig.lineMux = 2;
+	route.auxLineMux = 2;
 	route.auxChannel = 3;
 	route.hpdPinId = 3;
 	route.hpdSource = 2;

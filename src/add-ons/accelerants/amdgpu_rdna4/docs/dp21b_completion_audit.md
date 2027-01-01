@@ -57,6 +57,89 @@ DCN401 register definitions, link-encoder instances, PHY instances, and
 AtomBIOS object-table relationships from the pinned AMD Display Core source
 and actual Navi48 board data.
 
+
+## DCN401 link encoder / AUX / HPD topology audit
+
+Reference source pinned for this audit: Linux kernel commit
+`b82f0759346617b2cb84d8cc2d4a179795d4efd0`, specifically
+`drivers/gpu/drm/amd/display/dc/resource/dcn401/dcn401_resource.c`.
+This is a software reference baseline, not proof that every Navi48 board has
+the same connector wiring.
+
+The DCN401 resource code provides the following verified facts:
+
+- The link encoder register array has four instances, initialized with
+  `LE_DCN401_REG_LIST_RI(0..3)`, and the link-encoder constructor indexes it
+  with `enc_init_data->transmitter`.
+- AUX register resources and HPD register resources are separate arrays.
+  The constructor indexes AUX registers with
+  `enc_init_data->channel - 1` and HPD registers with
+  `enc_init_data->hpd_source`. These are three independent selectors:
+  transmitter, AUX channel, and HPD source.
+- The constructor rejects an HPD source outside its register-array bounds.
+  Haiku must also reject invalid transmitter indices, zero/out-of-range AUX
+  channel numbers, and HPD indices before any register access.
+- The DCN401 resource pool creates AUX and hardware-I2C engines in a loop
+  over `res_cap->num_ddc`. The reference AUX engine constructor receives
+  an instance index and binds it to the matching AUX register structure.
+- The generic DCN401 encoder feature declaration advertises HBR2, HBR3,
+  TPS3, TPS4 and FEC. It does not declare UHBR10/13.5/20 in this feature
+  structure. This is a limitation of this reference software declaration;
+  it is not proof that the Navi48 silicon or a particular board PHY cannot
+  support UHBR when initialized through a different implementation.
+- The DCN401 pixel-clock parameter builder explicitly leaves UHBR symbol
+  clock calculation as a TODO and assigns the legacy `LINK_RATE_LOW`
+  reference symbol clock. This must be corrected before treating UHBR
+  clock programming as implemented.
+
+ATOMBIOS object-table routing is a separate source of topology. Linux
+`bios_parser2.c` resolves a connector or generic object through the
+display-path entry's `display_objid`, and resolves an encoder through
+`encoderobjid`. The parser also notes that display-path entries can exist
+without a connector encoder (encoder object ID zero). Therefore, parsing a
+connector list by counting every display-path record, or pairing entries
+solely by array position, is incorrect. The board's object table must be
+validated for its supported revision and every connector path must be
+resolved by object ID.
+
+### Haiku implementation consequences
+
+1. Introduce a validated per-connector routing record with distinct
+   `transmitterIndex`, `auxChannel`, and `hpdSource` fields. Do not
+   collapse these into one `linkIndex`.
+2. Validate transmitter and HPD against the actual DCN401 register-array
+   bounds; validate AUX channel as a one-based value before subtracting one.
+   Keep the resource-pool AUX engine index zero-based and convert only at a
+   clearly named boundary.
+3. Build the record from the ATOMBIOS display-path and encoder capability
+   object relationships. Preserve object IDs and table revision in the
+   parsed result so malformed or ambiguous paths fail closed.
+4. Keep connector path resolution independent from IP Discovery. IP
+   Discovery provides register base resources; ATOMBIOS provides board
+   object topology. Neither alone supplies the complete route.
+5. Do not populate UHBR support from the generic DCN401 feature declaration.
+   The present upstream declaration is HBR-only at this abstraction layer,
+   and its symbol-clock TODO is a direct blocker for UHBR integration.
+6. Until the real Navi48 PHY/transmitter implementation and board records are
+   verified, keep the validated source PHY rate mask empty. HBR fallback is
+   the only permitted operational target after its own register path is
+   qualified.
+
+### Remaining evidence required before coding the hardware route
+
+- Exact ATOMBIOS object-table revision and connector paths from the target
+  Navi48 board VBIOS image.
+- The matching `encoderobjid` and `display_objid` relationships, encoder
+  capability record, transmitter object information and any connector
+  adjustments.
+- The exact DCN401 transmitter register block and PHY/PCS relationship,
+  including whether the PHY is external to the DCN IP base resource.
+- Board lane mapping, polarity, AUX routing, HPD GPIO/pad mapping and any
+  USB-C mux, retimer or redriver configuration.
+- Matching generated register headers and the correct source-PHY sequence;
+  do not infer them from the generic four-entry link-encoder array.
+
+
 ## Important protocol and implementation boundaries
 
 ### DP 2.1b is not synonymous with UHBR20

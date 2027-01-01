@@ -41,7 +41,7 @@ main()
 		assert(BuildDcn401GpioRouteRegisters(route, &registers)
 			== Dcn401GpioRouteStatus::Ok);
 		assert(registers.ddc.registerIndex
-			== 0x000034c0 + 0x28d1 + (line - 1) * 4);
+			== uint32_t(0x000034c0 + 0x28d1) + uint32_t(line - 1) * 4);
 	}
 
 	route.auxChannel = 5;

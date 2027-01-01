@@ -170,9 +170,12 @@ main()
 	DpFecController fec(aux, source);
 	FakeUhbrTrainingOps training(source);
 	SetSuccessfulTraining(training);
+	Dp21UhbrLinkConfig linkConfig = {
+		Dp21UhbrLinkRate::Uhbr10, 4, true, false
+	};
 
 	Dp21UhbrBringupReport report = BringUpDp21UhbrLink(fec, training,
-		4, 3);
+		linkConfig, 3);
 	assert(report.stage == Dp21UhbrBringupStage::Complete);
 	assert(report.fecResult == DpFecResult::Ok);
 	assert(report.trainingResult == Dp21UhbrTrainingResult::Success);
@@ -198,7 +201,7 @@ main()
 	DpFecController trainingFailFec(trainingFailAux, trainingFailSource);
 	FakeUhbrTrainingOps failedTraining(trainingFailSource);
 	report = BringUpDp21UhbrLink(trainingFailFec, failedTraining,
-		4, 2);
+		linkConfig, 2);
 	assert(report.stage == Dp21UhbrBringupStage::LinkTraining);
 	assert(report.trainingResult
 		== Dp21UhbrTrainingResult::ChannelEqualizationFailed);

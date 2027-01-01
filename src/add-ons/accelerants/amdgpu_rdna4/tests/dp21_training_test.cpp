@@ -152,11 +152,11 @@ main()
 	assert(!DecodeDp21ChannelEqDelayUs(0x00, nullptr));
 
 	FakeTrainingOps ops;
-	// TPS1: all lanes symbol-locked. TPS2: EQ + EQ align.
-	// TPS2_CDS: EQ + EQ align + CDS align.
+	// TPS1: initial FFE request. First TPS2 poll needs one FFE update;
+	// second poll reports lane EQ_DONE. Interlane align and CDS follow.
 	for (uint8_t lanePair = 0; lanePair < 2; ++lanePair) {
 		ops.fStatuses[0][lanePair] = 0x44;
-		ops.fStatuses[1][lanePair] = 0x66;
+		ops.fStatuses[1][lanePair] = 0x44;
 		ops.fStatuses[2][lanePair] = 0x66;
 	}
 	ops.fStatuses[1][2] = 1 << 2;

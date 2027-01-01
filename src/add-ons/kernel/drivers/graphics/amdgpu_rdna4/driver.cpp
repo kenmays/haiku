@@ -12,6 +12,7 @@
 #include <KernelExport.h>
 #include <Drivers.h>
 #include <PCI.h>
+#include <ACPI.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -22,6 +23,7 @@
 #include "device_probe_info.h"
 #include "pci_ids.h"
 #include "pci_resources.h"
+#include "haiku_xcc_dsm.h"
 
 using namespace amdgpu_rdna4;
 
@@ -32,6 +34,8 @@ struct Rdna4ProbeDevice {
 	const Rdna4PciId* pciId;
 	Dcn401RegisterBar registerBar;
 	bool registerBarValid;
+	bool acpiTmrValid;
+	XccTmrInfo acpiTmr;
 	Rdna4DeviceInfo info;
 	void* pspFirmwareBuffer;
 	size_t pspFirmwareSize;
@@ -40,6 +44,7 @@ struct Rdna4ProbeDevice {
 };
 
 static pci_module_info* sPci = NULL;
+static acpi_module_info* sAcpi = NULL;
 static Rdna4ProbeDevice sDevices[kMaxDevices];
 static uint32 sDeviceCount = 0;
 static const char* sDeviceNames[kMaxDevices + 1];
@@ -289,8 +294,18 @@ init_driver(void)
 	if (status != B_OK)
 		return status;
 
+	// ACPI metadata is optional. Querying the AMD XCC _DSM is read-only;
+	// system-memory TMR mapping remains disabled until the kernel can prove
+	// that firmware reserved the returned physical range.
+	if (get_module(B_ACPI_MODULE_NAME, (module_info**)&sAcpi) != B_OK)
+		sAcpi = NULL;
+
 	sFirmwareLock = create_sem(1, "rdna4 PSP firmware staging");
 	if (sFirmwareLock < B_OK) {
+		if (sAcpi != NULL) {
+			put_module(B_ACPI_MODULE_NAME);
+			sAcpi = NULL;
+		}
 		put_module(B_PCI_MODULE_NAME);
 		sPci = NULL;
 		return (status_t)sFirmwareLock;
@@ -311,6 +326,16 @@ init_driver(void)
 		device.openCount = 0;
 		device.pci = info;
 		device.pciId = pciId;
+		device.acpiTmrValid = false;
+		device.acpiTmr = {};
+		if (sAcpi != NULL && QueryXccTmr(sAcpi, 0, info.bus,
+				info.device, info.function, &device.acpiTmr) == B_OK) {
+			device.acpiTmrValid = true;
+			printf("amdgpu_rdna4: XCC ACPI TMR for %02x:%02x.%x: base=%llx size=%llx\\n",
+				info.bus, info.device, info.function,
+				(unsigned long long)device.acpiTmr.base,
+				(unsigned long long)device.acpiTmr.size);
+		}
 
 		PciBarResource bars[6] = {};
 		BuildBarResources(info, bars);
@@ -334,6 +359,10 @@ init_driver(void)
 	if (sDeviceCount == 0) {
 		delete_sem(sFirmwareLock);
 		sFirmwareLock = -1;
+		if (sAcpi != NULL) {
+			put_module(B_ACPI_MODULE_NAME);
+			sAcpi = NULL;
+		}
 		put_module(B_PCI_MODULE_NAME);
 		sPci = NULL;
 		return B_ENTRY_NOT_FOUND;
@@ -355,6 +384,10 @@ uninit_driver(void)
 	if (sFirmwareLock >= B_OK) {
 		delete_sem(sFirmwareLock);
 		sFirmwareLock = -1;
+	}
+	if (sAcpi != NULL) {
+		put_module(B_ACPI_MODULE_NAME);
+		sAcpi = NULL;
 	}
 	if (sPci != NULL) {
 		put_module(B_PCI_MODULE_NAME);

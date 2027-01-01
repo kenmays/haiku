@@ -644,6 +644,7 @@ HaikuRdna4Device::HasPendingCleanup() const
 {
 	return fAux.HasPendingCleanup() || fLease.HasPendingCleanup()
 		|| fTmrReader != nullptr || fHasDiscoveryTable
+		|| fPspDmaStagingBufferInitialized
 		|| fPspFirmwareBundle.acquired || fVramAccess != nullptr
 		|| fPspVramMemoryProvider != nullptr || fPspMailboxTransport != nullptr
 		|| fAcquiredDiscovery.tmrReserved

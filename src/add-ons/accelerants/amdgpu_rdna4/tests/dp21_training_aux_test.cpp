@@ -102,12 +102,13 @@ main()
 
 	assert(ops.IsLaneFfePresetSupported(1, 12));
 	assert(!ops.IsLaneFfePresetSupported(1, 13));
-	const uint8_t requestedPresets[kDp21LaneCountMax] = {7, 9, 12, 0};
-	assert(ops.SetLaneFfePresets(requestedPresets, 3)
+	const uint8_t requestedPresets[kDp21LaneCountMax] = {7, 9, 12, 5};
+	assert(ops.SetLaneFfePresets(requestedPresets, 4)
 		== Dp21UhbrOperationStatus::Ok);
 	assert(backend.dpcd[kDpTrainingLane0SetAddress] == 7);
 	assert(backend.dpcd[kDpTrainingLane0SetAddress + 1] == 9);
 	assert(backend.dpcd[kDpTrainingLane0SetAddress + 2] == 12);
+	assert(backend.dpcd[kDpTrainingLane0SetAddress + 3] == 5);
 	assert(source.fPresets[0] == 7 && source.fPresets[1] == 9
 		&& source.fPresets[2] == 12);
 

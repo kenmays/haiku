@@ -19,6 +19,8 @@ namespace amdgpu_rdna4 {
 class HaikuSystemMemoryTmrReader : public DiscoveryTmrReader {
 public:
 	bool IsFirmwareReservedRange(uint64_t physicalAddress, size_t size) const;
+	bool IsSystemMemoryRangeReserved(uint64_t physicalAddress,
+		size_t size) const override;
 	bool ReserveTmr(const DiscoveryTmrLocation& location);
 	bool ReleaseTmr(const DiscoveryTmrLocation& location);
 	bool ReadVram(uint64_t offset, uint8_t* destination, size_t size);

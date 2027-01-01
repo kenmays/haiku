@@ -259,8 +259,12 @@ to resolve the raw I2C and HPD identifiers into actual AUX/HPD hardware
 resources; resolve the internal encoder object to the DCN401 transmitter
 index using validated object-table data; handle external-display connection
 information/OPM paths; and reconcile the result with actual board lane
-mapping, polarity, mux and retimer data. The raw I2C ID and HPD pin ID are
-not themselves guaranteed to be AUX channel and HPD source indices.
+mapping, polarity, mux and retimer data. The I2C record decoder is now paired with `DecodeAtomI2cIdConfig()`,
+which separates the ATOMBIOS hardware-capable bit, hardware-engine ID and
+line mux from the opaque software-I2C ID. This follows the documented
+ATOMBIOS bit layout; it still does not infer that a BIOS I2C engine index is
+identical to a DCN401 AUX channel. The raw I2C ID and HPD pin ID are not
+themselves guaranteed to be AUX channel and HPD source indices.
 
 A path with zero `encoderobjid` remains a generic/non-connector path and is
 rejected by the resolver rather than replaced by a guessed index. No target

@@ -5,7 +5,8 @@ namespace amdgpu_rdna4 {
 DiscoveryBootstrapStatus
 BuildDiscoveryTmrInputs(const DiscoveryBootstrapRegisters& registers,
 	bool defaultVramSignatureValid,
-	DiscoveryTmrScratchAddressSpace scratchAddressSpace, bool hasAcpiTmr,
+	DiscoveryTmrScratchAddressSpace scratchAddressSpace,
+	bool systemMemoryTmrRangeReserved, bool hasAcpiTmr,
 	uint64_t acpiTmrBase, uint64_t acpiTmrSize,
 	DiscoveryTmrInputs* result)
 {
@@ -24,6 +25,7 @@ BuildDiscoveryTmrInputs(const DiscoveryBootstrapRegisters& registers,
 	inputs.scratchOffsetHigh = registers.driverScratch1;
 	inputs.scratchSize = registers.driverScratch2;
 	inputs.scratchAddressSpace = scratchAddressSpace;
+	inputs.systemMemoryTmrRangeReserved = systemMemoryTmrRangeReserved;
 	inputs.hasAcpiTmr = hasAcpiTmr;
 	inputs.acpiTmrBase = acpiTmrBase;
 	inputs.acpiTmrSize = acpiTmrSize;

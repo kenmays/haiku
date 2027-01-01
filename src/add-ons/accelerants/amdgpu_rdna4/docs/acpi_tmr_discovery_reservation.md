@@ -327,3 +327,74 @@ This remains a boot-map observation, not a driver-facing range-query API.
 The driver still needs an authoritative TMR source and a safe way to verify
 that exact TMR pages are among the excluded descriptors before it can map
 them non-owningly.
+
+
+### AMDGPU upstream ACPI TMR contract identified
+
+A current upstream Linux source trace corrected the earlier assumption that
+the AMD TMR source might be an ACPI table. For the XCC path, Linux obtains
+the TMR through an ACPI namespace device and an AMD-defined `_DSM` method.
+
+Inspected upstream Linux files:
+- `drivers/gpu/drm/amd/amdgpu/amdgpu_acpi.c`
+  (blob `4874ee864b80716ca4ea53c7d72b8f8579597980`)
+- `drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c`
+  (blob `ab2861df92e5a03349a29ee8f4b8268ea968e373`)
+
+The XCC DSM contract in `amdgpu_acpi.c` is:
+- UUID: `8267f5d5-a556-44f2-b8b4-45562e8c5bec`.
+- AMD XCC ACPI HIDs are enumerated from `AMD3000` upward, stopping at the
+  first missing sequential HID (Linux currently checks up to 24).
+- DSM function 0 reports the supported function count; Linux expects 5.
+- DSM function 4 returns the XCC mapping integer. Linux extracts the PF
+  PCI domain and bus/device/function plus the physical XCC ID and XCP node.
+  The PF SBDF is used to associate the ACPI XCC object with the GPU.
+- DSM function 5 (`GET_TMR_INFO`) returns an ACPI package with at least two
+  integer elements: TMR base and TMR size.
+
+Linux's `amdgpu_acpi_get_tmr_info()` returns those base/size fields for the
+GPU selected by PCI domain and SBDF. In `amdgpu_discovery.c`, if VRAM size
+is zero and no PSP scratch TMR is available, Linux uses the ACPI base and
+size and selects the discovery buffer at the final 64 KiB of that region.
+When PSP scratch size is nonzero, Linux uses the scratch-published location;
+the `is_tmr_in_sysmem` classification is derived from zero VRAM size, and
+the read path uses system-memory remapping in that case.
+
+#### Haiku API feasibility
+
+The target Haiku `headers/os/drivers/ACPI.h` exposes the required building
+blocks:
+- `get_device(hid, index, ...)` to enumerate matching ACPI HIDs.
+- `get_handle()` to obtain an ACPI namespace handle.
+- `evaluate_object()` and `evaluate_method()` to invoke namespace methods.
+- `acpi_objects`, `acpi_object_type`, and `acpi_data` to describe method
+  arguments and return storage.
+
+The implementation in
+`src/add-ons/kernel/bus_managers/acpi/BusManager.cpp` forwards these calls
+to ACPICA's `AcpiGetDevices()`, `AcpiGetHandle()`, and
+`AcpiEvaluateObject()`. Therefore, Haiku does have an ACPI method-evaluation
+path; the previous table-only summary was incomplete.
+
+#### Safe Haiku implementation sequence
+
+1. Enumerate `AMD3000` and subsequent XCC HIDs through the ACPI module.
+2. Evaluate DSM function 0 and require the expected supported-function
+   contract before invoking functions 4 or 5.
+3. Evaluate function 4 and match the returned PF domain/SBDF to the exact
+   PCI device being probed. Do not associate by HID ordinal or device name.
+4. Evaluate function 5 and strictly validate the returned object type,
+   package count, integer element types, nonzero base/size, overflow, and
+   alignment. Reject malformed or truncated results.
+5. Cross-check the ACPI TMR base/size against the PSP scratch result when
+   both are published. Do not silently prefer a conflicting source.
+6. Before mapping, verify that the entire page-rounded range is firmware
+   reserved and excluded from the kernel allocator. The ACPI _DSM response
+   identifies the TMR but does not, by itself, prove that Haiku preserved
+   the physical pages from allocation.
+7. Copy the validated discovery bytes and keep the system-memory TMR path
+   disabled until the non-owning reservation/verification contract exists.
+
+The exact _DSM argument construction and ACPICA output-buffer ownership must
+be confirmed against Haiku's ACPI module ABI before coding the evaluator.
+No TMR _DSM invocation or physical TMR mapping is enabled by this audit.

@@ -58,7 +58,7 @@ main()
 		Dcn401HpdInterruptMap map = {};
 		assert(BuildDcn401HpdInterruptMap(source, &map));
 		assert(map.baseIndex == 2);
-		assert(map.statusRegister == 0x175a + source * 8);
+		assert(map.statusRegister == uint32_t(0x175a) + uint32_t(source) * 8);
 		assert(map.controlRegister == map.statusRegister + 1);
 		assert(map.filterRegister == map.statusRegister + 4);
 		assert(map.hpdSource == source);

@@ -32,8 +32,8 @@ public:
 	HaikuRdna4Device();
 
 	// Owners must call Shutdown() and keep this object alive if it fails.
-	// The destructor makes a final best-effort retry, but cannot report or
-	// transfer ownership of resources that the kernel refuses to release.
+	// Destruction is permitted only after Shutdown() succeeds and
+	// HasPendingCleanup() is false; otherwise the destructor fail-stops.
 	~HaikuRdna4Device();
 
 	status_t AcquirePci(pci_module_info* pci, const pci_info& info,

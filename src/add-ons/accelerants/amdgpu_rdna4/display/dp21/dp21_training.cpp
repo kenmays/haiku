@@ -125,8 +125,10 @@ RunTrainingPhase(Dp21UhbrTrainingOps& ops, Dp21UhbrTrainingPattern pattern,
 			return Dp21UhbrTrainingResult::Success;
 
 		for (uint8_t lane = 0; lane < laneCount; ++lane) {
-			if (!ops.SetLaneFfePreset(lane,
-				status.requestedFfePreset[lane])) {
+			const uint8_t preset = status.requestedFfePreset[lane];
+			if (!ops.IsLaneFfePresetSupported(lane, preset))
+				return Dp21UhbrTrainingResult::FfePresetUnsupported;
+			if (!ops.SetLaneFfePreset(lane, preset)) {
 				return Dp21UhbrTrainingResult::PhyError;
 			}
 		}

@@ -92,6 +92,33 @@ def build_package(source: Path, output: Path) -> dict:
         raise
 
 
+def verify_package(package: Path) -> dict:
+    lock = json.loads((package / "firmware-lock.json").read_text(encoding="utf-8"))
+    if lock.get("schema") != 1 or lock.get("upstream_commit") != SOURCE_COMMIT:
+        raise ValueError("unsupported or unpinned firmware lock")
+    entries = lock.get("files")
+    if not isinstance(entries, list) or {e.get("source_path") for e in entries} != set(FILES) or len(entries) != len(FILES):
+        raise ValueError("firmware lock inventory does not match the fixed allowlist")
+    amd_dir = package / "boot/system/data/firmware/amdgpu"
+    expected_names = {Path(path).name for path in FILES}
+    actual_names = {p.name for p in amd_dir.iterdir()}
+    if actual_names != expected_names:
+        raise ValueError("installed firmware directory contains missing or unlisted entries")
+    for entry in entries:
+        path = amd_dir / Path(entry["installed_path"]).name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"firmware is not a regular file: {path.name}")
+        data = path.read_bytes()
+        if len(data) != entry.get("size") or hashlib.sha256(data).hexdigest() != entry.get("sha256"):
+            raise ValueError(f"firmware digest/size mismatch: {path.name}")
+        if path.stat().st_mode & 0o022:
+            raise ValueError(f"unsafe firmware permissions: {path.name}")
+    for required in ("LICENSE.amdgpu", "WHENCE"):
+        if not (package / "documentation" / required).is_file():
+            raise ValueError(f"missing required provenance file: {required}")
+    return lock
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True,

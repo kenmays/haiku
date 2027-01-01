@@ -41,7 +41,13 @@ HaikuRdna4Device::HaikuRdna4Device()
 
 HaikuRdna4Device::~HaikuRdna4Device()
 {
-	(void)Shutdown();
+	// Shutdown can fail while an AUX transaction, VRAM allocation, DMA
+	// staging buffer, discovery reservation, or PCI lease is still owned.
+	// Never silently destroy the composition root with live resources: the
+	// caller must retain it and retry Shutdown() before deletion.
+	status_t status = Shutdown();
+	if (status != B_OK || HasPendingCleanup())
+		panic("amdgpu_rdna4: destroying device with pending hardware cleanup");
 }
 
 

@@ -105,7 +105,8 @@ HaikuSystemMemoryTmrReader::MapSystemMemory(uint64_t physicalAddress,
 
 	void* mappedBase = nullptr;
 	area_id area = map_physical_memory("amdgpu_rdna4 system-memory discovery TMR",
-		(phys_addr_t)pageBase, mappedSize, B_ANY_KERNEL_BLOCK_ADDRESS,
+		(phys_addr_t)pageBase, mappedSize,
+		B_ANY_KERNEL_BLOCK_ADDRESS | B_WRITE_BACK_MEMORY,
 		B_KERNEL_READ_AREA, &mappedBase);
 	if (area < B_OK) {
 		delete mapping;

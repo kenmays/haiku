@@ -69,6 +69,17 @@ main()
 	assert(ValidateRdna4AbiHeader(&shared.header, sizeof(shared),
 		sizeof(Rdna4AbiHeader), sizeof(shared)) == Rdna4AbiStatus::Ok);
 
+	Rdna4HardwareState hardwareState = {};
+	hardwareState.header.magic = RDNA4_ABI_MAGIC;
+	hardwareState.header.struct_size = sizeof(hardwareState);
+	hardwareState.header.major_version = RDNA4_ABI_MAJOR;
+	hardwareState.header.minor_version = RDNA4_ABI_MINOR;
+	hardwareState.flags = RDNA4_HW_STATE_PCI_ACQUIRED
+		| RDNA4_HW_STATE_MMIO_MAPPED;
+	assert(ValidateRdna4AbiHeader(&hardwareState.header,
+		sizeof(hardwareState), sizeof(Rdna4AbiHeader),
+		sizeof(hardwareState)) == Rdna4AbiStatus::Ok);
+
 	// A v0 client can supply the prefix that existed before the framebuffer
 	// descriptor was appended; a v1 client must supply the complete v1 size.
 	Rdna4AbiHeader oldHeader = shared.header;

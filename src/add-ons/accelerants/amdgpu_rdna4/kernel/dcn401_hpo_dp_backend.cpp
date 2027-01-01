@@ -101,7 +101,7 @@ Dcn401HpoDpPhyBackendImpl::EnableHpoDpOutput(
 			Dcn401AtomBiosTransmitterAction::EnableOutput, &request)) {
 		return false;
 	}
-	return fBiosExecutor.Execute(request);
+	return ExecuteTransmitterControl(request);
 }
 
 

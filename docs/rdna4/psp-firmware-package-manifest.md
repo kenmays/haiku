@@ -156,8 +156,11 @@ python3 src/add-ons/accelerants/amdgpu_rdna4/tools/package_psp_firmware.py \\
 
 The installed-tree verifier checks every directory from `/boot` through
 `system/data/firmware/amdgpu` for root ownership and safe write permissions,
-requires the exact four-file allowlist, rejects symlinks and hard links, and
-recomputes each file's size and SHA-256. It does not install files or replace
+requires the exact four-file allowlist, rejects symlinked boot roots, symlinked
+or hard-linked lock files, symlinks and hard links in the firmware tree, and
+recomputes each file's size and SHA-256. It also requires the pinned upstream
+repository and the expected license/provenance fields in the lock, matching
+the package-stage verifier. It does not install files or replace
 the need for an atomic HaikuPorts package recipe.
 
 The portable test suite now includes package-verifier tests for a valid

@@ -206,6 +206,9 @@ main()
 	inputs.acpiTmrSize = 2 * 1024 * 1024;
 	reader.fMapOk = true;
 	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
+		&info, &acquired) == DiscoveryAcquireStatus::ResolveFailed);
+	inputs.systemMemoryTmrRangeReserved = true;
+	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
 		&info, &acquired) == DiscoveryAcquireStatus::Ok);
 	assert(reader.fUnmaps == 1);
 	assert(!acquired.tmrReserved);

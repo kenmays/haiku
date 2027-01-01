@@ -27,6 +27,7 @@
 #include "pci_resources.h"
 #include "haiku_xcc_dsm.h"
 #include "haiku_rdna4_device.h"
+#include "owner_lifecycle.h"
 
 using namespace amdgpu_rdna4;
 
@@ -403,16 +404,13 @@ prepare_unload(void)
 
 	// Every per-function owner must finish teardown before uninit_driver()
 	// is allowed to destroy its stable storage.
-	for (uint32 i = 0; i < sDeviceCount; ++i) {
-		HaikuRdna4Device* owner = sDevices[i].hardwareOwner;
-		if (owner == NULL)
-			continue;
-
-		status = owner->Shutdown();
-		if (status != B_OK || owner->HasPendingCleanup()) {
-			release_sem(sFirmwareLock);
-			return status != B_OK ? status : B_BUSY;
-		}
+	status = ShutdownLegacyDriverOwners(B_OK, B_BUSY, sDeviceCount,
+		[](size_t index) -> HaikuRdna4Device* {
+			return sDevices[index].hardwareOwner;
+		});
+	if (status != B_OK) {
+		release_sem(sFirmwareLock);
+		return status;
 	}
 
 	// Block new opens between successful preflight and uninit_driver().

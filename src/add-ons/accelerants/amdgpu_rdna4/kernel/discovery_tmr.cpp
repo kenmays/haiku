@@ -28,31 +28,40 @@ ResolveDiscoveryTmr(const DiscoveryTmrInputs& inputs,
 		}
 	}
 
-	// AMDGPU prefers the PSP-published TMR location in driver scratch
-	// registers when its size register is nonzero.
+	// AMDGPU classifies the TMR address space from the validated
+	// RCC_CONFIG_MEMSIZE value: zero means system memory; nonzero means
+	// VRAM. DRIVER_SCRATCH_2 publishes the region size and SCRATCH_0/1
+	// publish its address. Do not accept an unclassified address.
 	if (inputs.scratchSize != 0) {
 		const uint64_t scratchOffset = ((uint64_t)inputs.scratchOffsetHigh
 			<< 32) | inputs.scratchOffsetLow;
 		if (inputs.scratchSize < 80)
 			return DiscoveryTmrStatus::RegionTooSmall;
-
-		// Scratch registers publish an address, not an address-space tag.
-		// Never infer VRAM/system RAM from a zero VRAM-size register. Until
-		// system-memory scratch has a verified reservation lease, accept it
-		// only when the caller explicitly identifies the range as VRAM.
-		if (inputs.scratchAddressSpace != DiscoveryTmrScratchAddressSpace::Vram)
-			return DiscoveryTmrStatus::UnsupportedScratchAddressSpace;
 		if (scratchOffset > UINT64_MAX - inputs.scratchSize)
 			return DiscoveryTmrStatus::AddressOverflow;
-		if (inputs.vramSizeBytes != 0
-			&& (scratchOffset > inputs.vramSizeBytes
-				|| inputs.scratchSize > inputs.vramSizeBytes - scratchOffset)) {
-			return DiscoveryTmrStatus::InvalidScratchRange;
-		}
 
 		location.source = DiscoveryTmrSource::ScratchRegisters;
 		location.offset = scratchOffset;
 		location.size = inputs.scratchSize;
+		if (inputs.scratchAddressSpace
+			== DiscoveryTmrScratchAddressSpace::SystemMemory) {
+			// The firmware-published system-memory region is read-only.
+			// It is mapped but not entered in the VRAM allocator.
+			location.reserveTmr = false;
+			location.inSystemMemory = true;
+			*result = location;
+			return DiscoveryTmrStatus::Ok;
+		}
+		if (inputs.scratchAddressSpace
+			!= DiscoveryTmrScratchAddressSpace::Vram) {
+			return DiscoveryTmrStatus::UnsupportedScratchAddressSpace;
+		}
+		if (inputs.vramSizeBytes == 0
+			|| scratchOffset > inputs.vramSizeBytes
+			|| inputs.scratchSize > inputs.vramSizeBytes - scratchOffset) {
+			return DiscoveryTmrStatus::InvalidScratchRange;
+		}
+
 		location.reserveTmr = true;
 		location.inSystemMemory = false;
 		*result = location;
@@ -68,8 +77,9 @@ ResolveDiscoveryTmr(const DiscoveryTmrInputs& inputs,
 		return DiscoveryTmrStatus::Ok;
 	}
 
-	// When VRAM is absent, AMDGPU falls back to the ACPI-reported system
-	// memory TMR and places the discovery blob at its final 64 KiB.
+	// With no VRAM and no PSP scratch descriptor, AMDGPU falls back to
+	// the ACPI-reported system-memory TMR and places the discovery blob
+	// at its final 64 KiB.
 	if (!inputs.hasAcpiTmr)
 		return DiscoveryTmrStatus::InvalidAcpiRange;
 	if (inputs.acpiTmrSize < kDiscoveryTmrOffset)

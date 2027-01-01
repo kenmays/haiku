@@ -257,8 +257,15 @@ sizes.
 The branch also now has a bounded GPIO pin LUT v2.1 parser in
 `kernel/atom_gpio_pin_lut.h/.cpp`. It validates the table revision, declared
 size, complete eight-byte assignment array, register index, and bit shifts;
-lookup rejects missing or duplicate GPIO IDs. This allows an HPD record's
-raw pin ID to be resolved to its GPIO register index and data/mask shifts.
+lookup rejects missing or duplicate GPIO IDs. The same lookup can resolve
+the HPD record's pin ID or the connector's raw I2C ID to its GPIO assignment.
+The parser intentionally supports only the modern v2.1 eight-byte layout;
+other revisions fail closed.
+
+Workflow run `53210294946` completed successfully for commit
+`09132ad4ac9ceebcb9d4847dae966cb7af51e872`; the connector-routing,
+object-info/record, and GPIO pin LUT tests all passed. This is host-side
+portable validation, not a full Haiku kernel build or physical Navi48 test.
 
 The remaining BIOS mapping work is substantial: connect the GPIO assignment
 to Haiku's GPIO/interrupt service and derive the actual HPD interrupt source; resolve the internal encoder object to the DCN401 transmitter

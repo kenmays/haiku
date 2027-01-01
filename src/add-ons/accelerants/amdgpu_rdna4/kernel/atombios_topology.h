@@ -19,9 +19,11 @@ static const uint8_t kDcn401LinkEncoderCount = 4;
 static const uint8_t kDcn401AuxChannelCount = 4;
 static const uint8_t kDcn401HpdSourceCount = 4;
 
-// Normalized from atom_display_object_path_v2. These are object IDs, not
-// array indices. encoderObjectId is the first encoder in connector order;
-// externalEncoderObjectId is the optional second encoder.
+// Normalized from atom_display_object_path_v2 or v3 according to the
+// validated object-info table revision. Object IDs are not array indices.
+// encoderObjectId is the first encoder in connector order; v2 may also carry
+// an optional second encoder. Record offsets are relative to the object-info
+// table base and must be range-checked by the raw table parser.
 struct AtomDisplayPath {
 	uint16_t displayObjectId;
 	uint16_t encoderObjectId;

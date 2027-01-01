@@ -9,6 +9,9 @@ static const uint8_t kLaneChannelEqDone = 1 << 1;
 static const uint8_t kEqInterlaneAlignDone = 1 << 2;
 static const uint8_t kCdsInterlaneAlignDone = 1 << 3;
 static const uint8_t kLinkTrainingFailed = 1 << 4;
+static const uint8_t kDp21UhbrMaxTrainingAttempts = 20;
+static const uint32_t kDp21UhbrLaneEqTimeoutUs = 450000;
+static const uint32_t kDp21UhbrCdsTimeoutUs = 20000;
 
 } // anonymous namespace
 
@@ -189,7 +192,8 @@ TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
 	uint8_t maxAttemptsPerPhase)
 {
 	if ((laneCount != 1 && laneCount != 2 && laneCount != 4)
-		|| maxAttemptsPerPhase == 0) {
+		|| maxAttemptsPerPhase == 0
+		|| maxAttemptsPerPhase > kDp21UhbrMaxTrainingAttempts) {
 		return Dp21UhbrTrainingResult::InvalidArgument;
 	}
 
@@ -228,12 +232,18 @@ TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
 	// LANEx_EQ_DONE: poll using the sink AUX_RD_INTERVAL. Refresh the interval
 	// immediately before each subsequent FFE update.
 	{
+		uint32_t elapsedUs = 0;
 		bool laneEqDone = false;
 		for (uint8_t attempt = 0; attempt < maxAttemptsPerPhase; ++attempt) {
 			if (auxIntervalUs == 0) {
 				result = Dp21UhbrTrainingResult::InvalidArgument;
 				goto cleanup;
 			}
+			if (auxIntervalUs > kDp21UhbrLaneEqTimeoutUs - elapsedUs) {
+				result = Dp21UhbrTrainingResult::TrainingTimeout;
+				goto cleanup;
+			}
+			elapsedUs += auxIntervalUs;
 			ops.DelayMicroseconds(auxIntervalUs);
 			Dp21TrainingStatus status = {};
 			result = ReadTrainingStatus(ops, laneCount, &status);
@@ -273,8 +283,14 @@ TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
 				aligned = true;
 				break;
 			}
-			if (attempt + 1 < maxAttemptsPerPhase)
+			if (attempt + 1 < maxAttemptsPerPhase) {
+				if (2000 > kDp21UhbrLaneEqTimeoutUs - elapsedUs) {
+					result = Dp21UhbrTrainingResult::TrainingTimeout;
+					goto cleanup;
+				}
+				elapsedUs += 2000;
 				ops.DelayMicroseconds(2000);
+			}
 		}
 		if (!aligned) {
 			result = Dp21UhbrTrainingResult::ChannelEqualizationFailed;
@@ -288,8 +304,14 @@ TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
 
 	// LANEx_CDS_DONE uses a 2ms polling interval.
 	{
+		uint32_t elapsedUs = 0;
 		bool cdsDone = false;
 		for (uint8_t attempt = 0; attempt < maxAttemptsPerPhase; ++attempt) {
+			if (2000 > kDp21UhbrCdsTimeoutUs - elapsedUs) {
+				result = Dp21UhbrTrainingResult::TrainingTimeout;
+				goto cleanup;
+			}
+			elapsedUs += 2000;
 			ops.DelayMicroseconds(2000);
 			Dp21TrainingStatus status = {};
 			result = ReadTrainingStatus(ops, laneCount, &status);

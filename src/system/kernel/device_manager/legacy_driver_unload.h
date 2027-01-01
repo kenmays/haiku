@@ -6,6 +6,9 @@
 #define LEGACY_DRIVER_UNLOAD_H
 
 
+#include <stddef.h>
+
+
 /*
  * Run the optional legacy-driver unload preflight before destroying any
  * driver state or releasing the add-on image. A failed preflight leaves all

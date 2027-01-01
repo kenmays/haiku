@@ -45,10 +45,22 @@ public:
 class FakeTrainingSource : public Dp21UhbrSourcePhyOps {
 public:
 	FakeTrainingSource() : fMaxPreset(12), fFailPattern(false),
-		fFailFfe(false), fPatternCount(0), fFfeWrites(0)
+		fFailFfe(false), fFailConfigure(false), fFailDisable(false),
+		fConfigureCalls(0), fDisableCalls(0), fPatternCount(0), fFfeWrites(0)
 	{
 		memset(fPatterns, 0, sizeof(fPatterns));
 		memset(fPresets, 0, sizeof(fPresets));
+	}
+	bool ConfigureLink(const Dp21UhbrLinkConfig& config)
+	{
+		fLastConfig = config;
+		++fConfigureCalls;
+		return !fFailConfigure;
+	}
+	bool DisableLink()
+	{
+		++fDisableCalls;
+		return !fFailDisable;
 	}
 	bool SetTrainingPattern(Dp21UhbrTrainingPattern pattern)
 	{
@@ -73,6 +85,11 @@ public:
 	uint8_t fMaxPreset;
 	bool fFailPattern;
 	bool fFailFfe;
+	bool fFailConfigure;
+	bool fFailDisable;
+	uint32_t fConfigureCalls;
+	uint32_t fDisableCalls;
+	Dp21UhbrLinkConfig fLastConfig;
 	Dp21UhbrTrainingPattern fPatterns[8];
 	uint8_t fPresets[kDp21LaneCountMax];
 	uint8_t fPatternCount;

@@ -40,7 +40,7 @@ AtomTopologyStatus
 ResolveDcn401ConnectorRoute(uint16_t connectorObjectId,
 	const AtomDisplayPath* paths, size_t pathCount,
 	const AtomInternalEncoderRoute* routes, size_t routeCount,
-	Dcn401ConnectorRoute* result)
+	const Dcn401RoutingLimits& limits, Dcn401ConnectorRoute* result)
 {
 	if (connectorObjectId == 0 || paths == nullptr || pathCount == 0
 		|| (routeCount != 0 && routes == nullptr) || result == nullptr) {

@@ -15,6 +15,8 @@ public:
 		fFailFfe(false),
 		fMaxFfePreset(15),
 		fFfeWrites(0),
+		fIntervalReads(0),
+		fFailInterval(false),
 		fDelayTotal(0),
 		fPatternCount(0)
 	{
@@ -54,6 +56,15 @@ public:
 		return Dp21UhbrOperationStatus::Ok;
 	}
 
+	Dp21UhbrOperationStatus ReadTrainingAuxIntervalUs(uint32_t* delayUs)
+	{
+		if (delayUs == nullptr || fFailInterval)
+			return Dp21UhbrOperationStatus::AuxError;
+		*delayUs = 1000;
+		++fIntervalReads;
+		return Dp21UhbrOperationStatus::Ok;
+	}
+
 	void DelayMicroseconds(uint32_t delay) { fDelayTotal += delay; }
 
 	uint8_t fStatuses[3][kDp21LinkStatusSize];
@@ -64,6 +75,8 @@ public:
 	bool fFailFfe;
 	uint8_t fMaxFfePreset;
 	uint32_t fFfeWrites;
+	uint32_t fIntervalReads;
+	bool fFailInterval;
 	uint32_t fDelayTotal;
 	uint8_t fPatternCount;
 };
@@ -84,6 +97,9 @@ main()
 		== Dp21TrainingStatusCode::Ok);
 	assert(IsDp21UhbrClockRecoveryComplete(status, 4));
 	assert(IsDp21UhbrChannelEqualizationComplete(status, 4));
+	Dp21TrainingStatus eqOnly = status;
+	eqOnly.laneSymbolLocked[0] = false;
+	assert(IsDp21UhbrChannelEqualizationComplete(eqOnly, 4));
 	assert(IsDp21UhbrCdsComplete(status, 4));
 	assert(status.requestedFfePreset[0] == 1);
 	assert(status.requestedFfePreset[1] == 2);
@@ -138,35 +154,36 @@ main()
 	}
 	ops.fStatuses[1][2] = 1 << 2;
 	ops.fStatuses[2][2] = (1 << 2) | (1 << 3);
-	assert(TrainDp21UhbrLink(ops, 4, 400, 3)
+	assert(TrainDp21UhbrLink(ops, 4, 3)
 		== Dp21UhbrTrainingResult::Success);
 	assert(ops.fPatternCount == 4);
+	assert(ops.fIntervalReads >= 3);
 	assert(ops.fPatterns[0] == Dp21UhbrTrainingPattern::Tps1);
 	assert(ops.fPatterns[1] == Dp21UhbrTrainingPattern::Tps2);
 	assert(ops.fPatterns[2] == Dp21UhbrTrainingPattern::Tps2Cds);
 	assert(ops.fPatterns[3] == Dp21UhbrTrainingPattern::Disabled);
 
 	FakeTrainingOps failedOps;
-	assert(TrainDp21UhbrLink(failedOps, 4, 400, 2)
-		== Dp21UhbrTrainingResult::ClockRecoveryFailed);
+	assert(TrainDp21UhbrLink(failedOps, 4, 2)
+		== Dp21UhbrTrainingResult::ChannelEqualizationFailed);
 	assert(failedOps.fPatterns[failedOps.fPatternCount - 1]
 		== Dp21UhbrTrainingPattern::Disabled);
 
 	FakeTrainingOps auxFailedOps;
 	auxFailedOps.fFailRead = true;
-	assert(TrainDp21UhbrLink(auxFailedOps, 4, 400, 2)
+	assert(TrainDp21UhbrLink(auxFailedOps, 4, 2)
 		== Dp21UhbrTrainingResult::AuxError);
 
 	FakeTrainingOps unsupportedFfeOps;
 	unsupportedFfeOps.fMaxFfePreset = 2;
 	unsupportedFfeOps.fStatuses[0][4] = 0x03; // Lane 0 requests preset 3.
-	assert(TrainDp21UhbrLink(unsupportedFfeOps, 4, 400, 2)
+	assert(TrainDp21UhbrLink(unsupportedFfeOps, 4, 2)
 		== Dp21UhbrTrainingResult::FfePresetUnsupported);
 	assert(unsupportedFfeOps.fFfeWrites == 0);
 	assert(unsupportedFfeOps.fPatterns[unsupportedFfeOps.fPatternCount - 1]
 		== Dp21UhbrTrainingPattern::Disabled);
 
-	assert(TrainDp21UhbrLink(ops, 3, 400, 2)
+	assert(TrainDp21UhbrLink(ops, 3, 2)
 		== Dp21UhbrTrainingResult::InvalidArgument);
 	return 0;
 }

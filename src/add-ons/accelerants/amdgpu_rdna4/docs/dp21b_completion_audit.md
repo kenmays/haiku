@@ -262,10 +262,12 @@ the HPD record's pin ID or the connector's raw I2C ID to its GPIO assignment.
 The parser intentionally supports only the modern v2.1 eight-byte layout;
 other revisions fail closed.
 
-Workflow run `53210294946` completed successfully for commit
-`09132ad4ac9ceebcb9d4847dae966cb7af51e872`; the connector-routing,
-object-info/record, and GPIO pin LUT tests all passed. This is host-side
-portable validation, not a full Haiku kernel build or physical Navi48 test.
+Workflow run `53210655261` completed successfully for commit
+`60633d4838ee9c09ae0032dd1ef2608881136549`; connector routing,
+object-info/record decoding, GPIO pin LUT lookup, and encoder object-ID
+mapping tests all passed, along with the other portable display and firmware
+verifier steps. This is host-side portable validation, not a full Haiku
+kernel build or physical Navi48 test.
 
 The remaining BIOS mapping work is substantial: connect the GPIO assignment
 to Haiku's GPIO/interrupt service and derive the actual HPD interrupt source; resolve the internal encoder object to the DCN401 transmitter

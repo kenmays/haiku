@@ -247,6 +247,60 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 			? B_BAD_ADDRESS : B_OK;
 	}
 
+	if (operation == RDNA4_IOCTL_READ_TMR_SNAPSHOT) {
+		if (buffer == NULL || length < sizeof(Rdna4AbiHeader))
+			return B_BAD_VALUE;
+
+		Rdna4AbiHeader requestHeader;
+		if (user_memcpy(&requestHeader, buffer, sizeof(requestHeader)) < B_OK)
+			return B_BAD_ADDRESS;
+		if (ValidateRdna4AbiHeader(&requestHeader, length,
+				sizeof(Rdna4TmrSnapshot), sizeof(Rdna4TmrSnapshot))
+				!= Rdna4AbiStatus::Ok) {
+			return B_BAD_VALUE;
+		}
+
+		status_t status = acquire_sem(sFirmwareLock);
+		if (status != B_OK)
+			return status;
+		if (sUnloading || device->hardwareOwner == NULL) {
+			release_sem(sFirmwareLock);
+			return sUnloading ? B_BUSY : B_NO_INIT;
+		}
+		if (!device->hardwareOwner->IsPciAcquired()) {
+			release_sem(sFirmwareLock);
+			return B_NOT_ALLOWED;
+		}
+
+		Dcn401DiscoveryTmrSnapshot snapshot = {};
+		Dcn401DiscoveryRegisterStatus readStatus
+			= device->hardwareOwner->ReadTmrSnapshot(false, &snapshot);
+		if (readStatus != Dcn401DiscoveryRegisterStatus::Ok) {
+			release_sem(sFirmwareLock);
+			if (readStatus == Dcn401DiscoveryRegisterStatus::InvalidArgument)
+				return B_BAD_VALUE;
+			if (readStatus == Dcn401DiscoveryRegisterStatus::InvalidVramSize)
+				return B_BAD_DATA;
+			return B_ERROR;
+		}
+
+		Rdna4TmrSnapshot result = {};
+		result.header.magic = RDNA4_ABI_MAGIC;
+		result.header.struct_size = sizeof(result);
+		result.header.major_version = RDNA4_ABI_MAJOR;
+		result.header.minor_version = RDNA4_ABI_MINOR;
+		if (snapshot.ifwiReady)
+			result.flags |= RDNA4_TMR_SNAPSHOT_IFWI_READY;
+		result.vram_size_bytes = snapshot.vramSizeBytes;
+		result.scratch_size = snapshot.scratchSize;
+		result.scratch_offset_low = snapshot.scratchOffsetLow;
+		result.scratch_offset_high = snapshot.scratchOffsetHigh;
+		release_sem(sFirmwareLock);
+
+		return user_memcpy(buffer, &result, sizeof(result)) < B_OK
+			? B_BAD_ADDRESS : B_OK;
+	}
+
 	if (operation == RDNA4_IOCTL_ACQUIRE_PCI) {
 		if (buffer != NULL || length != 0)
 			return B_BAD_VALUE;

@@ -85,6 +85,7 @@ def build_package(source: Path, output: Path) -> dict:
         (temp / "firmware-lock.json").write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
         for directory, _, _ in os.walk(temp):
             Path(directory).chmod(0o755)
+        verify_package(temp)
         os.replace(temp, output)
         return lock
     except Exception:

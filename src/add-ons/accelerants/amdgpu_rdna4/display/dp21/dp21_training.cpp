@@ -67,7 +67,7 @@ bool
 IsDp21UhbrChannelEqualizationComplete(const Dp21TrainingStatus& status,
 	uint8_t laneCount)
 {
-	if (!IsDp21UhbrClockRecoveryComplete(status, laneCount))
+	if (laneCount != 1 && laneCount != 2 && laneCount != 4)
 		return false;
 	for (uint8_t lane = 0; lane < laneCount; ++lane) {
 		if (!status.laneChannelEqDone[lane])

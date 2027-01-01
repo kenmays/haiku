@@ -43,10 +43,12 @@ SelectPspV14FirmwareNames(uint8_t ipMajor, uint8_t ipMinor,
 		return PspV14FirmwareSelectionStatus::UnsupportedIpVersion;
 
 	if (ipRevision == 2) {
-		if (kickerFirmware)
-			return PspV14FirmwareSelectionStatus::UnsupportedKickerVariant;
-		selected.sos = "amdgpu/psp_14_0_2_sos.bin";
-		selected.ta = "amdgpu/psp_14_0_2_ta.bin";
+		selected.sos = kickerFirmware
+			? "amdgpu/psp_14_0_2_sos_kicker.bin"
+			: "amdgpu/psp_14_0_2_sos.bin";
+		selected.ta = kickerFirmware
+			? "amdgpu/psp_14_0_2_ta_kicker.bin"
+			: "amdgpu/psp_14_0_2_ta.bin";
 	} else if (ipRevision == 3) {
 		selected.sos = kickerFirmware
 			? "amdgpu/psp_14_0_3_sos_kicker.bin"

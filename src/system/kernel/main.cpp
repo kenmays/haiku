@@ -86,8 +86,12 @@ static kernel_args sKernelArgs;
 static void
 validate_reserved_memory_handoff(kernel_reserved_memory& reserved)
 {
+	const uint32 knownFlags = KERNEL_RESERVED_MEMORY_COMPLETE
+		| KERNEL_RESERVED_MEMORY_EFI_X64;
 	if (reserved.version != 1 || reserved.size != sizeof(reserved)
+		|| reserved.count == 0
 		|| reserved.count > MAX_KERNEL_RESERVED_RANGES
+		|| (reserved.flags & ~knownFlags) != 0
 		|| (reserved.flags & KERNEL_RESERVED_MEMORY_EFI_X64) == 0) {
 		reserved.flags &= ~KERNEL_RESERVED_MEMORY_COMPLETE;
 		return;
@@ -95,7 +99,8 @@ validate_reserved_memory_handoff(kernel_reserved_memory& reserved)
 
 	for (uint32 i = 0; i < reserved.count; i++) {
 		const kernel_reserved_range& range = reserved.ranges[i];
-		if (range.size == 0 || (range.physical_start & (B_PAGE_SIZE - 1)) != 0
+		if (range.reserved != 0 || range.size == 0
+			|| (range.physical_start & (B_PAGE_SIZE - 1)) != 0
 			|| (range.size & (B_PAGE_SIZE - 1)) != 0
 			|| range.physical_start > (~(uint64)0) - range.size) {
 			reserved.flags &= ~KERNEL_RESERVED_MEMORY_COMPLETE;

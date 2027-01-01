@@ -35,6 +35,13 @@ ResolveDiscoveryTmr(const DiscoveryTmrInputs& inputs,
 			<< 32) | inputs.scratchOffsetLow;
 		if (inputs.scratchSize < 80)
 			return DiscoveryTmrStatus::RegionTooSmall;
+
+		// Scratch registers publish an address, not an address-space tag.
+		// Never infer VRAM/system RAM from a zero VRAM-size register. Until
+		// system-memory scratch has a verified reservation lease, accept it
+		// only when the caller explicitly identifies the range as VRAM.
+		if (inputs.scratchAddressSpace != DiscoveryTmrScratchAddressSpace::Vram)
+			return DiscoveryTmrStatus::UnsupportedScratchAddressSpace;
 		if (scratchOffset > UINT64_MAX - inputs.scratchSize)
 			return DiscoveryTmrStatus::AddressOverflow;
 		if (inputs.vramSizeBytes != 0
@@ -47,7 +54,7 @@ ResolveDiscoveryTmr(const DiscoveryTmrInputs& inputs,
 		location.offset = scratchOffset;
 		location.size = inputs.scratchSize;
 		location.reserveTmr = true;
-		location.inSystemMemory = inputs.vramSizeBytes == 0;
+		location.inSystemMemory = false;
 		*result = location;
 		return DiscoveryTmrStatus::Ok;
 	}

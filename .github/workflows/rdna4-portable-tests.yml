@@ -324,6 +324,7 @@ jobs:
           ROOT=src/add-ons/accelerants/amdgpu_rdna4
           c++ -std=c++17 -Wall -Wextra -Werror \
             "$ROOT/kernel/atom_object_info.cpp" \
+            "$ROOT/kernel/atombios_topology.cpp" \
             "$ROOT/tests/atom_object_info_test.cpp" -o /tmp/atom_object_info_test
           /tmp/atom_object_info_test
       - name: Build and run VRAM allocator and pinned-range lifetime tests

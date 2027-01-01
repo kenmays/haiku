@@ -2,8 +2,9 @@
  * Copyright 2026, Haiku, Inc.
  * Distributed under the terms of the MIT License.
  *
- * Read-only mapping adapter for firmware-reserved ACPI discovery TMR memory.
- * VRAM reads and PSP-owned TMR reservation remain platform-specific.
+ * Read-only mapping adapter for firmware-reserved system-memory discovery
+ * TMR regions (ACPI fallback or PSP-published scratch descriptor). VRAM
+ * reads and VRAM TMR reservation remain platform-specific.
  */
 #ifndef HAIKU_AMDGPU_RDNA4_HAIKU_DISCOVERY_TMR_H
 #define HAIKU_AMDGPU_RDNA4_HAIKU_DISCOVERY_TMR_H

@@ -1,0 +1,123 @@
+# AMDGPU vs AMDGPU-PRO feature and PCI-ID audit
+
+Audit scope: Haiku RDNA4 branch `rdna4/dcn401-hdmi-frl-foundation`, Linux AMDGPU kernel driver, and AMD Radeon Software for Linux / AMDGPU-PRO packaging. This is an implementation-gap audit, not a claim that every upstream feature is portable to Haiku.
+
+## Executive conclusions
+
+1. **AMDGPU and AMDGPU-PRO do not have separate kernel PCI-ID namespaces.** AMDGPU is the kernel-mode driver. The historical Pro stack layers proprietary userspace components over the same base kernel and accelerated-graphics drivers. AMD's installer documentation lists the Pro stack as base kernel/accelerated graphics + Pro OpenGL, Pro OpenCL and Pro Vulkan; the All-Open stack uses Mesa OpenGL and Mesa multimedia.
+2. **A Pro product compatibility list is not a kernel PCI-ID table.** It names validated product SKUs and OS/release combinations. It cannot be used to infer additional PCI IDs or kernel support beyond the shared AMDGPU kernel driver.
+3. **The Haiku table currently contains three RDNA4 IDs.** Only `1002:7550` is a display candidate. `1002:7551` (Navi 48 AI PRO) and `1002:7590` (Navi 44) are probe-only. ASIC identification is not proof of board connector routing, PHY configuration, firmware compatibility, or DCN register compatibility.
+4. **A code audit found an allowlist enforcement defect.** The PCI table marked 7551 as probe-only, but the kernel driver's acquire and TMR-snapshot checks previously tested only the Navi48 ASIC family. That permitted 7551 to enter the same BAR-acquire/snapshot path as 7550. This has now been corrected: both operations require the explicit display-qualified PCI-ID flag and reject probe-only IDs.
+5. **The current Haiku driver is still not a full AMDGPU port.** It can enumerate the supported PCI functions, report probe metadata, stage PSP firmware, and explicitly acquire/release a qualified Navi48 PCI function. It does not yet initialize the GPU, boot PSP, initialize the complete IP-block stack, manage GPU virtual memory/queues, or provide a live display accelerant.
+
+## AMDGPU and AMDGPU-PRO: what is actually different?
+
+| Area | AMDGPU kernel driver | Historical AMDGPU-PRO stack | Haiku consequence |
+|---|---|---|---|
+| PCI enumeration / ASIC selection | Kernel driver owns PCI matching and ASIC/IP selection | Uses the same base kernel driver; no separate Pro-only kernel PCI namespace | Maintain one authoritative Haiku ASIC/PCI table; never copy a Pro product list into it |
+| PSP / SMU / firmware | Kernel driver coordinates firmware loading, security processor, power and IP initialization | Depends on the same kernel/firmware foundation | Port firmware sequencing and IP-version selectors from matching upstream AMDGPU; Pro userspace cannot replace missing kernel bring-up |
+| VRAM, GTT, GPUVM, TTM | Kernel memory manager, page tables, mappings, eviction and synchronization | Uses kernel memory interfaces | Haiku still needs its own safe VRAM/GTT/GPUVM and allocation/lifetime implementation |
+| GFX / SDMA / queues | Kernel initializes engines, rings, interrupts, fences, scheduling and recovery | Userspace submits through kernel ABI | No full graphics/compute execution path in current Haiku driver |
+| Display / DCN / DMUB | Kernel Display Core owns display resource construction, link/PHY, HPD, modeset and atomic state | Pro components consume the same kernel display interfaces | Portable DP/HDMI parsing and training logic is not equivalent to a live DCN401 display pipeline |
+| OpenGL | Kernel provides DRM/GEM/synchronization services; userspace implementation is Mesa RadeonSI or historical Pro OpenGL | Proprietary Pro OpenGL was a userspace component | Haiku has a CPU 2D renderer foundation; no RadeonSI-compatible DRM ABI or Pro OpenGL port |
+| Vulkan | Kernel provides submission/memory/synchronization primitives; userspace is Mesa RADV or historical AMDVLK/Pro Vulkan | Proprietary Vulkan was a userspace component in older Pro bundles | No Haiku Vulkan ICD or GPU submission ABI |
+| OpenCL / HIP / ROCm | Kernel KFD and memory/queue interfaces are required for supported compute configurations | Pro OpenCL used PAL and/or legacy compute stacks; modern ROCm/HIP is a separate evolving userspace stack | No KFD-equivalent, GPU compute queues, SVM, or OpenCL runtime |
+| Video | VCN/JPEG firmware, kernel blocks, userspace VA-API/AMF or Mesa multimedia | AMF was historically bundled; later releases transition to VA-API/Mesa multimedia | No Haiku VCN encode/decode pipeline or media framework integration |
+| Power, thermal, RAS, virtualization | SMU, runtime PM, clocks, thermal, RAS, reset, SR-IOV and XGMI where supported | Primarily kernel/platform services, with userspace control/monitoring layers | These are future kernel stages, not PRO-specific features |
+
+### Release-version interpretation
+
+- AMD's installer documentation describes **Pro** and **All-Open** as stack variants over a shared base kernel/accelerated-graphics layer.
+- AMD Software: PRO Edition 25.Q3 release notes identify that release as the final release containing Pro driver components and the final release supporting RDNA1/RDNA2 in those components. Its product compatibility table is a SKU-level validation list, not an independent PCI-ID list.
+- AMD's 25.20.3 Radeon Software for Linux release notes state that the release composition is exclusively open-source: Mesa Vulkan is officially supported alongside Mesa OpenGL and multimedia; proprietary AMD OpenGL/Vulkan and AMF are no longer included.
+- Consequently, use **AMDGPU kernel source + Mesa/RADV/RadeonSI + firmware interfaces** as the primary architecture and hardware-support reference. Use old Pro releases only to understand historical userspace feature coverage or vendor-specific behavior. Do not treat an old Pro bundle's model list as the authoritative current hardware-ID source.
+
+## Haiku RDNA4 PCI-ID inventory
+
+All IDs below use AMD vendor ID `1002`.
+
+| PCI ID | ASIC classification in Haiku | Haiku flag | Hardware access policy | Assessment |
+|---|---|---|---|---|
+| `1002:7550` | Navi 48 / GC 12.0.1 / gfx1201 | `RDNA4_PCI_DISPLAY_CANDIDATE` | Explicit PCI acquire and TMR snapshot allowed, subject to BAR and lease validation | Initial display-development target; not yet a fully working display device |
+| `1002:7551` | Navi 48 / GC 12.0.1 / gfx1201 | `RDNA4_PCI_PROBE_ONLY` | Probe/info only; PCI acquire and TMR snapshot rejected | AI PRO board/firmware/display qualification remains required |
+| `1002:7590` | Navi 44 / GC 12.0.0 / gfx1200 | `RDNA4_PCI_PROBE_ONLY` | Probe/info only; PCI acquire and TMR snapshot rejected | Do not enable DCN401 path until Navi44 display IP and board compatibility are verified |
+
+### PCI allowlist correction made in this audit
+
+The previous driver implementation compared only `pciId->asic == Navi48` in `RDNA4_IOCTL_ACQUIRE_PCI` and `RDNA4_IOCTL_READ_TMR_SNAPSHOT`. That ignored the more restrictive flags in `pci_ids.cpp`, so 7551 was not actually probe-only.
+
+The branch now centralizes the policy in `IsRdna4DisplayQualified()`. It returns true only when all conditions hold:
+
+- the ID exists;
+- the ASIC is Navi48;
+- `RDNA4_PCI_DISPLAY_CANDIDATE` is set; and
+- `RDNA4_PCI_PROBE_ONLY` is not set.
+
+Both PCI acquire and TMR snapshot now use this helper. The PCI-ID host test checks that 7550 is qualified while 7551, 7590 and null are rejected. This is a policy correction, not a claim that 7550 has completed hardware validation.
+
+### ID-table maintenance rules
+
+- Keep exact PCI device IDs, ASIC family, and qualification flags in `kernel/pci_ids.cpp`; do not infer a device ID from a retail product name.
+- Cross-check each new ID against the current pciutils `pci.ids` database, AMD product/release documentation, and upstream AMDGPU's matching kernel tag.
+- Keep subsystem vendor/device IDs as recorded device metadata. Add subsystem-specific allowlisting only when a real board-specific difference requires it; do not fabricate subsystem IDs.
+- Do not mark a device display-qualified merely because Linux recognizes its ASIC. Confirm the display IP version, BAR layout, firmware selector, connector/PHY routing, HPD/AUX/DDC path and board-level power/reset behavior.
+- Keep unsupported IDs absent rather than adding broad wildcard ranges. Unknown revisions must remain unbound until reviewed.
+- Re-run PCI classification, probe-info, driver syntax and hardware-access gating tests whenever the table changes.
+
+## Haiku implementation gaps against upstream AMDGPU
+
+Priority order for the Navi48 / DCN401 target:
+
+### P0 — complete before enabling a real display device
+
+- **PSP lifecycle:** connect the validated SOS/TA handoff to a persistent device owner and implement a bounded, failure-safe PSP boot transaction. Firmware staging alone is not firmware execution.
+- **IP initialization:** perform ASIC/IP discovery and initialize the Navi48-specific NBIO, PSP, SMU, GMC, GFX, SDMA, VCN and DCN/DMUB blocks in upstream dependency order. The current driver does not do this.
+- **Memory management:** implement VRAM discovery and mapping, GTT, GPU page tables/GPUVM, BO allocation, TTM-equivalent placement/eviction, synchronization and safe CPU mappings. The current VRAM range allocator is not a GPU memory manager.
+- **Interrupts and execution:** implement IH/interrupt handling, ring buffers, fences, scheduler, timeout handling, reset/recovery and GPU command submission. No GPU execution path is currently exposed.
+- **DCN401 runtime display path:** port the exact Navi48 resource pool and DMCUB lifecycle, clocks, pipes, planes, stream encoder, link encoder, PHY programming, HPD, AUX/DDC, audio and atomic modeset rollback. Current AUX and protocol components do not constitute this full path.
+- **Accelerant integration:** create the live Haiku accelerant/device ABI integration, shared framebuffer/scanout ownership, mode enumeration, modeset, DPMS, vblank and Screen/app_server integration. The current kernel add-on remains probe-oriented and does not publish a working accelerant.
+
+### P1 — important platform completeness
+
+- SMU clock/voltage/fan/thermal and power-gating support; runtime power management and suspend/resume.
+- GPU reset and fault recovery, RAS/error reporting and safe device removal.
+- HDMI FRL source-side PHY/FEC/video packet programming and end-to-end training; DP UHBR source PHY/FEC and full link training. Portable sink-capability parsing and training coordinators need real hardware backends.
+- VCN 5.x decode/encode, JPEG, audio display engine integration and Haiku media-framework adapters.
+- Multi-head/resource allocation, MST where supported, hot-plug event delivery, color management, gamma/LUT, cursor and overlay planes.
+- PCIe power management, MSI/interrupt routing, Resizable BAR policy and board-specific quirks.
+
+### P2 — advanced compute / enterprise features
+
+- GFX12 compute queues, user queues, KFD-equivalent interfaces, OpenCL/HIP/ROCm runtime.
+- SVM/page migration, peer-to-peer and multi-GPU/XGMI.
+- SR-IOV/VF support and virtualized TMR discovery. The current Haiku TMR snapshot explicitly uses the non-VF path.
+- RAS telemetry, advanced profiling/performance counters, secure execution and enterprise management APIs.
+
+## Existing Haiku foundations that can be retained
+
+The branch already contains useful portable or partially integrated components:
+
+- PCI ID classification and BAR5 resource validation.
+- PCI lease and owner-lifecycle handling, explicit acquire/release, state query and read-only TMR snapshot.
+- PSP firmware container validation and bounded kernel-owned staging; no firmware boot is yet connected to the probe ioctl.
+- IP Discovery parsing, TMR resolution/acquisition abstractions, MM_INDEX VRAM access and firmware-reserved system-memory validation.
+- DCN401 register-offset normalization and AUX0–AUX3 MMIO transaction layer.
+- DP 2.1b capability parsing, native AUX/I2C-over-AUX, E-EDID acquisition, EDID/CTA parsing and mode filtering.
+- HDMI Forum capability parsing, SCDC helpers, FRL selection and a bounded FRL training coordinator.
+- CPU 2D renderer and Haiku accelerant-hook adapters.
+
+These pieces reduce the amount of protocol and validation work remaining, but they are not substitutes for PSP/SMU/GMC/interrupt/scheduler/DMUB/PHY integration or a real Haiku accelerant.
+
+## Reference sources
+
+- AMDGPU installer / stack-variant overview: https://amdgpu-install.readthedocs.io/en/amd-18.30/install-overview.html
+- AMD Software: PRO Edition 25.Q3 release notes: https://www.amd.com/en/resources/support-articles/release-notes/amd-software--pro-edition-25-q3-for-linux-release-notes.html
+- Radeon Software for Linux 25.20.3 release notes: https://www.amd.com/en/resources/support-articles/release-notes/RN-AMDGPU-UNIFIED-LINUX-25-20-3.html
+- AMD Linux driver downloads and current product-family coverage: https://www.amd.com/en/support/download/linux-drivers.html
+- Upstream Linux AMDGPU PCI matching and kernel driver: https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
+- Haiku PCI table: `src/add-ons/accelerants/amdgpu_rdna4/kernel/pci_ids.cpp`
+- Haiku kernel probe/lease driver: `src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/driver.cpp`
+
+## Validation status
+
+The allowlist correction has host-side regression assertions in `tests/pci_ids_test.cpp`. The branch must still pass the complete portable RDNA4 suite and kernel add-on syntax check after this commit. A full Haiku kernel/bootloader build and physical Navi48 validation remain separate acceptance gates.

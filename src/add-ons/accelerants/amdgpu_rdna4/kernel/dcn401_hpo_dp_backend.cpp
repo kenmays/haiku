@@ -88,6 +88,37 @@ Dcn401HpoDpPhyBackendImpl::Dcn401HpoDpPhyBackendImpl(
 
 
 bool
+Dcn401HpoDpPhyBackendImpl::EnableHpoDpOutput(
+	const Dcn401HpoDpPhyContext& context, const Dp21UhbrLinkConfig& config)
+{
+	if (config.laneCount != context.laneCount
+		|| Dp21UhbrLinkRateToPixelClockKHz(config.rate)
+			!= context.pixelClockKHz) {
+		return false;
+	}
+	Dcn401AtomBiosTransmitterControlRequest request = {};
+	if (!BuildDcn401AtomBiosOutputRequest(context,
+			Dcn401AtomBiosTransmitterAction::EnableOutput, &request)) {
+		return false;
+	}
+	return fBiosExecutor.Execute(request);
+}
+
+
+bool
+Dcn401HpoDpPhyBackendImpl::DisableHpoDpOutput(
+	const Dcn401HpoDpPhyContext& context)
+{
+	Dcn401AtomBiosTransmitterControlRequest request = {};
+	if (!BuildDcn401AtomBiosOutputRequest(context,
+			Dcn401AtomBiosTransmitterAction::DisableOutput, &request)) {
+		return false;
+	}
+	return fBiosExecutor.Execute(request);
+}
+
+
+bool
 Dcn401HpoDpPhyBackendImpl::SetHpoTrainingPattern(uint8_t hpoEncoderInstance,
 	Dp21UhbrTrainingPattern pattern)
 {

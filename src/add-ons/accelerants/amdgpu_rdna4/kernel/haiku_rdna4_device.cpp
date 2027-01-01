@@ -707,4 +707,11 @@ HaikuRdna4Device::AuxChannel() const
 	return IsInitialized() ? fAux.Channel() : nullptr;
 }
 
+
+Dcn401AuxRegisterIo*
+HaikuRdna4Device::DisplayRegisterIo() const
+{
+	return IsAuxInitialized() ? fAux.RegisterIo() : nullptr;
+}
+
 } // namespace amdgpu_rdna4

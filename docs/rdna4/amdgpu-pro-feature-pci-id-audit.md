@@ -301,3 +301,100 @@ provider.
 - `src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/driver.cpp`
 
 No PSP boot or physical Navi48 validation is claimed.
+
+
+### Follow-up source audit: kernel file-read path and IORequest contract
+
+The next pass traced the concrete request implementation and the kernel
+file-descriptor read path. This narrows the implementation choice, but it does
+not yet establish that every required symbol is linkable from a loadable
+graphics driver.
+
+#### IORequest findings
+
+- The concrete `IORequest` class is implemented in
+  `src/system/kernel/device_manager/IORequest.h/.cpp`. Its `Create()`
+  allocates a request; `Init()` allocates an `IOBuffer`, copies the vector
+  descriptors, records the current thread/team and initializes request state.
+- `vfs_synchronous_io()` is implemented in
+  `src/system/kernel/fs/vfs_request_io.cpp`. It consumes an initialized
+  `io_request`, iterates its virtual vectors and invokes a synchronous
+  callback. The request must be completed with `SetStatusAndNotify()`;
+  `Wait()` is the request's completion wait primitive.
+- The public driver header
+  `headers/os/drivers/io_requests.h` only forward-declares `io_request`
+  and exposes helpers for inspecting and completing requests supplied to a
+  driver (for example `read_from_io_request()` and
+  `notify_io_request()`). It does not expose `IORequest::Create()` or
+  `Init()`. Constructing an arbitrary VFS read request from a graphics
+  add-on would therefore depend on kernel-internal C++ implementation details,
+  not the documented driver request interface.
+- The existing VFS page-I/O helpers create and initialize `IORequest`
+  internally, then dispatch it to a vnode. They are page-cache/device paths,
+  not a simple exported firmware-file loader.
+
+#### Kernel file-descriptor route discovered
+
+The source does contain a simpler candidate route that avoids constructing an
+`IORequest`:
+
+1. `vfs_get_vnode_from_path(path, true, &vnode)` resolves a path in the
+   kernel VFS context and returns a referenced vnode.
+2. `vfs_stat_vnode(vnode, &stat)` can inspect the vnode before opening it.
+3. `vfs_open_vnode(vnode, O_RDONLY, true)` opens it in the kernel I/O context
+   and returns a kernel file descriptor.
+4. `_kern_read(fd, offset, kernelBuffer, length)` is implemented in
+   `src/system/kernel/fs/fd.cpp`. Unlike `_user_read()`, it obtains the
+   descriptor from `get_current_io_context(true)` and passes the supplied
+   buffer directly to the file descriptor's read operation. It reports the
+   number of bytes read, so the provider must loop or reject any short read.
+5. `_kern_close(fd)` closes the descriptor in the kernel I/O context, and
+   `vfs_put_vnode(vnode)` releases the vnode reference acquired by the path
+   lookup.
+
+This is a more plausible synchronous read sequence than hand-constructing an
+internal `IORequest`. It also gives explicit fixed-offset reads and permits
+regular-file/size checks before allocation. The descriptor must be closed on
+every path, including stat, open, allocation, read and validation failures;
+the vnode reference must likewise be released exactly once.
+
+#### Remaining blockers before implementing the provider
+
+- The functions above are private kernel VFS/syscall interfaces. The
+  inspected public `headers/os/drivers/KernelExport.h` does not declare
+  them. `headers/build/private/kernel/syscalls.h` declares
+  `_kern_read()`/`_kern_close()`, but it is a build/private header and its
+  macros remap symbols for the kernel build. A header declaration alone does
+  not prove that the runtime loader exports the required symbols to a kernel
+  add-on. The kernel module export/relocation path and actual export set must
+  be verified before relying on these calls.
+- Confirm the exact kernel-add-on include and link contract for
+  `vfs_get_vnode_from_path()`, `vfs_stat_vnode()`,
+  `vfs_open_vnode()`, `vfs_put_vnode()`, `_kern_read()` and
+  `_kern_close()`. If they are not exported, do not force-link private
+  kernel internals; add a narrow, reviewed kernel firmware-file service or
+  another supported interface instead.
+- A fixed absolute path alone does not prove containment if path traversal
+  follows symlinks. The firmware directory's ownership/permissions, symlink
+  policy and package installation location must be verified. The provider
+  must reject non-regular files, zero/oversized files, integer overflow,
+  short reads and any file whose final size differs from the expected
+  container length.
+- `vfs_get_cookie_from_fd()` is not needed for the candidate descriptor
+  route; it is a low-level helper and must not be mistaken for a read API.
+- No existing in-kernel graphics-driver consumer of this complete
+  open/read/close sequence has yet been verified. The source trace establishes
+  the behavior of the kernel implementation, not a supported module ABI.
+
+#### Decision
+
+Do not add a provider or call these private functions from the driver until
+the module export/relocation path is verified. Prefer the kernel-context
+file-descriptor route over direct `IORequest` construction if the exact
+symbols are exported and the path/permission policy can be enforced. If they
+are not exported, the right next change is a narrow kernel-owned firmware
+loading interface with bounded reads and explicit buffer ownership—not a
+driver-local dependency on unexported kernel internals.
+
+No firmware provider, PSP boot, full kernel build or physical Navi48 validation
+is claimed by this audit.

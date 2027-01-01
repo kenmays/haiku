@@ -38,13 +38,15 @@ enum class Dp21UhbrTrainingResult : uint8_t {
 	SinkReportedFailure,
 	ClockRecoveryFailed,
 	ChannelEqualizationFailed,
-	CdsFailed
+	CdsFailed,
+	FfePresetUnsupported
 };
 
 class Dp21UhbrTrainingOps {
 public:
 	virtual ~Dp21UhbrTrainingOps() {}
 	virtual bool SetPattern(Dp21UhbrTrainingPattern pattern) = 0;
+	virtual bool IsLaneFfePresetSupported(uint8_t lane, uint8_t preset) const = 0;
 	virtual bool SetLaneFfePreset(uint8_t lane, uint8_t preset) = 0;
 	virtual bool ReadLinkStatus(uint8_t status[kDp21LinkStatusSize]) = 0;
 	virtual void DelayMicroseconds(uint32_t delay) = 0;

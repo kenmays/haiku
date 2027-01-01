@@ -9,6 +9,8 @@
 #ifndef HAIKU_PCI_UNRESERVE_NODES_H
 #define HAIKU_PCI_UNRESERVE_NODES_H
 
+#include <stddef.h>
+
 template<typename DeviceManager, typename Node, typename Attributes>
 status_t
 UnregisterPciLegacyReservationNodes(DeviceManager* manager, Node* legacy,

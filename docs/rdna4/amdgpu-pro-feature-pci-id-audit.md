@@ -144,3 +144,78 @@ These pieces reduce the amount of protocol and validation work remaining, but th
 ## Validation status
 
 The allowlist correction has host-side regression assertions in `tests/pci_ids_test.cpp`. The branch must still pass the complete portable RDNA4 suite and kernel add-on syntax check after this commit. A full Haiku kernel/bootloader build and physical Navi48 validation remain separate acceptance gates.
+
+
+## Follow-up source audit: PSP selector and staging integration
+
+Reviewed the branch's PSP selector, firmware handoff, persistent device owner,
+probe ioctl and PSP boot-firmware builder after the initial feature/PCI audit.
+
+### Firmware selector behavior confirmed
+
+- `SelectPspV14FirmwareNames()` accepts only PSP IP 14.0 and MP0 revisions 2
+  and 3. It selects exact SOS/TA filenames for each revision and separately
+  selects standard versus kicker names. It does not fall back across revisions
+  or variants.
+- `AcquirePspV14FirmwareBundle()` uses those exact names through an injected
+  provider, validates SOS and TA container structures, requires release tokens,
+  and releases partial acquisitions on failure.
+- The selector tests cover both 14.0.2 and 14.0.3 standard/kicker names and
+  reject 14.0.4 and non-14.x IP versions. This proves the selector's current
+  policy, but does not independently prove that every Navi48 board reports one
+  of those MP0 revisions or that the chosen firmware files are present in a
+  particular Haiku firmware package.
+- `BuildPspV14BootFirmware()` resolves the SOS component layout and supports
+  the primary/auxiliary package variants implemented by the parser. It still
+  does not perform PSP hardware I/O.
+
+### Integration gaps and security boundary
+
+The kernel probe driver's `RDNA4_IOCTL_SET_PSP_FIRMWARE` currently copies and
+structurally validates a flat SOS/TA handoff, then stores it in the probe
+record. The inspected `DeviceIoctl()` path does not call
+`HaikuRdna4Device::AdoptStagedPspFirmware()`, `AcquirePspFirmware()`,
+`AcquireDiscoveryTable()`, or a PSP boot transaction. The persistent owner
+APIs and probe staging buffer therefore remain disconnected: staging is not
+adoption, and adoption is not boot.
+
+The staged handoff's `kickerFirmware` bit is supplied by the caller. The owner
+uses that bit to choose an expected selector branch, but the handoff carries no
+firmware filename, package identity, cryptographic digest, or authenticated
+variant metadata. Structural validation plus a caller-asserted bit cannot
+prove that the SOS and TA blobs are the exact selected standard/kicker files.
+The source comments correctly acknowledge this limitation. Do not use the
+staged handoff as the production PSP firmware source or enable PSP boot from
+it until identity/provenance is bound to a trusted kernel-side firmware
+provider or an independently verified manifest/digest policy.
+
+The preferred production path is the injected kernel-side
+`PspV14FirmwareProvider`: derive the MP0 version from validated IP Discovery,
+select exact filenames in kernel policy, load both blobs through a trusted
+provider, validate them, retain provider ownership, build the boot component
+set, and only then permit a separately reviewed PSP boot transaction. If a
+userspace staging path is retained for development, it must be explicitly
+non-bootable unless its variant and content identity are authenticated.
+
+### Next implementation gates
+
+1. Add a Haiku-native firmware provider with explicit ownership/lifetime and
+   deterministic lookup under the system firmware directory. Do not invent a
+   kernel firmware API; verify the available Haiku module/API and locking rules
+   first.
+2. Connect validated IP Discovery to the persistent device owner under the
+   driver's existing serialization lock. Keep ACPI TMR provenance validation
+   in front of discovery acquisition.
+3. Acquire firmware using the exact discovered MP0 revision and kernel-selected
+   standard variant. Initially reject kicker firmware until its need and
+   provenance are established for the target board.
+4. Add a single transaction coordinator that owns firmware bundle, DMA staging,
+   PSP mailbox, timeout/retry and rollback state. It must leave the owner
+   retryable on partial failure and must not enable bus mastering until DMA
+   mappings and teardown are proven safe.
+5. Add host tests for selector-to-provider path binding, missing SOS/TA files,
+   wrong-revision containers, partial provider failures, bundle release order,
+   unsupported kicker variants, and failed boot rollback. Then run the
+   portable suite and Haiku kernel build before any hardware activation.
+
+No PSP boot or Navi48 hardware validation is claimed by this source audit.

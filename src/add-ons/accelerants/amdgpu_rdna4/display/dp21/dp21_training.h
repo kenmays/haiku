@@ -45,7 +45,8 @@ enum class Dp21UhbrTrainingResult : uint8_t {
 	ClockRecoveryFailed,
 	ChannelEqualizationFailed,
 	CdsFailed,
-	FfePresetUnsupported
+	FfePresetUnsupported,
+	TrainingTimeout
 };
 
 class Dp21UhbrTrainingOps {

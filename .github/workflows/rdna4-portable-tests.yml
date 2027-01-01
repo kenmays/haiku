@@ -476,3 +476,10 @@ jobs:
             "$ROOT/display/hdmi/hdmi_forum_caps.cpp" \
             "$ROOT/tests/hdmi_forum_caps_test.cpp" -o /tmp/hdmi_forum_caps_test
           /tmp/hdmi_forum_caps_test
+
+      - name: Run PSP firmware package verifier tests
+        run: |
+          set -eux
+          python3 -m unittest discover \
+            -s src/add-ons/accelerants/amdgpu_rdna4/tests \
+            -p 'test_psp_firmware_package.py'

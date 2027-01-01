@@ -64,6 +64,33 @@ long_gdt_init()
 }
 
 
+// Validate the descriptor stride and every physical range before any of the
+// legacy memory-map loops calculate descriptor ends.
+static bool
+is_valid_efi_memory_map(size_t memoryMapSize,
+	efi_memory_descriptor* memoryMap, size_t descriptorSize)
+{
+	if (memoryMap == NULL || descriptorSize < sizeof(efi_memory_descriptor)
+		|| memoryMapSize % descriptorSize != 0) {
+		return false;
+	}
+
+	const size_t descriptorCount = memoryMapSize / descriptorSize;
+	for (size_t i = 0; i < descriptorCount; i++) {
+		efi_memory_descriptor* entry = (efi_memory_descriptor*)((addr_t)memoryMap
+			+ i * descriptorSize);
+		if (entry->NumberOfPages == 0
+			|| entry->NumberOfPages > (~(uint64)0) / B_PAGE_SIZE
+			|| entry->PhysicalStart > (~(uint64)0)
+				- entry->NumberOfPages * B_PAGE_SIZE) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+
 // Preserve the original EFI descriptor type and attributes separately from
 // the merged usable-memory ranges. The kernel must not infer firmware
 // ownership from physical_memory_range.
@@ -77,23 +104,10 @@ collect_reserved_memory_descriptors(size_t memoryMapSize,
 	reserved.count = 0;
 	reserved.flags = KERNEL_RESERVED_MEMORY_EFI_X64;
 
-	if (memoryMap == NULL || descriptorSize < sizeof(efi_memory_descriptor)
-		|| memoryMapSize % descriptorSize != 0) {
-		return;
-	}
-
 	const size_t descriptorCount = memoryMapSize / descriptorSize;
 	for (size_t i = 0; i < descriptorCount; i++) {
 		efi_memory_descriptor* entry = (efi_memory_descriptor*)((addr_t)memoryMap
 			+ i * descriptorSize);
-
-		// Reject malformed ranges before calculating their physical end.
-		if (entry->NumberOfPages == 0
-			|| entry->NumberOfPages > UINT64_MAX / B_PAGE_SIZE
-			|| entry->PhysicalStart > UINT64_MAX
-				- entry->NumberOfPages * B_PAGE_SIZE) {
-			return;
-		}
 
 		if (reserved.count >= MAX_KERNEL_RESERVED_RANGES)
 			return;
@@ -118,6 +132,11 @@ arch_mmu_post_efi_setup(size_t memory_map_size,
 	efi_memory_descriptor *memory_map, size_t descriptor_size,
 	uint32_t descriptor_version)
 {
+	if (!is_valid_efi_memory_map(memory_map_size, memory_map,
+		descriptor_size)) {
+		panic("Invalid EFI memory map passed to x86-64 MMU setup");
+	}
+
 	// Switch to the kernel page tables now, as ExitBootServices could've changed things.
 	asm volatile("mov %0, %%cr3" : : "r" ((addr_t)gKernelArgs.arch_args.phys_pgdir) : "memory");
 
@@ -242,6 +261,11 @@ arch_mmu_generate_post_efi_page_tables(size_t memory_map_size,
 	efi_memory_descriptor *memory_map, size_t descriptor_size,
 	uint32_t descriptor_version)
 {
+	if (!is_valid_efi_memory_map(memory_map_size, memory_map,
+		descriptor_size)) {
+		panic("Invalid EFI memory map passed to x86-64 page-table setup");
+	}
+
 	// Generate page tables, matching bios_ia32/long.cpp.
 	uint64_t *pdpt;
 	uint64_t *pageDir;

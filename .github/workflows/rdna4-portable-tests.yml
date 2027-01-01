@@ -335,6 +335,14 @@ jobs:
             "$ROOT/kernel/atom_gpio_pin_lut.cpp" \
             "$ROOT/tests/atom_gpio_pin_lut_test.cpp" -o /tmp/atom_gpio_pin_lut_test
           /tmp/atom_gpio_pin_lut_test
+      - name: Build and run ATOMBIOS object-ID mapping tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/atom_object_id.cpp" \
+            "$ROOT/tests/atom_object_id_test.cpp" -o /tmp/atom_object_id_test
+          /tmp/atom_object_id_test
       - name: Build and run VRAM allocator and pinned-range lifetime tests
         run: |
           set -eux

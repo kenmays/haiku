@@ -209,28 +209,38 @@ unavailable", not as all-zero board capability and not as permission to
 reuse a record from another path. The parser must keep capability-record
 availability separate from the decoded capability bitmask.
 
-### Why the raw ATOMBIOS parser is still separate work
+### Raw ATOMBIOS parser status
 
-The AtomBIOS display object table contains versioned path records. The
-`atom_display_object_path_v2` layout carries `display_objid`,
-`encoderobjid`, and `extencoderobjid`, plus record offsets and device
-priority data. Object IDs are semantic identifiers, not hardware indices.
-The object-table parser must validate table revision, path count, record
-offsets and object IDs before producing the normalized records consumed by
-the resolver.
+The branch now has a bounded display-object-info table parser in
+`kernel/atom_object_info.h/.cpp`. It supports:
 
-The object records attached to connector and encoder objects must also be
-walked by their record headers and bounded record sizes. The connector's
-AUX/DDC and HPD LUT records and the encoder capability record are separate
-record types; their decoded assignments must be reconciled with the
-internal encoder object's transmitter data. A display path can have no
-encoder, so a missing/zero encoder object ID must not be silently replaced
-by a guessed index.
+- Table revision 1.4 with the 16-byte `atom_display_object_path_v2` layout.
+- Table revision 1.5 with the 16-byte `atom_display_object_path_v3` layout.
+- Bounds-checked table header, declared table size, path count, path-array
+  extent, object IDs, and table-relative record offsets.
+- Normalization of v2/v3 paths into `AtomDisplayPath`, preserving table
+  revision and record offsets. v3 correctly has no second encoder ID or
+  encoder record offsets.
+- Failure on unsupported table revisions, malformed v2 second-encoder
+  relationships, zero display object IDs, truncated path arrays, and
+  record offsets outside the record area.
 
-No target Navi48 VBIOS image has been supplied or parsed yet. Therefore,
-the resolver's four-entry DCN401 bounds are only register-array bounds
-from the reference source, not a confirmed per-board connector map. The
-resolver does not enable UHBR or perform register I/O.
+The object-info parser tests build synthetic v1.4 and v1.5 tables and verify
+that parsed connector paths feed the object-ID route resolver while generic
+paths remain non-routable. The CI workflow now builds and runs this parser
+test as well as the independent resolver test.
+
+The raw object-record walkers are still separate work. Connector AUX/DDC
+and HPD LUT records and encoder capability records must be walked using
+bounded record headers and sizes. Their decoded assignments must be
+reconciled with the internal encoder object's transmitter data. A path with
+zero `encoderobjid` is a generic/non-connector path and is rejected by the
+resolver rather than replaced with a guessed index.
+
+No target Navi48 VBIOS image has been supplied or parsed yet. The four-entry
+DCN401 bounds are static register-array maxima, not a confirmed per-board
+connector map; runtime resource-pool counts must also be supplied. This
+parser and resolver do not enable UHBR or perform register I/O.
 
 ## Important protocol and implementation boundaries
 

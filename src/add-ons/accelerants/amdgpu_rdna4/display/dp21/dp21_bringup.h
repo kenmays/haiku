@@ -14,6 +14,7 @@ namespace amdgpu_rdna4 {
 
 enum class Dp21UhbrBringupStage : uint8_t {
 	Complete,
+	LinkConfig,
 	FecPrepare,
 	LinkTraining,
 	FecEnable
@@ -24,11 +25,13 @@ struct Dp21UhbrBringupReport {
 	DpFecResult fecResult;
 	DpFecResult cleanupResult;
 	Dp21UhbrTrainingResult trainingResult;
+	Dp21UhbrOperationStatus linkConfigStatus;
+	Dp21UhbrOperationStatus linkDisableStatus;
 };
 
 Dp21UhbrBringupReport BringUpDp21UhbrLink(DpFecController& fec,
-	Dp21UhbrTrainingOps& trainingOps, uint8_t laneCount,
-	uint8_t maxAttemptsPerPhase,
+	Dp21UhbrTrainingOps& trainingOps,
+	const Dp21UhbrLinkConfig& linkConfig, uint8_t maxAttemptsPerPhase,
 	uint32_t fecMaxPolls = 20, uint32_t fecPollIntervalUs = 10000);
 
 } // namespace amdgpu_rdna4

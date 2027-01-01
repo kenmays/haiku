@@ -4,7 +4,6 @@ namespace amdgpu_rdna4 {
 
 namespace {
 
-static const uint32_t kDcn401RegisterBaseInst0Seg2 = 0x000034c0;
 static const uint32_t kDcn401DdcRegisterOffsets[4] = {
 	0x28d1, 0x28d5, 0x28d9, 0x28dd
 };
@@ -19,6 +18,7 @@ static Dcn401GpioRegisterPin
 MakePin(uint32_t registerIndex, uint32_t dataMask, uint32_t clockMask)
 {
 	Dcn401GpioRegisterPin pin = {};
+	pin.baseIndex = 2;
 	pin.registerIndex = registerIndex;
 	pin.dataMask = dataMask;
 	pin.clockMask = clockMask;
@@ -67,10 +67,8 @@ BuildDcn401GpioRouteRegisters(const AtomConnectorRouteInputs& route,
 		return Dcn401GpioRouteStatus::InvalidBiosGpioIdentity;
 	}
 
-	const uint32_t ddcRegister = kDcn401RegisterBaseInst0Seg2
-		+ kDcn401DdcRegisterOffsets[route.auxChannel - 1];
-	const uint32_t hpdRegister = kDcn401RegisterBaseInst0Seg2
-		+ kDcn401HpdRegisterOffset;
+	const uint32_t ddcRegister = kDcn401DdcRegisterOffsets[route.auxChannel - 1];
+	const uint32_t hpdRegister = kDcn401HpdRegisterOffset;
 
 	Dcn401GpioRouteRegisters decoded = {};
 	decoded.ddc = MakePin(ddcRegister, kDcn401DdcDataMask,

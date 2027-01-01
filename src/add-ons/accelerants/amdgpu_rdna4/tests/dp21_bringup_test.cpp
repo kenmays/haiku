@@ -91,17 +91,20 @@ class FakeUhbrTrainingOps : public Dp21UhbrTrainingOps {
 public:
 	explicit FakeUhbrTrainingOps(FakeFecSource& source)
 		: fSource(source), fStatusIndex(0), fReadCount(0),
-		fPatternCount(0), fSawFecEnabledDuringTraining(false)
+		fPatternCount(0), fSawFecEnabledDuringTraining(false),
+		fFailConfigure(false), fDisableCalls(0)
 	{
 		memset(fStatuses, 0, sizeof(fStatuses));
 		memset(fPatterns, 0, sizeof(fPatterns));
 	}
 	Dp21UhbrOperationStatus ConfigureLink(const Dp21UhbrLinkConfig&)
 	{
-		return Dp21UhbrOperationStatus::Ok;
+		return fFailConfigure ? Dp21UhbrOperationStatus::AuxError
+			: Dp21UhbrOperationStatus::Ok;
 	}
 	Dp21UhbrOperationStatus DisableLink()
 	{
+		++fDisableCalls;
 		return Dp21UhbrOperationStatus::Ok;
 	}
 	Dp21UhbrOperationStatus SetPattern(Dp21UhbrTrainingPattern pattern)
@@ -147,6 +150,8 @@ public:
 	uint8_t fReadCount;
 	uint8_t fPatternCount;
 	bool fSawFecEnabledDuringTraining;
+	bool fFailConfigure;
+	uint32_t fDisableCalls;
 };
 
 static void
@@ -177,12 +182,28 @@ main()
 	Dp21UhbrBringupReport report = BringUpDp21UhbrLink(fec, training,
 		linkConfig, 3);
 	assert(report.stage == Dp21UhbrBringupStage::Complete);
+	assert(report.linkConfigStatus == Dp21UhbrOperationStatus::Ok);
+	assert(report.linkDisableStatus == Dp21UhbrOperationStatus::Ok);
 	assert(report.fecResult == DpFecResult::Ok);
 	assert(report.trainingResult == Dp21UhbrTrainingResult::Success);
 	assert(fec.State() == DpFecState::Enabled);
 	assert(source.fReady && source.fEnabled);
 	assert(!training.fSawFecEnabledDuringTraining);
 	assert(source.fDelayTotal >= 7);
+
+	FakeFecAux configFailBackend;
+	DpAuxChannel configFailAux(configFailBackend);
+	FakeFecSource configFailSource(configFailBackend);
+	DpFecController configFailFec(configFailAux, configFailSource);
+	FakeUhbrTrainingOps configFailTraining(configFailSource);
+	configFailTraining.fFailConfigure = true;
+	report = BringUpDp21UhbrLink(configFailFec, configFailTraining,
+		linkConfig, 3);
+	assert(report.stage == Dp21UhbrBringupStage::LinkConfig);
+	assert(report.linkConfigStatus == Dp21UhbrOperationStatus::AuxError);
+	assert(report.trainingResult == Dp21UhbrTrainingResult::AuxError);
+	assert(configFailTraining.fDisableCalls == 1);
+	assert(configFailTraining.fReadCount == 0);
 
 	FakeFecAux noFecBackend;
 	noFecBackend.fCapability = 0;
@@ -192,6 +213,7 @@ main()
 	FakeUhbrTrainingOps skippedTraining(noFecSource);
 	report = BringUpDp21UhbrLink(noFec, skippedTraining, linkConfig, 3);
 	assert(report.stage == Dp21UhbrBringupStage::FecPrepare);
+	assert(skippedTraining.fDisableCalls == 1);
 	assert(report.fecResult == DpFecResult::NotSupported);
 	assert(skippedTraining.fReadCount == 0);
 
@@ -203,6 +225,7 @@ main()
 	report = BringUpDp21UhbrLink(trainingFailFec, failedTraining,
 		linkConfig, 2);
 	assert(report.stage == Dp21UhbrBringupStage::LinkTraining);
+	assert(failedTraining.fDisableCalls == 1);
 	assert(report.trainingResult
 		== Dp21UhbrTrainingResult::ChannelEqualizationFailed);
 	assert(trainingFailFec.State() == DpFecState::NotReady);
@@ -218,6 +241,7 @@ main()
 	report = BringUpDp21UhbrLink(enableFailFec, enableFailTraining,
 		linkConfig, 3);
 	assert(report.stage == Dp21UhbrBringupStage::FecEnable);
+	assert(enableFailTraining.fDisableCalls == 1);
 	assert(report.fecResult == DpFecResult::SourceError);
 	assert(enableFailFec.State() == DpFecState::NotReady);
 	assert(!enableFailBackend.fSinkReady && !enableFailSource.fReady);

@@ -30,8 +30,8 @@ BuildDcn401HpoDpPhyContext(const Dcn401ConnectorRoute& route,
 
 
 bool
-BuildDcn401AtomBiosFfeRequest(const Dcn401HpoDpPhyContext& context,
-	uint8_t preset, Dcn401AtomBiosFfeRequest* request)
+BuildDcn401AtomBiosTransmitterControlRequest(const Dcn401HpoDpPhyContext& context,
+	uint8_t preset, Dcn401AtomBiosTransmitterControlRequest* request)
 {
 	if (request == nullptr || context.hpoEncoderInstance >= 4
 		|| context.encoderObjectId == 0 || context.transmitterIndex >= 4
@@ -41,7 +41,7 @@ BuildDcn401AtomBiosFfeRequest(const Dcn401HpoDpPhyContext& context,
 		|| context.pixelClockKHz == 0 || preset > 0x0f) {
 		return false;
 	}
-	Dcn401AtomBiosFfeRequest decoded = {};
+	Dcn401AtomBiosTransmitterControlRequest decoded = {};
 	decoded.action =
 		Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis;
 	decoded.signal = Dcn401AtomBiosSignal::DisplayPortMst;
@@ -123,8 +123,8 @@ Dcn401HpoDpSourcePhyOps::SetLaneFfePresets(
 			return false;
 		}
 	}
-	Dcn401AtomBiosFfeRequest request = {};
-	if (!BuildDcn401AtomBiosFfeRequest(fContext, preset, &request))
+	Dcn401AtomBiosTransmitterControlRequest request = {};
+	if (!BuildDcn401AtomBiosTransmitterControlRequest(fContext, preset, &request))
 		return false;
 	return fBackend.ExecuteTransmitterControl(request);
 }

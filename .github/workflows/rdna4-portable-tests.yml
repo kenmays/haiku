@@ -361,6 +361,15 @@ jobs:
             "$ROOT/kernel/dcn401_hpo_dp_phy.cpp" \
             "$ROOT/tests/dcn401_hpo_dp_phy_test.cpp" -o /tmp/dcn401_hpo_dp_phy_test
           /tmp/dcn401_hpo_dp_phy_test
+      - name: Build and run Haiku HPD monitor ownership tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/dcn401_hpd_irq.cpp" \
+            "$ROOT/kernel/haiku_hpd_monitor.cpp" \
+            "$ROOT/tests/haiku_hpd_monitor_test.cpp" -o /tmp/haiku_hpd_monitor_test
+          /tmp/haiku_hpd_monitor_test
       - name: Build and run DCN401 HPD interrupt controller tests
         run: |
           set -eux

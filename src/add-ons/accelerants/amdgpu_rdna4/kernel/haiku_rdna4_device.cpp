@@ -26,6 +26,7 @@ HaikuRdna4Device::HaikuRdna4Device()
 	fDiscoveryRegisters(),
 	fTmrReader(nullptr),
 	fAux(),
+	fHpdMonitor(nullptr),
 	fRegisterBar(),
 	fAcquiredDiscovery(),
 	fTmrReservationOps(nullptr),
@@ -563,6 +564,35 @@ HaikuRdna4Device::InitializeAuxFromDiscovery(const IpDiscoveryInfo& info,
 
 
 status_t
+HaikuRdna4Device::InitializeHpdMonitor()
+{
+	if (!fAux.IsInitialized() || fAux.RegisterIo() == nullptr)
+		return B_NOT_ALLOWED;
+	if (fHpdMonitor != nullptr)
+		return B_BUSY;
+	HaikuDcn401HpdMonitor* monitor = new(std::nothrow)
+		HaikuDcn401HpdMonitor();
+	if (monitor == nullptr)
+		return B_NO_MEMORY;
+	if (!monitor->Initialize(fAux.RegisterIo())) {
+		delete monitor;
+		return B_ERROR;
+	}
+	fHpdMonitor = monitor;
+	return B_OK;
+}
+
+
+Dcn401HpdIrqStatus
+HaikuRdna4Device::PollHpd(uint8_t hpdSource, bool* changed, bool* connected)
+{
+	if (fHpdMonitor == nullptr)
+		return Dcn401HpdIrqStatus::InvalidArgument;
+	return fHpdMonitor->Poll(hpdSource, changed, connected);
+}
+
+
+status_t
 HaikuRdna4Device::InitializeAux(uint8_t auxInstance,
 	const uint32_t* dcnRegOffsets, size_t offsetCount)
 {
@@ -599,6 +629,12 @@ HaikuRdna4Device::Initialize(pci_module_info* pci, const pci_info& info,
 status_t
 HaikuRdna4Device::Shutdown()
 {
+	if (fHpdMonitor != nullptr) {
+		if (!fHpdMonitor->Shutdown())
+			return B_ERROR;
+		delete fHpdMonitor;
+		fHpdMonitor = nullptr;
+	}
 	status_t auxStatus = fAux.Shutdown();
 	if (auxStatus != B_OK)
 		return auxStatus;
@@ -662,7 +698,8 @@ HaikuRdna4Device::IsPciAcquired() const
 bool
 HaikuRdna4Device::HasPendingCleanup() const
 {
-	return fAux.HasPendingCleanup() || fLease.HasPendingCleanup()
+	return fHpdMonitor != nullptr || fAux.HasPendingCleanup()
+		|| fLease.HasPendingCleanup()
 		|| fTmrReader != nullptr || fHasDiscoveryTable
 		|| fPspDmaStagingBufferInitialized
 		|| fPspFirmwareBundle.acquired || fVramAccess != nullptr

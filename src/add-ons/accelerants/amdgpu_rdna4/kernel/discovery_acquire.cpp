@@ -59,8 +59,33 @@ AcquireIpDiscovery(const DiscoveryTmrInputs& inputs,
 		return DiscoveryAcquireStatus::InvalidArgument;
 	}
 
+	// Never trust a caller-supplied reservation boolean. Derive it from the
+	// active reader's platform validator immediately before resolving.
+	DiscoveryTmrInputs verifiedInputs = inputs;
+	verifiedInputs.systemMemoryTmrRangeReserved = false;
+	if (inputs.scratchSize != 0
+		&& inputs.scratchAddressSpace
+			== DiscoveryTmrScratchAddressSpace::SystemMemory) {
+		const uint64_t scratchAddress
+			= ((uint64_t)inputs.scratchOffsetHigh << 32)
+				| inputs.scratchOffsetLow;
+		verifiedInputs.systemMemoryTmrRangeReserved
+			= reader.IsSystemMemoryRangeReserved(scratchAddress,
+				inputs.scratchSize);
+	} else if (inputs.scratchSize == 0 && inputs.vramSizeBytes == 0
+		&& inputs.hasAcpiTmr
+		&& inputs.acpiTmrSize >= kDiscoveryTmrOffset
+		&& inputs.acpiTmrBase <= UINT64_MAX - inputs.acpiTmrSize) {
+		const uint64_t acpiTmrAddress = inputs.acpiTmrBase
+			+ inputs.acpiTmrSize - kDiscoveryTmrOffset;
+		verifiedInputs.systemMemoryTmrRangeReserved
+			= reader.IsSystemMemoryRangeReserved(acpiTmrAddress,
+				kDiscoveryTmrSize);
+	}
+
 	DiscoveryTmrLocation location = {};
-	if (ResolveDiscoveryTmr(inputs, &location) != DiscoveryTmrStatus::Ok)
+	if (ResolveDiscoveryTmr(verifiedInputs, &location)
+		!= DiscoveryTmrStatus::Ok)
 		return DiscoveryAcquireStatus::ResolveFailed;
 	if (bufferCapacity < location.size)
 		return DiscoveryAcquireStatus::BufferTooSmall;

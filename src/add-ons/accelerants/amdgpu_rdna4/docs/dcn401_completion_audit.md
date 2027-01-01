@@ -155,9 +155,11 @@ single-display path is reliable.
 ## Test and validation gaps
 
 Portable tests currently cover AUX transaction handling, AUX register
-translation, DP/HDMI protocol state machines, EDID parsing, basic mode policy
-and CPU rendering. These tests do not prove the hardware register sequences
-or physical signal integrity.
+translation, DP/HDMI protocol state machines, EDID parsing, basic mode policy,
+CPU rendering, and the backend-neutral DCN401 modeset transaction coordinator
+(including forward-stage failure and reverse-order rollback injection). These
+tests do not prove the hardware register sequences or physical signal
+integrity.
 
 Add:
 - DCN401 register-field tests for every HUBP/DPP/MPC/OPP/TG/DCCG/HUBBUB block.
@@ -165,8 +167,9 @@ Add:
   pipe splitting, ODM, DSC and watermark decisions.
 - DMCUB firmware and mailbox fault-injection tests.
 - Resource-pool tests for fused-off pipes and partial construction rollback.
-- Modeset transaction tests: disable, allocate, validate, program, enable,
-  rollback and teardown.
+- Hardware-integrated modeset tests: disable, allocate, validate, program,
+  enable, rollback and teardown. The existing portable coordinator tests do
+  not exercise DCN401 registers, DMCUB or real resource allocations.
 - HPD/AUX/DDC and EDID tests with disconnect and timeout injection.
 - DP/HDMI PHY training tests with lane mapping, FFE and FEC failure injection.
 - Suspend/resume, hot-unplug, repeated modeset and multi-display stress tests.

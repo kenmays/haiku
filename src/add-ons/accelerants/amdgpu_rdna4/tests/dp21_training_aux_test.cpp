@@ -60,11 +60,12 @@ public:
 	{
 		return lane < kDp21LaneCountMax && preset <= fMaxPreset;
 	}
-	bool SetLaneFfePreset(uint8_t lane, uint8_t preset)
+	bool SetLaneFfePresets(const uint8_t presets[kDp21LaneCountMax],
+		uint8_t laneCount)
 	{
-		if (lane >= kDp21LaneCountMax)
+		if (laneCount != 1 && laneCount != 2 && laneCount != 4)
 			return false;
-		fPresets[lane] = preset;
+		memcpy(fPresets, presets, laneCount);
 		++fFfeWrites;
 		return !fFailFfe;
 	}
@@ -101,9 +102,14 @@ main()
 
 	assert(ops.IsLaneFfePresetSupported(1, 12));
 	assert(!ops.IsLaneFfePresetSupported(1, 13));
-	assert(ops.SetLaneFfePreset(2, 9) == Dp21UhbrOperationStatus::Ok);
-	assert(backend.dpcd[kDpTrainingLane0SetAddress + 2] == 9);
-	assert(source.fPresets[2] == 9);
+	const uint8_t requestedPresets[kDp21LaneCountMax] = {7, 9, 12, 0};
+	assert(ops.SetLaneFfePresets(requestedPresets, 3)
+		== Dp21UhbrOperationStatus::Ok);
+	assert(backend.dpcd[kDpTrainingLane0SetAddress] == 7);
+	assert(backend.dpcd[kDpTrainingLane0SetAddress + 1] == 9);
+	assert(backend.dpcd[kDpTrainingLane0SetAddress + 2] == 12);
+	assert(source.fPresets[0] == 7 && source.fPresets[1] == 9
+		&& source.fPresets[2] == 12);
 
 	for (uint8_t i = 0; i < kDp21LinkStatusSize; ++i)
 		backend.dpcd[kDpLinkStatusAddress + i] = i + 1;

@@ -9,6 +9,10 @@ static_assert(sizeof(Rdna4TmrSnapshot) == 56,
 	"RDNA4 TMR snapshot ABI size changed");
 static_assert(offsetof(Rdna4TmrSnapshot, vram_size_bytes) == 32,
 	"RDNA4 TMR snapshot field offset changed");
+static_assert(sizeof(Rdna4PspFirmwareRequest) == 32,
+	"RDNA4 PSP firmware request ABI size changed");
+static_assert(offsetof(Rdna4PspFirmwareRequest, die_id) == 16,
+	"RDNA4 PSP firmware request field offset changed");
 #include <string.h>
 
 
@@ -87,6 +91,23 @@ main()
 	assert(ValidateRdna4AbiHeader(&hardwareState.header,
 		sizeof(hardwareState), sizeof(Rdna4AbiHeader),
 		sizeof(hardwareState)) == Rdna4AbiStatus::Ok);
+
+	Rdna4PspFirmwareRequest pspRequest = {};
+	pspRequest.header.magic = RDNA4_ABI_MAGIC;
+	pspRequest.header.struct_size = sizeof(pspRequest);
+	pspRequest.header.major_version = RDNA4_ABI_MAJOR;
+	pspRequest.header.minor_version = RDNA4_ABI_MINOR;
+	pspRequest.die_id = 0;
+	pspRequest.mp0_instance = 0;
+	assert(ValidateRdna4AbiHeader(&pspRequest.header,
+		sizeof(pspRequest), sizeof(Rdna4PspFirmwareRequest),
+		sizeof(Rdna4PspFirmwareRequest)) == Rdna4AbiStatus::Ok);
+
+	Rdna4PspFirmwareRequest invalidPspRequest = pspRequest;
+	invalidPspRequest.header.struct_size = sizeof(Rdna4AbiHeader);
+	assert(ValidateRdna4AbiHeader(&invalidPspRequest.header,
+		sizeof(invalidPspRequest), sizeof(Rdna4PspFirmwareRequest),
+		sizeof(Rdna4PspFirmwareRequest)) == Rdna4AbiStatus::Truncated);
 
 	Rdna4TmrSnapshot tmrSnapshot = {};
 	tmrSnapshot.header.magic = RDNA4_ABI_MAGIC;

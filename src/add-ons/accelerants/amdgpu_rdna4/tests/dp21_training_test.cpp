@@ -25,6 +25,14 @@ public:
 		memset(fStatuses, 0, sizeof(fStatuses));
 	}
 
+	Dp21UhbrOperationStatus ConfigureLink(const Dp21UhbrLinkConfig&)
+	{
+		return Dp21UhbrOperationStatus::Ok;
+	}
+	Dp21UhbrOperationStatus DisableLink()
+	{
+		return Dp21UhbrOperationStatus::Ok;
+	}
 	Dp21UhbrOperationStatus SetPattern(Dp21UhbrTrainingPattern pattern)
 	{
 		if (fFailPattern)

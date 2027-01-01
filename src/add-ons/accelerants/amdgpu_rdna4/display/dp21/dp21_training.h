@@ -33,7 +33,8 @@ enum class Dp21UhbrTrainingPattern : uint8_t {
 enum class Dp21UhbrOperationStatus : uint8_t {
 	Ok,
 	AuxError,
-	PhyError
+	PhyError,
+	Timeout
 };
 
 enum class Dp21UhbrTrainingResult : uint8_t {
@@ -46,7 +47,8 @@ enum class Dp21UhbrTrainingResult : uint8_t {
 	ChannelEqualizationFailed,
 	CdsFailed,
 	FfePresetUnsupported,
-	TrainingTimeout
+	TrainingTimeout,
+	IntraHopTimeout
 };
 
 class Dp21UhbrTrainingOps {
@@ -61,6 +63,8 @@ public:
 		uint8_t status[kDp21LinkStatusSize]) = 0;
 	virtual Dp21UhbrOperationStatus ReadTrainingAuxIntervalUs(
 		uint32_t* delayUs) = 0;
+	virtual Dp21UhbrOperationStatus WaitForIntraHopClear(
+		uint32_t pollIntervalUs, uint32_t timeoutUs) = 0;
 	virtual void DelayMicroseconds(uint32_t delay) = 0;
 };
 

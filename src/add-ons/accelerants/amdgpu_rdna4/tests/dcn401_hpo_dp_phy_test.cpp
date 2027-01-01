@@ -24,11 +24,11 @@ public:
 	{
 		return preset <= fMaxPreset;
 	}
-	bool SetHpoFfePreset(const Dcn401HpoDpPhyContext& context, uint8_t preset)
+	bool ExecuteTransmitterControl(const Dcn401AtomBiosFfeRequest& request)
 	{
 		++fFfeCalls;
-		fLastContext = context;
-		fLastPreset = preset;
+		fLastRequest = request;
+		fLastPreset = request.ffePreset;
 		return true;
 	}
 
@@ -38,7 +38,7 @@ public:
 	uint8_t fLastInstance;
 	Dp21UhbrTrainingPattern fLastPattern;
 	uint8_t fLastPreset;
-	Dcn401HpoDpPhyContext fLastContext;
+	Dcn401AtomBiosFfeRequest fLastRequest;
 };
 
 int
@@ -88,10 +88,18 @@ main()
 	assert(source.SetLaneFfePresets(samePreset, 4));
 	assert(backend.fFfeCalls == 1);
 	assert(backend.fLastPreset == 2);
-	assert(backend.fLastContext.hpoEngineId == 6);
-	assert(backend.fLastContext.encoderObjectId == 0x211e);
-	assert(backend.fLastContext.hpdSource == 1);
-	assert(backend.fLastContext.pixelClockKHz == 10000000);
+	assert(backend.fLastRequest.hpoEngineId == 6);
+	assert(backend.fLastRequest.encoderObjectId == 0x211e);
+	assert(backend.fLastRequest.hpdSource == 1);
+	assert(backend.fLastRequest.pixelClockKHz == 10000000);
+	assert(backend.fLastRequest.action
+		== Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis);
+	assert(backend.fLastRequest.signal == Dcn401AtomBiosSignal::DisplayPortMst);
+	assert(backend.fLastRequest.transmitterIndex == 0);
+	assert(backend.fLastRequest.laneCount == 4);
+	Dcn401AtomBiosFfeRequest invalidRequest = {};
+	assert(!BuildDcn401AtomBiosFfeRequest(context, 16, &invalidRequest));
+
 
 	const uint8_t unequalPresets[kDp21LaneCountMax] = {1, 2, 1, 1};
 	assert(!source.SetLaneFfePresets(unequalPresets, 4));

@@ -7,6 +7,8 @@
 
 #include "psp_firmware.h"
 
+#include <string.h>
+
 namespace amdgpu_rdna4 {
 
 // Kernel-owned provider. It accepts only standard PSP 14.0.2/14.0.3 names
@@ -14,7 +16,24 @@ namespace amdgpu_rdna4 {
 // deliberately rejected. Returned blobs remain owned until release().
 amd::rdna4::PspV14FirmwareProvider CreateHaikuPspV14FirmwareProvider();
 
-bool IsHaikuPspV14FirmwarePathAllowed(const char* path);
+inline bool
+IsHaikuPspV14FirmwarePathAllowed(const char* path)
+{
+	if (path == NULL)
+		return false;
+	static const char* const kAllowedPaths[] = {
+		"amdgpu/psp_14_0_2_sos.bin",
+		"amdgpu/psp_14_0_2_ta.bin",
+		"amdgpu/psp_14_0_3_sos.bin",
+		"amdgpu/psp_14_0_3_ta.bin"
+	};
+	for (size_t i = 0; i < sizeof(kAllowedPaths) / sizeof(kAllowedPaths[0]);
+			++i) {
+		if (strcmp(path, kAllowedPaths[i]) == 0)
+			return true;
+	}
+	return false;
+}
 
 } // namespace amdgpu_rdna4
 

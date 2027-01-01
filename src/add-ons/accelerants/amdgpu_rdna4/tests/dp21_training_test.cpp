@@ -168,6 +168,8 @@ main()
 		== Dp21UhbrTrainingResult::ChannelEqualizationFailed);
 	assert(failedOps.fPatterns[failedOps.fPatternCount - 1]
 		== Dp21UhbrTrainingPattern::Disabled);
+	assert(failedOps.fPatterns[failedOps.fPatternCount - 2]
+		== Dp21UhbrTrainingPattern::Tps2);
 
 	FakeTrainingOps auxFailedOps;
 	auxFailedOps.fFailRead = true;

@@ -28,7 +28,7 @@ struct Dp21UhbrBringupReport {
 
 Dp21UhbrBringupReport BringUpDp21UhbrLink(DpFecController& fec,
 	Dp21UhbrTrainingOps& trainingOps, uint8_t laneCount,
-	uint32_t channelEqDelayUs, uint8_t maxAttemptsPerPhase,
+	uint8_t maxAttemptsPerPhase,
 	uint32_t fecMaxPolls = 20, uint32_t fecPollIntervalUs = 10000);
 
 } // namespace amdgpu_rdna4

@@ -167,6 +167,27 @@ valid indices, and checks missing, duplicate, ambiguous, null, and
 out-of-range cases. The test source has been committed, but has not yet been
 compiled or run in CI; do not count it as a passing test.
 
+### Version and record-offset qualification
+
+The current AMD header defines both `atom_display_object_path_v2` and
+`atom_display_object_path_v3`. The v2 record has first and second encoder
+object IDs plus separate display/encoder/external-encoder record offsets.
+The v3 record has a different layout, does not carry the v2 external encoder
+fields, and includes USB-C-specific reserved fields. The normalized
+`AtomDisplayPath` now preserves the path-layout version and all applicable
+record offsets; a v3 path must normalize its absent second encoder and
+external-encoder record offset to zero. A raw parser must select its layout
+from the validated display-object-info table revision, not by guessing from
+record size.
+
+There is an additional firmware compatibility trap: the Linux Display Core
+parser conditionally returns `BP_RESULT_NORECORD` for encoder capability
+records when the object-info table minor revision is 5 under
+`CONFIG_DRM_AMD_DC_FP`. Haiku must treat that as "capability record
+unavailable", not as all-zero board capability and not as permission to
+reuse a record from another path. The parser must keep capability-record
+availability separate from the decoded capability bitmask.
+
 ### Why the raw ATOMBIOS parser is still separate work
 
 The AtomBIOS display object table contains versioned path records. The

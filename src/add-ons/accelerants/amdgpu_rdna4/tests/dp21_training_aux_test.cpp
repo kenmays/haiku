@@ -109,6 +109,13 @@ main()
 	};
 	assert(ops.ConfigureLink(linkConfig) == Dp21UhbrOperationStatus::Ok);
 	assert(source.fConfigureCalls == 1);
+	const uint32_t writesBeforeSourceFail = backend.fWriteCount;
+	source.fFailConfigure = true;
+	assert(ops.ConfigureLink(linkConfig) == Dp21UhbrOperationStatus::PhyError);
+	assert(source.fDisableCalls == 1);
+	assert(backend.fWriteCount == writesBeforeSourceFail);
+	source.fFailConfigure = false;
+
 	assert(source.fLastConfig.rate == Dp21UhbrLinkRate::Uhbr13_5);
 	assert(backend.dpcd[kDpDownspreadControlAddress] == 0);
 	assert(backend.dpcd[kDpLaneCountSetAddress] == 0x84);
@@ -116,7 +123,7 @@ main()
 	assert(backend.dpcd[kDpMainLinkChannelCodingSetAddress] == 0x02);
 	backend.fFailWrite = true;
 	assert(ops.ConfigureLink(linkConfig) == Dp21UhbrOperationStatus::AuxError);
-	assert(source.fDisableCalls == 1);
+	assert(source.fDisableCalls == 2);
 	backend.fFailWrite = false;
 	assert(ops.DisableLink() == Dp21UhbrOperationStatus::Ok);
 	assert(source.fDisableCalls == 2);

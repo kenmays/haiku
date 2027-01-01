@@ -335,6 +335,14 @@ jobs:
             "$ROOT/kernel/atom_gpio_pin_lut.cpp" \
             "$ROOT/tests/atom_gpio_pin_lut_test.cpp" -o /tmp/atom_gpio_pin_lut_test
           /tmp/atom_gpio_pin_lut_test
+      - name: Build and run DCN401 HPD interrupt controller tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/dcn401_hpd_irq.cpp" \
+            "$ROOT/tests/dcn401_hpd_irq_test.cpp" -o /tmp/dcn401_hpd_irq_test
+          /tmp/dcn401_hpd_irq_test
       - name: Build and run DCN401 GPIO pin operation tests
         run: |
           set -eux

@@ -100,7 +100,7 @@ main()
 	table[35] = 1;
 	table[36] = 1;
 	table[37] = 4;
-	table[38] = 0x82;
+	table[38] = 0x92;
 	table[39] = 0;
 	table[40] = kAtomConnectorHpdPinLutRecordType;
 	table[41] = 10;

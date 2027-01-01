@@ -20,8 +20,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <new>
-
-#include <team.h>
+#include <sys/types.h>
 
 #include "device_abi.h"
 #include "psp_firmware_handoff.h"
@@ -33,6 +32,11 @@
 #include "owner_lifecycle.h"
 
 using namespace amdgpu_rdna4;
+
+// These kernel team queries are exported by the kernel. Keep the driver
+// independent of team.h's unrelated debug/configuration header dependencies.
+extern "C" int32 team_get_current_team_id(void);
+extern "C" uid_t team_geteuid(int32 team);
 
 static const uint32 kMaxDevices = 8;
 

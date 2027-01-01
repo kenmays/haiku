@@ -486,9 +486,9 @@ The concrete query sequence is now defined, but not yet implemented:
    current XCC enumeration.
 2. Resolve each returned namespace path to an `acpi_handle` with
    `get_handle(NULL, path, &handle)`.
-3. Evaluate `_DSM` function 0 and require the AMD-defined supported-function
-   bit for function 4 and function 5; do not interpret the result as a simple
-   count without checking the bitmask semantics.
+3. Evaluate `_DSM` function 0 and require an integer result exactly equal to
+   `5`, matching Linux's `AMD_XCC_DSM_NUM_FUNCS` check. This interface uses
+   that exact count check; do not reinterpret it as a function-support bitmask.
 4. Evaluate function 4; decode the PF SBDF/domain mapping and match all
    fields against the actual PCI device. Do not bind by HID ordinal,
    namespace path, or vendor/device ID alone.
@@ -535,3 +535,20 @@ Source files checked for this qualification:
 - `src/add-ons/kernel/bus_managers/pci/pci.h`
 - `src/add-ons/kernel/bus_managers/pci/pci_device.cpp`
 - `src/add-ons/kernel/bus_managers/pci/pci_root.cpp`
+
+#### Linux behavior cross-check (upstream `amdgpu_acpi.c`)
+
+A final comparison against the current upstream implementation confirms
+that function 0 is checked as an exact integer count (`5`), not a bitmask.
+Linux then calls function 4 for the PF mapping and, when creating the
+per-GPU record, calls function 1 (supported XCP modes), function 2 (current
+XCP/memory mode), and function 5 (TMR package). Haiku's first implementation
+only needs functions 0, 4 and 5 for the TMR identity/range path; functions 1
+and 2 can be added later if the driver needs XCP mode policy.
+
+Linux accepts function 5 when the returned object is a package with at least
+two elements and reads the first two integer values as base and size. Haiku
+will be stricter: require those two elements to be integer objects, reject
+zero/overflow/misaligned ranges, and bound any extra elements and package
+tree before copying the values. This prevents malformed firmware objects
+from being accepted merely because the package count is large enough.

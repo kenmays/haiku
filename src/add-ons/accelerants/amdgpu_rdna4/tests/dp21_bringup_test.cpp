@@ -96,6 +96,14 @@ public:
 		memset(fStatuses, 0, sizeof(fStatuses));
 		memset(fPatterns, 0, sizeof(fPatterns));
 	}
+	Dp21UhbrOperationStatus ConfigureLink(const Dp21UhbrLinkConfig&)
+	{
+		return Dp21UhbrOperationStatus::Ok;
+	}
+	Dp21UhbrOperationStatus DisableLink()
+	{
+		return Dp21UhbrOperationStatus::Ok;
+	}
 	Dp21UhbrOperationStatus SetPattern(Dp21UhbrTrainingPattern pattern)
 	{
 		fPatterns[fPatternCount++] = pattern;

@@ -638,3 +638,44 @@ configuration before training; and physical validation must establish
 actual PHY/lane routing, sink compatibility, and timing behavior. The
 portable adapter and fake AUX tests do not establish a working physical DP
 link.
+
+
+### DCN401 HPO DP source-PHY policy and FFE granularity
+
+The source-PHY reference audit now distinguishes the DCN401 DIO link encoders
+from the HPO DP link encoders. The pinned `dcn401_resource.c` declares four
+HPO DP link encoders and creates them with `hpo_dp_link_encoder32_construct`.
+The HPO link hardware-sequencing path is selected when
+`link_res->hpo_dp_link_enc != NULL`; it sets source training patterns through
+the HPO encoder and lane settings through its `set_ffe` function.
+
+The pinned DCN31/32 HPO implementation has two critical behaviors:
+
+- Its HPO DP pattern register supports the DP2 training modes TPS1 and TPS2.
+  The sink still receives DPCD TPS2_CDS (pattern value 3), while the source
+  continues emitting the physical TPS2 training mode during CDS. The new
+  `Dcn401HpoDpSourcePhyOps` adapter performs that mapping.
+- `dcn31_hpo_dp_link_enc_set_ffe()` sends an ATOMBIOS
+  `TRANSMITTER_CONTROL_SET_VOLTAGE_AND_PREEMPASIS` command with the selected
+  transmitter, HPD source, HPO engine ID, lane count, link rate and FFE preset.
+  `link_hwss_hpo_dp.c` passes `lane_settings[0].FFE_PRESET.raw`, and AMD's
+  UHBR training settings set `disallow_per_lane_settings = true`. The HPO
+  source operation is therefore link-wide in this reference path, not a
+  separately programmable FFE value for each lane.
+
+The generic UHBR training interface was changed to batch the complete lane
+preset vector into one operation. The AUX adapter writes the contiguous DPCD
+lane-setting bytes in one transaction. The new `Dcn401HpoDpSourcePhyOps`
+validates that every active lane requests the same preset before calling its
+injected hardware backend; unequal requests are rejected rather than silently
+using lane 0's preset for every lane. It also maps the source-side TPS2_CDS
+operation to the HPO TPS2 training mode. The route-to-HPO context builder
+keeps HPO encoder instance, HPO engine ID, ATOMBIOS encoder object, transmitter
+index, HPD source, lane count and pixel rate as distinct fields; it does not
+assume the HPO instance equals the internal UNIPHY transmitter index.
+
+The HPO policy adapter and fake-backend tests are implemented. The actual
+backend remains outstanding: Haiku still needs an HPO DP register writer for
+the generated DCN3.1/3.2 HPO register layout and an ATOMBIOS transmitter-
+control command executor for the FFE operation. Until those exist, no actual
+Navi48 source FFE or TPS register programming is claimed.

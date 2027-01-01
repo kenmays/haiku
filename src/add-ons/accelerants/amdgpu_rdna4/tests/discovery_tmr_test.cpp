@@ -72,6 +72,9 @@ main()
 	inputs.scratchOffsetHigh = UINT32_MAX;
 	assert(ResolveDiscoveryTmr(inputs, &location)
 		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
+	inputs.scratchAddressSpace = DiscoveryTmrScratchAddressSpace::Vram;
+	assert(ResolveDiscoveryTmr(inputs, &location)
+		== DiscoveryTmrStatus::AddressOverflow);
 	inputs.vramSizeBytes = 1024 * 1024;
 	inputs.scratchAddressSpace = DiscoveryTmrScratchAddressSpace::Vram;
 	inputs.scratchOffsetLow = 0x200000;

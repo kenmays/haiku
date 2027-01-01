@@ -60,6 +60,83 @@ main()
 	assert(info.paths[0].priorityId == 3);
 	assert(info.paths[1].encoderObjectId == 0);
 
+	// Bounded object-record decoding for connector AUX/HPD LUTs and both
+	// encoder capability records in a v1.4 table.
+	memset(bios, 0, sizeof(bios));
+	WriteLe16(bios + 8, 96);
+	bios[10] = 1;
+	bios[11] = 4;
+	bios[14] = 1;
+	WriteLe16(bios + 16, 0x500);
+	WriteLe16(bios + 18, 32);
+	WriteLe16(bios + 20, 0x50);
+	WriteLe16(bios + 22, 0x51);
+	WriteLe16(bios + 24, 64);
+	WriteLe16(bios + 26, 80);
+	assert(ParseAtomDisplayObjectInfo(bios, sizeof(bios), 8, &info)
+		== AtomObjectInfoStatus::Ok);
+	assert(info.recordAreaOffset == 24);
+
+	uint8_t* table = bios + 8;
+	// HPD LUT record, then AUX/DDC LUT record, then end marker.
+	table[32] = kAtomConnectorHpdPinLutRecordType;
+	table[33] = 10;
+	for (uint8_t i = 0; i < 8; ++i)
+		table[34 + i] = (uint8_t)(0x10 + i);
+	table[42] = kAtomConnectorAuxDdcLutRecordType;
+	table[43] = 10;
+	for (uint8_t i = 0; i < 8; ++i)
+		table[44 + i] = (uint8_t)(0x20 + i);
+	table[52] = kAtomRecordEndType;
+	table[53] = 0;
+
+	// Encoder caps records are attached to each encoder path's record offset.
+	table[64] = kAtomEncoderCapsRecordType;
+	table[65] = 6;
+	WriteLe16(table + 66, 0x00f0);
+	WriteLe16(table + 68, 0x0001);
+	table[70] = kAtomRecordEndType;
+	table[71] = 0;
+	table[80] = kAtomEncoderCapsRecordType;
+	table[81] = 6;
+	WriteLe16(table + 82, 0x0020);
+	WriteLe16(table + 84, 0x0001);
+	table[86] = kAtomRecordEndType;
+	table[87] = 0;
+
+	AtomConnectorLut hpd = {};
+	assert(DecodeAtomConnectorLut(table, info.tableSize, info, info.paths[0],
+		kAtomConnectorHpdPinLutRecordType, &hpd) == AtomObjectRecordStatus::Ok);
+	assert(hpd.map[0] == 0x10 && hpd.map[7] == 0x17);
+	AtomConnectorLut aux = {};
+	assert(DecodeAtomConnectorLut(table, info.tableSize, info, info.paths[0],
+		kAtomConnectorAuxDdcLutRecordType, &aux) == AtomObjectRecordStatus::Ok);
+	assert(aux.map[0] == 0x20 && aux.map[7] == 0x27);
+
+	AtomEncoderCapabilities encoderCaps = {};
+	assert(DecodeAtomEncoderCapabilities(table, info.tableSize, info,
+		info.paths[0], 0x50, &encoderCaps) == AtomObjectRecordStatus::Ok);
+	assert(encoderCaps.flags == 0x000100f0);
+	assert(DecodeAtomEncoderCapabilities(table, info.tableSize, info,
+		info.paths[0], 0x51, &encoderCaps) == AtomObjectRecordStatus::Ok);
+	assert(encoderCaps.flags == 0x00010020);
+
+	// Missing records and malformed/truncated record headers fail closed.
+	assert(FindAtomObjectRecord(table, info.tableSize, info.recordAreaOffset,
+		32, 99, 2, nullptr) == AtomObjectRecordStatus::InvalidArgument);
+	AtomObjectRecordView recordView = {};
+	assert(FindAtomObjectRecord(table, info.tableSize, info.recordAreaOffset,
+		32, 99, 2, &recordView) == AtomObjectRecordStatus::RecordNotFound);
+	table[33] = 1;
+	assert(FindAtomObjectRecord(table, info.tableSize, info.recordAreaOffset,
+		32, kAtomConnectorHpdPinLutRecordType, 10, &recordView)
+		== AtomObjectRecordStatus::InvalidRecordSize);
+	table[33] = 10;
+	assert(FindAtomObjectRecord(table, info.tableSize, info.recordAreaOffset,
+		32, kAtomConnectorHpdPinLutRecordType, 11, &recordView)
+		== AtomObjectRecordStatus::RecordTooSmall);
+
+
 	// The parsed v2 connector path resolves through the second (internal)
 	// encoder object ID, while the generic path remains non-routable.
 	const AtomInternalEncoderRoute internalRoute[] = {{0x21, 0, 1, 0}};

@@ -135,6 +135,13 @@ jobs:
             "$ROOT/kernel/pci_resources.cpp" \
             "$ROOT/tests/pci_resources_test.cpp" -o /tmp/pci_resources_test
           /tmp/pci_resources_test
+      - name: Build and run RDNA4 persistent owner lifecycle tests
+        run: |
+          set -eux
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            src/add-ons/accelerants/amdgpu_rdna4/tests/owner_lifecycle_test.cpp \
+            -o /tmp/owner_lifecycle_test
+          /tmp/owner_lifecycle_test
       - name: Build and run legacy driver unload preflight tests
         run: |
           set -eux

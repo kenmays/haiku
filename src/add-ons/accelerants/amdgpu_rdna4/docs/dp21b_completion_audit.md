@@ -27,6 +27,36 @@ Linux exposes two related DP 2.x interval helpers with different contracts:
 
 An attempted change to make Haiku's generic reader return 400 microseconds for 0x80 was reverted after this distinction was confirmed. No behavior change remains. The future training integration must choose the correct contract and should use separate, explicitly named helpers for generic interval reading, DPRX channel-EQ delay, LTTPR channel-EQ delay, and clock recovery. Do not conflate them.
 
+## Navi48 source-capability audit
+
+The AtomBIOS `atom_encoder_caps_record` carries a 32-bit `encodercaps` field.
+The upstream definitions identify these relevant bits:
+
+- `0x10`: DP 2 capability.
+- `0x20`: board-qualified UHBR10.
+- `0x40`: board-qualified UHBR13.5.
+- `0x80`: board-qualified UHBR20.
+- `0x100`: USB-C connector.
+
+The branch now has `DecodeDp21SourceCapabilities()` in `dp21_caps.cpp`.
+It decodes these flags, requires the DP2 qualification bit before accepting
+any UHBR board-rate bits, and intersects the result with a separately
+provided validated PHY-rate mask. Tests cover UHBR flags without DP2, board
+capability exceeding the PHY mask, and a zero PHY mask.
+
+This is only a pure decoding boundary. No ATOMBIOS object-table parser
+currently supplies a validated per-connector encoder record to it. The IP
+Discovery parser identifies the DCN display IP and register bases, but it
+does not establish a complete connector-to-link-encoder/PHY routing model or
+a validated UHBR PHY capability mask. The source-PHY mask must not be
+fabricated from PCI ID, sink DPCD, or a DP2 board flag.
+
+Do not assume a separate IP Discovery entry for each PHY without confirming
+the exact Navi48 topology. The next porting step is to identify the matching
+DCN401 register definitions, link-encoder instances, PHY instances, and
+AtomBIOS object-table relationships from the pinned AMD Display Core source
+and actual Navi48 board data.
+
 ## Important protocol and implementation boundaries
 
 ### DP 2.1b is not synonymous with UHBR20

@@ -107,6 +107,10 @@ main()
 	assert(backend.ExecuteTransmitterControl(request));
 	assert(executor.fExecuteCount == 1);
 	assert(executor.fLastRequest.ffePreset == 3);
+	Dcn401AtomBiosFfeRequest invalidRequest = request;
+	invalidRequest.hpdSource = 4;
+	assert(!backend.ExecuteTransmitterControl(invalidRequest));
+	assert(executor.fExecuteCount == 1);
 
 	io.fFailRead = true;
 	assert(!writer.SetPattern(2, Dp21UhbrTrainingPattern::Tps1));

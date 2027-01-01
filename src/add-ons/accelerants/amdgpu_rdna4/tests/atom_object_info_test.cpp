@@ -27,11 +27,11 @@ main()
 	bios[14] = 2;
 	// Connector 0x100, internal encoder first, external second.
 	WriteLe16(bios + 16, 0x100);
-	WriteLe16(bios + 18, 40);
+	WriteLe16(bios + 18, 48);
 	WriteLe16(bios + 20, 0x20);
 	WriteLe16(bios + 22, 0x21);
-	WriteLe16(bios + 24, 44);
-	WriteLe16(bios + 26, 48);
+	WriteLe16(bios + 24, 52);
+	WriteLe16(bios + 26, 56);
 	WriteLe16(bios + 28, 0x0008);
 	bios[30] = 3;
 	// Generic display path with encoder object ID zero.
@@ -54,9 +54,9 @@ main()
 	assert(info.paths[0].displayObjectId == 0x100);
 	assert(info.paths[0].encoderObjectId == 0x20);
 	assert(info.paths[0].externalEncoderObjectId == 0x21);
-	assert(info.paths[0].displayRecordOffset == 40);
-	assert(info.paths[0].encoderRecordOffset == 44);
-	assert(info.paths[0].externalEncoderRecordOffset == 48);
+	assert(info.paths[0].displayRecordOffset == 48);
+	assert(info.paths[0].encoderRecordOffset == 52);
+	assert(info.paths[0].externalEncoderRecordOffset == 56);
 	assert(info.paths[0].priorityId == 3);
 	assert(info.paths[1].encoderObjectId == 0);
 
@@ -115,6 +115,7 @@ main()
 	// Record offsets must point into the record area, not the path array.
 	WriteLe16(bios + 20, 0x40);
 	WriteLe16(bios + 22, 0);
+	WriteLe16(bios + 24, 16);
 	assert(ParseAtomDisplayObjectInfo(bios, sizeof(bios), 8, &info)
 		== AtomObjectInfoStatus::InvalidRecordOffset);
 

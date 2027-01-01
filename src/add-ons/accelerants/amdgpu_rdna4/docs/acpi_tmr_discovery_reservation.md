@@ -499,12 +499,9 @@ The concrete query sequence is now defined, but not yet implemented:
 6. Preserve the XCC ID and XCP node as diagnostic identity fields; do not
    silently collapse multiple XCC objects onto one GPU.
 
-The `_DSM` evaluator and parser remain unimplemented. This section records a
-source-verified implementation contract; it is not evidence that a live
-firmware query has succeeded. The next code step should be a bounded,
-caller-buffer ACPI adapter plus a standalone recursive external-package
-validator, with malformed-buffer tests, before connecting the parsed TMR to
-the existing resolver.
+The `_DSM` evaluator and parser have since been implemented; see the
+implementation record below. This is not evidence that a live firmware query
+has succeeded or that the probe driver invokes the adapter.
 
 #### PCI domain/SBDF representation on the x86-64 target
 
@@ -552,3 +549,40 @@ will be stricter: require those two elements to be integer objects, reject
 zero/overflow/misaligned ranges, and bound any extra elements and package
 tree before copying the values. This prevents malformed firmware objects
 from being accepted merely because the package count is large enough.
+
+### Implemented Haiku XCC DSM parser and evaluator adapter (2026-12-31)
+
+The portable parser and Haiku ACPI adapter are now implemented in:
+
+- `kernel/xcc_dsm.h` / `kernel/xcc_dsm.cpp`
+- `kernel/haiku_xcc_dsm.h` / `kernel/haiku_xcc_dsm.cpp`
+- `tests/xcc_dsm_test.cpp`
+
+The portable parser accepts only bounded caller-buffer external objects. It
+checks object-array spans and alignment, recursively validates package
+children and string/buffer payloads, caps recursion at eight levels, caps
+package elements at 64 and total objects at 256, and copies scalar results
+out before the ACPI output buffer is reused. The TMR parser requires at
+least two integer package elements and rejects zero, overflowing, or
+non-page-aligned base/size values. The PF mapping decoder extracts domain,
+bus, device, function, physical XCC ID, and XCP node.
+
+The Haiku adapter constructs the four `_DSM` arguments, uses the verified
+UUID byte order, evaluates into a 4 KiB aligned caller-owned buffer, and
+checks the returned length before parsing. It enumerates up to 24 sequential
+`AMD3000` HIDs, requires function 0 to return exactly five, matches function
+4 against the complete caller-supplied PCI domain/BDF, and evaluates
+function 5 only for matching objects. If multiple XCC objects map to the
+same PF, their TMR base/size values must agree.
+
+Build integration now includes both adapter source files in the RDNA4
+kernel add-on Jamfile. The portable test workflow builds/runs the parser
+tests and syntax-checks the Haiku adapter against the public ACPI headers.
+
+**Not yet connected to the probe driver:** the caller must load the ACPI
+module and invoke `QueryXccTmr()` with the device's PCI identity. No firmware
+has been queried on physical Navi48 hardware. The resulting TMR still must
+pass a kernel-supported reserved-memory verification/lease before any
+system-memory mapping or IP Discovery read is permitted. Therefore this
+commit does not enable system-memory TMR acquisition, GPU initialization,
+or display modesetting.

@@ -335,6 +335,17 @@ jobs:
             "$ROOT/kernel/atom_gpio_pin_lut.cpp" \
             "$ROOT/tests/atom_gpio_pin_lut_test.cpp" -o /tmp/atom_gpio_pin_lut_test
           /tmp/atom_gpio_pin_lut_test
+      - name: Build and run integrated ATOMBIOS connector route-input tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/atom_connector_route.cpp" \
+            "$ROOT/kernel/atom_object_info.cpp" \
+            "$ROOT/kernel/atom_object_id.cpp" \
+            "$ROOT/kernel/atom_gpio_pin_lut.cpp" \
+            "$ROOT/tests/atom_connector_route_test.cpp" -o /tmp/atom_connector_route_test
+          /tmp/atom_connector_route_test
       - name: Build and run ATOMBIOS object-ID mapping tests
         run: |
           set -eux

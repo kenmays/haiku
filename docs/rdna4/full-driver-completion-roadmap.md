@@ -208,6 +208,13 @@ Remaining:
 - Implement source PHY training and link maintenance for DP 1.x/2.1b UHBR,
   source-side FEC, lane mapping/polarity, retimer/redriver handling, and
   rollback to lower rates or safe TMDS where supported.
+- DP 2.1b work is now the active display priority. The detailed gap audit is
+  in `src/add-ons/accelerants/amdgpu_rdna4/docs/dp21b_completion_audit.md`.
+  Existing UHBR capability/link/training/FEC helpers are portable foundations,
+  not a hardware link implementation. Immediate gates are per-connector
+  ATOMBIOS/source-PHY capability qualification, AUX/HPD/board routing,
+  LTTPR-aware bounded training and fallback, DCN401 PHY/link-encoder/FEC
+  programming, and standards-correct mode bandwidth accounting.
 - Implement HDMI TMDS and FRL source PHY setup, SCDC/DDC transport, FRL
   training, FEC, packet scheduling and fallback. Capability parsing and a
   generic FRL state machine are not enough.

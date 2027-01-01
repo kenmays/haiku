@@ -37,6 +37,12 @@ ResolveDiscoveryTmr(const DiscoveryTmrInputs& inputs,
 			<< 32) | inputs.scratchOffsetLow;
 		if (inputs.scratchSize < 80)
 			return DiscoveryTmrStatus::RegionTooSmall;
+		if (inputs.scratchAddressSpace
+				!= DiscoveryTmrScratchAddressSpace::SystemMemory
+			&& inputs.scratchAddressSpace
+				!= DiscoveryTmrScratchAddressSpace::Vram) {
+			return DiscoveryTmrStatus::UnsupportedScratchAddressSpace;
+		}
 		if (scratchOffset > UINT64_MAX - inputs.scratchSize)
 			return DiscoveryTmrStatus::AddressOverflow;
 
@@ -51,10 +57,6 @@ ResolveDiscoveryTmr(const DiscoveryTmrInputs& inputs,
 			location.inSystemMemory = true;
 			*result = location;
 			return DiscoveryTmrStatus::Ok;
-		}
-		if (inputs.scratchAddressSpace
-			!= DiscoveryTmrScratchAddressSpace::Vram) {
-			return DiscoveryTmrStatus::UnsupportedScratchAddressSpace;
 		}
 		if (inputs.vramSizeBytes == 0
 			|| scratchOffset > inputs.vramSizeBytes

@@ -104,7 +104,7 @@ Dcn401HpoDpPhyBackendImpl::IsFfePresetSupported(uint8_t preset) const
 
 bool
 Dcn401HpoDpPhyBackendImpl::ExecuteTransmitterControl(
-	const Dcn401AtomBiosFfeRequest& request)
+	const Dcn401AtomBiosTransmitterControlRequest& request)
 {
 	if (request.action
 			!= Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis

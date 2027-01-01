@@ -77,7 +77,7 @@ public:
 			return false;
 		fEnabled = enabled;
 		fAux.fSourceEnabled = enabled;
-		return true;
+		return Dp21UhbrOperationStatus::Ok;
 	}
 	void DelayMicroseconds(uint32_t delay) { fDelayTotal += delay; }
 	FakeFecAux& fAux;
@@ -96,17 +96,21 @@ public:
 		memset(fStatuses, 0, sizeof(fStatuses));
 		memset(fPatterns, 0, sizeof(fPatterns));
 	}
-	bool SetPattern(Dp21UhbrTrainingPattern pattern)
+	Dp21UhbrOperationStatus SetPattern(Dp21UhbrTrainingPattern pattern)
 	{
 		fPatterns[fPatternCount++] = pattern;
-		return true;
+		return Dp21UhbrOperationStatus::Ok;
 	}
 	bool IsLaneFfePresetSupported(uint8_t, uint8_t preset) const
 	{
 		return preset <= 15;
 	}
-	bool SetLaneFfePreset(uint8_t, uint8_t) { return true; }
-	bool ReadLinkStatus(uint8_t status[kDp21LinkStatusSize])
+	Dp21UhbrOperationStatus SetLaneFfePreset(uint8_t, uint8_t)
+	{
+		return Dp21UhbrOperationStatus::Ok;
+	}
+	Dp21UhbrOperationStatus ReadLinkStatus(
+		uint8_t status[kDp21LinkStatusSize])
 	{
 		if (fSource.fEnabled)
 			fSawFecEnabledDuringTraining = true;

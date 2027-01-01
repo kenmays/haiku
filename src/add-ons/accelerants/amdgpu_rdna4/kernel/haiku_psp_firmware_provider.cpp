@@ -139,26 +139,6 @@ ReleaseFirmware(void*, void* token)
 } // namespace
 
 
-bool
-IsHaikuPspV14FirmwarePathAllowed(const char* path)
-{
-	if (path == NULL)
-		return false;
-
-	static const char* const kAllowedPaths[] = {
-		"amdgpu/psp_14_0_2_sos.bin",
-		"amdgpu/psp_14_0_2_ta.bin",
-		"amdgpu/psp_14_0_3_sos.bin",
-		"amdgpu/psp_14_0_3_ta.bin"
-	};
-	for (size_t i = 0; i < sizeof(kAllowedPaths) / sizeof(kAllowedPaths[0]);
-			++i) {
-		if (strcmp(path, kAllowedPaths[i]) == 0)
-			return true;
-	}
-	return false;
-}
-
 
 amd::rdna4::PspV14FirmwareProvider
 CreateHaikuPspV14FirmwareProvider()

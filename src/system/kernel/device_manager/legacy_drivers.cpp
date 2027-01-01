@@ -692,9 +692,11 @@ reload_driver(legacy_driver* driver)
 	dprintf("devfs: reload driver \"%s\" (%" B_PRIdDEV ", %" B_PRIdINO ")\n",
 		driver->name, driver->device, driver->node);
 
-	status_t unloadStatus = unload_driver(driver);
-	if (unloadStatus != B_OK)
-		return unloadStatus;
+	if (driver->image >= 0) {
+		status_t unloadStatus = unload_driver(driver);
+		if (unloadStatus != B_OK)
+			return unloadStatus;
+	}
 
 	struct stat stat;
 	if (::stat(driver->path, &stat) == 0
@@ -1498,6 +1500,16 @@ legacy_driver_rescan(const char* driverName)
 	legacy_driver* driver = sDriverHash->Lookup(driverName);
 	if (driver == NULL)
 		return B_ENTRY_NOT_FOUND;
+
+	// A failed preflight leaves an initialized image with no published
+	// devices. Retry it directly instead of republishing and potentially
+	// recreating the nodes whose owner is still pending cleanup.
+	if (driver->unload_pending && driver->devices_used == 0
+		&& driver->devices.IsEmpty()) {
+		if (driver->binary_updated)
+			return reload_driver(driver);
+		return unload_driver(driver);
+	}
 
 	// Republish the driver's entries
 	return republish_driver(driver);

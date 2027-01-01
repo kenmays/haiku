@@ -1,0 +1,61 @@
+#include "../kernel/dcn401_gpio_route.h"
+
+#include <assert.h>
+#include <stdint.h>
+
+using namespace amdgpu_rdna4;
+
+int
+main()
+{
+	AtomConnectorRouteInputs route = {};
+	route.i2cConfig.rawId = 0x92;
+	route.i2cConfig.present = true;
+	route.i2cConfig.hardwareCapable = true;
+	route.i2cConfig.hardwareEngineId = 1;
+	route.i2cConfig.lineMux = 2;
+	route.auxChannel = 3;
+	route.hpdPinId = 3;
+	route.hpdSource = 2;
+	route.i2cGpio = {0x1234, 4, 5, 0x92};
+	route.hpdGpio = {0x5678, 8, 9, 0x03};
+
+	Dcn401GpioRouteRegisters registers = {};
+	assert(BuildDcn401GpioRouteRegisters(route, &registers)
+		== Dcn401GpioRouteStatus::Ok);
+	// DCN_BASE__INST0_SEG2 + regDC_GPIO_DDC3_A.
+	assert(registers.ddc.registerIndex == 0x000034c0 + 0x28d9);
+	assert(registers.ddc.dataMask == 0x00000100);
+	assert(registers.ddc.clockMask == 0x00000001);
+	assert(registers.ddc.yRegisterIndex == registers.ddc.registerIndex + 2);
+	assert(registers.ddc.enableRegisterIndex == registers.ddc.registerIndex + 1);
+	assert(registers.ddc.maskRegisterIndex == registers.ddc.registerIndex - 1);
+	// DCN_BASE__INST0_SEG2 + regDC_GPIO_HPD_A, HPD3 mask.
+	assert(registers.hpd.registerIndex == 0x000034c0 + 0x28f5);
+	assert(registers.hpd.dataMask == 0x00010000);
+	assert(registers.hpd.clockMask == 0);
+	assert(registers.hpdSource == 2);
+
+	for (uint8_t line = 1; line <= 4; ++line) {
+		route.auxChannel = line;
+		assert(BuildDcn401GpioRouteRegisters(route, &registers)
+			== Dcn401GpioRouteStatus::Ok);
+		assert(registers.ddc.registerIndex
+			== 0x000034c0 + 0x28d1 + (line - 1) * 4);
+	}
+
+	route.auxChannel = 5;
+	assert(BuildDcn401GpioRouteRegisters(route, &registers)
+		== Dcn401GpioRouteStatus::InvalidAuxChannel);
+	route.auxChannel = 1;
+	route.hpdSource = 4;
+	route.hpdPinId = 5;
+	assert(BuildDcn401GpioRouteRegisters(route, &registers)
+		== Dcn401GpioRouteStatus::InvalidHpdSource);
+	route.hpdSource = 0;
+	route.hpdPinId = 1;
+	assert(BuildDcn401GpioRouteRegisters(route, &registers)
+		== Dcn401GpioRouteStatus::InvalidBiosGpioIdentity);
+
+	return 0;
+}

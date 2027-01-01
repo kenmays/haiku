@@ -267,6 +267,14 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 			release_sem(sFirmwareLock);
 			return sUnloading ? B_BUSY : B_NO_INIT;
 		}
+		// The current DCN401 register map is enabled only for Navi48. Navi44
+		// remains probe-only until its display IP/register compatibility is
+		// independently verified.
+		if (device->pciId == NULL
+			|| device->pciId->asic != Rdna4PciAsic::Navi48) {
+			release_sem(sFirmwareLock);
+			return B_NOT_SUPPORTED;
+		}
 		if (!device->hardwareOwner->IsPciAcquired()) {
 			release_sem(sFirmwareLock);
 			return B_NOT_ALLOWED;
@@ -311,6 +319,9 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 			status = B_BUSY;
 		else if (sPci == NULL || device->hardwareOwner == NULL)
 			status = B_NO_INIT;
+		else if (device->pciId == NULL
+			|| device->pciId->asic != Rdna4PciAsic::Navi48)
+			status = B_NOT_SUPPORTED;
 		else if (!device->registerBarValid)
 			status = B_NOT_SUPPORTED;
 		else {

@@ -444,11 +444,42 @@ ordering, refusal with no teardown callbacks or image release, and successful
 retry after a refusal. The workflow now includes the device-manager paths and
 the public legacy driver header in its path filters and runs this test.
 
-This establishes a retryable unload gate for legacy drivers, but does not yet
-integrate a persistent RDNA4 owner or prove a complete Haiku kernel build.
-The RDNA4 driver still needs to export `prepare_unload()` when it begins
-owning hardware, and its callback must return failure while any device
-`Shutdown()` remains incomplete. Only after the callback and owner lifetime
-are exercised in a Haiku build should the PCI lease be connected to the probe
-driver. The portable helper test validates callback ordering, not devfs node
-locking, image-loader behavior, or runtime module unloading.
+Persistent RDNA4 owner integration
+-----------------------------------
+
+The probe driver now creates one stable `HaikuRdna4Device` composition root
+for each accepted PCI function in driver-lifetime storage. The owner pointer
+is separate from the `DeviceOpen()` cookie; opening or closing the published
+probe node does not construct or destroy hardware ownership. Allocation
+failure skips that probe entry rather than publishing a device without its
+owner.
+
+The RDNA4 driver's exported `prepare_unload()` now:
+
+* Acquires the firmware-staging semaphore and refuses unload while any
+  per-function open count is nonzero.
+* Calls `Shutdown()` on every persistent owner through
+  `kernel/owner_lifecycle.h`.
+* Refuses unload if any `Shutdown()` fails or
+  `HasPendingCleanup()` remains true.
+* Sets an unloading gate before releasing the semaphore, preventing new
+  opens between successful preflight and `uninit_driver()`.
+
+Only after successful preflight does `uninit_driver()` delete the owners and
+free staged firmware buffers. Each owner destructor repeats the shutdown
+check, which is expected to be idempotent after a successful preflight.
+
+The owner objects are currently inert: `init_driver()` does not call
+`AcquirePci()`, map BAR5, enable PCI decoding, or access GPU registers.
+This change establishes stable lifetime storage and connects it to the
+retryable unload gate; it does not activate the GPU or complete hardware
+bring-up.
+
+The new portable test
+`src/add-ons/accelerants/amdgpu_rdna4/tests/owner_lifecycle_test.cpp`
+covers multiple owners, failure on a later owner, retry of all owners,
+successful status with residual cleanup, and error propagation. The existing
+RDNA4 probe syntax check compiles the new callback and owner wiring. The
+portable tests do not emulate devfs node locking or real image unloading,
+and the changed legacy device-manager translation unit still requires a full
+Haiku kernel build for definitive compile/runtime validation.

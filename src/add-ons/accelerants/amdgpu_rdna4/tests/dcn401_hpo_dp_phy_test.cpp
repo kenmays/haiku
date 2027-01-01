@@ -53,6 +53,23 @@ main()
 	context.laneCount = 4;
 	context.pixelClockKHz = 10000000;
 
+	Dcn401ConnectorRoute connectorRoute = {};
+	connectorRoute.connectorObjectId = 0x100;
+	connectorRoute.encoderObjectId = 0x211e;
+	connectorRoute.transmitterIndex = 0;
+	connectorRoute.auxChannel = 3;
+	connectorRoute.hpdSource = 1;
+	Dcn401HpoDpPhyContext builtContext = {};
+	assert(BuildDcn401HpoDpPhyContext(connectorRoute, 2, 6, 4,
+		10000000, &builtContext));
+	assert(builtContext.hpoEncoderInstance == 2);
+	assert(builtContext.hpoEngineId == 6);
+	assert(builtContext.encoderObjectId == 0x211e);
+	assert(builtContext.transmitterIndex == 0);
+	assert(builtContext.hpdSource == 1);
+	assert(!BuildDcn401HpoDpPhyContext(connectorRoute, 4, 6, 4,
+		10000000, &builtContext));
+
 	FakeHpoPhyBackend backend;
 	Dcn401HpoDpSourcePhyOps source(backend, context);
 	assert(source.IsValid());

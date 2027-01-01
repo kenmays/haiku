@@ -1,6 +1,14 @@
 #include "../kernel/device_abi.h"
 
 #include <assert.h>
+#include <stddef.h>
+
+static_assert(sizeof(Rdna4HardwareState) == 32,
+	"RDNA4 hardware state ABI size changed");
+static_assert(sizeof(Rdna4TmrSnapshot) == 56,
+	"RDNA4 TMR snapshot ABI size changed");
+static_assert(offsetof(Rdna4TmrSnapshot, vram_size_bytes) == 32,
+	"RDNA4 TMR snapshot field offset changed");
 #include <string.h>
 
 

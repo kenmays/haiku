@@ -21,6 +21,8 @@ struct Fake {
 	bool copy = true;
 	bool sync = true;
 	bool write = true;
+	bool commandWrite = true;
+	uint32_t failReadyCall = 0;
 	bool aliveRead = true;
 	bool changed = true;
 	bool lockSucceeds = true;
@@ -40,7 +42,7 @@ static bool WaitReady(void* c, uint32_t timeout)
 	auto& f = *static_cast<Fake*>(c);
 	assert(timeout != 0);
 	++f.readyCalls;
-	return f.ready;
+	return f.ready && (f.failReadyCall == 0 || f.readyCalls != f.failReadyCall);
 }
 static bool Clear(void* c)
 {
@@ -70,7 +72,7 @@ static bool WriteCommand(void* c, uint32_t command)
 {
 	auto& f = *static_cast<Fake*>(c);
 	f.commands.push_back(command);
-	return f.write;
+	return f.write && f.commandWrite;
 }
 static void Delay(void* c, uint32_t ms)
 {
@@ -177,6 +179,24 @@ int main()
 	Fake badWait;
 	badWait.changed = false;
 	assert(RunPspV14Bootloader(fw, 0x12000000, 100, MakeOps(badWait))
-		== PspV14BootStatus::Timeout);
+		== PspV14BootStatus::RecoveryRequired);
+	assert(badWait.commands.back() == kPspV14LoadSecureOs);
+
+	Fake componentTimeout;
+	componentTimeout.failReadyCall = 2;
+	assert(RunPspV14Bootloader(fw, 0x12000000, 100,
+		MakeOps(componentTimeout)) == PspV14BootStatus::RecoveryRequired);
+	assert(componentTimeout.commands.size() == 1);
+
+	Fake commandWriteFailure;
+	commandWriteFailure.commandWrite = false;
+	assert(RunPspV14Bootloader(fw, 0x12000000, 100,
+		MakeOps(commandWriteFailure)) == PspV14BootStatus::RecoveryRequired);
+
+	Fake excessiveTimeout;
+	assert(RunPspV14Bootloader(fw, 0x12000000,
+		kPspV14MaximumBootTimeoutMs + 1, MakeOps(excessiveTimeout))
+		== PspV14BootStatus::InvalidArgument);
+	assert(excessiveTimeout.commands.empty());
 	return 0;
 }

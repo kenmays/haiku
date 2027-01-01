@@ -107,6 +107,7 @@ int main()
  // A failed config read after enabling decode retains the lease for retry.
  {
   FakePci fake{}; auto module = MakeModule(fake);
+  sMapStatus = B_OK;
   HaikuDcn401DeviceLease lease;
   assert(lease.Acquire(&module, MakeInfo(), MakeBar()) == B_OK);
   assert(lease.IsAcquired() && lease.IsMapped());

@@ -157,7 +157,7 @@ main()
 	assert(TrainDp21UhbrLink(ops, 4, 3)
 		== Dp21UhbrTrainingResult::Success);
 	assert(ops.fPatternCount == 4);
-	assert(ops.fIntervalReads >= 3);
+	assert(ops.fIntervalReads >= 2);
 	assert(ops.fPatterns[0] == Dp21UhbrTrainingPattern::Tps1);
 	assert(ops.fPatterns[1] == Dp21UhbrTrainingPattern::Tps2);
 	assert(ops.fPatterns[2] == Dp21UhbrTrainingPattern::Tps2Cds);

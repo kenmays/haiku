@@ -154,6 +154,14 @@ for duplicate connector paths and duplicate encoder mappings, and selects
 exactly one internal encoder from the path's first and optional second
 encoder object IDs. It rejects no-route and ambiguous-route cases.
 
+The resolver now also requires explicit runtime resource-pool limits.
+The four-entry register arrays are only static maxima: the actual AUX engine
+count is created from `res_cap->num_ddc`, so an AUX channel must be rejected
+when it exceeds the configured engine count even if it is within the static
+array bound. The same explicit-limit check applies to transmitter and HPD
+resource counts. The resolver fails closed on zero or out-of-range resource
+limits.
+
 The resolved record preserves independent selectors:
 - transmitter index: zero-based, valid range 0..3 for the pinned DCN401
   resource implementation;

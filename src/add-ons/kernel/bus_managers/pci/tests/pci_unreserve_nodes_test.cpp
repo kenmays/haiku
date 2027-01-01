@@ -43,14 +43,18 @@ struct FakeDeviceManager {
 	{
 		if (node == &driver) {
 			++driverUnregisterCalls;
-			if (driverUnregisterStatus == B_OK)
+			if (driverUnregisterStatus == B_OK) {
 				driver.exists = false;
+				--driver.references; // remove tree ownership
+			}
 			return driverUnregisterStatus;
 		}
 		assert(node == &legacy);
 		++legacyUnregisterCalls;
-		if (legacyUnregisterStatus == B_OK)
+		if (legacyUnregisterStatus == B_OK) {
 			legacy.exists = false;
+			--legacy.references; // remove tree ownership
+		}
 		return legacyUnregisterStatus;
 	}
 
@@ -91,6 +95,7 @@ main()
 		assert(manager.driver.references == 1);
 		assert(manager.legacy.references == 1);
 		manager.legacyUnregisterStatus = B_OK;
+		++manager.legacy.references; // fresh lookup reference for retry
 		assert(UnregisterPciLegacyReservationNodes(&manager,
 			&manager.legacy, &attributes) == B_OK);
 		assert(!manager.legacy.exists);

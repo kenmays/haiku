@@ -726,3 +726,14 @@ backend. The production device must supply the correct per-instance HPO
 register maps from the generated DCN401 register layout and a bounded
 ATOMBIOS command-table executor that implements the transmitter-control
 request. Neither is currently wired into the Haiku device initialization.
+
+
+### HPO backend and FFE vector CI result
+
+The backend composition and source-first FFE guard passed the full portable
+workflow in run `53218368097` for commit
+`81f6cdde5b3dd152a1e8f1a21f734418defab646`. The test covers the HPO pattern
+writer, typed ATOMBIOS request validation and delegation, link-wide FFE
+policy, and the AUX adapter rule that a source-PHY rejection prevents the
+sink lane-setting write. The actual HPO register map and ATOMBIOS command
+executor remain production integration dependencies.

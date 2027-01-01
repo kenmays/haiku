@@ -107,6 +107,27 @@ main()
 	assert(backend.ExecuteTransmitterControl(request));
 	assert(executor.fExecuteCount == 1);
 	assert(executor.fLastRequest.ffePreset == 3);
+	Dcn401HpoDpPhyContext context = {};
+	context.hpoEncoderInstance = 1;
+	context.hpoEngineId = 5;
+	context.encoderObjectId = 0x211e;
+	context.transmitterIndex = 0;
+	context.hpdSource = 1;
+	context.laneCount = 4;
+	context.pixelClockKHz = 1000000;
+	Dp21UhbrLinkConfig linkConfig = {
+		Dp21UhbrLinkRate::Uhbr10, 4, true, false
+	};
+	assert(backend.EnableHpoDpOutput(context, linkConfig));
+	assert(executor.fExecuteCount == 2);
+	assert(executor.fLastRequest.action
+		== Dcn401AtomBiosTransmitterAction::EnableOutput);
+	assert(executor.fLastRequest.pixelClockKHz == 1000000);
+	assert(backend.DisableHpoDpOutput(context));
+	assert(executor.fExecuteCount == 3);
+	assert(executor.fLastRequest.action
+		== Dcn401AtomBiosTransmitterAction::DisableOutput);
+
 	Dcn401AtomBiosTransmitterControlRequest invalidRequest = request;
 	invalidRequest.hpdSource = 4;
 	assert(!backend.ExecuteTransmitterControl(invalidRequest));

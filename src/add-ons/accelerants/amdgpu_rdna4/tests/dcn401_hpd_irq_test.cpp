@@ -106,6 +106,22 @@ main()
 	assert((io.registers[map.controlRegister]
 		& map.interruptPolarityMask) != 0);
 
+	Dcn401HpdPollingService poller(hpd);
+	io.registers[map.statusRegister] = map.senseDelayedMask;
+	bool changed = false;
+	assert(poller.Poll(&changed, &connected) == Dcn401HpdIrqStatus::Ok);
+	assert(changed && connected);
+	assert(poller.Poll(&changed, &connected) == Dcn401HpdIrqStatus::Ok);
+	assert(!changed && connected);
+	io.registers[map.statusRegister] = 0;
+	assert(poller.Poll(&changed, &connected) == Dcn401HpdIrqStatus::Ok);
+	assert(changed && !connected);
+	poller.Reset();
+	assert(poller.Poll(&changed, &connected) == Dcn401HpdIrqStatus::Ok);
+	assert(changed && !connected);
+	assert(poller.Poll(nullptr, &connected)
+		== Dcn401HpdIrqStatus::InvalidArgument);
+
 	io.fFailRead = true;
 	assert(hpd.ReadSenseDelayed(&connected)
 		== Dcn401HpdIrqStatus::RegisterIoError);

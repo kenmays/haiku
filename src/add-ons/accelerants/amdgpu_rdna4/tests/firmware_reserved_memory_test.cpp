@@ -35,7 +35,7 @@ main()
 	assert(!IsFirmwareReservedPhysicalRange(ranges, 0, true,
 		0x100000, 0x1000, kPageSize));
 
-	assert(!IsFirmwareReservedPhysicalRange(ranges, 1, true,
+	assert(IsFirmwareReservedPhysicalRange(ranges, 1, true,
 		0x100001, 0x1000, kPageSize));
 	assert(!IsFirmwareReservedPhysicalRange(ranges, 1, true,
 		0x100000, 0, kPageSize));
@@ -63,6 +63,12 @@ main()
 	};
 	assert(!IsFirmwareReservedPhysicalRange(malformed, 1, true,
 		0x100000, 0x1000, kPageSize));
+
+	firmware_reserved_memory_range unalignedDescriptor[] = {
+		{FIRMWARE_MEMORY_TYPE_RESERVED, 0x400001, 0x1fff}
+	};
+	assert(!IsFirmwareReservedPhysicalRange(unalignedDescriptor, 1, true,
+		0x400000, 0x1000, kPageSize));
 
 	return 0;
 }

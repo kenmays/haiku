@@ -222,3 +222,58 @@ actual device-manager types.
 The device composition root's pending-cleanup predicate also explicitly
 includes ownership of the PSP DMA staging buffer. Its destructor contract in
 the header now matches the fail-stop implementation.
+
+
+Persistent per-function ownership design
+-----------------------------------------
+
+The current kernel probe driver uses a fixed `sDevices[]` array for immutable
+PCI/probe metadata and staged PSP firmware. Its `DeviceOpen()` cookie points
+at one of those records, and `DeviceClose()` only releases the exclusive-open
+count. These records are not yet hardware owners: they do not contain a
+`HaikuRdna4Device`, do not acquire a PCI reservation, and do not map BAR5.
+That separation is intentional for the read-only probe ABI.
+
+When hardware access is integrated, use a distinct per-function owner with
+these lifetime rules:
+
+* Allocate or construct exactly one `HaikuRdna4Device` for each claimed PCI
+  function. Its address must not change from the first successful
+  `AcquirePci()` until the final successful `Shutdown()`, because the lease
+  passes its own address to `reserve_device()` as the cookie.
+* Keep the owner in driver-lifetime storage, not in an open cookie, stack
+  variable, temporary ioctl context, or accelerant instance. Multiple opens
+  must refer to the same function owner; they must not create competing
+  leases.
+* Serialize transitions for each function. A function may accept hardware
+  operations only in the fully initialized state. Once shutdown begins or
+  any cleanup operation fails, reject new hardware operations and allow only
+  teardown retry.
+* A failed `Shutdown()` must leave the owner allocated and its callback,
+  PCI-module, reservation, and mapping dependencies alive. Do not clear the
+  per-function slot, free the object, release dependencies, or reuse the
+  slot until `Shutdown()` returns `B_OK` and `HasPendingCleanup()` is false.
+* `DeviceClose()` must not destroy hardware ownership. Open/close controls
+  access to the published interface; it is not the lifetime boundary for
+  kernel PCI ownership.
+* Driver unload must not discard a dirty owner. The unload path needs an
+  explicit policy for outstanding opens and failed shutdown (for example,
+  refuse/abort unload while ownership remains). A void `uninit_driver()`
+  callback cannot report a recoverable teardown error to the device manager,
+  so do not introduce fallible hardware ownership there without first
+  establishing a safe unload contract.
+
+Recommended state sequence:
+
+`Discovered -> OwnerCreated -> PciAcquired -> RegistersReady -> Active`
+
+Teardown transitions through `Stopping -> Clean`. Any failure during
+teardown leaves the owner in `CleanupPending`; only a successful retry may
+transition to `Clean` and permit destruction. Do not use a single boolean
+that conflates "open", "initialized", and "owns PCI resources".
+
+Before wiring this into the probe driver, resolve the unload contract and
+add tests for stable owner identity, concurrent open/close/ioctl serialization,
+shutdown failure retention, retry, and refusal to reuse a function slot while
+cleanup is pending. Until then, keep the current probe ABI read-only and keep
+the lease uninstantiated there.

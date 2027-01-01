@@ -137,8 +137,9 @@ bool
 Dcn401HpoDpPhyBackendImpl::ExecuteTransmitterControl(
 	const Dcn401AtomBiosTransmitterControlRequest& request)
 {
-	if (request.action
-			!= Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis
+	if ((request.action != Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis
+			&& request.action != Dcn401AtomBiosTransmitterAction::EnableOutput
+			&& request.action != Dcn401AtomBiosTransmitterAction::DisableOutput)
 		|| request.signal != Dcn401AtomBiosSignal::DisplayPortMst
 		|| request.encoderObjectId == 0 || request.transmitterIndex >= 4
 		|| request.hpdSource >= 4

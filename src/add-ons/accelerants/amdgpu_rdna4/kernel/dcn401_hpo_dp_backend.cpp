@@ -28,6 +28,8 @@ Dcn401HpoDpPatternWriter::IsValid(uint8_t hpoEncoderInstance) const
 		return false;
 	}
 	const uint32_t maxMode = map.modeMask >> map.modeShift;
+	if ((maxMode & (maxMode + 1)) != 0)
+		return false;
 	return map.modeLinkActive <= maxMode && map.modeTps1 <= maxMode
 		&& map.modeTps2 <= maxMode;
 }

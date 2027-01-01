@@ -277,3 +277,39 @@ add tests for stable owner identity, concurrent open/close/ioctl serialization,
 shutdown failure retention, retry, and refusal to reuse a function slot while
 cleanup is pending. Until then, keep the current probe ABI read-only and keep
 the lease uninstantiated there.
+
+
+Additional PCI command-register failure injection
+--------------------------------------------------
+
+The lease test now injects failures at individual PCI config accesses rather
+than only using an all-reads/all-writes failure switch. New cases cover:
+
+* Initial command-register read failure after reservation, verifying that
+  acquisition releases the reservation without attempting a config write.
+* A dropped memory-decode enable write, detected by the immediate readback,
+  followed by rollback.
+* A failed readback immediately after enabling memory decoding, followed by
+  successful rollback of the saved command state and reservation.
+* A dropped restore write during `Release()`, detected by restore readback;
+  the lease retains its command/reservation state and a later retry restores
+  the original memory-decode bit and releases the reservation.
+
+These cases exercise the actual lease implementation with a fake PCI module.
+They do not emulate PCIe posted-write timing, hardware-specific config-space
+behavior, or a real device-manager reservation. The PCI module's write
+callback returns void, so the reliable software-side failure signal available
+here is the subsequent config readback.
+
+Driver unload remains a hard integration gate
+---------------------------------------------
+
+The probe driver's current `uninit_driver()` callback returns void and frees
+its kernel-owned PSP staging buffers. The current driver has no hardware lease
+objects, so it does not yet need to coordinate a fallible PCI teardown there.
+Before persistent owners are introduced, verify the device manager's module
+reference and open-cookie lifetime guarantees for this driver type and define
+how unload is prevented while any per-function owner is active or cleanup is
+pending. Do not assume that a void unload callback can report a recoverable
+`Shutdown()` failure. Do not add a hardware owner to the static probe table
+until that unload policy is implemented and tested.

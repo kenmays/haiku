@@ -404,8 +404,9 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 		Rdna4PspFirmwareRequest request = {};
 		if (user_memcpy(&request, buffer, sizeof(request)) < B_OK)
 			return B_BAD_ADDRESS;
-		if (request.die_id > 0xff || request.mp0_instance > 0xff
-			|| request.reserved[0] != 0 || request.reserved[1] != 0) {
+		if (request.header.flags != 0 || request.die_id > 0xff
+			|| request.mp0_instance > 0xff || request.reserved[0] != 0
+			|| request.reserved[1] != 0) {
 			return B_BAD_VALUE;
 		}
 		status_t status = acquire_sem(sFirmwareLock);

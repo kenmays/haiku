@@ -162,6 +162,27 @@ FindAtomObjectRecord(const uint8_t* table, size_t tableSize,
 
 
 
+
+void
+DecodeAtomI2cIdConfig(uint8_t rawI2cId, AtomI2cIdConfig* result)
+{
+	if (result == nullptr)
+		return;
+
+	AtomI2cIdConfig decoded = {};
+	decoded.present = rawI2cId != 0;
+	decoded.hardwareCapable = (rawI2cId & 0x80) != 0;
+	if (decoded.hardwareCapable) {
+		decoded.hardwareEngineId = (rawI2cId >> 4) & 0x07;
+		decoded.lineMux = rawI2cId & 0x0f;
+	} else {
+		// For software I2C, bits 6:0 are an opaque GPIO/I2C identifier.
+		decoded.softwareI2cId = rawI2cId & 0x7f;
+	}
+	*result = decoded;
+}
+
+
 AtomObjectRecordStatus
 DecodeAtomConnectorI2cInfo(const uint8_t* table, size_t tableSize,
 	const AtomDisplayObjectInfo& objectInfo, const AtomDisplayPath& path,

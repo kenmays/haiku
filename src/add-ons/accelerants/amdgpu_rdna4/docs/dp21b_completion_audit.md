@@ -463,18 +463,26 @@ selectors using the pinned generated register definitions from
 `dcn_4_1_0_offset.h` and `dcn_4_1_0_sh_mask.h` at Linux commit
 `b82f0759346617b2cb84d8cc2d4a179795d4efd0`.
 
-The mapping uses `DCN_BASE__INST0_SEG2 = 0x34c0`; DDC line 1..4 maps to
-`regDC_GPIO_DDC1_A` through `regDC_GPIO_DDC4_A` offsets
+The mapping uses generated register base selector 2 and preserves the
+unbased register indices separately, matching Haiku's existing
+`Dcn401AuxMmioWindow::Read32(baseIndex, registerIndex)` contract. DDC line
+1..4 maps to `regDC_GPIO_DDC1_A` through `regDC_GPIO_DDC4_A` indices
 `0x28d1, 0x28d5, 0x28d9, 0x28dd`. The common DDC data and clock masks are
-`0x100` and `0x1`. HPD sources 0..3 use `regDC_GPIO_HPD_A` offset
+`0x100` and `0x1`. HPD sources 0..3 use `regDC_GPIO_HPD_A` index
 `0x28f5` and masks `0x1, 0x100, 0x10000, 0x01000000` respectively. For
 both pin types, the derived Y, enable and mask register indices are
-`A+2`, `A+1` and `A-1`, matching the DCN401 GPIO translator.
+`A+2`, `A+1` and `A-1`, matching the DCN401 GPIO translator. Linux's
+generated `REG()` macro expands base selector 2 using
+`DCN_BASE__INST0_SEG2 = 0x34c0`; Haiku must use the matching discovered
+segment-2 base from its IP Discovery register-offset array rather than
+hard-code that Linux macro value as a BAR offset.
 
-The result deliberately calls these values **register indices**, not byte
-MMIO offsets. The Haiku MMIO layer must perform the architecture-correct
-register-index conversion before any access. This commit does not write
-hardware registers, configure pad muxes, or install interrupts.
+The result deliberately carries `baseIndex` and the unbased
+`registerIndex`, not byte MMIO offsets or the pre-expanded Linux absolute
+index. The existing Haiku MMIO window's conversion is
+`(dcnRegOffsets[baseIndex] + registerIndex) * 4`, with bounds checking and
+memory barriers. This commit does not write hardware registers, configure
+pad muxes, or install interrupts.
 
 The AtomBIOS GPIO LUT's `dataARegIndex` and bit-shift fields remain preserved
 as separate firmware metadata. Linux's pinned BIOS parser extracts the
@@ -520,3 +528,8 @@ path disables the training pattern. Tests verify that rejected requests do
 not result in FFE writes and that cleanup still runs. A real Navi48 PHY
 backend must implement this query from its validated per-lane preset table;
 no source FFE range is claimed by the portable helper.
+
+The GPIO test was expanded to cover all four DDC register indices and all
+four initialized HPD masks. It also validates that the AUX zero-based mux,
+one-based channel, and decoded I2C ID remain mutually consistent before a
+register descriptor is returned.

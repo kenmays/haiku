@@ -1,11 +1,12 @@
 SubDir HAIKU_TOP src add-ons kernel drivers graphics amdgpu_rdna4 ;
 
 UsePrivateHeaders graphics kernel ;
+UsePrivateHeaders system ;
 UsePrivateKernelHeaders ;
 UsePrivateHeaders [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel ] ;
 UsePrivateHeaders [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 display dp21 ] ;
 
-SEARCH on [ FGristFiles pci_ids.cpp pci_resources.cpp device_probe_info.cpp haiku_mmio_platform.cpp haiku_aux_device.cpp haiku_pci_device.cpp haiku_rdna4_device.cpp discovery_bootstrap.cpp discovery_registers.cpp discovery_tmr.cpp ip_discovery.cpp discovery_acquire.cpp haiku_discovery_registers.cpp vram_mm_index.cpp haiku_vram_index_io.cpp haiku_discovery_tmr.cpp haiku_discovery_tmr_reader.cpp xcc_dsm.cpp haiku_xcc_dsm.cpp vram_allocator.cpp haiku_vram_reservation.cpp haiku_vram_access.cpp psp_firmware.cpp psp_firmware_handoff.cpp psp_boot_firmware.cpp psp_bootloader.cpp psp_dma_staging.cpp psp_dma_layout.cpp psp_platform.cpp psp_km_ring.cpp psp_km_ring_control.cpp psp_ta_session.cpp haiku_psp_mailbox.cpp ] = [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel ] ;
+SEARCH on [ FGristFiles pci_ids.cpp pci_resources.cpp device_probe_info.cpp haiku_mmio_platform.cpp haiku_aux_device.cpp haiku_pci_device.cpp haiku_rdna4_device.cpp discovery_bootstrap.cpp discovery_registers.cpp discovery_tmr.cpp ip_discovery.cpp discovery_acquire.cpp haiku_discovery_registers.cpp vram_mm_index.cpp haiku_vram_index_io.cpp haiku_discovery_tmr.cpp haiku_discovery_tmr_reader.cpp xcc_dsm.cpp haiku_xcc_dsm.cpp vram_allocator.cpp haiku_vram_reservation.cpp haiku_vram_access.cpp psp_firmware.cpp psp_firmware_handoff.cpp psp_boot_firmware.cpp psp_bootloader.cpp psp_dma_staging.cpp psp_dma_layout.cpp psp_platform.cpp psp_km_ring.cpp psp_km_ring_control.cpp psp_ta_session.cpp haiku_psp_mailbox.cpp haiku_psp_firmware_provider.cpp ] = [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 kernel ] ;
 SEARCH on [ FGristFiles dcn401_aux_mmio.cpp dcn401_aux_backend.cpp dp_aux.cpp ] = [ FDirName $(HAIKU_TOP) src add-ons accelerants amdgpu_rdna4 display dp21 ] ;
 
 KernelAddon amdgpu_rdna4 :
@@ -44,6 +45,7 @@ KernelAddon amdgpu_rdna4 :
 	psp_km_ring_control.cpp
 	psp_ta_session.cpp
 	haiku_psp_mailbox.cpp
+	haiku_psp_firmware_provider.cpp
 	dcn401_aux_mmio.cpp
 	dcn401_aux_backend.cpp
 	dp_aux.cpp

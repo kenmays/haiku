@@ -104,3 +104,82 @@ Until that work is complete, the supported state is:
 - System-memory ACPI TMR: discovery input/resolution and read-only mapping
   scaffolding only; reservation is unsupported.
 - Probe driver: probe-only; no PSP boot, DCN401 initialization, or scanout.
+
+## Haiku API audit (target repository master, 2026-12-31)
+
+The source audit identified a usable ACPI table interface, but did **not**
+identify a supported driver-facing API for reserving an arbitrary existing
+physical RAM range after boot.
+
+### ACPI table access
+
+- Public kernel-driver header: `headers/os/drivers/ACPI.h`.
+- Module name: `B_ACPI_MODULE_NAME` (`bus_managers/acpi/v1`).
+- The `acpi_module_info` table exposes
+  `get_table(const char* signature, uint32 instance, void** tableHeader)`.
+- The ACPI bus manager implementation in
+  `src/add-ons/kernel/bus_managers/acpi/BusManager.cpp` forwards this to
+  ACPICA `AcpiGetTable()` and returns `B_OK` on success.
+- Therefore, a driver can request a *known, documented* ACPI signature and
+  instance through the loaded ACPI module. It should obtain the module with
+  Haiku's module-loading contract and release it during teardown.
+- The returned pointer is ACPICA's table pointer, not driver-owned storage.
+  Do not free it or retain it beyond the ACPI module/table lifetime. Copy
+  validated fields into driver-owned storage while the module is held.
+- This API does not enumerate arbitrary tables by scanning physical memory.
+  It also does not define an AMD TMR table signature or record layout.
+
+No AMD-specific ACPI table signature/record carrying this Navi48 TMR range has
+been established by this audit. The implementation must not invent one or
+interpret an unrelated ACPI table (including generic reserved-memory
+descriptions) as the TMR source. Until a platform-defined table/record is
+identified, the PSP scratch-register path remains the only candidate source
+for a system-memory address, subject to address-space and firmware-contract
+verification.
+
+### Physical memory reservation
+
+- `headers/os/KernelExport.h` exposes driver-facing physical mapping
+  facilities; mapping a physical range creates a virtual mapping and does not
+  claim ownership of the underlying RAM pages.
+- `headers/private/kernel/vm/vm_page.h` declares
+  `vm_page_reserve_pages()` and `vm_page_try_reserve_pages()`. These reserve
+  a *count* of pages against allocator priority; they do not pin or reserve a
+  specified physical page-number interval. They are private kernel interfaces,
+  not a supported device-driver API for claiming arbitrary firmware-owned
+  physical pages.
+- `vm_page_allocate_page_run()` allocates a page run subject to restrictions;
+  it does not adopt an already occupied firmware range.
+- The audited `headers/private/kernel/vm/vm.h` exposes internal VM mapping
+  functions, but no general post-boot API was found to reserve a specified
+  physical interval against the page allocator.
+- Consequently, a driver-local overlap registry or a page-count reservation
+  would not provide the required physical ownership guarantee.
+
+### Decision
+
+Do not implement a fake system-RAM reservation provider in the accelerant or
+probe driver. The safe choices are:
+
+1. Confirm the exact TMR pages are already excluded by Haiku's boot-time
+   physical memory map and implement a read-only, non-owning lease with
+   verification against that map; or
+2. Add a reviewed kernel memory-manager API that atomically claims a specified
+   physical page interval, validates that it is eligible and not allocated,
+   and returns an ownership token that can be released safely.
+
+Until one of those is available, system-memory TMR acquisition must fail
+closed. This is a kernel memory-manager integration dependency, not something
+that can be solved by adding more bookkeeping to the GPU driver.
+
+### Source files inspected
+
+- `headers/os/drivers/ACPI.h`
+- `src/add-ons/kernel/bus_managers/acpi/BusManager.cpp`
+- `headers/os/KernelExport.h`
+- `headers/private/kernel/vm/vm.h`
+- `headers/private/kernel/vm/vm_page.h`
+
+These paths refer to the Haiku repository's `master` branch at the time of
+the audit. Re-check the target branch's headers before compiling a future
+adapter.

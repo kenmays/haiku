@@ -50,7 +50,7 @@ main()
 
 	// A package element pointer outside the firmware output buffer is invalid.
 	root->package.count = 2;
-	root->package.objects = (const XccAcpiExternalObject*)0x1000;
+	root->package.objects = (const XccAcpiExternalObject*)(uintptr_t)0x1000;
 	assert(ParseXccTmrPackage(packageBuffer, sizeof(packageBuffer), &info)
 		== XccDsmStatus::InvalidPackage);
 
@@ -70,14 +70,14 @@ main()
 	root->package.count = 1;
 	elements[0].package.objectType = kXccAcpiTypePackage;
 	elements[0].package.count = 1;
-	elements[0].package.objects = (const XccAcpiExternalObject*)0x2000;
+	elements[0].package.objects = (const XccAcpiExternalObject*)(uintptr_t)0x2000;
 	assert(ParseXccTmrPackage(packageBuffer, sizeof(packageBuffer), &info)
 		== XccDsmStatus::InvalidPackage);
 
 	XccPciIdentity pci = {};
 	const uint64_t mapping = ((uint64_t)0x0000 << 16)
 		| ((uint64_t)0x2a << 32) | ((uint64_t)0x03 << 40)
-		| ((uint64_t)0x5a << 48);
+		| ((uint64_t)0x5a5a << 48);
 	assert(DecodeXccPciMapping(mapping, &pci) == XccDsmStatus::Ok);
 	assert(pci.domain == 0);
 	assert(pci.bus == 0x5a);

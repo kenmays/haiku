@@ -126,7 +126,7 @@ main()
 	assert(source.fDisableCalls == 2);
 	backend.fFailWrite = false;
 	assert(ops.DisableLink() == Dp21UhbrOperationStatus::Ok);
-	assert(source.fDisableCalls == 2);
+	assert(source.fDisableCalls == 3);
 
 	assert(ops.SetPattern(Dp21UhbrTrainingPattern::Tps1)
 		== Dp21UhbrOperationStatus::Ok);

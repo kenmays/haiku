@@ -16,8 +16,6 @@
 namespace amdgpu_rdna4 {
 namespace {
 
-static const char* const kFirmwareDirectory
-	= "/boot/system/data/firmware";
 static const size_t kMaximumFirmwareSize = 32 * 1024 * 1024;
 
 
@@ -29,6 +27,21 @@ IsTrustedDirectory(int fd)
 		return false;
 	return S_ISDIR(st.st_mode) && st.st_uid == 0
 		&& (st.st_mode & (S_IWGRP | S_IWOTH)) == 0;
+}
+
+
+static int
+OpenTrustedDirectory(int parent, const char* name)
+{
+	int fd = _kern_open(parent, name,
+		O_RDONLY | O_DIRECTORY | O_NOFOLLOW, 0);
+	if (fd < 0)
+		return fd;
+	if (!IsTrustedDirectory(fd)) {
+		_kern_close(fd);
+		return B_NOT_ALLOWED;
+	}
+	return fd;
 }
 
 
@@ -44,27 +57,28 @@ LoadFirmware(void*, const char* relativePath, const uint8_t** data,
 	*size = 0;
 	*token = NULL;
 
-	// Open each directory component separately. O_NOFOLLOW prevents a
-	// symlink at the final component of each open; directory ownership and
-	// write permissions are checked before descending.
-	int firmwareDirectory = _kern_open(-1, kFirmwareDirectory,
-		O_RDONLY | O_DIRECTORY | O_NOFOLLOW, 0);
+	// Walk from /boot one directory at a time. O_NOFOLLOW and the
+	// root-owned/non-writable checks apply to every component, not just the
+	// final firmware file.
+	int bootDirectory = OpenTrustedDirectory(-1, "/boot");
+	if (bootDirectory < 0)
+		return false;
+	int systemDirectory = OpenTrustedDirectory(bootDirectory, "system");
+	_kern_close(bootDirectory);
+	if (systemDirectory < 0)
+		return false;
+	int dataDirectory = OpenTrustedDirectory(systemDirectory, "data");
+	_kern_close(systemDirectory);
+	if (dataDirectory < 0)
+		return false;
+	int firmwareDirectory = OpenTrustedDirectory(dataDirectory, "firmware");
+	_kern_close(dataDirectory);
 	if (firmwareDirectory < 0)
 		return false;
-	if (!IsTrustedDirectory(firmwareDirectory)) {
-		_kern_close(firmwareDirectory);
-		return false;
-	}
-
-	int amdDirectory = _kern_open(firmwareDirectory, "amdgpu",
-		O_RDONLY | O_DIRECTORY | O_NOFOLLOW, 0);
+	int amdDirectory = OpenTrustedDirectory(firmwareDirectory, "amdgpu");
 	_kern_close(firmwareDirectory);
 	if (amdDirectory < 0)
 		return false;
-	if (!IsTrustedDirectory(amdDirectory)) {
-		_kern_close(amdDirectory);
-		return false;
-	}
 
 	const char* leaf = strrchr(relativePath, '/');
 	if (leaf == NULL || leaf[1] == '\0') {

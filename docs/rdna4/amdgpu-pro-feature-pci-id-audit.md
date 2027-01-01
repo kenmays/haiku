@@ -219,3 +219,85 @@ non-bootable unless its variant and content identity are authenticated.
    portable suite and Haiku kernel build before any hardware activation.
 
 No PSP boot or Navi48 hardware validation is claimed by this source audit.
+
+
+## Follow-up: Haiku kernel firmware-loading API audit
+
+Inspected the branch's Haiku kernel module and VFS interfaces before choosing
+an implementation for the injected `PspV14FirmwareProvider`.
+
+### What Haiku exposes
+
+- `headers/private/kernel/kmodule.h` exposes `get_module()`,
+  `put_module()`, `load_module()`, `unload_module()` and module path lookup.
+  These APIs load kernel add-on images and exported `module_info` objects;
+  they are not a generic firmware-blob loader and must not be used to load
+  PSP .bin files as if they were kernel modules.
+- `src/system/kernel/module.cpp` confirms module search paths are under
+  system/user add-on directories and the module manager owns module image
+  lifetime/reference counts. This is separate from firmware data storage.
+- `headers/private/kernel/vfs.h` exposes private kernel VFS primitives,
+  including `vfs_get_vnode_from_path()`, `vfs_open_vnode()`,
+  `vfs_get_cookie_from_fd()` and `vfs_synchronous_io()`. These indicate a
+  possible in-kernel file-read route, but they are low-level VFS interfaces,
+  not a ready-made firmware provider. The driver still needs a verified
+  open/read/close sequence, correct I/O request initialization, path policy,
+  file-size bounds, and vnode/fd lifetime handling. Do not call userland
+  `BFile`/Storage Kit APIs from a kernel driver.
+- The bootloader has its own VFS and file abstractions, but those operate in
+  the pre-kernel loader environment and are not reusable by a running kernel
+  add-on.
+- Haiku's public firmware repository is currently a collection of firmware
+  images (including U-Boot and selected Wi-Fi firmware), not evidence of a
+  generic kernel firmware-loading API or a packaged AMD PSP 14.x firmware set.
+
+### Implementation decision
+
+Do not invent a `load_firmware()` kernel API or add a new generic firmware
+subsystem just for this driver. Keep the already-defined
+`PspV14FirmwareProvider` as the narrow seam. The next safe implementation
+should be a driver-private provider backed by the kernel VFS only after its
+exact I/O contract is verified against the matching Haiku headers and an
+existing in-kernel caller. It must:
+
+1. Resolve only fixed selector-generated relative names beneath a dedicated
+   system firmware directory; reject absolute paths, traversal components,
+   symlinks escaping the root, and user-writable firmware directories.
+2. Open read-only, verify a regular file and a bounded exact size before
+   allocation; cap each PSP blob to the established handoff maximum and reject
+   short reads, long files, and arithmetic overflow.
+3. Keep immutable kernel-owned buffers and a provider token until the device
+   owner releases the firmware bundle. Release must be safe on every partial
+   load path and after failed initialization.
+4. Select names exclusively from validated MP0 IP Discovery. Production boot
+   should initially permit only the standard pair; kicker support remains
+   disabled until the exact board requirement and firmware provenance are
+   demonstrated.
+5. Never accept the firmware path or variant from the ioctl caller. The
+   existing caller-supplied staged handoff remains diagnostic/development-only
+   and must not authorize hardware boot.
+
+### Why no provider implementation was added in this step
+
+The current source confirms the available low-level VFS entry points but the
+review has not yet verified a complete in-kernel read implementation, the
+lifetime contract for an opened vnode/fd, or an existing driver-side example
+that can be followed safely. Adding a guessed read loop or calling an
+unverified private interface in a kernel driver would create a new kernel
+crash/security risk. The next code change must first trace these VFS APIs to
+an established in-kernel caller and test exact short-read/error/cleanup
+semantics. This is a deliberate fail-closed boundary, not a completed firmware
+provider.
+
+### Source references inspected
+
+- `headers/private/kernel/kmodule.h`
+- `src/system/kernel/module.cpp`
+- `headers/private/kernel/vfs.h`
+- `src/system/boot/loader/vfs.cpp` (bootloader-only VFS; not a kernel driver API)
+- `src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_firmware.h`
+- `src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_firmware.cpp`
+- `src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_rdna4_device.cpp`
+- `src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/driver.cpp`
+
+No PSP boot or physical Navi48 validation is claimed.

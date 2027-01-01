@@ -31,6 +31,16 @@ def pinned_blob(source: Path, path: str) -> tuple[bytes, str]:
     return data, blob
 
 
+def find_license_path(source: Path) -> str:
+    for candidate in ("LICENSES/LICENSE.amdgpu", "LICENSE.amdgpu"):
+        result = subprocess.run(
+            ["git", "-C", str(source), "cat-file", "-e", f"{SOURCE_COMMIT}:{candidate}"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if result.returncode == 0:
+            return candidate
+    raise ValueError("pinned source has no LICENSE.amdgpu file")
+
+
 def make_lock(source: Path) -> dict:
     head = git(source, "rev-parse", "HEAD").decode().strip()
     if head != SOURCE_COMMIT:
@@ -47,7 +57,8 @@ def make_lock(source: Path) -> dict:
             "size": len(data),
             "sha256": hashlib.sha256(data).hexdigest(),
         })
-    license_text = git(source, "show", f"{SOURCE_COMMIT}:LICENSE.amdgpu")
+    license_path = find_license_path(source)
+    license_text = git(source, "show", f"{SOURCE_COMMIT}:{license_path}")
     whence = git(source, "show", f"{SOURCE_COMMIT}:WHENCE")
     if not license_text.strip() or not whence.strip():
         raise ValueError("pinned LICENSE.amdgpu or WHENCE is missing")
@@ -57,6 +68,7 @@ def make_lock(source: Path) -> dict:
         "upstream_commit": SOURCE_COMMIT,
         "files": entries,
         "license": "LICENSE.amdgpu",
+        "license_source_path": license_path,
         "provenance": "WHENCE",
     }
 
@@ -80,7 +92,7 @@ def build_package(source: Path, output: Path) -> dict:
             target = amd_dir / Path(entry["installed_path"]).name
             target.write_bytes(data)
             target.chmod(0o644)
-        (docs / "LICENSE.amdgpu").write_bytes(git(source, "show", f"{SOURCE_COMMIT}:LICENSE.amdgpu"))
+        (docs / "LICENSE.amdgpu").write_bytes(git(source, "show", f"{SOURCE_COMMIT}:{lock['license_source_path']}"))
         (docs / "WHENCE").write_bytes(git(source, "show", f"{SOURCE_COMMIT}:WHENCE"))
         (temp / "firmware-lock.json").write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
         for directory, _, _ in os.walk(temp):

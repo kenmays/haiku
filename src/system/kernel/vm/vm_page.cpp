@@ -10,6 +10,7 @@
 
 #include <string.h>
 #include <stdlib.h>
+#include <stddef.h>
 
 #include <algorithm>
 
@@ -34,6 +35,7 @@
 #include <vm/vm.h>
 #include <vm/vm_priv.h>
 #include <vm/vm_page.h>
+#include <vm/firmware_reserved_memory.h>
 #include <vm/VMAddressSpace.h>
 #include <vm/VMArea.h>
 #include <vm/VMCache.h>
@@ -113,6 +115,58 @@ static uint64 sIgnoredPages;
 static int32 sUnreservedFreePages;
 static int32 sUnsatisfiedPageReservations;
 static int32 sModifiedTemporaryPages;
+
+// The bootloader's typed EFI descriptors are copied before kernel_args is
+// released. Only a complete x86-64 EFI map can authorize a system-memory TMR.
+static firmware_reserved_memory_range
+	sFirmwareReservedMemoryRanges[MAX_KERNEL_RESERVED_RANGES];
+static uint32 sFirmwareReservedMemoryRangeCount;
+static bool sFirmwareReservedMemoryMapComplete;
+
+static void
+init_firmware_reserved_memory(kernel_args* args)
+{
+	sFirmwareReservedMemoryRangeCount = 0;
+	sFirmwareReservedMemoryMapComplete = false;
+
+	if (args == NULL || args->version < CURRENT_KERNEL_ARGS_VERSION
+		|| args->kernel_args_size < offsetof(kernel_args, reserved_memory)
+			+ sizeof(kernel_reserved_memory)) {
+		return;
+	}
+
+	const kernel_reserved_memory& reserved = args->reserved_memory;
+	if (reserved.version != 1 || reserved.size != sizeof(reserved)
+		|| reserved.count == 0
+		|| reserved.count > MAX_KERNEL_RESERVED_RANGES
+		|| (reserved.flags & (KERNEL_RESERVED_MEMORY_COMPLETE
+				| KERNEL_RESERVED_MEMORY_EFI_X64))
+			!= (KERNEL_RESERVED_MEMORY_COMPLETE
+				| KERNEL_RESERVED_MEMORY_EFI_X64)) {
+		return;
+	}
+
+	for (uint32 i = 0; i < reserved.count; i++) {
+		const kernel_reserved_range& source = reserved.ranges[i];
+		if (source.reserved != 0 || source.size == 0
+			|| (source.physical_start & (B_PAGE_SIZE - 1)) != 0
+			|| (source.size & (B_PAGE_SIZE - 1)) != 0
+			|| source.physical_start > UINT64_MAX - source.size) {
+			sFirmwareReservedMemoryRangeCount = 0;
+			return;
+		}
+
+		firmware_reserved_memory_range& target
+			= sFirmwareReservedMemoryRanges[i];
+		target.type = source.type;
+		target.physicalStart = source.physical_start;
+		target.size = source.size;
+	}
+
+	sFirmwareReservedMemoryRangeCount = reserved.count;
+	sFirmwareReservedMemoryMapComplete = true;
+}
+
 
 static ConditionVariable sFreePageCondition;
 static mutex sPageDeficitLock = MUTEX_INITIALIZER("page deficit");
@@ -2464,6 +2518,8 @@ vm_page_init(kernel_args *args)
 {
 	TRACE(("vm_page_init: entry\n"));
 
+	init_firmware_reserved_memory(args);
+
 	// init page queues
 	sDefaultModifiedPageQueue.Init();
 	sInactivePageQueue.Init();
@@ -2636,6 +2692,15 @@ vm_page_init_post_thread(kernel_args *args)
 	resume_thread(thread);
 
 	return B_OK;
+}
+
+
+bool
+vm_is_firmware_reserved_range(phys_addr_t physicalAddress, phys_size_t size)
+{
+	return IsFirmwareReservedPhysicalRange(sFirmwareReservedMemoryRanges,
+		sFirmwareReservedMemoryRangeCount, sFirmwareReservedMemoryMapComplete,
+		(uint64_t)physicalAddress, (uint64_t)size, B_PAGE_SIZE);
 }
 
 

@@ -452,3 +452,50 @@ pinned DCN401 resource capability data).
 This is a source-level safety qualification, not a statement that the fifth
 physical HPD pad is absent on every board. A future extension must first
 supply and validate the fifth register list and interrupt path.
+
+
+### DCN401 GPIO register translation stage
+
+The branch now includes `kernel/dcn401_gpio_route.h/.cpp` and
+`tests/dcn401_gpio_route_test.cpp`. This layer converts a validated
+`AtomConnectorRouteInputs` record into DCN401 logical DDC and HPD register
+selectors using the pinned generated register definitions from
+`dcn_4_1_0_offset.h` and `dcn_4_1_0_sh_mask.h` at Linux commit
+`b82f0759346617b2cb84d8cc2d4a179795d4efd0`.
+
+The mapping uses `DCN_BASE__INST0_SEG2 = 0x34c0`; DDC line 1..4 maps to
+`regDC_GPIO_DDC1_A` through `regDC_GPIO_DDC4_A` offsets
+`0x28d1, 0x28d5, 0x28d9, 0x28dd`. The common DDC data and clock masks are
+`0x100` and `0x1`. HPD sources 0..3 use `regDC_GPIO_HPD_A` offset
+`0x28f5` and masks `0x1, 0x100, 0x10000, 0x01000000` respectively. For
+both pin types, the derived Y, enable and mask register indices are
+`A+2`, `A+1` and `A-1`, matching the DCN401 GPIO translator.
+
+The result deliberately calls these values **register indices**, not byte
+MMIO offsets. The Haiku MMIO layer must perform the architecture-correct
+register-index conversion before any access. This commit does not write
+hardware registers, configure pad muxes, or install interrupts.
+
+The AtomBIOS GPIO LUT's `dataARegIndex` and bit-shift fields remain preserved
+as separate firmware metadata. Linux's pinned BIOS parser extracts the
+clock register index and shift but leaves the enable/Y register lookup as a
+TODO; the DCN401 GPIO translator instead constructs logical DDC/HPD pin
+registers from its generated register definitions. Haiku therefore does not
+reinterpret a BIOS `dataARegIndex` as an MMIO byte offset or assume it is the
+same address namespace as the DCN401 generated `REG()` index.
+
+A further DCN401 edge case is confirmed in `gpio/dcn401/hw_factory_dcn401.c`:
+the factory advertises five HPD pins, but its `hpd_regs[]` array initializes
+only HPD1 through HPD4; HPD5 is commented out. The GPIO translator knows an
+HPD5 mask, but the factory register array does not provide a corresponding
+pin object. The portable mapper therefore accepts only HPD sources 0..3.
+The tests cover all four DDC mappings, the HPD1..4 masks, invalid AUX line 5,
+invalid HPD source 4, and mismatched BIOS GPIO identities.
+
+The direct `BuildDcn401ConnectorRouteFromAtomBios()` entry point was also
+added. It selects a connector by ATOMBIOS object ID, rejects duplicate paths,
+validates runtime transmitter/AUX/HPD counts, composes the typed BIOS route,
+and returns a `Dcn401ConnectorRoute` without callers having to manually
+construct the intermediate encoder-route array. The intermediate record
+now preserves the complete I2C ID decode (hardware-capable flag, engine ID,
+line mux, and raw ID), not just the line mux.

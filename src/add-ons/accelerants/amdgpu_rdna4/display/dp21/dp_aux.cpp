@@ -36,6 +36,13 @@ DpAuxChannel::DpAuxChannel(DpAuxBackend& backend)
 }
 
 
+void
+DpAuxChannel::DelayMicroseconds(uint32_t delay)
+{
+	fBackend.DelayMicroseconds(delay);
+}
+
+
 DpAuxStatus
 DpAuxChannel::TransferNative(uint8_t request, uint32_t address,
 	uint8_t* buffer, size_t size)

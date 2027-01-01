@@ -115,7 +115,8 @@ main()
 	status.cdsInterlaneAlignDone = false;
 	assert(!IsDp21UhbrCdsComplete(status, 4));
 	status.eqInterlaneAlignDone = false;
-	assert(!IsDp21UhbrChannelEqualizationComplete(status, 4));
+	assert(IsDp21UhbrChannelEqualizationComplete(status, 4));
+	assert(!IsDp21UhbrInterlaneAlignComplete(status));
 
 	raw[2] |= 1 << 4;
 	assert(DecodeDp21TrainingStatus(raw, 4, &status)

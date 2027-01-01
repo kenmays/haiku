@@ -125,6 +125,17 @@ jobs:
             "$ROOT/kernel/pci_resources.cpp" \
             "$ROOT/tests/pci_resources_test.cpp" -o /tmp/pci_resources_test
           /tmp/pci_resources_test
+      - name: Build and run Haiku RDNA4 PCI lease failure-injection tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            -I"$ROOT/tests/haiku_pci_stubs" \
+            "$ROOT/kernel/pci_resources.cpp" \
+            "$ROOT/kernel/haiku_pci_device.cpp" \
+            "$ROOT/tests/haiku_pci_device_lease_test.cpp" \
+            -o /tmp/haiku_pci_device_lease_test
+          /tmp/haiku_pci_device_lease_test
       - name: Build and run PSP 14 firmware container validation tests
         run: |
           set -eux

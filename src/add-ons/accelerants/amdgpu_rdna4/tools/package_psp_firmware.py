@@ -7,7 +7,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import stat
 import subprocess
 import tempfile
 
@@ -19,6 +21,7 @@ FILES = (
     "amdgpu/psp_14_0_3_ta.bin",
 )
 MAX_FILE_SIZE = 32 * 1024 * 1024
+GIT_BLOB_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
 def git(source: Path, *args: str) -> bytes:
@@ -73,9 +76,23 @@ def make_lock(source: Path) -> dict:
     }
 
 
+def _require_safe_directory(path: Path) -> None:
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o022:
+        raise ValueError(f"unsafe package directory: {path}")
+
+
+def _require_safe_regular_file(path: Path) -> None:
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError(f"package file must be a single-link regular file: {path}")
+    if info.st_mode & 0o022:
+        raise ValueError(f"unsafe package file permissions: {path}")
+
+
 def build_package(source: Path, output: Path) -> dict:
     lock = make_lock(source)
-    if output.exists():
+    if output.exists() or output.is_symlink():
         raise FileExistsError(f"refusing to overwrite existing output: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
     temp = Path(tempfile.mkdtemp(prefix=".psp-package-", dir=output.parent))
@@ -106,29 +123,49 @@ def build_package(source: Path, output: Path) -> dict:
 
 
 def verify_package(package: Path) -> dict:
-    lock = json.loads((package / "firmware-lock.json").read_text(encoding="utf-8"))
+    if package.is_symlink() or not package.is_dir():
+        raise ValueError("package root must be a real directory")
+    _require_safe_directory(package)
+    lock_path = package / "firmware-lock.json"
+    _require_safe_regular_file(lock_path)
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
     if lock.get("schema") != 1 or lock.get("upstream_commit") != SOURCE_COMMIT:
         raise ValueError("unsupported or unpinned firmware lock")
+    if lock.get("license") != "LICENSE.amdgpu" or lock.get("provenance") != "WHENCE":
+        raise ValueError("firmware lock is missing required license/provenance metadata")
     entries = lock.get("files")
     if not isinstance(entries, list) or {e.get("source_path") for e in entries} != set(FILES) or len(entries) != len(FILES):
         raise ValueError("firmware lock inventory does not match the fixed allowlist")
+    for entry in entries:
+        if entry.get("installed_path") != entry.get("source_path"):
+            raise ValueError("installed firmware path differs from the fixed source path")
+        if not isinstance(entry.get("git_blob"), str) or not GIT_BLOB_RE.fullmatch(entry["git_blob"]):
+            raise ValueError("invalid upstream Git blob object ID")
+        if not isinstance(entry.get("size"), int) or not 0 < entry["size"] <= MAX_FILE_SIZE:
+            raise ValueError("invalid firmware size in lock")
+        if not isinstance(entry.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]):
+            raise ValueError("invalid SHA-256 in lock")
+
     amd_dir = package / "boot/system/data/firmware/amdgpu"
+    for directory in (package / "boot", package / "boot/system",
+                      package / "boot/system/data", package / "boot/system/data/firmware",
+                      amd_dir, package / "documentation"):
+        _require_safe_directory(directory)
     expected_names = {Path(path).name for path in FILES}
     actual_names = {p.name for p in amd_dir.iterdir()}
     if actual_names != expected_names:
         raise ValueError("installed firmware directory contains missing or unlisted entries")
     for entry in entries:
         path = amd_dir / Path(entry["installed_path"]).name
-        if path.is_symlink() or not path.is_file():
-            raise ValueError(f"firmware is not a regular file: {path.name}")
+        _require_safe_regular_file(path)
         data = path.read_bytes()
-        if len(data) != entry.get("size") or hashlib.sha256(data).hexdigest() != entry.get("sha256"):
+        if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
             raise ValueError(f"firmware digest/size mismatch: {path.name}")
-        if path.stat().st_mode & 0o022:
-            raise ValueError(f"unsafe firmware permissions: {path.name}")
+    docs = package / "documentation"
+    if {p.name for p in docs.iterdir()} != {"LICENSE.amdgpu", "WHENCE"}:
+        raise ValueError("documentation directory contains missing or unlisted entries")
     for required in ("LICENSE.amdgpu", "WHENCE"):
-        if not (package / "documentation" / required).is_file():
-            raise ValueError(f"missing required provenance file: {required}")
+        _require_safe_regular_file(docs / required)
     return lock
 
 

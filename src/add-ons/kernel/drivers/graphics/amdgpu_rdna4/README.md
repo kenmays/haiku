@@ -1,104 +1,88 @@
-# AMDGPU RDNA4 kernel driver
+# AMDGPU RDNA4 Haiku kernel add-on
 
-This is the planned kernel-side home for the Navi 44/Navi 48 driver. The
-kernel driver owns PCI discovery, BAR mapping, device reset, firmware loading,
-interrupts, memory management, GPU scheduling, and the shared device ABI.
+This add-on is the kernel-side PCI probe and explicit ownership boundary for the
+Navi44/Navi48 development work. It is **not yet a complete AMDGPU kernel
+driver** and does not publish a functional display accelerant.
 
-The userspace accelerant must not program privileged MMIO registers directly.
-It communicates with this driver through a versioned, size-checked ioctl/device
-interface and shared-memory objects with explicit lifetime and synchronization
-rules.
+## PCI IDs and qualification policy
 
-## Initial supported ASIC targets
+The authoritative table is
+`src/add-ons/accelerants/amdgpu_rdna4/kernel/pci_ids.cpp`:
 
-- Navi 44: PCI ID 1002:7590, GC 12.0.0 / gfx1200 family mapping to be verified
-  against the exact ASIC/IP discovery path.
-- Navi 48: PCI ID 1002:7550, GC 12.0.1 / gfx1201 family.
-- Navi 48 Pro: PCI ID 1002:7551, subject to board and firmware validation.
+| PCI ID | ASIC | Qualification |
+|---|---|---|
+| `1002:7550` | Navi48 / GC 12.0.1 / gfx1201 | Display candidate; initial DCN401 development target |
+| `1002:7551` | Navi48 AI PRO | Probe-only pending board/firmware/display validation |
+| `1002:7590` | Navi44 / GC 12.0.0 / gfx1200 | Probe-only pending exact display-IP and board validation |
 
-PCI IDs identify the ASIC family only. They do not encode VRAM size, connector
-routing, PHY wiring, board power limits, or the exact supported display modes.
+The driver checks the PCI display/VGA class and endpoint header before
+publishing a function. ASIC-family detection is not display qualification.
+Only IDs carrying `RDNA4_PCI_DISPLAY_CANDIDATE` and not carrying
+`RDNA4_PCI_PROBE_ONLY` pass the centralized `IsRdna4DisplayQualified()`
+gate. Both PCI lease acquisition and TMR snapshot access use this gate.
+Unknown IDs remain unbound.
 
-## Kernel/accelerant ABI
+PCI IDs do not encode VRAM capacity, connector routing, PHY wiring, board power
+limits, subsystem-specific quirks or supported display modes.
 
-The portable ABI header is currently at
-`src/add-ons/accelerants/amdgpu_rdna4/kernel/device_abi.h`. ABI version 1.1
-reuses reserved space in `Rdna4SharedInfo` for a framebuffer descriptor:
-shared-area ID, dimensions, stride, Haiku color-space value, flags, and byte
-size. It contains no userspace pointers. The kernel owns creation, mapping,
-lifetime, and synchronization of the shared framebuffer area; the accelerant
-clones the area and uses the CPU renderer only when the descriptor advertises
-CPU mapping.
+## Implemented kernel interface
 
-## PSP firmware handoff status
+The shared fixed-width ABI is
+`src/add-ons/accelerants/amdgpu_rdna4/kernel/device_abi.h` (ABI 1.3).
+Implemented ioctls include:
 
-The probe node now accepts two additional ioctls:
+- `RDNA4_IOCTL_GET_DEVICE_INFO`: returns PCI identity, ASIC/IP family and
+  probe flags; does not expose physical BAR addresses or kernel pointers.
+- `RDNA4_IOCTL_SET_PSP_FIRMWARE` / `CLEAR_PSP_FIRMWARE`: bounded, validated
+  SOS/TA firmware staging in kernel-owned memory. Staging does not execute
+  firmware or grant DMA/bus-mastering permission.
+- `RDNA4_IOCTL_ACQUIRE_PCI` / `RELEASE_PCI`: explicit root-only PCI lease and
+  BAR5 mapping for the display-qualified 7550 target; release runs owner
+  teardown and retains the owner object.
+- `RDNA4_IOCTL_GET_HARDWARE_STATE`: reports PCI reservation, MMIO mapping and
+  pending-cleanup flags.
+- `RDNA4_IOCTL_READ_TMR_SNAPSHOT`: read-only IFWI/VRAM/scratch-register
+  snapshot, gated by the same display-qualified ID policy.
 
-- `RDNA4_IOCTL_SET_PSP_FIRMWARE`: copies one bounded, flat SOS/TA request from
-  userland into kernel-owned memory, validates both PSP containers, then
-  atomically replaces the staged pair under a semaphore.
-- `RDNA4_IOCTL_CLEAR_PSP_FIRMWARE`: releases the staged pair.
+The driver creates a persistent `HaikuRdna4Device` owner for each published
+PCI function. Opening the devfs node does not acquire the PCI function.
+Mutating operations and node open are root-only. A module-unload preflight
+retains the driver image if any owner cannot complete cleanup.
 
-The request is capped at a 32-byte header plus two 16 MiB blobs. The kernel
-never retains user pointers. Failed copies or validation leave the previous
-staged pair intact. The probe node is exclusive-open, preventing two userland
-clients from replacing or clearing each other's staged pair. Closing the node
-releases the open lease; the staged pair remains until explicitly cleared or
-the driver unloads. This is only
-firmware staging: there is no ioctl to execute firmware, no PSP boot, and no
-DMA or bus-mastering permission is granted. `HaikuRdna4Device::AdoptStagedPspFirmware()` now provides the ownership
-boundary for a future persistent-device handoff: it validates the SOS/TA pair
-again, checks that the discovered MP0 IP revision is supported by the exact
-PSP 14.0 firmware selector, copies both blobs into device-owned allocations,
-and installs a matching release callback so `Shutdown()` frees only those
-owned copies. The handoff ABI now carries an explicit, validated kicker
-variant bit; the device-side selector rejects kicker firmware on unsupported
-PSP revisions instead of silently treating it as standard firmware. The caller
-must keep the staging lock held while the borrowed handoff view is in use.
-This method does not activate hardware. The probe
-node's ioctl path is not yet connected to a live `HaikuRdna4Device`; persistent
-per-device discovery and lifecycle wiring remain outstanding.
+The PCI lease saves/restores the relevant PCI command state and maps the
+validated BAR5 register aperture. The current path does not enable PCI bus
+mastering.
 
-The probe ioctl/close entry points now validate that the supplied cookie
-matches one of the driver's published per-device records before dereferencing
-it. `DeviceOpen()` also clears the output cookie before attempting a
-lookup, so failed opens cannot leave a stale caller value. This is defensive
-cookie validation only; it does not replace the future persistent hardware
-owner or solve device-removal synchronization.
+## Not implemented yet
 
-## Required kernel-side stages
+The following are still required before the device can be called a working
+AMDGPU display driver:
 
-1. PCI and IP-block discovery; validate BAR resources and device identity.
-2. Reset/quiesce and establish safe MMIO access.
-3. Connect staged firmware to the persistent device owner and implement a
-   separately gated, failure-safe PSP boot transaction.
-4. SMU/GFX/SDMA firmware bring-up using IP-version-specific firmware requests.
-5. VRAM/GTT discovery and safe GPU/CPU mapping.
-6. Interrupt and fence infrastructure.
-7. DCN401/DMUB initialization and connector/HPD services.
-8. Versioned device ABI for the accelerant.
+1. Connect staged SOS/TA firmware to the persistent owner and implement a
+   version-correct, failure-safe PSP boot transaction.
+2. Initialize NBIO, PSP, SMU, GMC, GFX, SDMA, VCN and DCN/DMUB IP blocks using
+   matching upstream IP-version-specific sequences and firmware selectors.
+3. Implement VRAM/GTT/GPUVM management, BO allocation/placement, page tables,
+   eviction, CPU mappings and synchronization.
+4. Implement interrupt handling, rings, fences, scheduling, GPU submission,
+   timeout handling, reset and recovery.
+5. Complete DCN401 resource-pool construction, DMCUB, clocks, pipes, planes,
+   stream/link encoders, PHY programming, HPD, AUX/DDC, audio and atomic
+   modesetting.
+6. Connect DP 2.1b UHBR and HDMI 2.1b/FRL training to real DCN401 PHY/FEC/video
+   operations; the portable protocol coordinators alone do not drive hardware.
+7. Implement the live Haiku accelerant, shared framebuffer/scanout lifetime,
+   mode enumeration, Screen/app_server integration, DPMS and vblank.
+8. Add VCN media, power/thermal, suspend/resume, RAS and optional compute,
+   virtualization and multi-GPU features as separate qualified stages.
 
-## Resource lifetime and unload contract
+## References
 
-The Haiku PCI lease and top-level device expose `HasPendingCleanup()` so an
-owner can detect retained PCI reservations, BAR mappings, saved PCI command
-state, AUX objects, and discovery/TMR resources. A failed `Shutdown()` is not
-permission to destroy the owner: keep the device and its PCI/TMR callback
-providers alive and retry shutdown. The destructor is only a best-effort last
-attempt and cannot preserve a kernel reservation cookie after object lifetime
-ends. The current kernel driver remains probe-only and does not instantiate
-these lease objects; its `uninit_driver()` therefore has no live lease to tear
-down. Any future live-device integration must add a persistent per-device
-owner and a tested module-unload policy before acquiring hardware.
+See `docs/rdna4/amdgpu-pro-feature-pci-id-audit.md` for the AMDGPU versus
+AMDGPU-PRO feature split, PCI-ID reconciliation, current Haiku feature gaps
+and source references.
 
-## Safety
-
-No register offsets, PSP command packet layouts, firmware offsets, or DCN401
-register sequences are guessed here. Those must be ported from the matching
-upstream AMDGPU IP-version implementation and reviewed against public hardware
-documentation. Firmware blobs are not stored in this source tree.
-
-The kernel node remains probe-only with respect to hardware activation. It now
-contains a limited firmware-staging ioctl, but it still does not reserve the
-GPU, map BARs for runtime, enable bus mastering, reset hardware, boot PSP, or
-advertise an accelerant.
+No undocumented register offsets, PSP packet layouts, firmware offsets or
+board-specific connector assumptions should be invented. Port them from the
+matching upstream AMDGPU IP-version implementation and validate against
+public hardware documentation and actual Navi48 hardware.

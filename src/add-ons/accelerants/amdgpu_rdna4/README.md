@@ -212,3 +212,7 @@ scratch TMR reservation, ACPI table discovery, VRAM/GTT mapping and management,
 display resource construction, userspace accelerant and hardware initialization
 remain unfinished. No GPU hardware initialization is performed by the
 current probe driver.
+
+
+ACPI/system-memory TMR discovery and reservation requirements are documented in
+[`docs/acpi_tmr_discovery_reservation.md`](docs/acpi_tmr_discovery_reservation.md).

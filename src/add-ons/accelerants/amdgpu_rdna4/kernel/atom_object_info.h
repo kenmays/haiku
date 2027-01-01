@@ -69,6 +69,14 @@ struct AtomConnectorI2cInfo {
 	uint8_t slaveAddress;
 };
 
+struct AtomI2cIdConfig {
+	bool present;
+	bool hardwareCapable;
+	uint8_t hardwareEngineId;
+	uint8_t lineMux;
+	uint8_t softwareI2cId;
+};
+
 struct AtomConnectorHpdInfo {
 	uint8_t pinId;
 	uint8_t pluginPinState;
@@ -92,6 +100,8 @@ AtomObjectRecordStatus FindAtomObjectRecord(const uint8_t* table,
 	size_t tableSize, uint16_t recordAreaOffset, uint16_t recordOffset,
 	uint8_t recordType, uint8_t minimumRecordSize,
 	AtomObjectRecordView* result);
+
+void DecodeAtomI2cIdConfig(uint8_t rawI2cId, AtomI2cIdConfig* result);
 
 AtomObjectRecordStatus DecodeAtomConnectorI2cInfo(const uint8_t* table,
 	size_t tableSize, const AtomDisplayObjectInfo& objectInfo,

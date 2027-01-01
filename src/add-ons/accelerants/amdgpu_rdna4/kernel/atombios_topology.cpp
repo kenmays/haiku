@@ -73,6 +73,7 @@ ResolveDcn401ConnectorRoute(uint16_t connectorObjectId,
 		return AtomTopologyStatus::InvalidPathRecord;
 	if (path->pathLayoutVersion == 3
 		&& (path->externalEncoderObjectId != 0
+			|| path->encoderRecordOffset != 0
 			|| path->externalEncoderRecordOffset != 0)) {
 		return AtomTopologyStatus::InvalidPathRecord;
 	}

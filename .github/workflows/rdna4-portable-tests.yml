@@ -131,6 +131,7 @@ jobs:
           ROOT=src/add-ons/accelerants/amdgpu_rdna4
           c++ -std=c++17 -Wall -Wextra -Werror \
             -I"$ROOT/tests/haiku_pci_stubs" \
+            -I"$ROOT/display/dp21" \
             "$ROOT/kernel/pci_resources.cpp" \
             "$ROOT/kernel/haiku_pci_device.cpp" \
             "$ROOT/tests/haiku_pci_device_lease_test.cpp" \

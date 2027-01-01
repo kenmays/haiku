@@ -161,9 +161,24 @@ Dcn401GpioPinIo::ChangeMode(Dcn401GpioMode mode)
 		return Dcn401GpioPinStatus::InvalidMode;
 	if (!fIo.Lock())
 		return Dcn401GpioPinStatus::Busy;
+	uint32_t oldA = 0;
+	uint32_t oldEnable = 0;
+	uint32_t oldMask = 0;
+	const bool readOk = ReadField(fRegisters.registerIndex, &oldA)
+		&& ReadField(fRegisters.enableRegisterIndex, &oldEnable)
+		&& ReadField(fRegisters.maskRegisterIndex, &oldMask);
+	if (!readOk) {
+		fIo.Unlock();
+		return Dcn401GpioPinStatus::RegisterIoError;
+	}
 	const bool success = ConfigureMode(mode);
-	if (success)
+	if (success) {
 		fMode = mode;
+	} else {
+		(void)WriteField(fRegisters.maskRegisterIndex, oldMask);
+		(void)WriteField(fRegisters.registerIndex, oldA);
+		(void)WriteField(fRegisters.enableRegisterIndex, oldEnable);
+	}
 	fIo.Unlock();
 	return success ? Dcn401GpioPinStatus::Ok
 		: Dcn401GpioPinStatus::RegisterIoError;

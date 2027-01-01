@@ -633,6 +633,13 @@ HaikuRdna4Device::Shutdown()
 
 
 bool
+HaikuRdna4Device::IsPciReserved() const
+{
+	return fLease.IsAcquired();
+}
+
+
+bool
 HaikuRdna4Device::IsPciAcquired() const
 {
 	return fLease.IsAcquired() && fLease.IsMapped();

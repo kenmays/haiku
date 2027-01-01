@@ -308,3 +308,22 @@ The 32-bit EFI x86 path delegates descriptor processing to
 `build_physical_memory_list()` and `build_physical_allocated_list()` in
 `src/system/boot/platform/efi/arch/x86/arch_mmu.cpp`; those helpers need
 their own exact descriptor-policy review before claiming equivalent coverage.
+
+
+#### EFI x86 32-bit descriptor policy confirmed
+
+The 32-bit EFI path in `src/system/boot/platform/efi/arch/x86/arch_mmu.cpp`
+delegates to `build_physical_memory_list()` and
+`build_physical_allocated_list()` in
+`src/system/boot/platform/efi/arch/generic/generic_mmu.cpp`. The generic
+helper uses the same two-pass policy as x86-64: only LoaderCode, LoaderData,
+BootServicesCode, BootServicesData and ConventionalMemory are initially
+usable; all other EFI descriptor types are removed from the usable list.
+LoaderData ranges are separately retained as bootloader allocations. Thus
+the inspected BIOS/E820, EFI x86 and EFI x86-64 boot paths all keep firmware
+non-usable descriptors out of the normal physical page allocator.
+
+This remains a boot-map observation, not a driver-facing range-query API.
+The driver still needs an authoritative TMR source and a safe way to verify
+that exact TMR pages are among the excluded descriptors before it can map
+them non-owningly.

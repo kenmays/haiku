@@ -14,7 +14,7 @@ main()
 
 	DiscoveryTmrInputs inputs = {};
 	assert(BuildDiscoveryTmrInputs(registers, true,
-		DiscoveryTmrScratchAddressSpace::Unknown, false, false, 0, 0,
+		DiscoveryTmrScratchAddressSpace::Unknown, false, 0, 0,
 		&inputs) == DiscoveryBootstrapStatus::Ok);
 	assert(inputs.vramSizeBytes == 16ULL * 1024 * 1024 * 1024);
 	assert(inputs.defaultVramSignatureValid);
@@ -29,7 +29,7 @@ main()
 	registers.driverScratch1 = 1;
 	registers.driverScratch2 = 16 * 1024;
 	assert(BuildDiscoveryTmrInputs(registers, false,
-		DiscoveryTmrScratchAddressSpace::Vram, false, false, 0, 0,
+		DiscoveryTmrScratchAddressSpace::Vram, false, 0, 0,
 		&inputs) == DiscoveryBootstrapStatus::Ok);
 	assert(inputs.scratchOffsetLow == 0x100000);
 	assert(inputs.scratchOffsetHigh == 1);
@@ -43,35 +43,37 @@ main()
 	registers = {};
 	registers.ifwiReady = true;
 	assert(BuildDiscoveryTmrInputs(registers, false,
-		DiscoveryTmrScratchAddressSpace::Unknown, false, true,
+		DiscoveryTmrScratchAddressSpace::Unknown, true,
 		0x100000000ULL, 2 * 1024 * 1024, &inputs)
 		== DiscoveryBootstrapStatus::Ok);
 	assert(inputs.vramSizeBytes == 0);
 	assert(ResolveDiscoveryTmr(inputs, &location)
 		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
 	assert(BuildDiscoveryTmrInputs(registers, false,
-		DiscoveryTmrScratchAddressSpace::Unknown, true, true,
+		DiscoveryTmrScratchAddressSpace::Unknown, true,
 		0x100000000ULL, 2 * 1024 * 1024, &inputs)
 		== DiscoveryBootstrapStatus::Ok);
-	assert(ResolveDiscoveryTmr(inputs, &location) == DiscoveryTmrStatus::Ok);
+	assert(!inputs.systemMemoryTmrRangeReserved);
+	assert(ResolveDiscoveryTmr(inputs, &location)
+		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
 	assert(location.source == DiscoveryTmrSource::SystemMemoryAcpi);
 	assert(location.inSystemMemory);
 
 	DiscoveryTmrInputs unchanged = inputs;
 	registers.ifwiReady = false;
 	assert(BuildDiscoveryTmrInputs(registers, false,
-		DiscoveryTmrScratchAddressSpace::Unknown, false, true, 0, 0, &inputs)
+		DiscoveryTmrScratchAddressSpace::Unknown, true, 0, 0, &inputs)
 		== DiscoveryBootstrapStatus::IfwiNotReady);
 	assert(memcmp(&inputs, &unchanged, sizeof(inputs)) == 0);
 
 	registers.ifwiReady = true;
 	registers.rccConfigMemsizeMb = UINT32_MAX;
 	assert(BuildDiscoveryTmrInputs(registers, false,
-		DiscoveryTmrScratchAddressSpace::Unknown, false, false, 0, 0, &inputs)
+		DiscoveryTmrScratchAddressSpace::Unknown, false, 0, 0, &inputs)
 		== DiscoveryBootstrapStatus::InvalidVramSize);
 	assert(memcmp(&inputs, &unchanged, sizeof(inputs)) == 0);
 	assert(BuildDiscoveryTmrInputs(registers, false,
-		DiscoveryTmrScratchAddressSpace::Unknown, false, false, 0, 0, nullptr)
+		DiscoveryTmrScratchAddressSpace::Unknown, false, 0, 0, nullptr)
 		== DiscoveryBootstrapStatus::InvalidArgument);
 
 	return 0;

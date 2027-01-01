@@ -3,6 +3,8 @@
 #include <new>
 #include <stdint.h>
 
+#include <vm/vm_page.h>
+
 namespace amdgpu_rdna4 {
 
 namespace {
@@ -14,6 +16,17 @@ struct SystemMemoryMapping {
 };
 
 } // anonymous namespace
+
+
+bool
+HaikuSystemMemoryTmrReader::IsFirmwareReservedRange(uint64_t physicalAddress,
+	size_t size) const
+{
+	if (size == 0 || physicalAddress > UINT64_MAX - size)
+		return false;
+	return vm_is_firmware_reserved_range((phys_addr_t)physicalAddress,
+		(phys_size_t)size);
+}
 
 
 bool
@@ -53,6 +66,11 @@ HaikuSystemMemoryTmrReader::MapSystemMemory(uint64_t physicalAddress,
 	}
 	*address = nullptr;
 	*cookie = nullptr;
+
+	// A read-only mapping is safe only when the bootloader's complete EFI
+	// memory map proves every page is firmware-reserved system memory.
+	if (!IsFirmwareReservedRange(physicalAddress, size))
+		return false;
 
 	const uint64_t pageMask = (uint64_t)B_PAGE_SIZE - 1;
 	const uint64_t pageBase = physicalAddress & ~pageMask;

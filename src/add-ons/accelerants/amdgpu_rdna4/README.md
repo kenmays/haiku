@@ -9,6 +9,7 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 - `docs/amdgpu_reference_baseline.md`: reviewed Linux AMDGPU 7.4 mainline / 7.3.11 stable / 6.18.71 LTS and AMD Radeon Software 26.17 / AMDGPU-PRO 25.Q3 reference baseline, with Navi48/DCN401 implementation boundaries.
 - `docs/dcn401_completion_audit.md`: block-by-block DCN 4.0.1 completion audit, current implementation boundary, missing hardware subsystems, staged bring-up plan, regression watch and acceptance criteria.
 - `docs/rdna4/amdgpu-pro-feature-pci-id-audit.md`: AMDGPU versus AMDGPU-PRO feature split, shared kernel PCI-ID model, Haiku PCI-ID inventory, probe-only gating correction and remaining feature gaps.
+- `docs/rdna4/psp-14-firmware-selection-baseline.md`: pinned Linux v6.16 PSP 14.x SOS/TA firmware naming, kicker variants, MP0 revision selection and Navi48 qualification requirements.
 - `docs/dcn401_resource_pool_dmcub_porting.md`: upstream DCN401 resource-pool and hardware-sequencer architecture, DMCUB lifecycle, PHY ownership hazards, transactional modeset design and hardware-enable test gates.
 
 - `display/dcn401/dcn401_modeset_transaction.h/.cpp`: failure-safe single-pipeline modeset transaction coordinator. It validates before mutation, records attempted stages, and rolls back stream/link/pipe/clocks in reverse order even when a forward stage partially fails. It is backend-neutral and is not yet connected to real DCN401 register or DMCUB operations.

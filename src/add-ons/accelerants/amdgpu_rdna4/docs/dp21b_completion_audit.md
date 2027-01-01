@@ -747,3 +747,11 @@ transitions. It is suitable for a scheduled polling fallback while the Haiku
 PCI interrupt dispatch and hotplug notification path are being built. It does
 not enable the HPD interrupt or install a kernel ISR; callers must schedule
 polling and deliver any resulting connector state change themselves.
+
+The polling fallback is now owned by `HaikuRdna4Device`: after AUX/MMIO
+initialization, the caller may explicitly call `InitializeHpdMonitor()` and
+then poll a validated HPD source with `PollHpd()`. The device tears down the
+monitor before shutting down the shared AUX/MMIO register interface, and
+`HasPendingCleanup()` includes monitor ownership. Poll scheduling and
+connector event delivery remain the caller's responsibility; no PCI IRQ or
+app_server hotplug event path is installed by this step.

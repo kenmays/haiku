@@ -101,6 +101,18 @@ Remaining:
   board/stepping.
 - Keep user-supplied staged firmware diagnostic-only until provenance and
   variant identity are authenticated.
+- Upstream PSP 14.0 sequence audit recorded against Linux
+  `drivers/gpu/drm/amd/amdgpu/psp_v14_0.c` at commit
+  `8565fdaad0c5e4dca8dff76488c5f4bb809ef85b`: C2PMSG_35 bit 31 is the
+  bootloader-ready indication; C2PMSG_81 is the sOS sign-of-life register;
+  C2PMSG_36 receives the staging GPU address shifted right by 20; C2PMSG_35
+  receives each component command; and Linux waits 20 ms after the SOS command
+  before waiting for C2PMSG_81 to change. The portable Haiku sequence models
+  these as separate callbacks and includes the 20 ms delay. The Haiku hardware
+  callbacks are not yet implemented, and the Linux source inspected here does
+  not by itself establish the Navi48 reset/enable sequence or safe reset
+  recovery policy. Do not infer either from this bootloader file.
+
 
 **Exit:** on a qualified board, standard SOS/TA are loaded from the installed
 package, PSP reaches the documented ready state, TA communication is bounded

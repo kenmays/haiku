@@ -37,6 +37,10 @@ const Rdna4PciId* FindRdna4PciId(uint16_t vendorId, uint16_t deviceId);
 const Rdna4PciId* Rdna4PciIdAt(size_t index);
 size_t Rdna4PciIdCount();
 
+// True only for the currently qualified Navi48 display candidate. Probe-only
+// ASIC IDs must never be allowed to acquire BAR/MMIO or read hardware state.
+bool IsRdna4DisplayQualified(const Rdna4PciId* pciId);
+
 } // namespace amdgpu_rdna4
 
 #endif

@@ -10,8 +10,8 @@ main()
 {
 	const AtomDisplayPath paths[] = {
 		// Deliberately shuffled: resolution must use object IDs, not index.
-		{0x200, 0x31, 0, 1, 0},
-		{0x100, 0x20, 0x21, 2, 1}
+		{0x200, 0x31, 0, 1, 0, 2, 0, 0, 0},
+		{0x100, 0x20, 0x21, 2, 1, 2, 0, 0, 0}
 	};
 	const AtomInternalEncoderRoute routes[] = {
 		{0x31, 3, 4, 2},
@@ -40,7 +40,8 @@ main()
 		&result) == AtomTopologyStatus::ConnectorNotFound);
 
 	const AtomDisplayPath duplicatePaths[] = {
-		{0x100, 0x20, 0, 0, 0}, {0x100, 0x21, 0, 0, 0}
+		{0x100, 0x20, 0, 0, 0, 2, 0, 0, 0},
+		{0x100, 0x21, 0, 0, 0, 2, 0, 0, 0}
 	};
 	assert(ResolveDcn401ConnectorRoute(0x100, duplicatePaths, 2,
 		routes, 2, &result) == AtomTopologyStatus::DuplicateConnectorPath);

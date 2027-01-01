@@ -13,7 +13,8 @@ main()
 	registers.ifwiReady = true;
 
 	DiscoveryTmrInputs inputs = {};
-	assert(BuildDiscoveryTmrInputs(registers, true, false, 0, 0,
+	assert(BuildDiscoveryTmrInputs(registers, true,
+		DiscoveryTmrScratchAddressSpace::Unknown, false, 0, 0,
 		&inputs) == DiscoveryBootstrapStatus::Ok);
 	assert(inputs.vramSizeBytes == 16ULL * 1024 * 1024 * 1024);
 	assert(inputs.defaultVramSignatureValid);
@@ -27,7 +28,8 @@ main()
 	registers.driverScratch0 = 0x100000;
 	registers.driverScratch1 = 1;
 	registers.driverScratch2 = 16 * 1024;
-	assert(BuildDiscoveryTmrInputs(registers, false, false, 0, 0,
+	assert(BuildDiscoveryTmrInputs(registers, false,
+		DiscoveryTmrScratchAddressSpace::Vram, false, 0, 0,
 		&inputs) == DiscoveryBootstrapStatus::Ok);
 	assert(inputs.scratchOffsetLow == 0x100000);
 	assert(inputs.scratchOffsetHigh == 1);
@@ -35,11 +37,13 @@ main()
 	assert(location.source == DiscoveryTmrSource::ScratchRegisters);
 	assert(location.offset == 0x100100000ULL);
 	assert(location.size == 16 * 1024);
+	assert(!location.inSystemMemory);
 
 	// Zero VRAM uses the ACPI TMR fallback.
 	registers = {};
 	registers.ifwiReady = true;
-	assert(BuildDiscoveryTmrInputs(registers, false, true,
+	assert(BuildDiscoveryTmrInputs(registers, false,
+		DiscoveryTmrScratchAddressSpace::Unknown, true,
 		0x100000000ULL, 2 * 1024 * 1024, &inputs)
 		== DiscoveryBootstrapStatus::Ok);
 	assert(inputs.vramSizeBytes == 0);

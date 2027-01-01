@@ -19,9 +19,10 @@ struct SystemMemoryMapping {
 bool
 HaikuSystemMemoryTmrReader::ReserveTmr(const DiscoveryTmrLocation&)
 {
-	// This adapter intentionally supports only the ACPI-reserved system-memory
-	// fallback, whose resolver marks reserveTmr=false. PSP scratch and VRAM
-	// TMR reservations require the real GPU/firmware ownership implementation.
+	// System-memory TMR regions are firmware-reserved and read-only. The
+	// resolver marks them reserveTmr=false because this adapter maps, but does
+	// not allocate or alter, firmware-owned physical memory. VRAM reservations
+	// remain the responsibility of the GPU VRAM allocator.
 	return false;
 }
 
@@ -74,7 +75,7 @@ HaikuSystemMemoryTmrReader::MapSystemMemory(uint64_t physicalAddress,
 	mapping->requestedSize = size;
 
 	void* mappedBase = nullptr;
-	area_id area = map_physical_memory("amdgpu_rdna4 ACPI discovery TMR",
+	area_id area = map_physical_memory("amdgpu_rdna4 system-memory discovery TMR",
 		(phys_addr_t)pageBase, mappedSize, B_ANY_KERNEL_BLOCK_ADDRESS,
 		B_KERNEL_READ_AREA, &mappedBase);
 	if (area < B_OK) {

@@ -67,6 +67,10 @@ ResolveDcn401ConnectorRoute(uint16_t connectorObjectId,
 		return AtomTopologyStatus::ConnectorNotFound;
 	if (path->pathLayoutVersion != 2 && path->pathLayoutVersion != 3)
 		return AtomTopologyStatus::InvalidPathRecord;
+	// Linux enumerates connector paths only when encoderobjid is nonzero;
+	// zero identifies an auxiliary/generic display path, not a connector.
+	if (path->encoderObjectId == 0)
+		return AtomTopologyStatus::InvalidPathRecord;
 	if (path->pathLayoutVersion == 3
 		&& (path->externalEncoderObjectId != 0
 			|| path->externalEncoderRecordOffset != 0)) {

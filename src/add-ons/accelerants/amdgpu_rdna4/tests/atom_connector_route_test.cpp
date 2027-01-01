@@ -69,8 +69,10 @@ main()
 		path, gpioLut, 4, 2, 4, &result)
 		== AtomConnectorRouteStatus::InvalidHpdSource);
 
+	AtomDisplayPath encoderB = path;
+	encoderB.encoderObjectId = 0x221e; // Internal UNIPHY A/B, transmitter B.
 	assert(BuildAtomConnectorRouteInputs(table, sizeof(table), objectInfo,
-		path, gpioLut, 4, 4, 1, &result)
+		encoderB, gpioLut, 4, 4, 1, &result)
 		== AtomConnectorRouteStatus::InvalidTransmitter);
 
 	Dcn401RoutingLimits limits = {4, 4, 4};

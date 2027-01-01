@@ -39,6 +39,9 @@ main()
 	inputs.hasAcpiTmr = true;
 	inputs.acpiTmrBase = 0x100000000ULL;
 	inputs.acpiTmrSize = 2 * 1024 * 1024;
+	assert(ResolveDiscoveryTmr(inputs, &location)
+		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
+	inputs.systemMemoryTmrRangeReserved = true;
 	assert(ResolveDiscoveryTmr(inputs, &location) == DiscoveryTmrStatus::Ok);
 	assert(location.source == DiscoveryTmrSource::SystemMemoryAcpi);
 	assert(location.inSystemMemory);

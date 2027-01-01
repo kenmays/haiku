@@ -183,3 +183,93 @@ that can be solved by adding more bookkeeping to the GPU driver.
 These paths refer to the Haiku repository's `master` branch at the time of
 the audit. Re-check the target branch's headers before compiling a future
 adapter.
+
+
+### Follow-up: boot-time memory-map and page-state audit (2026-12-31)
+
+A deeper source trace found an important qualification to the earlier
+reservation conclusion: Haiku has an internal page-state operation for
+marking a specific physical page range in use, but it is explicitly an
+early-startup facility, not a runtime driver reservation API.
+
+#### Existing page-state operation is startup-only
+
+- `headers/private/kernel/vm/vm_page.h` declares
+  `vm_mark_page_inuse()` and `vm_mark_page_range_inuse()`.
+- `src/system/kernel/vm/vm_page.cpp` implements the range operation through
+  `mark_page_range_in_use(startPage, length, wired)`.
+- It takes the free/clear-page queue lock and removes free pages from those
+  queues, marking them `PAGE_STATE_WIRED` or `PAGE_STATE_UNUSED`.
+- Crucially, the implementation asserts `gKernelStartup` when it removes
+  free/clear pages and comments that this violates normal page-reservation
+  policy and should happen only during early boot. It panics if a page is
+  already active, inactive, modified, or cached.
+- Therefore, this is not safe for a graphics driver to call after startup.
+  The earlier statement that no range-marking function existed was too broad;
+  the corrected statement is that no supported *post-boot driver* reservation
+  contract was found.
+
+#### Boot-time reserved gaps are excluded from the allocator
+
+- `headers/private/kernel/boot/kernel_args.h` carries
+  `physical_memory_range[]` and `physical_allocated_range[]` into the
+  kernel.
+- The BIOS/IA32 E820 path in
+  `src/system/boot/platform/bios_ia32/mmu.cpp` first inserts only E820 type 1
+  (available) ranges, then performs a second pass removing every non-type-1
+  range, page-rounding the excluded span outward. Thus E820-reserved and
+  other non-available regions do not remain in Haiku's usable physical
+  memory list.
+- In `src/system/kernel/vm/vm_page.cpp`, `vm_page_init()` initializes the
+  page table, then marks physical gaps between the sorted usable-memory
+  ranges as `PAGE_STATE_UNUSED`. It separately marks bootloader-allocated
+  ranges as `PAGE_STATE_WIRED`. These states are not on the free or cached
+  queues, so the page allocator does not hand those pages out.
+- `vm_page_init_num_pages()` and the gap-marking loop assume the memory ranges
+  are ordered; the BIOS path explicitly sorts them before passing them on.
+
+This establishes a viable *boot-reserved-range* strategy on the inspected
+BIOS/E820 path: if the exact TMR pages are absent from
+`physical_memory_range[]` because firmware reported them as non-available,
+Haiku's VM initializes those pages as unused rather than allocatable. A
+driver may then use a strictly non-owning, read-only mapping only after it
+can verify that the requested page interval is wholly outside every usable
+range and within the VM's represented physical-address span. It must never
+call `vm_mark_page_range_inuse()` at runtime and must never release those
+firmware-owned pages.
+
+This does **not** yet prove that every TMR address is represented by the
+page table, nor does it establish the equivalent EFI boot path's memory-map
+classification. The EFI platform's `mmu.cpp` inspected here tracks pages
+allocated by the bootloader and converts those allocations into kernel
+arguments, but that file alone does not establish how all EFI memory
+descriptor types are translated into `physical_memory_range[]`. The EFI
+path therefore remains an explicit audit item; do not assume BIOS E820
+semantics automatically apply to UEFI.
+
+#### Updated implementation gate
+
+1. For BIOS/E820, prove that the full page-rounded TMR interval is outside
+   every usable physical-memory range and is within the range represented by
+   the kernel VM page table. Reject partial overlap, arithmetic overflow,
+   unsupported address width, and intervals that are not covered by a
+   documented firmware-reserved record.
+2. For EFI, trace `GetMemoryMap` descriptor handling through the exact boot
+   path and prove that the relevant reserved descriptor remains unavailable
+   to the kernel allocator after `ExitBootServices`.
+3. Expose a kernel-supported read-only query/lease for firmware-reserved
+   physical intervals if drivers cannot otherwise verify boot-map ownership.
+   Do not export the startup-only `vm_mark_page_range_inuse()` as a runtime
+   driver service.
+4. Keep the system-memory TMR reader disabled until both the firmware source
+   and the boot-path ownership proof are complete.
+
+#### Additional source files inspected
+
+- `headers/private/kernel/boot/kernel_args.h`
+- `src/system/boot/loader/kernel_args.cpp`
+- `src/system/boot/platform/bios_ia32/mmu.cpp`
+- `src/system/boot/platform/efi/mmu.cpp`
+- `src/system/kernel/vm/vm_page.cpp`
+- `src/system/kernel/vm/vm.cpp`
+

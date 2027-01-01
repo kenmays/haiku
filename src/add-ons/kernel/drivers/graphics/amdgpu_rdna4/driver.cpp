@@ -113,7 +113,7 @@ IsProbeDeviceCookie(const Rdna4ProbeDevice* device)
 static bool
 IsPrivilegedCaller()
 {
-	team_id team = team_get_current_team_id();
+	int32 team = team_get_current_team_id();
 	return team >= 0 && team_geteuid(team) == 0;
 }
 

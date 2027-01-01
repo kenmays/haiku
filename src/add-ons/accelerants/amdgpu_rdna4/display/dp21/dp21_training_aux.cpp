@@ -47,8 +47,10 @@ Dp21UhbrAuxTrainingOps::ConfigureLink(const Dp21UhbrLinkConfig& config)
 
 	// Enable/configure the HPO source first, then commit the sink's DPCD
 	// settings in the same order as AMD Display Core's link setup path.
-	if (!fSource.ConfigureLink(config))
+	if (!fSource.ConfigureLink(config)) {
+		(void)fSource.DisableLink();
 		return Dp21UhbrOperationStatus::PhyError;
+	}
 
 	struct DpcdWrite {
 		uint32_t address;

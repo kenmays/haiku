@@ -494,10 +494,11 @@ The concrete query sequence is now defined, but not yet implemented:
    namespace path, or vendor/device ID alone.
 5. Only on an exact PF match, evaluate function 5 and require a package with
    at least two integer elements for base and size. Reject wrong types, short
-   packages, zero values, overflow, misalignment, and values outside the
-   supported physical-address width.
-6. Preserve the XCC ID and XCP node as diagnostic identity fields; do not
-   silently collapse multiple XCC objects onto one GPU.
+   packages, zero values, 64-bit overflow, misalignment, and values outside the
+   address-width limit once the platform physical-address width is established.
+6. Decode the physical XCC ID and XCP node for diagnostics. Do not bind by
+   HID ordinal or silently treat distinct XCC objects as one XCC; multiple
+   objects may map to the same PF GPU.
 
 The `_DSM` evaluator and parser have since been implemented; see the
 implementation record below. This is not evidence that a live firmware query
@@ -564,7 +565,9 @@ children and string/buffer payloads, caps recursion at eight levels, caps
 package elements at 64 and total objects at 256, and copies scalar results
 out before the ACPI output buffer is reused. The TMR parser requires at
 least two integer package elements and rejects zero, overflowing, or
-non-page-aligned base/size values. The PF mapping decoder extracts domain,
+non-page-aligned base/size values. The adapter currently applies a 64-bit
+range check; it does not yet know the active platform physical-address
+width, which remains a separate validation input. The PF mapping decoder extracts domain,
 bus, device, function, physical XCC ID, and XCP node.
 
 The Haiku adapter constructs the four `_DSM` arguments, uses the verified

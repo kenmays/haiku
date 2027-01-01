@@ -405,8 +405,11 @@ resource construction.
 A new portable test covers successful composition, one-based AUX conversion,
 invalid runtime AUX count, missing I2C/HPD GPIO assignments, unsupported
 transmitter object IDs, and generic paths. The CI workflow now builds and
-runs this test with `-Wall -Wextra -Werror`. The first run is pending; no
-full Haiku kernel build or physical Navi48 route validation is implied.
+runs this test with `-Wall -Wextra -Werror`. Workflow run `53214154259` completed successfully for commit
+`797ccb83d0caa837a239f3bcb17bdae68c0ea50d`. The integrated route-input
+step passed, as did the other portable display, discovery, accelerant, and
+firmware verifier steps. This is host-side CI validation, not a full Haiku
+kernel build or physical Navi48 route validation.
 
 
 The integrated builder was tightened after pinning the exact Linux
@@ -417,3 +420,8 @@ The corresponding GPIO LUT assignment is still retained independently for
 pin register access. The test now checks both the conversion and out-of-range
 HPD source rejection. This still does not constitute GPIO interrupt or HPD
 hotplug implementation in Haiku.
+
+The initial integrated route-input test exposed a fixture error: the
+"missing I2C GPIO" case retained the I2C assignment instead of supplying an
+empty lookup table. The fixture was corrected to contain zero assignments;
+the subsequent complete portable workflow passed as recorded above.

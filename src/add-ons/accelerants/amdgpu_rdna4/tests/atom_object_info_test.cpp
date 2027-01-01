@@ -190,6 +190,12 @@ main()
 	assert(info.paths[0].externalEncoderRecordOffset == 0);
 	assert(info.paths[0].deviceTag == 0x0040);
 
+	AtomEncoderCapabilities unavailableCaps = {};
+	assert(DecodeAtomEncoderCapabilities(bios + 8, info.tableSize, info,
+		info.paths[0], 0x31, &unavailableCaps)
+		== AtomObjectRecordStatus::CapabilityRecordUnavailable);
+
+
 	assert(ParseAtomDisplayObjectInfo(nullptr, sizeof(bios), 8, &info)
 		== AtomObjectInfoStatus::InvalidArgument);
 	assert(ParseAtomDisplayObjectInfo(bios, sizeof(bios), sizeof(bios) - 4,

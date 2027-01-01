@@ -59,6 +59,21 @@ main()
 	assert(BuildDcn401GpioRouteRegisters(invalidI2c, &registers)
 		== Dcn401GpioRouteStatus::InvalidBiosGpioIdentity);
 
+	const uint32_t hpdMasks[4] = {
+		0x00000001, 0x00000100, 0x00010000, 0x01000000
+	};
+	for (uint8_t source = 0; source < 4; ++source) {
+		route.hpdSource = source;
+		route.hpdPinId = source + 1;
+		route.hpdGpio.gpioId = source + 1;
+		assert(BuildDcn401GpioRouteRegisters(route, &registers)
+			== Dcn401GpioRouteStatus::Ok);
+		assert(registers.hpd.dataMask == hpdMasks[source]);
+	}
+
+	route.hpdSource = 2;
+	route.hpdPinId = 3;
+	route.hpdGpio.gpioId = 3;
 	route.auxChannel = 5;
 	assert(BuildDcn401GpioRouteRegisters(route, &registers)
 		== Dcn401GpioRouteStatus::InvalidAuxChannel);

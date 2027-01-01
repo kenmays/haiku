@@ -170,6 +170,7 @@ DecodeAtomI2cIdConfig(uint8_t rawI2cId, AtomI2cIdConfig* result)
 		return;
 
 	AtomI2cIdConfig decoded = {};
+	decoded.rawId = rawI2cId;
 	decoded.present = rawI2cId != 0;
 	decoded.hardwareCapable = (rawI2cId & 0x80) != 0;
 	if (decoded.hardwareCapable) {

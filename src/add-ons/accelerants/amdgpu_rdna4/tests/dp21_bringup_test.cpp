@@ -52,6 +52,13 @@ public:
 		}
 		return -1;
 	}
+	Dp21UhbrOperationStatus ReadTrainingAuxIntervalUs(uint32_t* delayUs)
+	{
+		if (delayUs == nullptr)
+			return Dp21UhbrOperationStatus::AuxError;
+		*delayUs = 1000;
+		return Dp21UhbrOperationStatus::Ok;
+	}
 	void DelayMicroseconds(uint32_t) {}
 	uint8_t fCapability;
 	uint8_t fStatus;
@@ -153,7 +160,7 @@ main()
 	SetSuccessfulTraining(training);
 
 	Dp21UhbrBringupReport report = BringUpDp21UhbrLink(fec, training,
-		4, 400, 3);
+		4, 3);
 	assert(report.stage == Dp21UhbrBringupStage::Complete);
 	assert(report.fecResult == DpFecResult::Ok);
 	assert(report.trainingResult == Dp21UhbrTrainingResult::Success);
@@ -179,10 +186,10 @@ main()
 	DpFecController trainingFailFec(trainingFailAux, trainingFailSource);
 	FakeUhbrTrainingOps failedTraining(trainingFailSource);
 	report = BringUpDp21UhbrLink(trainingFailFec, failedTraining,
-		4, 400, 2);
+		4, 2);
 	assert(report.stage == Dp21UhbrBringupStage::LinkTraining);
 	assert(report.trainingResult
-		== Dp21UhbrTrainingResult::ClockRecoveryFailed);
+		== Dp21UhbrTrainingResult::ChannelEqualizationFailed);
 	assert(trainingFailFec.State() == DpFecState::NotReady);
 	assert(!trainingFailBackend.fSinkReady && !trainingFailSource.fReady);
 

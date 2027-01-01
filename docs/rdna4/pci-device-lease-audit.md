@@ -568,18 +568,43 @@ Although upstream AMDGPU classifies a zero-VRAM scratch TMR as system memory,
 that register-derived classification does not independently prove that the
 physical pages are reserved from Haiku's general allocator. The resolver now
 requires `systemMemoryTmrRangeReserved` before allowing the read-only mapping.
-The register snapshot reader never sets this trust flag. No Haiku physical
-memory-map/ACPI reservation validator supplies it yet, so system-memory
-scratch mapping remains fail-closed until that validator is implemented.
+The register snapshot reader never sets this trust flag. The x86-64 EFI boot
+path preserves the complete typed EFI descriptor list in
+`kernel_args.reserved_memory`; the kernel copies it during `vm_page_init()`
+and exposes a read-only `vm_is_firmware_reserved_range()` query. The
+system-memory TMR reader checks that query again immediately before mapping.
 
 
 Reservation gate clarification
 ------------------------------
 
 The `systemMemoryTmrRangeReserved` gate applies to both PSP scratch-register
-system-memory TMRs and the ACPI fallback. The register snapshot reader does
-not set this flag, and no Haiku physical memory-map/ACPI reservation validator
-currently supplies it. Consequently neither system-memory path is enabled
-until a trusted platform reservation check is implemented. The earlier
-address-space section describes the resolver's source classification, not
-authorization to map those pages.
+system-memory TMRs and the ACPI fallback. The register snapshot reader does not set this flag. The bootstrap caller
+must obtain the result from `HaikuDiscoveryTmrReader::IsSystemMemoryRangeReserved()`
+and pass it explicitly. The earlier address-space section describes source
+classification, not authorization to map those pages.
+
+
+EFI reserved-memory validation implementation
+----------------------------------------------
+
+The validator requires kernel-args version 2, a complete descriptor list
+tagged as x86-64 EFI, valid page-aligned non-overflowing descriptors, and
+complete page-rounded coverage by either UEFI `EfiReservedMemoryType` (0) or
+`EfiACPIMemoryNVS` (10). It rejects incomplete or truncated maps, ACPI
+reclaim memory, MMIO, usable loader/conventional memory, descriptor overlaps,
+gaps, and arithmetic overflow. The system-memory mapping adapter repeats the
+check immediately before calling `map_physical_memory()`.
+
+The bootstrap builder now requires the caller to pass the reservation result
+explicitly. `HaikuDiscoveryTmrReader::IsSystemMemoryRangeReserved()` exposes
+the kernel query for that caller. The system-memory path remains unavailable
+on BIOS and other boot modes that do not provide a complete typed EFI map;
+those configurations fail closed. This is a validation-only query: it does
+not change page states or dynamically reserve pages, because Haiku's
+`vm_mark_page_range_inuse()` is an early-boot-only operation.
+
+A portable test covers descriptor types, page rounding, adjacent ranges,
+gaps, overlap, malformed descriptors, incomplete maps, and overflow. The
+full Haiku kernel/add-on build and Navi48 hardware validation remain
+outstanding.

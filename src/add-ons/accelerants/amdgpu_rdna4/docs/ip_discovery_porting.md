@@ -114,3 +114,24 @@ not yet instantiate `HaikuDcn401DiscoveryRegisters` or the acquisition
 coordinator.
 The fake-reader test validates coordinator rollback only; the ACPI mapper has
 a kernel syntax check but no physical firmware-region validation.
+
+
+### Scratch-register address-space hardening (2026-12-31)
+
+The resolver previously treated a nonzero PSP scratch address as system
+memory whenever the reported VRAM size was zero. That inference is unsafe:
+the scratch registers provide an address and size, not by themselves a
+validated physical-vs-VRAM classification.
+
+The resolver now requires the caller to supply an explicit
+`DiscoveryTmrScratchAddressSpace`. Only an explicitly classified VRAM
+scratch range is currently accepted. Unknown and system-memory scratch
+ranges return `UnsupportedScratchAddressSpace` until the system-memory
+reservation/verification lease exists. The ACPI-reserved fallback remains
+separate and continues to be read-only mapping scaffolding; it does not
+grant scratch-register data permission to map arbitrary physical memory.
+
+Tests now cover explicit VRAM classification, rejection of unknown/system
+memory scratch classification, and overflow independently. This is a
+fail-closed boundary, not evidence that Navi48's actual PSP scratch values
+have been captured or that a live TMR can yet be acquired.

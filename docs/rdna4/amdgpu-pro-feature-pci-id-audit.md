@@ -502,3 +502,43 @@ that the directory or PSP blobs are currently installed. The latest
 hardening commit is being checked by the branch workflow; the prior head
 `3a4c3cf74c05a5fffa9fcd2471a948286ffd3e58` passed the portable firmware tests
 and kernel add-on syntax-check step.
+
+
+### Connected: privileged IP Discovery and standard PSP firmware ioctls
+
+The kernel probe driver's control path now reaches the provider through explicit
+root-only operations. The device ABI minor version is 4.
+
+- `RDNA4_IOCTL_ACQUIRE_DISCOVERY` requires the existing explicit PCI acquire.
+  It reads the DCN401 TMR snapshot, initializes the per-device VRAM reservation
+  allocator from the reported VRAM size, and calls the owner's validated
+  `AcquireDiscoveryTable()` path with the optional PCI-matched XCC ACPI TMR
+  metadata. The 10 KiB table buffer is temporary; parsed IP Discovery records
+  are retained in the per-device probe record.
+- `RDNA4_IOCTL_LOAD_PSP_FIRMWARE` accepts a versioned request containing
+  only the die ID and MP0 instance. It rejects unknown request flags and
+  non-zero reserved fields, then resolves that MP0 from the already validated
+  IP Discovery table and loads the standard PSP SOS/TA pair from the kernel
+  firmware provider. It does not accept a filename or firmware variant.
+- The hardware-state ABI now reports discovery readiness and whether the PSP
+  firmware bundle is loaded.
+- `RDNA4_IOCTL_RELEASE_PCI` shuts down the owner first, and only after
+  successful cleanup releases the external VRAM reservation object and
+  retained discovery metadata.
+
+The sequence remains explicit: privileged caller acquires PCI, acquires
+Discovery, optionally loads the selected PSP firmware pair, and later releases
+the device. Firmware loading is not PSP boot. The existing userspace staged
+firmware ioctl is still separate and is not adopted by this path.
+
+The workflow for the driver integration commit
+`f6acbea167e5bf1c4dae72901e6c2bb8c2bf297b` passed the versioned ABI tests,
+PSP firmware container tests and kernel add-on syntax check. A subsequent
+small hardening change also rejects non-zero PSP request flags; its own
+workflow result is pending at the time of this documentation update.
+
+Outstanding validation: actual Haiku kernel/add-on link and boot, existence
+and package ownership of `/boot/system/data/firmware/amdgpu/`, availability
+and licensing of the exact PSP blobs, Navi48 MP0 revision/instance discovery
+on real boards, and real hardware read/cleanup behavior. No PSP boot, bus
+master enablement, GPU reset, or display modeset is performed by these ioctls.

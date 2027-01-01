@@ -115,3 +115,37 @@ requiring a reviewed DMA/staging/mailbox/timeout/rollback design.
 
 No PSP boot, bus-master enablement, GPU reset, or display modeset is authorized
 by this manifest.
+
+
+## Package builder and verification
+
+A source-only builder now lives at
+`src/add-ons/accelerants/amdgpu_rdna4/tools/package_psp_firmware.py`.
+It requires a local `linux-firmware` Git checkout whose `HEAD` is exactly
+the pinned commit. It obtains each blob with `git show`, records the Git blob
+ID, byte length and SHA-256 in a generated `firmware-lock.json`, copies the
+complete license and WHENCE, stages the exact four-file payload, verifies the
+staged result, and publishes it with a same-filesystem rename. It refuses to
+overwrite an existing output directory.
+
+Example (after checking out the exact upstream commit):
+
+```sh
+git clone https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git
+git -C linux-firmware checkout --detach cc116cc451f80e2e86847a67bcf0a8a26a96b4c0
+python3 src/add-ons/accelerants/amdgpu_rdna4/tools/package_psp_firmware.py \
+  --source linux-firmware --output /tmp/haiku-amdgpu-psp-package
+```
+
+The output is a staging tree containing
+`boot/system/data/firmware/amdgpu/`, `documentation/LICENSE.amdgpu`,
+`documentation/WHENCE`, and `firmware-lock.json`. It is not yet a Haiku
+package-manager archive or an installed system tree. The generated lock
+contains the actual measured digest values; no checksum values are
+hand-entered or guessed.
+
+The portable test suite now includes package-verifier tests for a valid
+payload, missing pair member, digest mismatch, unlisted file, symlink
+substitution and unsafe file permissions. Those tests are wired into the
+RDNA4 GitHub Actions workflow. A workflow result is required before treating
+the implementation as validated.

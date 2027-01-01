@@ -74,6 +74,12 @@ main()
 	assert(ResolveDcn401ConnectorRoute(0x300, malformedV3, 1, routes, 2,
 		limits, &result) == AtomTopologyStatus::InvalidPathRecord);
 
+	const AtomDisplayPath genericPath[] = {
+		{0x300, 0, 0, 3, 0, 2, 0x20, 0, 0}
+	};
+	assert(ResolveDcn401ConnectorRoute(0x300, genericPath, 1, routes, 2,
+		limits, &result) == AtomTopologyStatus::InvalidPathRecord);
+
 	const AtomDisplayPath unknownVersion[] = {
 		{0x300, 0x31, 0, 3, 0, 4, 0x20, 0x30, 0}
 	};

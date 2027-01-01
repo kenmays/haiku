@@ -67,10 +67,8 @@ bool
 IsDp21UhbrChannelEqualizationComplete(const Dp21TrainingStatus& status,
 	uint8_t laneCount)
 {
-	if (!IsDp21UhbrClockRecoveryComplete(status, laneCount)
-		|| !status.eqInterlaneAlignDone) {
+	if (!IsDp21UhbrClockRecoveryComplete(status, laneCount))
 		return false;
-	}
 	for (uint8_t lane = 0; lane < laneCount; ++lane) {
 		if (!status.laneChannelEqDone[lane])
 			return false;
@@ -80,10 +78,24 @@ IsDp21UhbrChannelEqualizationComplete(const Dp21TrainingStatus& status,
 
 
 bool
+IsDp21UhbrInterlaneAlignComplete(const Dp21TrainingStatus& status)
+{
+	return status.eqInterlaneAlignDone;
+}
+
+
+bool
 IsDp21UhbrCdsComplete(const Dp21TrainingStatus& status, uint8_t laneCount)
 {
-	return IsDp21UhbrChannelEqualizationComplete(status, laneCount)
-		&& status.cdsInterlaneAlignDone;
+	if (laneCount != 1 && laneCount != 2 && laneCount != 4)
+		return false;
+	if (!status.eqInterlaneAlignDone || !status.cdsInterlaneAlignDone)
+		return false;
+	for (uint8_t lane = 0; lane < laneCount; ++lane) {
+		if (!status.laneSymbolLocked[lane])
+			return false;
+	}
+	return true;
 }
 
 
@@ -116,54 +128,57 @@ DecodeDp21ChannelEqDelayUs(uint8_t dpcdValue, uint32_t* delayUs)
 namespace {
 
 static Dp21UhbrTrainingResult
-RunTrainingPhase(Dp21UhbrTrainingOps& ops, Dp21UhbrTrainingPattern pattern,
-	uint8_t laneCount, uint32_t delayUs, uint8_t maxAttempts,
-	bool (*isComplete)(const Dp21TrainingStatus&, uint8_t),
-	Dp21UhbrTrainingResult failureResult)
+MapOperationError(Dp21UhbrOperationStatus status)
 {
-	const Dp21UhbrOperationStatus patternStatus = ops.SetPattern(pattern);
-	if (patternStatus != Dp21UhbrOperationStatus::Ok) {
-		return patternStatus == Dp21UhbrOperationStatus::AuxError
-			? Dp21UhbrTrainingResult::AuxError
-			: Dp21UhbrTrainingResult::PhyError;
+	return status == Dp21UhbrOperationStatus::AuxError
+		? Dp21UhbrTrainingResult::AuxError
+		: Dp21UhbrTrainingResult::PhyError;
+}
+
+
+static Dp21UhbrTrainingResult
+ReadTrainingStatus(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
+	Dp21TrainingStatus* status)
+{
+	uint8_t rawStatus[kDp21LinkStatusSize] = {};
+	const Dp21UhbrOperationStatus readStatus = ops.ReadLinkStatus(rawStatus);
+	if (readStatus != Dp21UhbrOperationStatus::Ok)
+		return MapOperationError(readStatus);
+
+	const Dp21TrainingStatusCode decode = DecodeDp21TrainingStatus(
+		rawStatus, laneCount, status);
+	if (decode == Dp21TrainingStatusCode::LinkTrainingFailed)
+		return Dp21UhbrTrainingResult::SinkReportedFailure;
+	if (decode != Dp21TrainingStatusCode::Ok)
+		return Dp21UhbrTrainingResult::InvalidArgument;
+	return Dp21UhbrTrainingResult::Success;
+}
+
+
+static Dp21UhbrTrainingResult
+ApplyRequestedFfePresets(Dp21UhbrTrainingOps& ops,
+	const Dp21TrainingStatus& status, uint8_t laneCount)
+{
+	for (uint8_t lane = 0; lane < laneCount; ++lane) {
+		const uint8_t preset = status.requestedFfePreset[lane];
+		if (!ops.IsLaneFfePresetSupported(lane, preset))
+			return Dp21UhbrTrainingResult::FfePresetUnsupported;
+		const Dp21UhbrOperationStatus setStatus =
+			ops.SetLaneFfePreset(lane, preset);
+		if (setStatus != Dp21UhbrOperationStatus::Ok)
+			return MapOperationError(setStatus);
 	}
+	return Dp21UhbrTrainingResult::Success;
+}
 
-	for (uint8_t attempt = 0; attempt < maxAttempts; ++attempt) {
-		ops.DelayMicroseconds(delayUs);
-		uint8_t rawStatus[kDp21LinkStatusSize] = {};
-		const Dp21UhbrOperationStatus readStatus =
-			ops.ReadLinkStatus(rawStatus);
-		if (readStatus != Dp21UhbrOperationStatus::Ok) {
-			return readStatus == Dp21UhbrOperationStatus::AuxError
-				? Dp21UhbrTrainingResult::AuxError
-				: Dp21UhbrTrainingResult::PhyError;
-		}
 
-		Dp21TrainingStatus status = {};
-		const Dp21TrainingStatusCode decode = DecodeDp21TrainingStatus(
-			rawStatus, laneCount, &status);
-		if (decode == Dp21TrainingStatusCode::LinkTrainingFailed)
-			return Dp21UhbrTrainingResult::SinkReportedFailure;
-		if (decode != Dp21TrainingStatusCode::Ok)
-			return Dp21UhbrTrainingResult::InvalidArgument;
-		if (isComplete(status, laneCount))
-			return Dp21UhbrTrainingResult::Success;
-
-		for (uint8_t lane = 0; lane < laneCount; ++lane) {
-			const uint8_t preset = status.requestedFfePreset[lane];
-			if (!ops.IsLaneFfePresetSupported(lane, preset))
-				return Dp21UhbrTrainingResult::FfePresetUnsupported;
-			const Dp21UhbrOperationStatus setStatus =
-				ops.SetLaneFfePreset(lane, preset);
-			if (setStatus != Dp21UhbrOperationStatus::Ok) {
-				return setStatus == Dp21UhbrOperationStatus::AuxError
-					? Dp21UhbrTrainingResult::AuxError
-					: Dp21UhbrTrainingResult::PhyError;
-			}
-		}
-	}
-
-	return failureResult;
+static Dp21UhbrTrainingResult
+SetTrainingPattern(Dp21UhbrTrainingOps& ops,
+	Dp21UhbrTrainingPattern pattern)
+{
+	const Dp21UhbrOperationStatus status = ops.SetPattern(pattern);
+	return status == Dp21UhbrOperationStatus::Ok
+		? Dp21UhbrTrainingResult::Success : MapOperationError(status);
 }
 
 } // anonymous namespace
@@ -171,40 +186,136 @@ RunTrainingPhase(Dp21UhbrTrainingOps& ops, Dp21UhbrTrainingPattern pattern,
 
 Dp21UhbrTrainingResult
 TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
-	uint32_t channelEqDelayUs, uint8_t maxAttemptsPerPhase)
+	uint8_t maxAttemptsPerPhase)
 {
 	if ((laneCount != 1 && laneCount != 2 && laneCount != 4)
-		|| channelEqDelayUs == 0 || maxAttemptsPerPhase == 0) {
+		|| maxAttemptsPerPhase == 0) {
 		return Dp21UhbrTrainingResult::InvalidArgument;
 	}
 
-	Dp21UhbrTrainingResult result = RunTrainingPhase(ops,
-		Dp21UhbrTrainingPattern::Tps1, laneCount, 100,
-		maxAttemptsPerPhase, IsDp21UhbrClockRecoveryComplete,
-		Dp21UhbrTrainingResult::ClockRecoveryFailed);
+	Dp21UhbrTrainingResult result = SetTrainingPattern(ops,
+		Dp21UhbrTrainingPattern::Tps1);
 	if (result != Dp21UhbrTrainingResult::Success)
 		goto cleanup;
 
-	result = RunTrainingPhase(ops, Dp21UhbrTrainingPattern::Tps2,
-		laneCount, channelEqDelayUs, maxAttemptsPerPhase,
-		IsDp21UhbrChannelEqualizationComplete,
-		Dp21UhbrTrainingResult::ChannelEqualizationFailed);
+	// Read and apply the initial sink FFE requests while TPS1 is active.
+	{
+		Dp21TrainingStatus status = {};
+		result = ReadTrainingStatus(ops, laneCount, &status);
+		if (result != Dp21UhbrTrainingResult::Success)
+			goto cleanup;
+		uint32_t auxIntervalUs = 0;
+		const Dp21UhbrOperationStatus intervalStatus =
+			ops.ReadTrainingAuxIntervalUs(&auxIntervalUs);
+		if (intervalStatus != Dp21UhbrOperationStatus::Ok) {
+			result = MapOperationError(intervalStatus);
+			goto cleanup;
+		}
+		if (auxIntervalUs == 0) {
+			result = Dp21UhbrTrainingResult::InvalidArgument;
+			goto cleanup;
+		}
+		result = ApplyRequestedFfePresets(ops, status, laneCount);
+		if (result != Dp21UhbrTrainingResult::Success)
+			goto cleanup;
+	}
+
+	result = SetTrainingPattern(ops, Dp21UhbrTrainingPattern::Tps2);
 	if (result != Dp21UhbrTrainingResult::Success)
 		goto cleanup;
 
-	result = RunTrainingPhase(ops, Dp21UhbrTrainingPattern::Tps2Cds,
-		laneCount, channelEqDelayUs, maxAttemptsPerPhase,
-		IsDp21UhbrCdsComplete,
-		Dp21UhbrTrainingResult::CdsFailed);
+	// LANEx_EQ_DONE: poll using the sink AUX_RD_INTERVAL. Refresh the interval
+	// immediately before each subsequent FFE update.
+	{
+		uint32_t auxIntervalUs = 0;
+		const Dp21UhbrOperationStatus intervalStatus =
+			ops.ReadTrainingAuxIntervalUs(&auxIntervalUs);
+		if (intervalStatus != Dp21UhbrOperationStatus::Ok) {
+			result = MapOperationError(intervalStatus);
+			goto cleanup;
+		}
+		bool laneEqDone = false;
+		for (uint8_t attempt = 0; attempt < maxAttemptsPerPhase; ++attempt) {
+			if (auxIntervalUs == 0) {
+				result = Dp21UhbrTrainingResult::InvalidArgument;
+				goto cleanup;
+			}
+			ops.DelayMicroseconds(auxIntervalUs);
+			Dp21TrainingStatus status = {};
+			result = ReadTrainingStatus(ops, laneCount, &status);
+			if (result != Dp21UhbrTrainingResult::Success)
+				goto cleanup;
+			if (IsDp21UhbrChannelEqualizationComplete(status, laneCount)) {
+				laneEqDone = true;
+				break;
+			}
+			if (attempt + 1 == maxAttemptsPerPhase)
+				break;
+			const Dp21UhbrOperationStatus nextIntervalStatus =
+				ops.ReadTrainingAuxIntervalUs(&auxIntervalUs);
+			if (nextIntervalStatus != Dp21UhbrOperationStatus::Ok) {
+				result = MapOperationError(nextIntervalStatus);
+				goto cleanup;
+			}
+			result = ApplyRequestedFfePresets(ops, status, laneCount);
+			if (result != Dp21UhbrTrainingResult::Success)
+				goto cleanup;
+		}
+		if (!laneEqDone) {
+			result = Dp21UhbrTrainingResult::ChannelEqualizationFailed;
+			goto cleanup;
+		}
+	}
+
+	// Interlane alignment is a distinct wait after all lanes report EQ_DONE.
+	{
+		bool aligned = false;
+		for (uint8_t attempt = 0; attempt < maxAttemptsPerPhase; ++attempt) {
+			Dp21TrainingStatus status = {};
+			result = ReadTrainingStatus(ops, laneCount, &status);
+			if (result != Dp21UhbrTrainingResult::Success)
+				goto cleanup;
+			if (IsDp21UhbrInterlaneAlignComplete(status)) {
+				aligned = true;
+				break;
+			}
+			if (attempt + 1 < maxAttemptsPerPhase)
+				ops.DelayMicroseconds(2000);
+		}
+		if (!aligned) {
+			result = Dp21UhbrTrainingResult::ChannelEqualizationFailed;
+			goto cleanup;
+		}
+	}
+
+	result = SetTrainingPattern(ops, Dp21UhbrTrainingPattern::Tps2Cds);
+	if (result != Dp21UhbrTrainingResult::Success)
+		goto cleanup;
+
+	// LANEx_CDS_DONE uses a 2ms polling interval.
+	{
+		bool cdsDone = false;
+		for (uint8_t attempt = 0; attempt < maxAttemptsPerPhase; ++attempt) {
+			ops.DelayMicroseconds(2000);
+			Dp21TrainingStatus status = {};
+			result = ReadTrainingStatus(ops, laneCount, &status);
+			if (result != Dp21UhbrTrainingResult::Success)
+				goto cleanup;
+			if (IsDp21UhbrCdsComplete(status, laneCount)) {
+				cdsDone = true;
+				break;
+			}
+		}
+		result = cdsDone ? Dp21UhbrTrainingResult::Success
+			: Dp21UhbrTrainingResult::CdsFailed;
+	}
 
 cleanup:
-	const Dp21UhbrOperationStatus cleanupStatus =
-		ops.SetPattern(Dp21UhbrTrainingPattern::Disabled);
-	if (cleanupStatus != Dp21UhbrOperationStatus::Ok
+	const Dp21UhbrTrainingResult cleanupResult = SetTrainingPattern(ops,
+		Dp21UhbrTrainingPattern::Disabled);
+	if (cleanupResult != Dp21UhbrTrainingResult::Success
 		&& result == Dp21UhbrTrainingResult::Success) {
-		return cleanupStatus == Dp21UhbrOperationStatus::AuxError
-			? Dp21UhbrTrainingResult::AuxError
-			: Dp21UhbrTrainingResult::PhyError;
+		return cleanupResult;
 	}
 	return result;
 }

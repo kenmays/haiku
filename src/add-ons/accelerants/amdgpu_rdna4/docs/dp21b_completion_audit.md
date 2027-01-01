@@ -703,3 +703,26 @@ remaining existing portable display/firmware tests. This is host-side
 portable validation only; it does not execute the HPO register writer,
 ATOMBIOS transmitter-control command table, full Haiku kernel build, or
 physical Navi48 link training.
+
+
+### HPO backend composition boundary
+
+A second layer now composes the HPO policy adapter with an MMIO pattern
+writer and a typed ATOMBIOS transmitter-control executor:
+
+- `Dcn401HpoDpPatternWriter` performs locked, masked read-modify-write of
+the HPO `DP_DPHY_SYM32_CONTROL.MODE` field. It consumes a per-instance
+register map and maps link-active, TPS1 and TPS2 modes without disturbing
+unrelated register bits. The mode values and instance register indices are
+injected from the generated DCN3.1/3.2 HPO register map; no unverified
+four-instance register offsets are hard-coded here.
+- `Dcn401HpoDpPhyBackendImpl` delegates source pattern changes to that writer
+and FFE commands to a `Dcn401AtomBiosTransmitterControlExecutor`.
+- The portable test covers all four injected instance maps, mode selection,
+register-field preservation, I/O failures and typed FFE command delegation.
+
+This is a functional backend composition point, not yet a hardware-complete
+backend. The production device must supply the correct per-instance HPO
+register maps from the generated DCN401 register layout and a bounded
+ATOMBIOS command-table executor that implements the transmitter-control
+request. Neither is currently wired into the Haiku device initialization.

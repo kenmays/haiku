@@ -175,9 +175,11 @@ valid indices, and checks missing, duplicate, ambiguous, null, and
 out-of-range cases. The test source and standalone runner
 `tests/run_atombios_topology_test.sh` have been committed. The resolver and
 fixture were compiled and executed in a local host-side C++17 check with
-`-Wall -Wextra -Werror`; all assertions passed. This is a portable unit test,
-not a Haiku kernel build, a CI result, or physical hardware validation. No
-GitHub Actions run has been reported for the latest commit.
+`-Wall -Wextra -Werror`; all assertions passed. This is a portable unit test, not a full Haiku kernel build or physical
+hardware validation. The portable-display workflow now includes this test;
+workflow run 53209489699 completed successfully for commit
+`98cf0bec6580ca2acaeba5ca423ba5a971dc1f0e`. That run also passed the other
+portable display, discovery, accelerant, and firmware verifier steps.
 
 ### Version and record-offset qualification
 

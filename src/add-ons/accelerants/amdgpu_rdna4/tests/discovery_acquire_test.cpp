@@ -206,6 +206,27 @@ main()
 	assert(AcquireIpDiscovery(inputs, reader, buffer, 1,
 		&info, &acquired) == DiscoveryAcquireStatus::BufferTooSmall);
 
+	// PSP scratch-register TMR in system memory is independently
+	// validated by the active reader; caller-supplied trust is ignored.
+	inputs = {};
+	inputs.scratchSize = sizeof(buffer);
+	inputs.scratchOffsetLow = 0x20000000;
+	inputs.scratchOffsetHigh = 1;
+	inputs.scratchAddressSpace
+		= DiscoveryTmrScratchAddressSpace::SystemMemory;
+	inputs.systemMemoryTmrRangeReserved = true;
+	reader.fSystemMemoryReserved = false;
+	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
+		&info, &acquired) == DiscoveryAcquireStatus::ResolveFailed);
+	reader.fSystemMemoryReserved = true;
+	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
+		&info, &acquired) == DiscoveryAcquireStatus::Ok);
+	assert(reader.fLastOffset == 0x120000000ULL);
+	assert(reader.fLastSize == sizeof(buffer));
+	assert(reader.fUnmaps == 1);
+	assert(!acquired.tmrReserved);
+	assert(ReleaseAcquiredIpDiscovery(reader, &acquired));
+
 	// ACPI fallback maps system memory and always unmaps after copying.
 	inputs = {};
 	inputs.hasAcpiTmr = true;

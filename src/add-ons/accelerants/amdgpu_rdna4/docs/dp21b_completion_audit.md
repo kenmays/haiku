@@ -499,3 +499,24 @@ and returns a `Dcn401ConnectorRoute` without callers having to manually
 construct the intermediate encoder-route array. The intermediate record
 now preserves the complete I2C ID decode (hardware-capable flag, engine ID,
 line mux, and raw ID), not just the line mux.
+
+
+### UHBR timing-contract and FFE validation hardening
+
+The generic DPCD 0x2216 AUX interval helper now matches Linux DRM's
+`drm_dp_128b132b_read_aux_rd_interval()`: mask to seven bits, select a 1ms
+or 2ms unit from bit 7, then multiply `(value + 1)`. Thus raw `0x00` is
+2ms and raw `0x80` is 1ms. This is distinct from DPRX channel-EQ delay.
+
+A separate `DecodeDp21ChannelEqDelayUs()` models the UHBR DPRX channel-EQ
+delay table: code 0 is 400us, then codes 1..6 map to 4, 8, 12, 16, 32 and
+64ms. Unsupported codes fail closed. Tests cover both units, upper generic
+interval values, all seven channel-EQ codes, invalid code 7 and null output.
+
+The training operations interface now requires the source PHY backend to
+approve every sink-requested per-lane FFE preset before programming it.
+Unsupported requests return `FfePresetUnsupported`, and the normal cleanup
+path disables the training pattern. Tests verify that rejected requests do
+not result in FFE writes and that cleanup still runs. A real Navi48 PHY
+backend must implement this query from its validated per-lane preset table;
+no source FFE range is claimed by the portable helper.

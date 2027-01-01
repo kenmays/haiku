@@ -91,9 +91,7 @@ uint32_t
 DecodeDp21TrainingAuxIntervalUs(uint8_t dpcdValue)
 {
 	const uint8_t interval = dpcdValue & 0x7f;
-	// DP 2.x channel-EQ timing treats zero as the 400 us special case,
-	// independent of the 1 ms / 2 ms unit selector in bit 7.
-	if (interval == 0)
+	if (interval == 0 && (dpcdValue & 0x80) == 0)
 		return 400;
 	const uint32_t unitUs = (dpcdValue & 0x80) != 0 ? 1000 : 2000;
 	return ((uint32_t)interval + 1) * unitUs;

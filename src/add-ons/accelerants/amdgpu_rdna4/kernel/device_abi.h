@@ -16,7 +16,7 @@
 
 #define RDNA4_ABI_MAGIC 0x344E4452U /* "RDN4" in little-endian bytes */
 #define RDNA4_ABI_MAJOR 1
-#define RDNA4_ABI_MINOR 1
+#define RDNA4_ABI_MINOR 2
 
 #define RDNA4_MAX_DISPLAY_HEADS 6
 
@@ -28,6 +28,12 @@
 #define RDNA4_IOCTL_SET_PSP_FIRMWARE 0x52440002U
 // Release the currently staged PSP firmware pair for this device.
 #define RDNA4_IOCTL_CLEAR_PSP_FIRMWARE 0x52440003U
+// Explicitly reserve the PCI function and map BAR5; bus mastering stays off.
+#define RDNA4_IOCTL_ACQUIRE_PCI 0x52440004U
+// Tear down all device resources while retaining the persistent owner object.
+#define RDNA4_IOCTL_RELEASE_PCI 0x52440005U
+// Return PCI/MMIO ownership flags without exposing kernel pointers.
+#define RDNA4_IOCTL_GET_HARDWARE_STATE 0x52440006U
 
 enum Rdna4AbiFlag : uint32_t {
 	RDNA4_ABI_FLAG_REGISTER_BAR_VALID = 1U << 0,
@@ -76,6 +82,18 @@ struct Rdna4DeviceInfo {
 	uint64_t vram_size_bytes;
 	uint32_t display_head_count;
 	uint32_t reserved[7];
+};
+
+enum Rdna4HardwareStateFlag : uint32_t {
+	RDNA4_HW_STATE_PCI_ACQUIRED = 1U << 0,
+	RDNA4_HW_STATE_MMIO_MAPPED = 1U << 1,
+	RDNA4_HW_STATE_CLEANUP_PENDING = 1U << 2
+};
+
+struct Rdna4HardwareState {
+	Rdna4AbiHeader header;
+	uint32_t flags;
+	uint32_t reserved[3];
 };
 
 struct Rdna4DisplayHeadInfo {

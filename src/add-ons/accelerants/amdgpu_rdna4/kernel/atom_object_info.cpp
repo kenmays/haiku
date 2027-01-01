@@ -161,6 +161,61 @@ FindAtomObjectRecord(const uint8_t* table, size_t tableSize,
 }
 
 
+
+AtomObjectRecordStatus
+DecodeAtomConnectorI2cInfo(const uint8_t* table, size_t tableSize,
+	const AtomDisplayObjectInfo& objectInfo, const AtomDisplayPath& path,
+	AtomConnectorI2cInfo* result)
+{
+	if (table == nullptr || result == nullptr)
+		return AtomObjectRecordStatus::InvalidArgument;
+	if (objectInfo.tableSize != tableSize)
+		return AtomObjectRecordStatus::InvalidArgument;
+	if (path.displayRecordOffset == 0)
+		return AtomObjectRecordStatus::RecordNotFound;
+
+	AtomObjectRecordView view = {};
+	const AtomObjectRecordStatus status = FindAtomObjectRecord(table,
+		tableSize, objectInfo.recordAreaOffset, path.displayRecordOffset,
+		1, 4, &view);
+	if (status != AtomObjectRecordStatus::Ok)
+		return status;
+
+	AtomConnectorI2cInfo decoded = {};
+	decoded.i2cId = table[view.offset + 2];
+	decoded.slaveAddress = table[view.offset + 3];
+	*result = decoded;
+	return AtomObjectRecordStatus::Ok;
+}
+
+
+AtomObjectRecordStatus
+DecodeAtomConnectorHpdInfo(const uint8_t* table, size_t tableSize,
+	const AtomDisplayObjectInfo& objectInfo, const AtomDisplayPath& path,
+	AtomConnectorHpdInfo* result)
+{
+	if (table == nullptr || result == nullptr)
+		return AtomObjectRecordStatus::InvalidArgument;
+	if (objectInfo.tableSize != tableSize)
+		return AtomObjectRecordStatus::InvalidArgument;
+	if (path.displayRecordOffset == 0)
+		return AtomObjectRecordStatus::RecordNotFound;
+
+	AtomObjectRecordView view = {};
+	const AtomObjectRecordStatus status = FindAtomObjectRecord(table,
+		tableSize, objectInfo.recordAreaOffset, path.displayRecordOffset,
+		2, 4, &view);
+	if (status != AtomObjectRecordStatus::Ok)
+		return status;
+
+	AtomConnectorHpdInfo decoded = {};
+	decoded.pinId = table[view.offset + 2];
+	decoded.pluginPinState = table[view.offset + 3];
+	*result = decoded;
+	return AtomObjectRecordStatus::Ok;
+}
+
+
 AtomObjectRecordStatus
 DecodeAtomConnectorLut(const uint8_t* table, size_t tableSize,
 	const AtomDisplayObjectInfo& objectInfo, const AtomDisplayPath& path,

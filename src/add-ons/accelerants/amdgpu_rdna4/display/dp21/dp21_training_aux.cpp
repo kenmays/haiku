@@ -50,15 +50,19 @@ Dp21UhbrAuxTrainingOps::ConfigureLink(const Dp21UhbrLinkConfig& config)
 	if (!fSource.ConfigureLink(config))
 		return Dp21UhbrOperationStatus::PhyError;
 
-	const uint8_t writes[][2] = {
+	struct DpcdWrite {
+		uint32_t address;
+		uint8_t value;
+	};
+	const DpcdWrite writes[] = {
 		{kDpDownspreadControlAddress, dpcdConfig.downspreadControl},
 		{kDpLaneCountSetAddress, dpcdConfig.laneCountSet},
 		{kDpLinkBandwidthSetAddress, dpcdConfig.linkBandwidthSet},
 		{kDpMainLinkChannelCodingSetAddress, dpcdConfig.channelCodingSet}
 	};
 	for (uint8_t i = 0; i < sizeof(writes) / sizeof(writes[0]); ++i) {
-		uint8_t value = writes[i][1];
-		if (fAux.NativeWrite(writes[i][0], &value, 1) != DpAuxStatus::Ok) {
+		uint8_t value = writes[i].value;
+		if (fAux.NativeWrite(writes[i].address, &value, 1) != DpAuxStatus::Ok) {
 			(void)fSource.DisableLink();
 			return Dp21UhbrOperationStatus::AuxError;
 		}

@@ -628,3 +628,35 @@ A future handoff needs typed provenance, not just a second untyped `addr_range[]
 #### Current decision
 
 No kernel-argument layout or allocator behavior has been changed in this step. The version/size readers and range-capacity semantics must be fully traced first. The safe implementation boundary is typed firmware descriptor provenance in boot arguments, kernel validation, then an opaque non-owning lease. Until all three exist, the system-memory TMR reader remains disabled and no TMR physical mapping or IP Discovery read may occur.
+
+### Follow-up: range capacity and EFI collector semantics (2026-12-31)
+
+A direct source inspection of the current branch confirmed the following details.
+
+#### Kernel-argument structure and versioning
+
+- `kernel_args` is packed and starts with `kernel_args_size` and `version`. The current version is 1.
+- `kernel_args_size_v1` is currently `sizeof(kernel_args)` minus the final microcode pointer and microcode-size fields. It is not a separately versioned extension area.
+- The common structure includes `num_physical_memory_ranges` and `physical_memory_range[MAX_PHYSICAL_MEMORY_RANGE]`, plus the analogous allocated-range list. It has no reserved descriptor list.
+- The size/version contract must be preserved explicitly when adding fields. The next code change should not assume that changing the C structure automatically makes older bootloader/kernel combinations safe.
+
+#### Range insertion semantics and risks
+
+- `insert_physical_memory_range()` and `insert_physical_allocated_range()` delegate to `insert_address_range()` in `src/system/boot/loader/kernel_args.cpp`.
+- The helper page-rounds the start down and the supplied size up, merges touching/overlapping ranges, and returns `B_ENTRY_NOT_FOUND` if it needs a new slot and the fixed array is full.
+- The generic insert helper computes `end = start + size` without first checking unsigned overflow. It also rounds the size independently of the start offset. New reserved-descriptor collection must not reuse this helper blindly: preserve exact descriptor bounds first, validate arithmetic, then apply an explicitly specified outward page normalization.
+- The fixed capacities are not declared in `kernel_args.h`; they arrive through platform/architecture kernel-argument headers. The exact definitions and all consumer-side validation remain to be traced before a layout patch.
+
+#### EFI collector behavior
+
+- EFI x86-64 scans the firmware map directly in `arch_mmu_post_efi_setup()`. Its first pass adds LoaderCode, LoaderData, BootServicesCode, BootServicesData, and ConventionalMemory to the usable list. Its second pass removes every other EFI type from that list.
+- EFI x86 uses `build_physical_memory_list()` in `arch/generic/generic_mmu.cpp` for the same two-pass policy. Its separate `build_physical_allocated_list()` records LoaderData.
+- Both paths calculate descriptor end as `PhysicalStart + NumberOfPages * 4096` (or `B_PAGE_SIZE`) without a local checked-multiply/checked-add step. The x86-64 path also uses the end to derive the original descriptor size. A typed collector must reject malformed/overflowing descriptors before any normalization or subtraction.
+- The EFI generic helper currently ignores the return value of `insert_physical_memory_range()` in its usable-list pass; this is existing behavior and reinforces that a new reserved-list collector must explicitly mark metadata incomplete on capacity failure.
+- The x86-64 path asserts successful insertion of LoaderData allocations, while the generic helper does likewise for its LoaderData pass.
+
+#### Consequence for the reserved-memory implementation
+
+Do not store reserved records in a coalescing `addr_range` array unless their source type is retained separately and merge rules are proven. Distinct EFI types may be adjacent or overlapping in malformed maps; coalescing them without provenance would erase the very evidence the TMR lease needs. Prefer fixed-size typed records (base, length, normalized source type) with a sticky completeness flag. Reject overflow, invalid descriptor sizes, and capacity exhaustion. Kernel validation should treat an incomplete list as unusable for TMR leases.
+
+No boot ABI or memory allocator code was changed in this pass. The existing driver remains unable to map the TMR region; this audit is preparation for the coordinated ABI change.

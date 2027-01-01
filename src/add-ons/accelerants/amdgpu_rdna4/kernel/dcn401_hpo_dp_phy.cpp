@@ -29,6 +29,34 @@ BuildDcn401HpoDpPhyContext(const Dcn401ConnectorRoute& route,
 }
 
 
+bool
+BuildDcn401AtomBiosFfeRequest(const Dcn401HpoDpPhyContext& context,
+	uint8_t preset, Dcn401AtomBiosFfeRequest* request)
+{
+	if (request == nullptr || context.hpoEncoderInstance >= 4
+		|| context.encoderObjectId == 0 || context.transmitterIndex >= 4
+		|| context.hpdSource >= 4
+		|| (context.laneCount != 1 && context.laneCount != 2
+			&& context.laneCount != 4)
+		|| context.pixelClockKHz == 0 || preset > 0x0f) {
+		return false;
+	}
+	Dcn401AtomBiosFfeRequest decoded = {};
+	decoded.action =
+		Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis;
+	decoded.signal = Dcn401AtomBiosSignal::DisplayPortMst;
+	decoded.encoderObjectId = context.encoderObjectId;
+	decoded.transmitterIndex = context.transmitterIndex;
+	decoded.hpdSource = context.hpdSource;
+	decoded.hpoEngineId = context.hpoEngineId;
+	decoded.laneCount = context.laneCount;
+	decoded.pixelClockKHz = context.pixelClockKHz;
+	decoded.ffePreset = preset;
+	*request = decoded;
+	return true;
+}
+
+
 Dcn401HpoDpSourcePhyOps::Dcn401HpoDpSourcePhyOps(
 	Dcn401HpoDpPhyBackend& backend, const Dcn401HpoDpPhyContext& context)
 	:
@@ -95,7 +123,10 @@ Dcn401HpoDpSourcePhyOps::SetLaneFfePresets(
 			return false;
 		}
 	}
-	return fBackend.SetHpoFfePreset(fContext, preset);
+	Dcn401AtomBiosFfeRequest request = {};
+	if (!BuildDcn401AtomBiosFfeRequest(fContext, preset, &request))
+		return false;
+	return fBackend.ExecuteTransmitterControl(request);
 }
 
 } // namespace amdgpu_rdna4

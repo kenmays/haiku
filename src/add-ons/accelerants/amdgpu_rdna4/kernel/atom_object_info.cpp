@@ -171,10 +171,10 @@ DecodeAtomConnectorLut(const uint8_t* table, size_t tableSize,
 			&& recordType != kAtomConnectorAuxDdcLutRecordType)) {
 		return AtomObjectRecordStatus::InvalidArgument;
 	}
-	if (objectInfo.tableSize != tableSize
-		|| path.displayRecordOffset == 0) {
-		return AtomObjectRecordStatus::InvalidRecordOffset;
-	}
+	if (objectInfo.tableSize != tableSize)
+		return AtomObjectRecordStatus::InvalidArgument;
+	if (path.displayRecordOffset == 0)
+		return AtomObjectRecordStatus::RecordNotFound;
 	AtomObjectRecordView view = {};
 	const AtomObjectRecordStatus status = FindAtomObjectRecord(table,
 		tableSize, objectInfo.recordAreaOffset, path.displayRecordOffset,

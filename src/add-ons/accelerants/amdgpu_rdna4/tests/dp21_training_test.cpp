@@ -17,6 +17,7 @@ public:
 		fFfeWrites(0),
 		fIntervalReads(0),
 		fFailInterval(false),
+		fAuxIntervalUs(1000),
 		fDelayTotal(0),
 		fPatternCount(0)
 	{
@@ -60,7 +61,7 @@ public:
 	{
 		if (delayUs == nullptr || fFailInterval)
 			return Dp21UhbrOperationStatus::AuxError;
-		*delayUs = 1000;
+		*delayUs = fAuxIntervalUs;
 		++fIntervalReads;
 		return Dp21UhbrOperationStatus::Ok;
 	}
@@ -77,6 +78,7 @@ public:
 	uint32_t fFfeWrites;
 	uint32_t fIntervalReads;
 	bool fFailInterval;
+	uint32_t fAuxIntervalUs;
 	uint32_t fDelayTotal;
 	uint8_t fPatternCount;
 };
@@ -184,6 +186,16 @@ main()
 	assert(unsupportedFfeOps.fFfeWrites == 0);
 	assert(unsupportedFfeOps.fPatterns[unsupportedFfeOps.fPatternCount - 1]
 		== Dp21UhbrTrainingPattern::Disabled);
+
+	FakeTrainingOps timeoutOps;
+	timeoutOps.fAuxIntervalUs = 256000;
+	assert(TrainDp21UhbrLink(timeoutOps, 4, 20)
+		== Dp21UhbrTrainingResult::TrainingTimeout);
+	assert(timeoutOps.fDelayTotal == 256000);
+	assert(timeoutOps.fPatterns[timeoutOps.fPatternCount - 1]
+		== Dp21UhbrTrainingPattern::Disabled);
+	assert(TrainDp21UhbrLink(ops, 4, 21)
+		== Dp21UhbrTrainingResult::InvalidArgument);
 
 	assert(TrainDp21UhbrLink(ops, 3, 2)
 		== Dp21UhbrTrainingResult::InvalidArgument);

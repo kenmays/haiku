@@ -92,7 +92,7 @@ main()
 		assert(UnregisterPciLegacyReservationNodes(&manager,
 			&manager.legacy, &attributes) == B_BUSY);
 		assert(!manager.driver.exists && manager.legacy.exists);
-		assert(manager.driver.references == 1);
+		assert(manager.driver.references == 0);
 		assert(manager.legacy.references == 1);
 		manager.legacyUnregisterStatus = B_OK;
 		++manager.legacy.references; // fresh lookup reference for retry

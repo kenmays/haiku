@@ -1,5 +1,3 @@
-#include "../pci_unreserve_nodes.h"
-
 #include <assert.h>
 #include <stdint.h>
 
@@ -8,6 +6,8 @@ static const status_t B_OK = 0;
 static const status_t B_ERROR = -1;
 static const status_t B_ENTRY_NOT_FOUND = -2;
 static const status_t B_BUSY = -3;
+
+#include "../pci_unreserve_nodes.h"
 
 struct FakeNode {
 	bool exists;

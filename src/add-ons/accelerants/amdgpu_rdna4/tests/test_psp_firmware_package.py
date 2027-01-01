@@ -38,8 +38,10 @@ class PackageVerificationTests(unittest.TestCase):
         (self.docs / "WHENCE").write_text("provenance")
         (self.package / "firmware-lock.json").write_text(json.dumps({
             "schema": 1,
+            "upstream_repository": "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git",
             "upstream_commit": MODULE.SOURCE_COMMIT,
             "license": "LICENSE.amdgpu",
+            "license_source_path": "LICENSES/LICENSE.amdgpu",
             "provenance": "WHENCE",
             "files": entries,
         }))

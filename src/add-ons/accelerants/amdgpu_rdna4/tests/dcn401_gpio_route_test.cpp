@@ -24,15 +24,17 @@ main()
 	Dcn401GpioRouteRegisters registers = {};
 	assert(BuildDcn401GpioRouteRegisters(route, &registers)
 		== Dcn401GpioRouteStatus::Ok);
-	// DCN_BASE__INST0_SEG2 + regDC_GPIO_DDC3_A.
-	assert(registers.ddc.registerIndex == 0x000034c0 + 0x28d9);
+	// baseIndex 2 + regDC_GPIO_DDC3_A; MMIO conversion is deferred.
+	assert(registers.ddc.baseIndex == 2);
+	assert(registers.ddc.registerIndex == 0x28d9);
 	assert(registers.ddc.dataMask == 0x00000100);
 	assert(registers.ddc.clockMask == 0x00000001);
 	assert(registers.ddc.yRegisterIndex == registers.ddc.registerIndex + 2);
 	assert(registers.ddc.enableRegisterIndex == registers.ddc.registerIndex + 1);
 	assert(registers.ddc.maskRegisterIndex == registers.ddc.registerIndex - 1);
-	// DCN_BASE__INST0_SEG2 + regDC_GPIO_HPD_A, HPD3 mask.
-	assert(registers.hpd.registerIndex == 0x000034c0 + 0x28f5);
+	// baseIndex 2 + regDC_GPIO_HPD_A, HPD3 mask.
+	assert(registers.hpd.baseIndex == 2);
+	assert(registers.hpd.registerIndex == 0x28f5);
 	assert(registers.hpd.dataMask == 0x00010000);
 	assert(registers.hpd.clockMask == 0);
 	assert(registers.hpdSource == 2);
@@ -46,7 +48,7 @@ main()
 		assert(BuildDcn401GpioRouteRegisters(route, &registers)
 			== Dcn401GpioRouteStatus::Ok);
 		assert(registers.ddc.registerIndex
-			== uint32_t(0x000034c0 + 0x28d1) + uint32_t(line - 1) * 4);
+			== uint32_t(0x28d1) + uint32_t(line - 1) * 4);
 	}
 
 	AtomConnectorRouteInputs invalidAux = route;

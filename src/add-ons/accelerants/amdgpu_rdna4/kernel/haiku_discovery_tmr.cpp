@@ -3,7 +3,10 @@
 #include <new>
 #include <stdint.h>
 
-#include <vm/vm_page.h>
+// Private kernel API declared in headers/private/kernel/vm/vm_page.h.
+// Keep this adapter independent of vm_page.h's generated debug headers.
+extern "C" bool vm_is_firmware_reserved_range(phys_addr_t physicalAddress,
+	phys_size_t size);
 
 namespace amdgpu_rdna4 {
 

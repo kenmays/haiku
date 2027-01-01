@@ -23,13 +23,14 @@ FindRoute(uint16_t objectId, const AtomInternalEncoderRoute* routes,
 }
 
 static bool
-IsValidRoute(const AtomInternalEncoderRoute& route)
+IsValidRoute(const AtomInternalEncoderRoute& route,
+	const Dcn401RoutingLimits& limits)
 {
 	return route.encoderObjectId != 0
-		&& route.transmitterIndex < kDcn401LinkEncoderCount
+		&& route.transmitterIndex < limits.transmitterCount
 		&& route.auxChannel >= 1
-		&& route.auxChannel <= kDcn401AuxChannelCount
-		&& route.hpdSource < kDcn401HpdSourceCount;
+		&& route.auxChannel <= limits.auxChannelCount
+		&& route.hpdSource < limits.hpdSourceCount;
 }
 
 } // anonymous namespace
@@ -44,6 +45,14 @@ ResolveDcn401ConnectorRoute(uint16_t connectorObjectId,
 	if (connectorObjectId == 0 || paths == nullptr || pathCount == 0
 		|| (routeCount != 0 && routes == nullptr) || result == nullptr) {
 		return AtomTopologyStatus::InvalidArgument;
+	}
+	if (limits.transmitterCount == 0
+		|| limits.transmitterCount > kDcn401LinkEncoderCount
+		|| limits.auxChannelCount == 0
+		|| limits.auxChannelCount > kDcn401AuxChannelCount
+		|| limits.hpdSourceCount == 0
+		|| limits.hpdSourceCount > kDcn401HpdSourceCount) {
+		return AtomTopologyStatus::InvalidResourceLimits;
 	}
 
 	const AtomDisplayPath* path = nullptr;
@@ -83,7 +92,7 @@ ResolveDcn401ConnectorRoute(uint16_t connectorObjectId,
 		? first : second;
 	if (selected == nullptr)
 		return AtomTopologyStatus::NoInternalEncoderRoute;
-	if (!IsValidRoute(*selected))
+	if (!IsValidRoute(*selected, limits))
 		return AtomTopologyStatus::InvalidHardwareIndex;
 
 	Dcn401ConnectorRoute resolved = {};

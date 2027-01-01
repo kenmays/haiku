@@ -7,10 +7,21 @@ using namespace amdgpu_rdna4;
 
 class FakeHpoPhyBackend : public Dcn401HpoDpPhyBackend {
 public:
-	FakeHpoPhyBackend() : fMaxPreset(3), fPatternCalls(0), fFfeCalls(0),
+	FakeHpoPhyBackend() : fMaxPreset(3), fPatternCalls(0), fFfeCalls(0), fEnableCalls(0), fDisableCalls(0),
 		fLastInstance(0xff), fLastPattern(Dp21UhbrTrainingPattern::Disabled),
 		fLastPreset(0xff)
 	{
+	}
+	bool EnableHpoDpOutput(const Dcn401HpoDpPhyContext&,
+		const Dp21UhbrLinkConfig&)
+	{
+		++fEnableCalls;
+		return true;
+	}
+	bool DisableHpoDpOutput(const Dcn401HpoDpPhyContext&)
+	{
+		++fDisableCalls;
+		return true;
 	}
 	bool SetHpoTrainingPattern(uint8_t instance,
 		Dp21UhbrTrainingPattern pattern)
@@ -35,6 +46,8 @@ public:
 	uint8_t fMaxPreset;
 	uint32_t fPatternCalls;
 	uint32_t fFfeCalls;
+	uint32_t fEnableCalls;
+	uint32_t fDisableCalls;
 	uint8_t fLastInstance;
 	Dp21UhbrTrainingPattern fLastPattern;
 	uint8_t fLastPreset;
@@ -51,7 +64,7 @@ main()
 	context.transmitterIndex = 0;
 	context.hpdSource = 1;
 	context.laneCount = 4;
-	context.pixelClockKHz = 10000000;
+	context.pixelClockKHz = 1000000;
 
 	Dcn401ConnectorRoute connectorRoute = {};
 	connectorRoute.connectorObjectId = 0x100;
@@ -59,20 +72,27 @@ main()
 	connectorRoute.transmitterIndex = 0;
 	connectorRoute.auxChannel = 3;
 	connectorRoute.hpdSource = 1;
+	Dp21UhbrLinkConfig linkConfig = {
+		Dp21UhbrLinkRate::Uhbr10, 4, true, false
+	};
 	Dcn401HpoDpPhyContext builtContext = {};
-	assert(BuildDcn401HpoDpPhyContext(connectorRoute, 2, 6, 4,
-		10000000, &builtContext));
+	assert(BuildDcn401HpoDpPhyContext(connectorRoute, 2, 6, linkConfig,
+		&builtContext));
 	assert(builtContext.hpoEncoderInstance == 2);
 	assert(builtContext.hpoEngineId == 6);
 	assert(builtContext.encoderObjectId == 0x211e);
 	assert(builtContext.transmitterIndex == 0);
 	assert(builtContext.hpdSource == 1);
-	assert(!BuildDcn401HpoDpPhyContext(connectorRoute, 4, 6, 4,
-		10000000, &builtContext));
+	assert(!BuildDcn401HpoDpPhyContext(connectorRoute, 4, 6, linkConfig,
+		&builtContext));
 
 	FakeHpoPhyBackend backend;
 	Dcn401HpoDpSourcePhyOps source(backend, context);
 	assert(source.IsValid());
+	assert(source.ConfigureLink(linkConfig));
+	assert(backend.fEnableCalls == 1);
+	assert(source.DisableLink());
+	assert(backend.fDisableCalls == 1);
 	assert(source.SetTrainingPattern(Dp21UhbrTrainingPattern::Tps1));
 	assert(backend.fLastInstance == 2);
 	assert(backend.fLastPattern == Dp21UhbrTrainingPattern::Tps1);
@@ -91,7 +111,7 @@ main()
 	assert(backend.fLastRequest.hpoEngineId == 6);
 	assert(backend.fLastRequest.encoderObjectId == 0x211e);
 	assert(backend.fLastRequest.hpdSource == 1);
-	assert(backend.fLastRequest.pixelClockKHz == 10000000);
+	assert(backend.fLastRequest.pixelClockKHz == 1000000);
 	assert(backend.fLastRequest.action
 		== Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis);
 	assert(backend.fLastRequest.signal == Dcn401AtomBiosSignal::DisplayPortMst);

@@ -241,7 +241,7 @@ main()
 	reader.fSystemMemoryReserved = true;
 	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
 		&info, &acquired) == DiscoveryAcquireStatus::Ok);
-	assert(reader.fUnmaps == 1);
+	assert(reader.fUnmaps == 2);
 	assert(!acquired.tmrReserved);
 	assert(ReleaseAcquiredIpDiscovery(reader, &acquired));
 

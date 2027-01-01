@@ -441,3 +441,50 @@ Still unresolved before production use: exact installed firmware directory
 ownership and symlink policy, confirmation that the standard PSP 14.0.2/14.0.3
 SOS/TA pair is actually packaged for the target board, and a real kernel
 add-on build/link. No PSP boot or physical Navi48 validation is claimed.
+
+
+### Implemented: bounded kernel-context PSP firmware provider
+
+The RDNA4 branch now contains a first kernel-context firmware provider:
+
+- `haiku_psp_firmware_provider.cpp/.h` implements
+  `CreateHaikuPspV14FirmwareProvider()`, matching the existing injected
+  `PspV14FirmwareProvider` interface.
+- The provider accepts only the four standard selector paths for PSP
+  14.0.2/14.0.3 SOS and TA. Kicker variants, absolute paths, traversal,
+  unsupported revisions and arbitrary caller-supplied paths are rejected.
+- The proposed package location is
+  `/boot/system/data/firmware/amdgpu/`. It opens the firmware root, the
+  `amdgpu` subdirectory and the final file as separate descriptors, using
+  `O_DIRECTORY` and `O_NOFOLLOW` where applicable.
+- Both directories must be root-owned directories and not group/world
+  writable. The firmware must be a root-owned regular file, not group/world
+  writable, non-empty and no larger than 32 MiB.
+- The provider reads into a kernel-owned allocation with an exact bounded
+  loop, rejects short/failed reads, rechecks file identity and size, and
+  returns the allocation as its ownership token. Release frees the token.
+- `HaikuRdna4Device::AcquirePspFirmwareFromSystem()` now connects this
+  provider to the existing validated MP0 revision selector and requests
+  standard firmware only. Kicker images remain disabled.
+
+#### Validation and remaining integration boundary
+
+The GitHub Actions run for branch head
+`3a4c3cf74c05a5fffa9fcd2471a948286ffd3e58` completed successfully:
+- PSP 14 firmware container validation tests passed, including the new
+  standard-path allowlist checks.
+- The Haiku RDNA4 kernel add-on syntax-check step passed, which compiles the
+  provider source in the add-on build context.
+
+This is not a complete Haiku kernel build or a runtime filesystem test. The
+`/boot/system/data/firmware/amdgpu/` package/install convention is proposed
+by this provider; the branch does not yet install the AMD PSP blobs or prove
+that all supported Navi48 boards use PSP MP0 revision 14.0.2 or 14.0.3.
+Directory/file ownership and no-follow behavior still need validation on a
+real Haiku system. The provider is available through the device-owner API,
+but the current probe driver's ioctl path does not yet acquire IP Discovery
+and call `AcquirePspFirmwareFromSystem()`. The legacy staged ioctl remains
+separate and is not adopted for PSP boot.
+
+No PSP boot, GPU reset, hardware activation, or physical Navi48 validation
+is claimed.

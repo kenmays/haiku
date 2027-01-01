@@ -545,6 +545,8 @@ jobs:
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_aux_device.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_pci_device.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_rdna4_device.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_hpd_monitor.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/dcn401_hpd_irq.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_registers.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_registers.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_index_io.cpp \

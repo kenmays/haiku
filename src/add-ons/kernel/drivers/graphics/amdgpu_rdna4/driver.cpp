@@ -154,13 +154,6 @@ DeviceClose(void* cookie)
 	if (!IsProbeDeviceCookie(device))
 		return B_BAD_VALUE;
 
-	if (operation == RDNA4_IOCTL_SET_PSP_FIRMWARE
-		|| operation == RDNA4_IOCTL_CLEAR_PSP_FIRMWARE
-		|| operation == RDNA4_IOCTL_ACQUIRE_PCI
-		|| operation == RDNA4_IOCTL_RELEASE_PCI) {
-		if (!IsPrivilegedCaller())
-			return B_NOT_ALLOWED;
-	}
 	status_t status = acquire_sem(sFirmwareLock);
 	if (status != B_OK)
 		return status;
@@ -190,6 +183,13 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 	Rdna4ProbeDevice* device = (Rdna4ProbeDevice*)cookie;
 	if (!IsProbeDeviceCookie(device))
 		return B_BAD_VALUE;
+	if (operation == RDNA4_IOCTL_SET_PSP_FIRMWARE
+		|| operation == RDNA4_IOCTL_CLEAR_PSP_FIRMWARE
+		|| operation == RDNA4_IOCTL_ACQUIRE_PCI
+		|| operation == RDNA4_IOCTL_RELEASE_PCI) {
+		if (!IsPrivilegedCaller())
+			return B_NOT_ALLOWED;
+	}
 	if (operation == RDNA4_IOCTL_GET_DEVICE_INFO) {
 		if (buffer == NULL || length < sizeof(Rdna4AbiHeader))
 			return B_BAD_VALUE;

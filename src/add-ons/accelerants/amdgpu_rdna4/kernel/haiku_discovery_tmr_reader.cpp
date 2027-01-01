@@ -35,7 +35,8 @@ bool
 HaikuDiscoveryTmrReader::IsSystemMemoryRangeReserved(
 	uint64_t physicalAddress, size_t size) const
 {
-	return fSystemMemoryReader.IsFirmwareReservedRange(physicalAddress, size);
+	return fSystemMemoryReader.IsSystemMemoryRangeReserved(physicalAddress,
+		size);
 }
 
 

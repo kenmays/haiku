@@ -401,3 +401,54 @@ Files inspected for this audit:
 * `src/system/kernel/device_manager/AbstractModuleDevice.cpp`
 * `src/system/kernel/module.cpp`
 * `src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/driver.cpp`
+
+
+Legacy unload preflight implementation
+--------------------------------------
+
+The device-manager audit has now been translated into an optional legacy
+driver ABI extension. `headers/os/drivers/Drivers.h` declares
+`status_t prepare_unload(void)` as an optional exported symbol. It does not
+change `B_CUR_DRIVER_API_VERSION`; drivers that do not export the symbol
+retain the previous unload behavior.
+
+The legacy manager resolves and caches `prepare_unload` when loading an
+add-on. Before invoking `uninit_driver()`, `uninit_hardware()`, or
+releasing the image, `unload_driver()` runs the preflight. Any result other
+than `B_OK` aborts teardown, leaves the image and callback pointers intact,
+sets `unload_pending`, and returns the error. The internal type of
+`uninit_driver` was also corrected to `void (*)(void)`, matching the
+public legacy driver declaration.
+
+All legacy unload routes were reviewed and gated:
+
+* Device uninitialization retains the image on refusal and records the
+  pending state.
+* Republish/unpublish teardown propagates the refusal instead of reporting
+  success.
+* Binary reload checks the old image's preflight before loading a replacement;
+  it cannot overwrite a driver with pending cleanup.
+* A subsequent driver event retries pending unloads. An explicit
+  `legacy_driver_rescan()` also retries a pending unload without first
+  recreating unpublished nodes.
+* A new device initialization retries pending cleanup first and rolls back
+  its initialization count if the retry fails, so it cannot open against a
+  driver whose hardware owner is still in cleanup-pending state.
+
+The shared helper is
+`src/system/kernel/device_manager/legacy_driver_unload.h`; its portable
+test is
+`src/system/kernel/device_manager/tests/legacy_driver_unload_test.cpp`.
+The test covers legacy drivers with no preflight symbol, successful callback
+ordering, refusal with no teardown callbacks or image release, and successful
+retry after a refusal. The workflow now includes the device-manager paths and
+the public legacy driver header in its path filters and runs this test.
+
+This establishes a retryable unload gate for legacy drivers, but does not yet
+integrate a persistent RDNA4 owner or prove a complete Haiku kernel build.
+The RDNA4 driver still needs to export `prepare_unload()` when it begins
+owning hardware, and its callback must return failure while any device
+`Shutdown()` remains incomplete. Only after the callback and owner lifetime
+are exercised in a Haiku build should the PCI lease be connected to the probe
+driver. The portable helper test validates callback ordering, not devfs node
+locking, image-loader behavior, or runtime module unloading.

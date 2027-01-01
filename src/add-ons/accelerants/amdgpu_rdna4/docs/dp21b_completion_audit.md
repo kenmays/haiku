@@ -232,12 +232,39 @@ paths remain non-routable. Workflow run `53209784730` completed successfully for
 connector-routing test steps passed. This is host-side portable validation,
 not a full Haiku kernel build or physical Navi48 test.
 
-The raw object-record walkers are still separate work. Connector AUX/DDC
-and HPD LUT records and encoder capability records must be walked using
-bounded record headers and sizes. Their decoded assignments must be
-reconciled with the internal encoder object's transmitter data. A path with
-zero `encoderobjid` is a generic/non-connector path and is rejected by the
-resolver rather than replaced with a guessed index.
+### Object-record decoding status
+
+The branch now includes a bounded record-list walker and typed decoders in
+`kernel/atom_object_info.cpp`:
+
+- `ATOM_I2C_RECORD`: returns the raw I2C ID and slave address.
+- `ATOM_HPD_INT_RECORD`: returns the raw HPD GPIO pin ID and plugged-state
+  value.
+- `ATOM_CONNECTOR_HPDPIN_LUT_RECORD` and
+  `ATOM_CONNECTOR_AUXDDC_LUT_RECORD`: returns the fixed eight-entry LUTs.
+  These are optional external-display/OPM mapping records; they must not be
+  mistaken for the ordinary per-connector HPD and I2C records.
+- `ATOM_ENCODER_CAP_RECORD`: decodes the 32-bit encoder capability flags
+  from the v1.4 path's first or second encoder record. For v1.5/v3 paths the
+  capability record is explicitly reported unavailable.
+
+The record walker validates the record-list start, each two-byte header,
+minimum record size, record extent, terminator and a bounded maximum record
+count. Tests cover successful direct I2C/HPD decoding, optional LUT decoding,
+both encoder records, missing records, undersized records and invalid record
+sizes.
+
+The remaining BIOS mapping work is substantial: decode GPIO pin assignments
+to resolve the raw I2C and HPD identifiers into actual AUX/HPD hardware
+resources; resolve the internal encoder object to the DCN401 transmitter
+index using validated object-table data; handle external-display connection
+information/OPM paths; and reconcile the result with actual board lane
+mapping, polarity, mux and retimer data. The raw I2C ID and HPD pin ID are
+not themselves guaranteed to be AUX channel and HPD source indices.
+
+A path with zero `encoderobjid` remains a generic/non-connector path and is
+rejected by the resolver rather than replaced by a guessed index. No target
+Navi48 VBIOS image has been supplied or parsed yet.
 
 No target Navi48 VBIOS image has been supplied or parsed yet. The four-entry
 DCN401 bounds are static register-array maxima, not a confirmed per-board

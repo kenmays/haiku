@@ -54,6 +54,9 @@ enum class Dp21UhbrTrainingResult : uint8_t {
 class Dp21UhbrTrainingOps {
 public:
 	virtual ~Dp21UhbrTrainingOps() {}
+	virtual Dp21UhbrOperationStatus ConfigureLink(
+		const Dp21UhbrLinkConfig& config) = 0;
+	virtual Dp21UhbrOperationStatus DisableLink() = 0;
 	virtual Dp21UhbrOperationStatus SetPattern(
 		Dp21UhbrTrainingPattern pattern) = 0;
 	virtual bool IsLaneFfePresetSupported(uint8_t lane, uint8_t preset) const = 0;

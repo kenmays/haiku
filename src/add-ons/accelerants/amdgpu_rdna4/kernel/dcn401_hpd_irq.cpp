@@ -175,4 +175,42 @@ Dcn401HpdInterruptController::SetFilterCounts(uint8_t connectDelay,
 		: Dcn401HpdIrqStatus::RegisterIoError;
 }
 
+
+Dcn401HpdPollingService::Dcn401HpdPollingService(
+	Dcn401HpdInterruptController& controller)
+	:
+	fController(controller),
+	fHasSample(false),
+	fLastConnected(false)
+{
+}
+
+
+Dcn401HpdIrqStatus
+Dcn401HpdPollingService::Poll(bool* changed, bool* connected)
+{
+	if (changed == nullptr || connected == nullptr)
+		return Dcn401HpdIrqStatus::InvalidArgument;
+	bool currentLevel = false;
+	const Dcn401HpdIrqStatus status =
+		fController.ReadSenseDelayed(&currentLevel);
+	if (status != Dcn401HpdIrqStatus::Ok)
+		return status;
+	*changed = !fHasSample || currentLevel != fLastConnected;
+	*connected = currentLevel;
+	fLastConnected = currentLevel;
+	fHasSample = true;
+	return Dcn401HpdIrqStatus::Ok;
+}
+
+
+void
+Dcn401HpdPollingService::Reset()
+{
+	fHasSample = false;
+	fLastConnected = false;
+}
+
+
+
 } // namespace amdgpu_rdna4

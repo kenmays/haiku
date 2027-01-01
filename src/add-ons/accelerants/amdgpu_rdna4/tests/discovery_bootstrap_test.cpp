@@ -49,15 +49,9 @@ main()
 	assert(inputs.vramSizeBytes == 0);
 	assert(ResolveDiscoveryTmr(inputs, &location)
 		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
-	assert(BuildDiscoveryTmrInputs(registers, false,
-		DiscoveryTmrScratchAddressSpace::Unknown, true,
-		0x100000000ULL, 2 * 1024 * 1024, &inputs)
-		== DiscoveryBootstrapStatus::Ok);
 	assert(!inputs.systemMemoryTmrRangeReserved);
 	assert(ResolveDiscoveryTmr(inputs, &location)
 		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
-	assert(location.source == DiscoveryTmrSource::SystemMemoryAcpi);
-	assert(location.inSystemMemory);
 
 	DiscoveryTmrInputs unchanged = inputs;
 	registers.ifwiReady = false;

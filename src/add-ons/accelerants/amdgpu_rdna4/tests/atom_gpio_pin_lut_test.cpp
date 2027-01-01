@@ -35,11 +35,11 @@ main()
 	WriteLe32(bios + 12, 0x12345678);
 	bios[16] = 3;
 	bios[17] = 7;
-	bios[18] = 0x06;
+	bios[18] = 0x92;
 	WriteLe32(bios + 20, 0x87654321);
 	bios[24] = 9;
 	bios[25] = 11;
-	bios[26] = 0x07;
+	bios[26] = 0x92;
 
 	assert(ParseAtomGpioPinLutV2_1(bios, sizeof(bios), 8, &lut)
 		== AtomGpioPinLutStatus::Ok);
@@ -49,17 +49,22 @@ main()
 	assert(lut.assignments[0].dataARegIndex == 0x12345678);
 	assert(lut.assignments[0].gpioBitshift == 3);
 	assert(lut.assignments[0].gpioMaskBitshift == 7);
-	assert(lut.assignments[0].gpioId == 0x06);
+	assert(lut.assignments[0].gpioId == 0x92);
 
 	AtomGpioPinAssignment assignment = {};
-	assert(FindAtomGpioPinAssignment(lut, 0x06, &assignment)
+	// I2C hardware-capable IDs and HPD GPIO IDs are looked up as raw
+	// one-byte identifiers in the same GPIO pin LUT.
+	assert(FindAtomGpioPinAssignment(lut, 0x92, &assignment)
 		== AtomGpioPinLookupStatus::Ok);
 	assert(assignment.dataARegIndex == 0x12345678);
 	assert(assignment.gpioBitshift == 3);
+	assert(FindAtomGpioPinAssignment(lut, 0x06, &assignment)
+		== AtomGpioPinLookupStatus::Ok);
+	assert(assignment.dataARegIndex == 0x87654321);
 	assert(FindAtomGpioPinAssignment(lut, 0x55, &assignment)
 		== AtomGpioPinLookupStatus::NotFound);
 
-	lut.assignments[1].gpioId = 0x06;
+	lut.assignments[1].gpioId = 0x92;
 	assert(FindAtomGpioPinAssignment(lut, 0x06, &assignment)
 		== AtomGpioPinLookupStatus::AmbiguousId);
 	assert(FindAtomGpioPinAssignment(lut, 0x06, nullptr)

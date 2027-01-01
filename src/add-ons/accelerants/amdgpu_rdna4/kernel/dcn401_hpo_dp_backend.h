@@ -8,6 +8,7 @@
 #define HAIKU_AMDGPU_RDNA4_DCN401_HPO_DP_BACKEND_H
 
 #include "dcn401_hpo_dp_phy.h"
+#include "../display/dp21/dcn401_aux_mmio.h"
 
 namespace amdgpu_rdna4 {
 

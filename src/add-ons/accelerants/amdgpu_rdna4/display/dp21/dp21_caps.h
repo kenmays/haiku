@@ -28,6 +28,26 @@ enum CableType : uint8_t {
 	CableTypeRetimerActive = 3
 };
 
+// ATOM_ENCODER_CAP_RECORD flags from the AtomBIOS interface.
+// These are board/encoder qualification bits, not proof that the source PHY
+// is initialized. Always intersect them with independently validated PHY
+// capabilities before using the resulting rate mask.
+static const uint32_t kAtomEncoderCapDp2 = 0x10;
+static const uint32_t kAtomEncoderCapUhbr10 = 0x20;
+static const uint32_t kAtomEncoderCapUhbr13_5 = 0x40;
+static const uint32_t kAtomEncoderCapUhbr20 = 0x80;
+static const uint32_t kAtomEncoderCapUsbC = 0x100;
+
+struct Dp21SourceCapabilities {
+	uint8_t boardRates;
+	uint8_t usableRates;
+	bool dp2Supported;
+	bool usbCConnector;
+};
+
+void DecodeDp21SourceCapabilities(uint32_t atomEncoderCaps,
+	uint8_t validatedPhyRates, Dp21SourceCapabilities* capabilities);
+
 struct Dp21SinkRegisters {
 	uint8_t supportedRates;
 	uint8_t trainingAuxInterval;

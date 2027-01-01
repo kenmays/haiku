@@ -161,6 +161,7 @@ init_firmware_reserved_memory(kernel_args* args)
 		target.type = source.type;
 		target.physicalStart = source.physical_start;
 		target.size = source.size;
+		target.attributes = source.attributes;
 	}
 
 	sFirmwareReservedMemoryRangeCount = reserved.count;

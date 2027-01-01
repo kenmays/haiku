@@ -11,6 +11,9 @@ on:
       - 'src/add-ons/kernel/bus_managers/pci/pci_unreserve_nodes.h'
       - 'src/add-ons/kernel/bus_managers/pci/tests/**'
       - 'src/system/kernel/device_manager/**'
+      - 'headers/private/kernel/vm/**'
+      - 'headers/private/kernel/boot/kernel_args.h'
+      - 'src/system/kernel/vm/**'
       - 'headers/os/drivers/Drivers.h'
       - '.github/workflows/rdna4-portable-tests.yml'
   pull_request:
@@ -21,6 +24,9 @@ on:
       - 'src/add-ons/kernel/bus_managers/pci/pci_unreserve_nodes.h'
       - 'src/add-ons/kernel/bus_managers/pci/tests/**'
       - 'src/system/kernel/device_manager/**'
+      - 'headers/private/kernel/vm/**'
+      - 'headers/private/kernel/boot/kernel_args.h'
+      - 'src/system/kernel/vm/**'
       - 'headers/os/drivers/Drivers.h'
       - '.github/workflows/rdna4-portable-tests.yml'
 
@@ -272,6 +278,14 @@ jobs:
             "$ROOT/display/dcn401/dcn401_modeset_transaction.cpp" \
             "$ROOT/tests/dcn401_modeset_transaction_test.cpp" -o /tmp/dcn401_modeset_transaction_test
           /tmp/dcn401_modeset_transaction_test
+      - name: Build and run EFI firmware reserved-memory range tests
+        run: |
+          set -eux
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            -Iheaders/private/kernel \
+            src/add-ons/accelerants/amdgpu_rdna4/tests/firmware_reserved_memory_test.cpp \
+            -o /tmp/firmware_reserved_memory_test
+          /tmp/firmware_reserved_memory_test
       - name: Build and run AMD discovery TMR resolver tests
         run: |
           set -eux

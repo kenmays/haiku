@@ -6,6 +6,8 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
 
 ## Current foundation
 
+- `docs/rdna4/full-driver-completion-roadmap.md`: phase-by-phase completion gates from the current probe foundation through PSP, ASIC/IP initialization, DCN401/DMUB, Haiku accelerant integration, and advanced features. This is the authoritative remaining-work checklist.
+
 - `docs/amdgpu_reference_baseline.md`: reviewed Linux AMDGPU 7.4 mainline / 7.3.11 stable / 6.18.71 LTS and AMD Radeon Software 26.17 / AMDGPU-PRO 25.Q3 reference baseline, with Navi48/DCN401 implementation boundaries.
 - `docs/dcn401_completion_audit.md`: block-by-block DCN 4.0.1 completion audit, current implementation boundary, missing hardware subsystems, staged bring-up plan, regression watch and acceptance criteria.
 - `docs/rdna4/amdgpu-pro-feature-pci-id-audit.md`: AMDGPU versus AMDGPU-PRO feature split, shared kernel PCI-ID model, Haiku PCI-ID inventory, probe-only gating correction and remaining feature gaps.
@@ -71,7 +73,7 @@ does not reuse the legacy `radeon_hd` shared-info ABI or AtomBIOS structures.
   opaque BGRA8888 surfaces. It validates surface stride and backing allocation
   size. Shifted in-place alpha compositing is rejected rather than silently
   corrupting the source; use a temporary surface.
-- `kernel/device_abi.h`: fixed-width ABI v1.3 device/shared-info structures,
+- `kernel/device_abi.h`: fixed-width ABI v1.4 device/shared-info structures,
   shared framebuffer-area descriptor, explicit PCI lease/state/TMR snapshot
   ioctls and major/minor/size compatibility validation. Shared-area ownership,
   live display state and accelerant dispatch remain outstanding.

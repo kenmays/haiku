@@ -34,9 +34,9 @@ public:
 		if (!fLocked || fFailWrite || base != 2 || reg >= 0x1800)
 			return false;
 		if (reg >= 0x175b && reg <= 0x1773 && ((reg - 0x175b) % 8) == 0
-			&& value == 1) {
+			&& (value & 1) != 0) {
 			++fAckCount;
-			registers[reg] &= ~1U;
+			registers[reg] = value & ~1U;
 		} else {
 			registers[reg] = value;
 		}
@@ -94,6 +94,7 @@ main()
 	assert(hpd.AcknowledgeAndRearm(&connected) == Dcn401HpdIrqStatus::Ok);
 	assert(connected);
 	assert(io.fAckCount == 1);
+	assert((io.registers[map.controlRegister] & map.interruptEnableMask) != 0);
 	assert((io.registers[map.controlRegister]
 		& map.interruptPolarityMask) == 0);
 

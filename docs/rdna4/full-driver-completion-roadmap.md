@@ -76,9 +76,10 @@ Remaining:
   license path and preserve the complete license and WHENCE provenance.
 - Commit reviewed, generated firmware lock data; do not fabricate hashes.
 - Add HaikuPorts/package recipe metadata (the Haiku source repository alone
-  is not a firmware package manager). Install atomically to
-  `/boot/system/data/firmware/amdgpu/`, root-owned and non-writable by group
-  or world; verify the installed tree after install and upgrade.
+  is not a firmware package manager). The builder and post-install verifier
+  now exist; the recipe must install atomically to
+  `/boot/system/data/firmware/amdgpu/`, establish root ownership and safe
+  permissions, and invoke the verifier after install and upgrade.
 - Test provider path traversal rejection, symlink and hard-link rejection,
   ownership/mode checks, short reads, file replacement/race behavior, cleanup,
   and repeated load/release on Haiku filesystems.

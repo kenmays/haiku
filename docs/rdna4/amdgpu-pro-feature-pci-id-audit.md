@@ -542,3 +542,9 @@ and package ownership of `/boot/system/data/firmware/amdgpu/`, availability
 and licensing of the exact PSP blobs, Navi48 MP0 revision/instance discovery
 on real boards, and real hardware read/cleanup behavior. No PSP boot, bus
 master enablement, GPU reset, or display modeset is performed by these ioctls.
+
+
+The follow-up request-flag hardening commit
+`49b1cb32128569dba326c185e9f5460eef8dc39d` also passed the complete
+`RDNA4 portable display tests` workflow, including the versioned ABI test,
+PSP firmware container test, and kernel add-on syntax-check step.

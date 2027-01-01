@@ -28,6 +28,10 @@ struct AtomDisplayPath {
 	uint16_t externalEncoderObjectId;
 	uint16_t deviceTag;
 	uint8_t priorityId;
+	uint8_t pathLayoutVersion; // 2 for atom_display_object_path_v2, 3 for v3.
+	uint16_t displayRecordOffset;
+	uint16_t encoderRecordOffset;
+	uint16_t externalEncoderRecordOffset; // Zero for path layout v3.
 };
 
 // A route is emitted only after the ATOMBIOS object/record parser has

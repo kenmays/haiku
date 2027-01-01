@@ -45,20 +45,20 @@ main()
 		{0x100, 0x21, 0, 0, 0, 2, 0, 0, 0}
 	};
 	assert(ResolveDcn401ConnectorRoute(0x100, duplicatePaths, 2,
-		routes, 2, &result) == AtomTopologyStatus::DuplicateConnectorPath);
+		routes, 2, limits, &result) == AtomTopologyStatus::DuplicateConnectorPath);
 
 	const AtomInternalEncoderRoute duplicateRoutes[] = {
 		{0x21, 1, 2, 0}, {0x21, 2, 3, 1}
 	};
 	assert(ResolveDcn401ConnectorRoute(0x100, paths, 2,
-		duplicateRoutes, 2, &result)
+		duplicateRoutes, 2, limits, &result)
 		== AtomTopologyStatus::DuplicateEncoderRoute);
 
 	const AtomInternalEncoderRoute ambiguousRoutes[] = {
 		{0x20, 0, 1, 0}, {0x21, 1, 2, 1}
 	};
 	assert(ResolveDcn401ConnectorRoute(0x100, paths, 2,
-		ambiguousRoutes, 2, &result)
+		ambiguousRoutes, 2, limits, &result)
 		== AtomTopologyStatus::AmbiguousInternalEncoderRoute);
 
 	// Path layout v3 has no second-encoder object or record offset.
@@ -96,7 +96,7 @@ main()
 		{0x21, kDcn401LinkEncoderCount, 2, 0}
 	};
 	assert(ResolveDcn401ConnectorRoute(0x100, paths, 2,
-		invalidTransmitter, 1, &result)
+		invalidTransmitter, 1, limits, &result)
 		== AtomTopologyStatus::InvalidHardwareIndex);
 
 	assert(ResolveDcn401ConnectorRoute(0, paths, 2, routes, 2,

@@ -1,9 +1,19 @@
 #include "haiku_xcc_dsm.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
 namespace amdgpu_rdna4 {
+
+static_assert(sizeof(acpi_object_type) == sizeof(XccAcpiExternalObject),
+	"Haiku ACPI object layout must match the bounded parser ABI");
+static_assert(offsetof(acpi_object_type, buffer.buffer)
+	== offsetof(XccAcpiExternalObject, buffer.buffer),
+	"Haiku ACPI buffer pointer offset mismatch");
+static_assert(offsetof(acpi_object_type, package.objects)
+	== offsetof(XccAcpiExternalObject, package.objects),
+	"Haiku ACPI package pointer offset mismatch");
 
 namespace {
 

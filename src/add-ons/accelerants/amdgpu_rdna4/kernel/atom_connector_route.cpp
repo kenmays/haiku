@@ -145,6 +145,8 @@ BuildAtomConnectorRouteInputs(const uint8_t* objectTable,
 } // namespace amdgpu_rdna4
 
 
+namespace amdgpu_rdna4 {
+
 AtomTopologyStatus
 BuildDcn401ConnectorRouteFromAtomBios(uint16_t connectorObjectId,
 	const uint8_t* objectTable, size_t objectTableSize,
@@ -197,3 +199,5 @@ BuildDcn401ConnectorRouteFromAtomBios(uint16_t connectorObjectId,
 	*result = route;
 	return AtomTopologyStatus::Ok;
 }
+
+} // namespace amdgpu_rdna4

@@ -310,6 +310,14 @@ jobs:
             "$ROOT/kernel/ip_discovery.cpp" \
             "$ROOT/tests/ip_discovery_test.cpp" -o /tmp/ip_discovery_test
           /tmp/ip_discovery_test
+      - name: Build and run ATOMBIOS DCN401 connector routing tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/atombios_topology.cpp" \
+            "$ROOT/tests/atombios_topology_test.cpp" -o /tmp/atombios_topology_test
+          /tmp/atombios_topology_test
       - name: Build and run VRAM allocator and pinned-range lifetime tests
         run: |
           set -eux

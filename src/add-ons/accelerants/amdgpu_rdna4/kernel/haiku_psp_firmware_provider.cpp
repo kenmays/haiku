@@ -132,8 +132,12 @@ LoadFirmware(void*, const char* relativePath, const uint8_t** data,
 	status = _kern_read_stat(firmwareFile, NULL, false, &afterRead,
 		sizeof(afterRead));
 	_kern_close(firmwareFile);
-	if (status != B_OK || afterRead.st_dev != st.st_dev
-		|| afterRead.st_ino != st.st_ino || afterRead.st_size != st.st_size) {
+	if (status != B_OK || !S_ISREG(afterRead.st_mode)
+		|| afterRead.st_dev != st.st_dev || afterRead.st_ino != st.st_ino
+		|| afterRead.st_size != st.st_size
+		|| afterRead.st_uid != st.st_uid
+		|| afterRead.st_nlink != st.st_nlink
+		|| afterRead.st_mode != st.st_mode) {
 		free(buffer);
 		return false;
 	}

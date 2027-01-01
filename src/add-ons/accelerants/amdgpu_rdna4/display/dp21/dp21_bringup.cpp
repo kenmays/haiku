@@ -5,7 +5,7 @@ namespace amdgpu_rdna4 {
 Dp21UhbrBringupReport
 BringUpDp21UhbrLink(DpFecController& fec,
 	Dp21UhbrTrainingOps& trainingOps, uint8_t laneCount,
-	uint32_t channelEqDelayUs, uint8_t maxAttemptsPerPhase,
+	uint8_t maxAttemptsPerPhase,
 	uint32_t fecMaxPolls, uint32_t fecPollIntervalUs)
 {
 	Dp21UhbrBringupReport report = {
@@ -21,8 +21,7 @@ BringUpDp21UhbrLink(DpFecController& fec,
 		return report;
 	}
 
-	report.trainingResult = TrainDp21UhbrLink(trainingOps, laneCount,
-		channelEqDelayUs, maxAttemptsPerPhase);
+	report.trainingResult = TrainDp21UhbrLink(trainingOps, laneCount, maxAttemptsPerPhase);
 	if (report.trainingResult != Dp21UhbrTrainingResult::Success) {
 		report.stage = Dp21UhbrBringupStage::LinkTraining;
 		report.cleanupResult = fec.Disable(fecMaxPolls,

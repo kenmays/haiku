@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdint.h>
+#include <stddef.h>
 
 typedef int32_t status_t;
 static const status_t B_OK = 0;

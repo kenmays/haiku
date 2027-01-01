@@ -163,7 +163,7 @@ main()
 	assert(FindAtomObjectRecord(table, info.tableSize, info.recordAreaOffset,
 		32, kAtomConnectorHpdPinLutRecordType, 10, &recordView)
 		== AtomObjectRecordStatus::InvalidRecordSize);
-	table[33] = 10;
+	table[33] = 4;
 	assert(FindAtomObjectRecord(table, info.tableSize, info.recordAreaOffset,
 		32, kAtomConnectorHpdPinLutRecordType, 11, &recordView)
 		== AtomObjectRecordStatus::RecordTooSmall);

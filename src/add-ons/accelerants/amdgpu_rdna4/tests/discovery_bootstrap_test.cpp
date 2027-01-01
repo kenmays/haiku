@@ -43,10 +43,16 @@ main()
 	registers = {};
 	registers.ifwiReady = true;
 	assert(BuildDiscoveryTmrInputs(registers, false,
-		DiscoveryTmrScratchAddressSpace::Unknown, true, true,
+		DiscoveryTmrScratchAddressSpace::Unknown, false, true,
 		0x100000000ULL, 2 * 1024 * 1024, &inputs)
 		== DiscoveryBootstrapStatus::Ok);
 	assert(inputs.vramSizeBytes == 0);
+	assert(ResolveDiscoveryTmr(inputs, &location)
+		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
+	assert(BuildDiscoveryTmrInputs(registers, false,
+		DiscoveryTmrScratchAddressSpace::Unknown, true, true,
+		0x100000000ULL, 2 * 1024 * 1024, &inputs)
+		== DiscoveryBootstrapStatus::Ok);
 	assert(ResolveDiscoveryTmr(inputs, &location) == DiscoveryTmrStatus::Ok);
 	assert(location.source == DiscoveryTmrSource::SystemMemoryAcpi);
 	assert(location.inSystemMemory);

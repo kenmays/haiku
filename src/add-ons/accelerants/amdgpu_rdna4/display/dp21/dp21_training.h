@@ -57,8 +57,8 @@ public:
 	virtual Dp21UhbrOperationStatus SetPattern(
 		Dp21UhbrTrainingPattern pattern) = 0;
 	virtual bool IsLaneFfePresetSupported(uint8_t lane, uint8_t preset) const = 0;
-	virtual Dp21UhbrOperationStatus SetLaneFfePreset(
-		uint8_t lane, uint8_t preset) = 0;
+	virtual Dp21UhbrOperationStatus SetLaneFfePresets(
+		const uint8_t presets[kDp21LaneCountMax], uint8_t laneCount) = 0;
 	virtual Dp21UhbrOperationStatus ReadLinkStatus(
 		uint8_t status[kDp21LinkStatusSize]) = 0;
 	virtual Dp21UhbrOperationStatus ReadTrainingAuxIntervalUs(

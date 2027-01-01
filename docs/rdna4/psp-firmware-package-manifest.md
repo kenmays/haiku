@@ -163,6 +163,12 @@ repository and the expected license/provenance fields in the lock, matching
 the package-stage verifier. It does not install files or replace
 the need for an atomic HaikuPorts package recipe.
 
+The kernel provider also rechecks the opened firmware inode after reading:
+regular-file type, device/inode identity, byte length, owner, link count and
+mode must remain unchanged. This narrows the window for file replacement or
+metadata changes during acquisition; it does not replace the trusted-directory
+chain or the container parser.
+
 The portable test suite now includes package-verifier tests for a valid
 payload, missing pair member, digest mismatch, unlisted file, symlink
 substitution and unsafe file permissions. Those tests are wired into the

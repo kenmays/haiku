@@ -16,7 +16,7 @@
 
 #define RDNA4_ABI_MAGIC 0x344E4452U /* "RDN4" in little-endian bytes */
 #define RDNA4_ABI_MAJOR 1
-#define RDNA4_ABI_MINOR 2
+#define RDNA4_ABI_MINOR 3
 
 #define RDNA4_MAX_DISPLAY_HEADS 6
 
@@ -34,6 +34,8 @@
 #define RDNA4_IOCTL_RELEASE_PCI 0x52440005U
 // Return PCI/MMIO ownership flags without exposing kernel pointers.
 #define RDNA4_IOCTL_GET_HARDWARE_STATE 0x52440006U
+// Read a fixed-width, read-only snapshot of IFWI readiness and VRAM scratch data.
+#define RDNA4_IOCTL_READ_TMR_SNAPSHOT 0x52440007U
 
 enum Rdna4AbiFlag : uint32_t {
 	RDNA4_ABI_FLAG_REGISTER_BAR_VALID = 1U << 0,
@@ -94,6 +96,20 @@ struct Rdna4HardwareState {
 	Rdna4AbiHeader header;
 	uint32_t flags;
 	uint32_t reserved[3];
+};
+
+enum Rdna4TmrSnapshotFlag : uint32_t {
+	RDNA4_TMR_SNAPSHOT_IFWI_READY = 1U << 0
+};
+
+struct Rdna4TmrSnapshot {
+	Rdna4AbiHeader header;
+	uint32_t flags;
+	uint32_t scratch_size;
+	uint32_t scratch_offset_low;
+	uint32_t scratch_offset_high;
+	uint64_t vram_size_bytes;
+	uint32_t reserved[4];
 };
 
 struct Rdna4DisplayHeadInfo {

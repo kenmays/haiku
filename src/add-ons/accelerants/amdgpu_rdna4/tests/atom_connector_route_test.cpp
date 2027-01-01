@@ -39,7 +39,8 @@ main()
 	assert(result.auxLineMux == 2);
 	assert(result.auxChannel == 3);
 	assert(result.i2cGpio.dataARegIndex == 0x1234);
-	assert(result.hpdPinId == 0x03);\n\tassert(result.hpdSource == 2);
+	assert(result.hpdPinId == 0x03);
+	assert(result.hpdSource == 2);
 	assert(result.hpdGpio.dataARegIndex == 0x5678);
 
 	assert(BuildAtomConnectorRouteInputs(table, sizeof(table), objectInfo,

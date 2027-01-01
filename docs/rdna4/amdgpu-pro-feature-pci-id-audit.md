@@ -27,7 +27,7 @@ Audit scope: Haiku RDNA4 branch `rdna4/dcn401-hdmi-frl-foundation`, Linux AMDGPU
 
 ### Release-version interpretation
 
-- AMD's installer documentation describes **Pro** and **All-Open** as stack variants over a shared base kernel/accelerated-graphics layer.
+- AMD's installer documentation describes **Pro** and **All-Open** as stack variants over a shared base kernel/accelerated-graphics layer. AMD's current Linux download matrix lists RX 9000 and Radeon PRO AI R9000 families, but it does not publish a separate Pro kernel PCI-ID table.
 - AMD Software: PRO Edition 25.Q3 release notes identify that release as the final release containing Pro driver components and the final release supporting RDNA1/RDNA2 in those components. Its product compatibility table is a SKU-level validation list, not an independent PCI-ID list.
 - AMD's 25.20.3 Radeon Software for Linux release notes state that the release composition is exclusively open-source: Mesa Vulkan is officially supported alongside Mesa OpenGL and multimedia; proprietary AMD OpenGL/Vulkan and AMF are no longer included.
 - Consequently, use **AMDGPU kernel source + Mesa/RADV/RadeonSI + firmware interfaces** as the primary architecture and hardware-support reference. Use old Pro releases only to understand historical userspace feature coverage or vendor-specific behavior. Do not treat an old Pro bundle's model list as the authoritative current hardware-ID source.
@@ -54,6 +54,28 @@ The branch now centralizes the policy in `IsRdna4DisplayQualified()`. It returns
 - `RDNA4_PCI_PROBE_ONLY` is not set.
 
 Both PCI acquire and TMR snapshot now use this helper. The PCI-ID host test checks that 7550 is qualified while 7551, 7590 and null are rejected. This is a policy correction, not a claim that 7550 has completed hardware validation.
+
+### Upstream kernel PCI-match alignment warning
+
+The live pciutils `pci.ids` mirror currently identifies these three RDNA4 display
+device IDs under AMD vendor 1002: 7550, 7551 and 7590. That is a naming database,
+not proof that a particular kernel release binds the devices.
+
+In the upstream `torvalds/linux` `drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c`
+snapshot inspected for this audit, the PCI match table did not expose matching
+`PCI_DEVICE(0x1002, 0x7550/0x7551/0x7590)` entries. At the same time, AMD's
+current Linux download page lists Radeon RX 9000 and Radeon PRO AI R9000
+product families. The vendor product page does not itself publish the kernel
+PCI match table. Treat this as a **version/source alignment item**: before
+asserting upstream kernel support for a specific ID, pin and inspect the exact
+AMD kernel package/tag used for that release and verify that its PCI match
+table and runtime driver binding include the ID. Do not use `pci.ids` or a
+Pro SKU compatibility table as a substitute for that check.
+
+The pciutils database currently shows the three IDs above; it does not show
+7580/7581/7591/75a1/75b0 as AMD Navi44/Navi48 graphics IDs. Do not add those
+numbers based on third-party hardware-name lists without a primary PCI-ID
+database entry and matching AMDGPU driver evidence.
 
 ### ID-table maintenance rules
 
@@ -115,6 +137,7 @@ These pieces reduce the amount of protocol and validation work remaining, but th
 - Radeon Software for Linux 25.20.3 release notes: https://www.amd.com/en/resources/support-articles/release-notes/RN-AMDGPU-UNIFIED-LINUX-25-20-3.html
 - AMD Linux driver downloads and current product-family coverage: https://www.amd.com/en/support/download/linux-drivers.html
 - Upstream Linux AMDGPU PCI matching and kernel driver: https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
+- pciutils current PCI ID database: https://github.com/pciutils/pciids/blob/master/pci.ids
 - Haiku PCI table: `src/add-ons/accelerants/amdgpu_rdna4/kernel/pci_ids.cpp`
 - Haiku kernel probe/lease driver: `src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/driver.cpp`
 

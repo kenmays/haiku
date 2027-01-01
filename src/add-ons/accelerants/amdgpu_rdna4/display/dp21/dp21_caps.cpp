@@ -33,6 +33,32 @@ GetUhbrLineCodedCapacity(uint8_t rateMaskBit)
 }
 
 
+void
+DecodeDp21SourceCapabilities(uint32_t atomEncoderCaps,
+	uint8_t validatedPhyRates, Dp21SourceCapabilities* capabilities)
+{
+	if (capabilities == nullptr)
+		return;
+
+	Dp21SourceCapabilities decoded = {};
+	decoded.dp2Supported = (atomEncoderCaps & kAtomEncoderCapDp2) != 0;
+	decoded.usbCConnector = (atomEncoderCaps & kAtomEncoderCapUsbC) != 0;
+
+	if (decoded.dp2Supported) {
+		if ((atomEncoderCaps & kAtomEncoderCapUhbr10) != 0)
+			decoded.boardRates |= Uhbr10;
+		if ((atomEncoderCaps & kAtomEncoderCapUhbr13_5) != 0)
+			decoded.boardRates |= Uhbr13_5;
+		if ((atomEncoderCaps & kAtomEncoderCapUhbr20) != 0)
+			decoded.boardRates |= Uhbr20;
+	}
+
+	decoded.usableRates = decoded.boardRates & validatedPhyRates
+		& (Uhbr10 | Uhbr13_5 | Uhbr20);
+	*capabilities = decoded;
+}
+
+
 Dp21Status
 DecodeDp21Capabilities(const Dp21SinkRegisters& registers,
 	uint8_t sourceRates, Dp21Capabilities* capabilities)

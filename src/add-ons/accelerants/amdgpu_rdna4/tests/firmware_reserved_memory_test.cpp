@@ -80,8 +80,6 @@ main()
 	assert(!IsFirmwareReservedPhysicalRange(unalignedDescriptor, 1, true,
 		0x400000, 0x1000, kPageSize));
 
-	return 0;
-}
 
 	// A reserved type is not enough: the mapping adapter uses write-back
 	// memory, so a descriptor with UC/WC/WT/UCE attributes must be rejected.
@@ -100,3 +98,6 @@ main()
 	};
 	assert(IsFirmwareReservedPhysicalRange(writeBack, 1, true,
 		0x600000, 0x1000, kPageSize));
+
+	return 0;
+}

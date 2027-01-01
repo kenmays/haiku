@@ -48,7 +48,7 @@ struct Dcn401AtomBiosTransmitterControlRequest {
 	uint8_t ffePreset;
 };
 
-bool BuildDcn401AtomBiosFfeRequest(const Dcn401HpoDpPhyContext& context,
+bool BuildDcn401AtomBiosTransmitterControlRequest(const Dcn401HpoDpPhyContext& context,
 	uint8_t preset, Dcn401AtomBiosTransmitterControlRequest* request);
 bool BuildDcn401AtomBiosOutputRequest(const Dcn401HpoDpPhyContext& context,
 	Dcn401AtomBiosTransmitterAction action,

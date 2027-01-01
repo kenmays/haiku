@@ -27,6 +27,7 @@ main()
 	inputs.scratchOffsetLow = 0x12345000;
 	inputs.scratchOffsetHigh = 1;
 	inputs.scratchSize = 12 * 1024;
+	inputs.scratchAddressSpace = DiscoveryTmrScratchAddressSpace::Vram;
 	assert(ResolveDiscoveryTmr(inputs, &location) == DiscoveryTmrStatus::Ok);
 	assert(location.source == DiscoveryTmrSource::ScratchRegisters);
 	assert(location.offset == 0x112345000ULL);
@@ -65,12 +66,14 @@ main()
 	assert(ResolveDiscoveryTmr(inputs, &location)
 		== DiscoveryTmrStatus::RegionTooSmall);
 	inputs.scratchSize = 1024;
+	inputs.scratchAddressSpace = DiscoveryTmrScratchAddressSpace::Unknown;
 	inputs.vramSizeBytes = 0;
 	inputs.scratchOffsetLow = 0xfffffff0;
 	inputs.scratchOffsetHigh = UINT32_MAX;
 	assert(ResolveDiscoveryTmr(inputs, &location)
-		== DiscoveryTmrStatus::AddressOverflow);
+		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
 	inputs.vramSizeBytes = 1024 * 1024;
+	inputs.scratchAddressSpace = DiscoveryTmrScratchAddressSpace::Vram;
 	inputs.scratchOffsetLow = 0x200000;
 	inputs.scratchOffsetHigh = 0;
 	assert(ResolveDiscoveryTmr(inputs, &location)

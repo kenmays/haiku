@@ -1,0 +1,90 @@
+#include "../kernel/dcn401_hpo_dp_phy.h"
+
+#include <assert.h>
+#include <stdint.h>
+
+using namespace amdgpu_rdna4;
+
+class FakeHpoPhyBackend : public Dcn401HpoDpPhyBackend {
+public:
+	FakeHpoPhyBackend() : fPatternCalls(0), fFfeCalls(0), fMaxPreset(3),
+		fLastInstance(0xff), fLastPattern(Dp21UhbrTrainingPattern::Unknown),
+		fLastPreset(0xff)
+	{
+	}
+	bool SetHpoTrainingPattern(uint8_t instance,
+		Dp21UhbrTrainingPattern pattern)
+	{
+		++fPatternCalls;
+		fLastInstance = instance;
+		fLastPattern = pattern;
+		return true;
+	}
+	bool IsFfePresetSupported(uint8_t preset) const
+	{
+		return preset <= fMaxPreset;
+	}
+	bool SetHpoFfePreset(const Dcn401HpoDpPhyContext& context, uint8_t preset)
+	{
+		++fFfeCalls;
+		fLastContext = context;
+		fLastPreset = preset;
+		return true;
+	}
+
+	uint8_t fMaxPreset;
+	uint32_t fPatternCalls;
+	uint32_t fFfeCalls;
+	uint8_t fLastInstance;
+	Dp21UhbrTrainingPattern fLastPattern;
+	uint8_t fLastPreset;
+	Dcn401HpoDpPhyContext fLastContext;
+};
+
+int
+main()
+{
+	Dcn401HpoDpPhyContext context = {};
+	context.hpoEncoderInstance = 2;
+	context.hpoEngineId = 6;
+	context.encoderObjectId = 0x211e;
+	context.transmitterIndex = 0;
+	context.hpdSource = 1;
+	context.laneCount = 4;
+	context.pixelClockKHz = 10000000;
+
+	FakeHpoPhyBackend backend;
+	Dcn401HpoDpSourcePhyOps source(backend, context);
+	assert(source.IsValid());
+	assert(source.SetTrainingPattern(Dp21UhbrTrainingPattern::Tps1));
+	assert(backend.fLastInstance == 2);
+	assert(backend.fLastPattern == Dp21UhbrTrainingPattern::Tps1);
+	assert(source.SetTrainingPattern(Dp21UhbrTrainingPattern::Tps2Cds));
+	assert(backend.fLastPattern == Dp21UhbrTrainingPattern::Tps2);
+	assert(source.SetTrainingPattern(Dp21UhbrTrainingPattern::Disabled));
+
+	assert(source.IsLaneFfePresetSupported(0, 3));
+	assert(!source.IsLaneFfePresetSupported(0, 4));
+	assert(!source.IsLaneFfePresetSupported(4, 1));
+
+	const uint8_t samePreset[kDp21LaneCountMax] = {2, 2, 2, 2};
+	assert(source.SetLaneFfePresets(samePreset, 4));
+	assert(backend.fFfeCalls == 1);
+	assert(backend.fLastPreset == 2);
+	assert(backend.fLastContext.hpoEngineId == 6);
+	assert(backend.fLastContext.encoderObjectId == 0x211e);
+	assert(backend.fLastContext.hpdSource == 1);
+	assert(backend.fLastContext.pixelClockKHz == 10000000);
+
+	const uint8_t unequalPresets[kDp21LaneCountMax] = {1, 2, 1, 1};
+	assert(!source.SetLaneFfePresets(unequalPresets, 4));
+	assert(backend.fFfeCalls == 1);
+
+	Dcn401HpoDpPhyContext invalidContext = context;
+	invalidContext.hpoEncoderInstance = 4;
+	Dcn401HpoDpSourcePhyOps invalidSource(backend, invalidContext);
+	assert(!invalidSource.IsValid());
+	assert(!invalidSource.SetTrainingPattern(Dp21UhbrTrainingPattern::Tps1));
+
+	return 0;
+}

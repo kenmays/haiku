@@ -723,3 +723,69 @@ opaque lease. A future diagnostic command/API should expose an explicit
 kernel-validated reservation record (source type, physical base/length,
 validation state, and lease state) rather than infer it from ordinary area
 statistics.
+
+
+### Follow-up: boot-argument ABI consumer audit (2026-12-31)
+
+The loader handoff and kernel entry point were inspected directly in
+`src/system/boot/loader/main.cpp` and `src/system/kernel/main.cpp`.
+
+#### Confirmed handoff contract
+
+- The loader sets `gKernelArgs.version` to
+  `CURRENT_KERNEL_ARGS_VERSION` and initially sets
+  `kernel_args_size` to `sizeof(kernel_args)`.
+- If no microcode payload is present, the loader reduces the advertised
+  size to `kernel_args_size_v1`. If microcode is present, it advertises
+  the full current structure size.
+- The kernel entry point `_start()` accepts only version
+  `CURRENT_KERNEL_ARGS_VERSION`. For version 1 it accepts either the
+  legacy `kernel_args_size_v1` size or exactly `sizeof(kernel_args)`.
+  Other sizes or versions cause an early boot failure.
+- The kernel copies exactly the advertised number of bytes into its
+  static `sKernelArgs` object after the size/version check. The legacy
+  v1 path explicitly initializes the trailing microcode pointer and size
+  to null/zero before that copy.
+- This is a strict paired-loader/kernel ABI, not a general forward-compatible
+  extension mechanism. Appending a typed reservation array while retaining
+  version 1 would change `sizeof(kernel_args)`; old kernels reject the
+  new full size, and new kernels have no generic optional-tail parser.
+  A version bump also requires the loader and kernel to be updated as a
+  coordinated pair.
+
+#### Architecture/platform layout finding
+
+- `kernel_args.h` includes `<platform_kernel_args.h>` and
+  `<arch_kernel_args.h>` before defining `kernel_args`. The x86
+  architecture structure is in
+  `headers/private/kernel/arch/x86/arch_kernel_args.h`; the x86-64
+  build uses the x86 architecture header rather than a separate
+  `arch/x86_64/arch_kernel_args.h` file.
+- The physical-memory and physical-allocated array capacities are
+  referenced in the common structure but are not defined in that file.
+  The exact platform header definitions and all non-x86 platform
+  variants still need a repository-wide path/include audit. No capacity
+  value is inferred or hard-coded here.
+
+#### Design decision
+
+Do not add the typed reserved descriptor array to the existing v1 layout
+as an unversioned tail, and do not overload the microcode tail or the
+existing untyped range arrays. The safe design choices to evaluate next are:
+
+1. A coordinated v2 `kernel_args` ABI with explicit size/version validation
+   and bootloader/kernel updates in the same change set; or
+2. A separately versioned, fixed-width extension record referenced through
+   a v2 handoff field, with its own size, version, count, flags, and
+   bounds-checked physical/virtual storage contract.
+
+The v2 path must preserve the existing v1 acceptance behavior for
+bootloader/kernel pairings that are intentionally supported. It must also
+make metadata completeness explicit: malformed descriptors, arithmetic
+overflow, unsupported source types, and capacity exhaustion must make
+TMR reservation validation fail closed.
+
+No code or ABI changes were made in this audit. Before implementation,
+the remaining audit is to identify the platform header definitions and
+trace every boot entry/architecture path that constructs or consumes the
+handoff, then select the smallest compatible v2 shape.

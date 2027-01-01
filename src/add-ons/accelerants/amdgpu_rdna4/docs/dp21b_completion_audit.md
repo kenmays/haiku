@@ -560,3 +560,32 @@ service; a raw GPIO pin object is not yet a complete AUX/DDC controller.
 The new test checks field-preserving read-modify-write, input sampling,
 fast-output polarity, saved-register restoration, HPD bit masks and invalid
 mask rejection. CI now compiles and runs this test with warnings as errors.
+
+
+### DCN401 HPD interrupt register controller
+
+The branch now includes `kernel/dcn401_hpd_irq.h/.cpp` and
+`tests/dcn401_hpd_irq_test.cpp`. The map is based on the pinned
+`irq_service_dcn401.c` and generated DCN 4.1.0 register headers. For each
+initialized HPD source 0..3, the register base selector is 2; the interrupt
+status register is `0x175a + source * 8`, interrupt control is status + 1,
+and toggle-filter control is status + 4. Masks are sense-delayed `0x10`,
+interrupt enable `0x10000`, W1C acknowledge `0x1`, polarity `0x100`,
+connect filter `0xff`, and disconnect filter `0x0ff00000` (shift 20).
+
+The controller can enable/disable the HPD interrupt, read the delayed sense
+level, set raw 8-bit connect/disconnect filter counts, and acknowledge/rearm
+by preserving the control fields, setting the W1C ACK bit, then toggling
+polarity opposite the sampled delayed sense. This mirrors AMD Display Core's
+`dal_irq_service_ack_generic()` plus `hpd0_ack()` sequence. Tests cover all
+four register maps, field preservation, W1C behavior, polarity rearm, filter
+fields and I/O errors.
+
+This is only the DCN-local interrupt register controller. It does not yet
+install Haiku's PCI interrupt handler, dispatch the DCN interrupt vector,
+map source/context IDs in the kernel ISR, defer hotplug work to a thread,
+or notify app_server. The pinned Linux IRQ service has initialized HPD IRQ
+entries only for sources 0..3; its source decoder recognizes HPD1..6 context
+IDs, but that does not create usable register entries for HPD5/6. The Haiku
+path remains bounded to four sources until additional initialized hardware
+register and interrupt resources are proven.

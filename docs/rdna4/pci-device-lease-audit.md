@@ -516,3 +516,10 @@ The lease failure-injection suite continues to test the actual
 the ioctl dispatch and owner wiring. This is a controlled PCI/MMIO ownership
 foundation, not yet a validated register-programming or scanout path; real
 Navi48 testing and a full Haiku kernel build remain outstanding.
+
+
+The explicit DCN401 PCI acquire and TMR snapshot paths are currently
+restricted to Navi48 IDs. Navi44 remains enumerated for probe metadata only;
+the branch does not assume that its display IP and register map are identical
+to DCN 4.0.1. This gate stays in place until Navi44 display IP compatibility
+is independently established.

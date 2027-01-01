@@ -10,6 +10,8 @@ on:
       - 'src/add-ons/kernel/bus_managers/pci/pci.cpp'
       - 'src/add-ons/kernel/bus_managers/pci/pci_unreserve_nodes.h'
       - 'src/add-ons/kernel/bus_managers/pci/tests/**'
+      - 'src/system/kernel/device_manager/**'
+      - 'headers/os/drivers/Drivers.h'
       - '.github/workflows/rdna4-portable-tests.yml'
   pull_request:
     paths:
@@ -18,6 +20,8 @@ on:
       - 'src/add-ons/kernel/bus_managers/pci/pci.cpp'
       - 'src/add-ons/kernel/bus_managers/pci/pci_unreserve_nodes.h'
       - 'src/add-ons/kernel/bus_managers/pci/tests/**'
+      - 'src/system/kernel/device_manager/**'
+      - 'headers/os/drivers/Drivers.h'
       - '.github/workflows/rdna4-portable-tests.yml'
 
 jobs:
@@ -131,6 +135,13 @@ jobs:
             "$ROOT/kernel/pci_resources.cpp" \
             "$ROOT/tests/pci_resources_test.cpp" -o /tmp/pci_resources_test
           /tmp/pci_resources_test
+      - name: Build and run legacy driver unload preflight tests
+        run: |
+          set -eux
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            src/system/kernel/device_manager/tests/legacy_driver_unload_test.cpp \
+            -o /tmp/legacy_driver_unload_test
+          /tmp/legacy_driver_unload_test
       - name: Build and run Haiku RDNA4 PCI lease failure-injection tests
         run: |
           set -eux

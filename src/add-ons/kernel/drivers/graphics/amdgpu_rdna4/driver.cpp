@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <new>
 
 #include "device_abi.h"
 #include "psp_firmware_handoff.h"
@@ -25,6 +26,7 @@
 #include "pci_ids.h"
 #include "pci_resources.h"
 #include "haiku_xcc_dsm.h"
+#include "haiku_rdna4_device.h"
 
 using namespace amdgpu_rdna4;
 
@@ -40,6 +42,7 @@ struct Rdna4ProbeDevice {
 	Rdna4DeviceInfo info;
 	void* pspFirmwareBuffer;
 	size_t pspFirmwareSize;
+	HaikuRdna4Device* hardwareOwner;
 	uint32 openCount;
 	char name[64];
 };
@@ -50,6 +53,7 @@ static Rdna4ProbeDevice sDevices[kMaxDevices];
 static uint32 sDeviceCount = 0;
 static const char* sDeviceNames[kMaxDevices + 1];
 static sem_id sFirmwareLock = -1;
+static bool sUnloading = false;
 
 int32 api_version = B_CUR_DRIVER_API_VERSION;
 
@@ -112,7 +116,7 @@ DeviceOpen(const char* name, uint32, void** cookie)
 		status_t status = acquire_sem(sFirmwareLock);
 		if (status != B_OK)
 			return status;
-		if (sDevices[i].openCount != 0) {
+		if (sUnloading || sDevices[i].openCount != 0) {
 			release_sem(sFirmwareLock);
 			return B_BUSY;
 		}
@@ -314,6 +318,7 @@ init_driver(void)
 
 	memset(sDevices, 0, sizeof(sDevices));
 	sDeviceCount = 0;
+	sUnloading = false;
 	pci_info info;
 	for (long index = 0; sDeviceCount < kMaxDevices
 			&& sPci->get_nth_pci_info(index, &info) == B_OK; ++index) {
@@ -349,6 +354,12 @@ init_driver(void)
 			continue;
 		}
 
+		// Keep one stable composition root per discovered PCI function.
+		// It remains separate from the open cookie and is not activated here.
+		device.hardwareOwner = new(std::nothrow) HaikuRdna4Device();
+		if (device.hardwareOwner == NULL)
+			continue;
+
 		snprintf(device.name, sizeof(device.name),
 			"graphics/amdgpu_rdna4_probe_%02x%02x%02x",
 			info.bus, info.device, info.function);
@@ -382,6 +393,7 @@ prepare_unload(void)
 	if (status != B_OK)
 		return status;
 
+	// No open cookie may outlive the driver image.
 	for (uint32 i = 0; i < sDeviceCount; ++i) {
 		if (sDevices[i].openCount != 0) {
 			release_sem(sFirmwareLock);
@@ -389,6 +401,22 @@ prepare_unload(void)
 		}
 	}
 
+	// Every per-function owner must finish teardown before uninit_driver()
+	// is allowed to destroy its stable storage.
+	for (uint32 i = 0; i < sDeviceCount; ++i) {
+		HaikuRdna4Device* owner = sDevices[i].hardwareOwner;
+		if (owner == NULL)
+			continue;
+
+		status = owner->Shutdown();
+		if (status != B_OK || owner->HasPendingCleanup()) {
+			release_sem(sFirmwareLock);
+			return status != B_OK ? status : B_BUSY;
+		}
+	}
+
+	// Block new opens between successful preflight and uninit_driver().
+	sUnloading = true;
 	release_sem(sFirmwareLock);
 	return B_OK;
 }
@@ -397,10 +425,13 @@ prepare_unload(void)
 extern "C" void
 uninit_driver(void)
 {
+	sUnloading = true;
 	for (uint32 i = 0; i < sDeviceCount; ++i) {
 		free(sDevices[i].pspFirmwareBuffer);
 		sDevices[i].pspFirmwareBuffer = NULL;
 		sDevices[i].pspFirmwareSize = 0;
+		delete sDevices[i].hardwareOwner;
+		sDevices[i].hardwareOwner = NULL;
 	}
 	sDeviceCount = 0;
 	sDeviceNames[0] = NULL;

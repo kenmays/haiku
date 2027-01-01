@@ -140,6 +140,56 @@ resolved by object ID.
   do not infer them from the generic four-entry link-encoder array.
 
 
+
+## Object-ID routing resolver implementation (portable boundary)
+
+The branch now contains a portable resolver in
+`kernel/atombios_topology.h/.cpp` and a focused test in
+`tests/atombios_topology_test.cpp`.
+
+The resolver consumes normalized display-path records and *already
+validated internal-encoder route records*. It does not pretend to be the
+raw ATOMBIOS parser. It resolves a connector by its 16-bit object ID, checks
+for duplicate connector paths and duplicate encoder mappings, and selects
+exactly one internal encoder from the path's first and optional second
+encoder object IDs. It rejects no-route and ambiguous-route cases.
+
+The resolved record preserves independent selectors:
+- transmitter index: zero-based, valid range 0..3 for the pinned DCN401
+  resource implementation;
+- AUX channel: one-based, valid range 1..4, because the DCN401 constructor
+  indexes the AUX register array using `channel - 1`;
+- HPD source: zero-based, valid range 0..3.
+
+The test fixture deliberately shuffles connector path order, models an
+external first encoder with an internal second encoder, tests the maximum
+valid indices, and checks missing, duplicate, ambiguous, null, and
+out-of-range cases. The test source has been committed, but has not yet been
+compiled or run in CI; do not count it as a passing test.
+
+### Why the raw ATOMBIOS parser is still separate work
+
+The AtomBIOS display object table contains versioned path records. The
+`atom_display_object_path_v2` layout carries `display_objid`,
+`encoderobjid`, and `extencoderobjid`, plus record offsets and device
+priority data. Object IDs are semantic identifiers, not hardware indices.
+The object-table parser must validate table revision, path count, record
+offsets and object IDs before producing the normalized records consumed by
+the resolver.
+
+The object records attached to connector and encoder objects must also be
+walked by their record headers and bounded record sizes. The connector's
+AUX/DDC and HPD LUT records and the encoder capability record are separate
+record types; their decoded assignments must be reconciled with the
+internal encoder object's transmitter data. A display path can have no
+encoder, so a missing/zero encoder object ID must not be silently replaced
+by a guessed index.
+
+No target Navi48 VBIOS image has been supplied or parsed yet. Therefore,
+the resolver's four-entry DCN401 bounds are only register-array bounds
+from the reference source, not a confirmed per-board connector map. The
+resolver does not enable UHBR or perform register I/O.
+
 ## Important protocol and implementation boundaries
 
 ### DP 2.1b is not synonymous with UHBR20

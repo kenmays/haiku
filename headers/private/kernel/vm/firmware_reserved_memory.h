@@ -55,6 +55,22 @@ IsFirmwareReservedPhysicalRange(
 			|| ranges[i].physicalStart > UINT64_MAX - ranges[i].size) {
 			return false;
 		}
+
+		const uint64_t rangeEnd = ranges[i].physicalStart + ranges[i].size;
+		for (uint32_t j = i + 1; j < rangeCount; j++) {
+			if (ranges[j].size == 0
+				|| (ranges[j].physicalStart & pageMask) != 0
+				|| (ranges[j].size & pageMask) != 0
+				|| ranges[j].physicalStart > UINT64_MAX - ranges[j].size) {
+				return false;
+			}
+			const uint64_t otherEnd
+				= ranges[j].physicalStart + ranges[j].size;
+			if (ranges[i].physicalStart < otherEnd
+				&& ranges[j].physicalStart < rangeEnd) {
+				return false;
+			}
+		}
 	}
 
 	uint64_t cursor = start;

@@ -24,7 +24,7 @@ public:
 	{
 		return preset <= fMaxPreset;
 	}
-	bool ExecuteTransmitterControl(const Dcn401AtomBiosFfeRequest& request)
+	bool ExecuteTransmitterControl(const Dcn401AtomBiosTransmitterControlRequest& request)
 	{
 		++fFfeCalls;
 		fLastRequest = request;
@@ -38,7 +38,7 @@ public:
 	uint8_t fLastInstance;
 	Dp21UhbrTrainingPattern fLastPattern;
 	uint8_t fLastPreset;
-	Dcn401AtomBiosFfeRequest fLastRequest;
+	Dcn401AtomBiosTransmitterControlRequest fLastRequest;
 };
 
 int
@@ -97,8 +97,8 @@ main()
 	assert(backend.fLastRequest.signal == Dcn401AtomBiosSignal::DisplayPortMst);
 	assert(backend.fLastRequest.transmitterIndex == 0);
 	assert(backend.fLastRequest.laneCount == 4);
-	Dcn401AtomBiosFfeRequest invalidRequest = {};
-	assert(!BuildDcn401AtomBiosFfeRequest(context, 16, &invalidRequest));
+	Dcn401AtomBiosTransmitterControlRequest invalidRequest = {};
+	assert(!BuildDcn401AtomBiosTransmitterControlRequest(context, 16, &invalidRequest));
 
 
 	const uint8_t unequalPresets[kDp21LaneCountMax] = {1, 2, 1, 1};

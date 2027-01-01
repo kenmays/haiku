@@ -559,3 +559,15 @@ This is a source-level alignment and portable-test change. It does not add a
 system-memory reservation API, enable VF discovery, or prove that a physical
 Navi48 platform publishes valid scratch/ACPI metadata. Hardware validation
 and full Haiku kernel/add-on build remain outstanding.
+
+
+System-memory scratch TMR safety gate
+-------------------------------------
+
+Although upstream AMDGPU classifies a zero-VRAM scratch TMR as system memory,
+that register-derived classification does not independently prove that the
+physical pages are reserved from Haiku's general allocator. The resolver now
+requires `systemMemoryTmrRangeReserved` before allowing the read-only mapping.
+The register snapshot reader never sets this trust flag. No Haiku physical
+memory-map/ACPI reservation validator supplies it yet, so system-memory
+scratch mapping remains fail-closed until that validator is implemented.

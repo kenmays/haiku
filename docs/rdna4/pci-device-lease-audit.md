@@ -313,3 +313,91 @@ how unload is prevented while any per-function owner is active or cleanup is
 pending. Do not assume that a void unload callback can report a recoverable
 `Shutdown()` failure. Do not add a hardware owner to the static probe table
 until that unload policy is implemented and tested.
+
+
+Legacy driver unload audit (source verified)
+--------------------------------------------
+
+The current RDNA4 probe is a legacy driver, not a driver-manager
+`driver_module_info` implementation. Its exports are the legacy
+`init_driver()`, `uninit_driver()`, `publish_devices()`, and
+`find_device()` interface declared in `headers/os/drivers/Drivers.h`.
+The device-manager source therefore uses the legacy path in
+`src/system/kernel/device_manager/legacy_drivers.cpp`, not the
+`device_node::InitDriver()/UninitDriver()` path in
+`src/system/kernel/device_manager/device_manager.cpp`.
+
+The legacy path has the following lifetime behavior:
+
+* `load_driver()` loads the add-on with `load_kernel_add_on()`, resolves
+  and invokes `init_driver()`, and caches the optional `uninit_driver()`
+  and `uninit_hardware()` symbols.
+* `LegacyDevice::InitDevice()` increments `driver->devices_used` when
+  the published device becomes initialized. `UninitDevice()` decrements
+  that count. When the count reaches zero and the driver's published-device
+  list is empty, it calls `unload_driver()`.
+* `republish_driver()` unpublishes devices no longer returned by
+  `publish_devices()`. If no devices remain exported and
+  `devices_used == 0`, it also calls `unload_driver()`.
+* `unload_driver()` invokes `uninit_driver()` and
+  `uninit_hardware()`, then unconditionally calls
+  `unload_kernel_add_on()`. It has no status-returning callback contract
+  through which the driver can veto unload or request a retry.
+
+Although `Drivers.h` declares legacy `uninit_driver()` as returning
+`void`, the legacy manager stores the symbol in an internal
+`status_t (*)()` field; it does not use a callback result as an unload
+veto. The callback is effectively non-fallible from the manager's point of
+view. This is materially different from the module manager's
+`get_module()/put_module()` reference counting and failed
+`B_MODULE_UNINIT` handling in `src/system/kernel/module.cpp`: the current
+legacy RDNA4 driver is loaded and unloaded through the legacy add-on path,
+so those module-reference semantics do not protect its static owner state.
+
+The separate device-manager driver interface does define
+`B_KEEP_DRIVER_LOADED`, and `device_node::Register()` takes an additional
+driver initialization reference for that flag. That mechanism does not
+apply to this driver's current legacy exports, and it still does not turn
+the legacy `uninit_driver()` callback into a recoverable shutdown gate.
+
+Integration decision
+--------------------
+
+Do not add a fallible, persistent PCI lease to the current legacy driver's
+static probe records yet. The legacy manager's `devices_used` count keeps
+the legacy driver active while its device nodes are initialized, but the
+manager can still reach `unload_driver()` after the published devices are
+removed and that count reaches zero. At that point the manager cannot
+honor a failed `Shutdown()` result or retain the add-on for a cleanup
+retry.
+
+In particular, returning an error from `DeviceClose()` is not established
+as an unload veto: the manager's unload decision is made by its
+`LegacyDevice::UninitDevice()` and `republish_driver()` paths, and the
+legacy unload callback itself is void. Do not rely on an open cookie as the
+lifetime anchor for a PCI reservation.
+
+Before enabling hardware ownership, choose and implement one of these
+architectural changes, then test its teardown semantics:
+
+1. Move the hardware-owning path to a driver interface whose lifecycle can
+   explicitly retain a stable driver owner until all device nodes and
+   hardware resources are clean, with a verified removal/unload contract; or
+2. Extend the legacy driver manager with an explicit, status-returning
+   unload-preflight/teardown contract and tests proving that a failed
+   preflight leaves the image and owner state resident and retryable.
+
+A mere `B_KEEP_LOADED` flag in the legacy driver's `module_info`, an
+open-count check, or a destructor panic is not a substitute for this
+contract. Until the lifecycle change is implemented and tested, preserve
+the read-only probe behavior and leave the PCI lease uninstantiated there.
+
+Files inspected for this audit:
+
+* `headers/os/drivers/Drivers.h`
+* `headers/os/drivers/device_manager.h`
+* `src/system/kernel/device_manager/legacy_drivers.cpp`
+* `src/system/kernel/device_manager/device_manager.cpp`
+* `src/system/kernel/device_manager/AbstractModuleDevice.cpp`
+* `src/system/kernel/module.cpp`
+* `src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/driver.cpp`

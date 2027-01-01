@@ -48,7 +48,7 @@ main()
 		== AtomConnectorRouteStatus::InvalidAuxChannel);
 
 	AtomGpioPinLut missingI2c = gpioLut;
-	missingI2c.assignmentCount = 1;
+	missingI2c.assignmentCount = 0;
 	assert(BuildAtomConnectorRouteInputs(table, sizeof(table), objectInfo,
 		path, missingI2c, 4, 4, &result)
 		== AtomConnectorRouteStatus::I2cGpioNotFound);

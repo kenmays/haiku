@@ -8,6 +8,31 @@ using namespace amdgpu_rdna4;
 int
 main()
 {
+	Dp21SourceCapabilities source = {};
+	const uint32_t allBoardCaps = kAtomEncoderCapDp2
+		| kAtomEncoderCapUhbr10 | kAtomEncoderCapUhbr13_5
+		| kAtomEncoderCapUhbr20 | kAtomEncoderCapUsbC;
+	DecodeDp21SourceCapabilities(allBoardCaps,
+		Uhbr10 | Uhbr13_5, &source);
+	assert(source.dp2Supported);
+	assert(source.usbCConnector);
+	assert(source.boardRates == (Uhbr10 | Uhbr13_5 | Uhbr20));
+	assert(source.usableRates == (Uhbr10 | Uhbr13_5));
+
+	// UHBR flags without the DP2 qualification bit are not accepted.
+	DecodeDp21SourceCapabilities(kAtomEncoderCapUhbr10
+		| kAtomEncoderCapUhbr20, Uhbr10 | Uhbr20, &source);
+	assert(!source.dp2Supported);
+	assert(source.boardRates == 0);
+	assert(source.usableRates == 0);
+
+	// Board flags alone cannot exceed the validated source-PHY mask.
+	DecodeDp21SourceCapabilities(allBoardCaps, Uhbr10, &source);
+	assert(source.usableRates == Uhbr10);
+	DecodeDp21SourceCapabilities(allBoardCaps, 0, &source);
+	assert(source.usableRates == 0);
+	DecodeDp21SourceCapabilities(allBoardCaps, Uhbr20, nullptr);
+
 	Dp21Capabilities caps = {};
 	Dp21SinkRegisters registers = {};
 

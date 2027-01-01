@@ -45,7 +45,17 @@ BuildDcn401GpioRouteRegisters(const AtomConnectorRouteInputs& route,
 	// The connector's I2C record and GPIO LUT entry must describe the same
 	// complete hardware/software GPIO identity. The upstream parser compares
 	// the HW-capable, engine-ID and line-mux fields independently.
-	if (!route.i2cConfig.present
+	const bool hardwareCapable = (route.i2cConfig.rawId & 0x80) != 0;
+	const bool i2cConfigMatches = route.i2cConfig.present
+		&& route.i2cConfig.hardwareCapable == hardwareCapable
+		&& (hardwareCapable
+			? (route.i2cConfig.hardwareEngineId
+					== ((route.i2cConfig.rawId >> 4) & 0x07)
+					&& route.i2cConfig.lineMux
+						== (route.i2cConfig.rawId & 0x0f))
+			: (route.i2cConfig.softwareI2cId
+					== (route.i2cConfig.rawId & 0x7f)));
+	if (!i2cConfigMatches
 		|| route.i2cConfig.rawId != route.i2cGpio.gpioId
 		|| route.hpdPinId != route.hpdGpio.gpioId
 		|| route.i2cGpio.gpioBitshift >= 32

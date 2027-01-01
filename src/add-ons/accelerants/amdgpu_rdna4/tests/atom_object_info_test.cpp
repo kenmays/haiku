@@ -1,0 +1,122 @@
+#include "../kernel/atom_object_info.h"
+
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+
+using namespace amdgpu_rdna4;
+
+static void
+WriteLe16(uint8_t* data, uint16_t value)
+{
+	data[0] = (uint8_t)value;
+	data[1] = (uint8_t)(value >> 8);
+}
+
+int
+main()
+{
+	uint8_t bios[128] = {};
+	AtomDisplayObjectInfo info = {};
+
+	// ATOM display_object_info_table v1.4, two 16-byte v2 paths.
+	WriteLe16(bios + 8, 64);
+	bios[10] = 1;
+	bios[11] = 4;
+	WriteLe16(bios + 12, 0x00ff);
+	bios[14] = 2;
+	// Connector 0x100, internal encoder first, external second.
+	WriteLe16(bios + 16, 0x100);
+	WriteLe16(bios + 18, 40);
+	WriteLe16(bios + 20, 0x20);
+	WriteLe16(bios + 22, 0x21);
+	WriteLe16(bios + 24, 44);
+	WriteLe16(bios + 26, 48);
+	WriteLe16(bios + 28, 0x0008);
+	bios[30] = 3;
+	// Generic display path with encoder object ID zero.
+	WriteLe16(bios + 32, 0x200);
+	WriteLe16(bios + 34, 0);
+	WriteLe16(bios + 36, 0);
+	WriteLe16(bios + 38, 0);
+	WriteLe16(bios + 40, 0);
+	WriteLe16(bios + 42, 0);
+	WriteLe16(bios + 44, 0x0010);
+
+	assert(ParseAtomDisplayObjectInfo(bios, sizeof(bios), 8, &info)
+		== AtomObjectInfoStatus::Ok);
+	assert(info.tableMajorVersion == 1);
+	assert(info.tableMinorVersion == 4);
+	assert(info.tableSize == 64);
+	assert(info.supportedDevices == 0x00ff);
+	assert(info.pathCount == 2);
+	assert(info.paths[0].pathLayoutVersion == 2);
+	assert(info.paths[0].displayObjectId == 0x100);
+	assert(info.paths[0].encoderObjectId == 0x20);
+	assert(info.paths[0].externalEncoderObjectId == 0x21);
+	assert(info.paths[0].displayRecordOffset == 40);
+	assert(info.paths[0].encoderRecordOffset == 44);
+	assert(info.paths[0].externalEncoderRecordOffset == 48);
+	assert(info.paths[0].priorityId == 3);
+	assert(info.paths[1].encoderObjectId == 0);
+
+	// v1.5 / path v3 has no external encoder or encoder-record offsets.
+	memset(bios, 0, sizeof(bios));
+	WriteLe16(bios + 8, 40);
+	bios[10] = 1;
+	bios[11] = 5;
+	WriteLe16(bios + 12, 0x1234);
+	bios[14] = 1;
+	WriteLe16(bios + 16, 0x300);
+	WriteLe16(bios + 18, 24);
+	WriteLe16(bios + 20, 0x31);
+	WriteLe16(bios + 28, 0x0040);
+	assert(ParseAtomDisplayObjectInfo(bios, sizeof(bios), 8, &info)
+		== AtomObjectInfoStatus::Ok);
+	assert(info.tableMinorVersion == 5);
+	assert(info.paths[0].pathLayoutVersion == 3);
+	assert(info.paths[0].encoderObjectId == 0x31);
+	assert(info.paths[0].externalEncoderObjectId == 0);
+	assert(info.paths[0].encoderRecordOffset == 0);
+	assert(info.paths[0].externalEncoderRecordOffset == 0);
+	assert(info.paths[0].deviceTag == 0x0040);
+
+	assert(ParseAtomDisplayObjectInfo(nullptr, sizeof(bios), 8, &info)
+		== AtomObjectInfoStatus::InvalidArgument);
+	assert(ParseAtomDisplayObjectInfo(bios, sizeof(bios), sizeof(bios) - 4,
+		&info) == AtomObjectInfoStatus::TruncatedHeader);
+
+	// Unsupported table revision.
+	bios[11] = 6;
+	assert(ParseAtomDisplayObjectInfo(bios, sizeof(bios), 8, &info)
+		== AtomObjectInfoStatus::UnsupportedTableVersion);
+
+	// Invalid table size and path array bounds.
+	bios[11] = 4;
+	WriteLe16(bios + 8, 7);
+	assert(ParseAtomDisplayObjectInfo(bios, sizeof(bios), 8, &info)
+		== AtomObjectInfoStatus::InvalidTableSize);
+	WriteLe16(bios + 8, 20);
+	bios[14] = 2;
+	assert(ParseAtomDisplayObjectInfo(bios, sizeof(bios), 8, &info)
+		== AtomObjectInfoStatus::TruncatedPathArray);
+
+	// A v2 second encoder cannot exist without the first encoder.
+	memset(bios, 0, sizeof(bios));
+	WriteLe16(bios + 8, 40);
+	bios[10] = 1;
+	bios[11] = 4;
+	bios[14] = 1;
+	WriteLe16(bios + 16, 0x400);
+	WriteLe16(bios + 22, 0x41);
+	assert(ParseAtomDisplayObjectInfo(bios, sizeof(bios), 8, &info)
+		== AtomObjectInfoStatus::InvalidPathRecord);
+
+	// Record offsets must point into the record area, not the path array.
+	WriteLe16(bios + 20, 0x40);
+	WriteLe16(bios + 22, 0);
+	assert(ParseAtomDisplayObjectInfo(bios, sizeof(bios), 8, &info)
+		== AtomObjectInfoStatus::InvalidRecordOffset);
+
+	return 0;
+}

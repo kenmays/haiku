@@ -16,6 +16,8 @@ static const uint32_t kDpTrainingPatternSetAddress = 0x102;
 static const uint32_t kDpTrainingLane0SetAddress = 0x103;
 static const uint32_t kDpLinkStatusAddress = 0x202;
 static const uint32_t kDpTrainingAuxReadIntervalAddress = 0x2216;
+static const uint32_t kDpSinkStatusAddress = 0x205;
+static const uint8_t kDpIntraHopAuxReplyIndication = 1 << 3;
 
 class Dp21UhbrSourcePhyOps {
 public:
@@ -37,6 +39,8 @@ public:
 	Dp21UhbrOperationStatus ReadLinkStatus(
 		uint8_t status[kDp21LinkStatusSize]);
 	Dp21UhbrOperationStatus ReadTrainingAuxIntervalUs(uint32_t* delayUs);
+	Dp21UhbrOperationStatus WaitForIntraHopClear(uint32_t pollIntervalUs,
+		uint32_t timeoutUs);
 	void DelayMicroseconds(uint32_t delay);
 
 private:

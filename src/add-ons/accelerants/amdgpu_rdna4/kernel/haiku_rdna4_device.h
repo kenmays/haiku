@@ -56,6 +56,8 @@ public:
 	// Acquires a matched, structurally validated PSP firmware pair from an
 	// injected provider. Provider context and callback code must remain valid
 	// until Shutdown() releases the bundle. No PSP command is issued.
+	status_t AcquirePspFirmwareFromSystem(const IpDiscoveryInfo& info,
+		uint8_t dieId, uint8_t mp0Instance);
 	status_t AcquirePspFirmware(const amd::rdna4::PspV14FirmwareProvider& provider,
 		const IpDiscoveryInfo& info, uint8_t dieId, uint8_t mp0Instance,
 		bool kickerFirmware);

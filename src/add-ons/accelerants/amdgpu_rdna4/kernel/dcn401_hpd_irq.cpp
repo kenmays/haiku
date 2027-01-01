@@ -127,15 +127,17 @@ Dcn401HpdInterruptController::AcknowledgeAndRearm(bool* connected)
 	}
 	const bool currentLevel = (status & fMap.senseDelayedMask) != 0;
 
-	// DC_HPD_INT_ACK is write-one-to-clear. Write only the ACK bit; do not
-	// replay a read value into this mixed status/control register.
-	if (!Write(fMap.controlRegister, fMap.interruptAckMask)) {
+	// Match AMD Display Core's dal_irq_service_ack_generic(): preserve
+	// the other control fields while asserting the W1C acknowledgement bit.
+	uint32_t control = 0;
+	if (!Read(fMap.controlRegister, &control)) {
 		fIo.Unlock();
 		return Dcn401HpdIrqStatus::RegisterIoError;
 	}
-
-	uint32_t control = 0;
-	if (!Read(fMap.controlRegister, &control)) {
+	control = (control & ~fMap.interruptAckMask)
+		| fMap.interruptAckMask;
+	if (!Write(fMap.controlRegister, control)
+		|| !Read(fMap.controlRegister, &control)) {
 		fIo.Unlock();
 		return Dcn401HpdIrqStatus::RegisterIoError;
 	}

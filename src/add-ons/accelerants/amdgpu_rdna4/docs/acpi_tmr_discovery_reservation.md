@@ -505,3 +505,33 @@ firmware query has succeeded. The next code step should be a bounded,
 caller-buffer ACPI adapter plus a standalone recursive external-package
 validator, with malformed-buffer tests, before connecting the parsed TMR to
 the existing resolver.
+
+#### PCI domain/SBDF representation on the x86-64 target
+
+The PCI audit confirms a safe domain rule for the current x86-64 Navi 48
+target, with an important architecture boundary:
+
+- Public `pci_info` contains `bus`, `device`, and `function`, but no explicit
+  domain member.
+- `src/add-ons/kernel/bus_managers/pci/pci.cpp` implements
+  `PCI::_CreateVirtualBus()`. On `__i386__` and `__x86_64__`, it explicitly
+  rejects any nonzero PCI domain with a panic and maps the virtual bus value
+  directly to the physical bus number.
+- `PCI::_ReadBasicInfo()` stores that virtual bus in `pci_info.bus`.
+- The non-x86 implementation uses a virtual-bus map to encode domain and
+  bus, so its semantics must not be generalized from the x86-64 path.
+
+Consequently, on the current x86-64 target the PCI domain is constrained to
+zero by the PCI bus manager, and `pci_info.bus` is the actual bus number.
+The XCC function-4 PF match can compare domain zero plus bus/device/function
+against the GPU's `pci_info`. Keep the domain rule architecture-gated; if
+this driver is ever ported to a non-x86 architecture or Haiku gains multiple
+PCI domains on x86, it must obtain the real domain from a supported device
+attribute/API rather than treating `pci_info.bus` as globally unique.
+
+Source files checked for this qualification:
+- `headers/os/drivers/PCI.h`
+- `src/add-ons/kernel/bus_managers/pci/pci.cpp`
+- `src/add-ons/kernel/bus_managers/pci/pci.h`
+- `src/add-ons/kernel/bus_managers/pci/pci_device.cpp`
+- `src/add-ons/kernel/bus_managers/pci/pci_root.cpp`

@@ -1307,10 +1307,13 @@ LegacyDevice::InitDevice()
 		return B_OK;
 
 	if (fDriver != NULL && fDriver->devices_used == 0
-		&& (fDriver->image < 0 || fDriver->binary_updated)) {
+		&& (fDriver->image < 0 || fDriver->binary_updated
+			|| fDriver->unload_pending)) {
 		status_t status = reload_driver(fDriver);
-		if (status < B_OK)
+		if (status < B_OK) {
+			fInitialized--;
 			return status;
+		}
 	}
 
 	if (fDriver != NULL)

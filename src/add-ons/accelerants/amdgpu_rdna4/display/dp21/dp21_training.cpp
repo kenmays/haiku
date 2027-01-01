@@ -121,14 +121,23 @@ RunTrainingPhase(Dp21UhbrTrainingOps& ops, Dp21UhbrTrainingPattern pattern,
 	bool (*isComplete)(const Dp21TrainingStatus&, uint8_t),
 	Dp21UhbrTrainingResult failureResult)
 {
-	if (!ops.SetPattern(pattern))
-		return Dp21UhbrTrainingResult::PhyError;
+	const Dp21UhbrOperationStatus patternStatus = ops.SetPattern(pattern);
+	if (patternStatus != Dp21UhbrOperationStatus::Ok) {
+		return patternStatus == Dp21UhbrOperationStatus::AuxError
+			? Dp21UhbrTrainingResult::AuxError
+			: Dp21UhbrTrainingResult::PhyError;
+	}
 
 	for (uint8_t attempt = 0; attempt < maxAttempts; ++attempt) {
 		ops.DelayMicroseconds(delayUs);
 		uint8_t rawStatus[kDp21LinkStatusSize] = {};
-		if (!ops.ReadLinkStatus(rawStatus))
-			return Dp21UhbrTrainingResult::AuxError;
+		const Dp21UhbrOperationStatus readStatus =
+			ops.ReadLinkStatus(rawStatus);
+		if (readStatus != Dp21UhbrOperationStatus::Ok) {
+			return readStatus == Dp21UhbrOperationStatus::AuxError
+				? Dp21UhbrTrainingResult::AuxError
+				: Dp21UhbrTrainingResult::PhyError;
+		}
 
 		Dp21TrainingStatus status = {};
 		const Dp21TrainingStatusCode decode = DecodeDp21TrainingStatus(
@@ -144,8 +153,12 @@ RunTrainingPhase(Dp21UhbrTrainingOps& ops, Dp21UhbrTrainingPattern pattern,
 			const uint8_t preset = status.requestedFfePreset[lane];
 			if (!ops.IsLaneFfePresetSupported(lane, preset))
 				return Dp21UhbrTrainingResult::FfePresetUnsupported;
-			if (!ops.SetLaneFfePreset(lane, preset)) {
-				return Dp21UhbrTrainingResult::PhyError;
+			const Dp21UhbrOperationStatus setStatus =
+				ops.SetLaneFfePreset(lane, preset);
+			if (setStatus != Dp21UhbrOperationStatus::Ok) {
+				return setStatus == Dp21UhbrOperationStatus::AuxError
+					? Dp21UhbrTrainingResult::AuxError
+					: Dp21UhbrTrainingResult::PhyError;
 			}
 		}
 	}
@@ -185,9 +198,13 @@ TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
 		Dp21UhbrTrainingResult::CdsFailed);
 
 cleanup:
-	if (!ops.SetPattern(Dp21UhbrTrainingPattern::Disabled)
+	const Dp21UhbrOperationStatus cleanupStatus =
+		ops.SetPattern(Dp21UhbrTrainingPattern::Disabled);
+	if (cleanupStatus != Dp21UhbrOperationStatus::Ok
 		&& result == Dp21UhbrTrainingResult::Success) {
-		return Dp21UhbrTrainingResult::PhyError;
+		return cleanupStatus == Dp21UhbrOperationStatus::AuxError
+			? Dp21UhbrTrainingResult::AuxError
+			: Dp21UhbrTrainingResult::PhyError;
 	}
 	return result;
 }

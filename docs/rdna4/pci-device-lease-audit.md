@@ -607,10 +607,12 @@ those configurations fail closed. This is a validation-only query: it does
 not change page states or dynamically reserve pages, because Haiku's
 `vm_mark_page_range_inuse()` is an early-boot-only operation.
 
-A portable test covers descriptor types, page rounding, adjacent ranges,
-gaps, overlap, malformed descriptors, incomplete maps, and overflow. The
-full Haiku kernel/add-on build and Navi48 hardware validation remain
-outstanding.
+Portable tests cover descriptor types and cache attributes, page
+rounding, adjacent ranges, gaps, overlap, malformed descriptors, incomplete
+maps, and overflow. Discovery acquisition tests also verify that PSP
+scratch-register and ACPI system-memory TMR paths both require the active
+reader's reservation proof and ignore caller-supplied trust flags. The full
+Haiku kernel/add-on build and Navi48 hardware validation remain outstanding.
 
 
 EFI memory cache-attribute validation

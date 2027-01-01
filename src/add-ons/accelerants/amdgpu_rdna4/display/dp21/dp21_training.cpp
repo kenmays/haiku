@@ -229,21 +229,23 @@ TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
 	if (result != Dp21UhbrTrainingResult::Success)
 		goto cleanup;
 
-	// LANEx_EQ_DONE: poll using the sink AUX_RD_INTERVAL. Refresh the interval
-	// immediately before each subsequent FFE update.
+	// LANEx_EQ_DONE and EQ interlane alignment share the 450ms sequence budget.
+	uint32_t laneEqElapsedUs = 0;
+	// Poll using the sink AUX_RD_INTERVAL. Refresh the interval immediately
+	// before each subsequent FFE update.
 	{
-		uint32_t elapsedUs = 0;
+
 		bool laneEqDone = false;
 		for (uint8_t attempt = 0; attempt < maxAttemptsPerPhase; ++attempt) {
 			if (auxIntervalUs == 0) {
 				result = Dp21UhbrTrainingResult::InvalidArgument;
 				goto cleanup;
 			}
-			if (auxIntervalUs > kDp21UhbrLaneEqTimeoutUs - elapsedUs) {
+			if (auxIntervalUs > kDp21UhbrLaneEqTimeoutUs - laneEqElapsedUs) {
 				result = Dp21UhbrTrainingResult::TrainingTimeout;
 				goto cleanup;
 			}
-			elapsedUs += auxIntervalUs;
+			laneEqElapsedUs += auxIntervalUs;
 			ops.DelayMicroseconds(auxIntervalUs);
 			Dp21TrainingStatus status = {};
 			result = ReadTrainingStatus(ops, laneCount, &status);
@@ -284,11 +286,11 @@ TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
 				break;
 			}
 			if (attempt + 1 < maxAttemptsPerPhase) {
-				if (2000 > kDp21UhbrLaneEqTimeoutUs - elapsedUs) {
+				if (2000 > kDp21UhbrLaneEqTimeoutUs - laneEqElapsedUs) {
 					result = Dp21UhbrTrainingResult::TrainingTimeout;
 					goto cleanup;
 				}
-				elapsedUs += 2000;
+				laneEqElapsedUs += 2000;
 				ops.DelayMicroseconds(2000);
 			}
 		}

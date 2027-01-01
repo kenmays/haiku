@@ -2,6 +2,33 @@
 
 namespace amdgpu_rdna4 {
 
+bool
+BuildDcn401HpoDpPhyContext(const Dcn401ConnectorRoute& route,
+	uint8_t hpoEncoderInstance, uint8_t hpoEngineId, uint8_t laneCount,
+	uint32_t pixelClockKHz, Dcn401HpoDpPhyContext* context)
+{
+	if (context == nullptr || route.connectorObjectId == 0
+		|| route.encoderObjectId == 0 || route.transmitterIndex >= 4
+		|| route.auxChannel == 0 || route.auxChannel > 4
+		|| route.hpdSource >= 4 || hpoEncoderInstance >= 4
+		|| (laneCount != 1 && laneCount != 2 && laneCount != 4)
+		|| pixelClockKHz == 0) {
+		return false;
+	}
+
+	Dcn401HpoDpPhyContext decoded = {};
+	decoded.hpoEncoderInstance = hpoEncoderInstance;
+	decoded.hpoEngineId = hpoEngineId;
+	decoded.encoderObjectId = route.encoderObjectId;
+	decoded.transmitterIndex = route.transmitterIndex;
+	decoded.hpdSource = route.hpdSource;
+	decoded.laneCount = laneCount;
+	decoded.pixelClockKHz = pixelClockKHz;
+	*context = decoded;
+	return true;
+}
+
+
 Dcn401HpoDpSourcePhyOps::Dcn401HpoDpSourcePhyOps(
 	Dcn401HpoDpPhyBackend& backend, const Dcn401HpoDpPhyContext& context)
 	:

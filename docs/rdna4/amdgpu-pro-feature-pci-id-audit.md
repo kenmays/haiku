@@ -591,3 +591,35 @@ Sources reviewed:
   redistributable license declaration.
 - Upstream PSP 14.0.2 firmware update commit
   `ff4209304cec50d7790e5a288360b0cb635d1f3c`.
+
+
+### PSP firmware package manifest pinned
+
+Added `docs/rdna4/psp-firmware-package-manifest.md` as the package staging
+specification. The source baseline is now pinned to
+`kernel-firmware/linux-firmware` commit
+`cc116cc451f80e2e86847a67bcf0a8a26a96b4c0`. Its `WHENCE` lists all four
+standard PSP 14.0.2/14.0.3 SOS and TA images, and the AMDGPU section declares
+them redistributable under `LICENSE.amdgpu`. The same snapshot also lists
+DCN 4.0.1 DMCUB, but that image is intentionally outside this PSP-only
+package.
+
+The package manifest defines the four exact source/target paths, excludes all
+kicker variants, fixes the installation path to
+`/boot/system/data/firmware/amdgpu/`, and specifies root ownership,
+non-group/world-writable permissions, regular-file-only installation and
+atomic publication. It also defines negative package tests for missing pair
+members, tampered content, symlinks, unsafe permissions and partial upgrades.
+
+**Release blocker retained intentionally:** this source-only repository pass
+did not download the four binary objects, so no byte lengths, Git blob IDs or
+SHA-256 digests are asserted. Those values must be generated from the actual
+objects at the pinned commit and reviewed before a package can be published.
+The manifest is therefore a pinned source specification, not an installable
+binary package or proof that the files are present on a Haiku system.
+
+The next gate is to build the package lock data from the four pinned binary
+objects, include the exact `LICENSE.amdgpu` and pinned `WHENCE`, then run
+package install/verification tests on Haiku. PSP boot remains a separate
+future milestone; this package work does not enable bus mastering, GPU reset
+or display modesetting.

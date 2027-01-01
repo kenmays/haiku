@@ -50,7 +50,7 @@ public:
 	{
 		return preset <= fMaxPreset;
 	}
-	bool Execute(const Dcn401AtomBiosFfeRequest& request)
+	bool Execute(const Dcn401AtomBiosTransmitterControlRequest& request)
 	{
 		++fExecuteCount;
 		fLastRequest = request;
@@ -58,7 +58,7 @@ public:
 	}
 	uint8_t fMaxPreset;
 	uint32_t fExecuteCount;
-	Dcn401AtomBiosFfeRequest fLastRequest;
+	Dcn401AtomBiosTransmitterControlRequest fLastRequest;
 };
 
 int
@@ -94,7 +94,7 @@ main()
 	assert(backend.IsFfePresetSupported(12));
 	assert(!backend.IsFfePresetSupported(13));
 
-	Dcn401AtomBiosFfeRequest request = {};
+	Dcn401AtomBiosTransmitterControlRequest request = {};
 	request.action = Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis;
 	request.signal = Dcn401AtomBiosSignal::DisplayPortMst;
 	request.encoderObjectId = 0x211e;
@@ -107,7 +107,7 @@ main()
 	assert(backend.ExecuteTransmitterControl(request));
 	assert(executor.fExecuteCount == 1);
 	assert(executor.fLastRequest.ffePreset == 3);
-	Dcn401AtomBiosFfeRequest invalidRequest = request;
+	Dcn401AtomBiosTransmitterControlRequest invalidRequest = request;
 	invalidRequest.hpdSource = 4;
 	assert(!backend.ExecuteTransmitterControl(invalidRequest));
 	assert(executor.fExecuteCount == 1);

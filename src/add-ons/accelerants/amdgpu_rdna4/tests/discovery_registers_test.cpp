@@ -53,8 +53,8 @@ main()
 	assert(reader.ApplyTmrSnapshot(snapshot, &inputs)
 		== Dcn401DiscoveryRegisterStatus::Ok);
 	assert(inputs.hasAcpiTmr && inputs.acpiTmrBase == 0x100000);
-	// The test fixture's scratch range is explicitly classified as VRAM.
-	inputs.scratchAddressSpace = DiscoveryTmrScratchAddressSpace::Vram;
+	// The snapshot classifies scratch addresses using RCC_CONFIG_MEMSIZE.
+	assert(inputs.scratchAddressSpace == DiscoveryTmrScratchAddressSpace::Vram);
 	DiscoveryTmrLocation location = {};
 	assert(ResolveDiscoveryTmr(inputs, &location) == DiscoveryTmrStatus::Ok);
 	assert(location.source == DiscoveryTmrSource::ScratchRegisters);
@@ -89,6 +89,25 @@ main()
 	assert(snapshot.ifwiReady);
 	assert(snapshot.vramSizeBytes == 8ULL * 1024 * 1024);
 	assert(ops.delayTotal == 0);
+
+	// A physical function reporting zero VRAM selects system-memory scratch
+	// TMR, matching Linux's is_tmr_in_sysmem classification.
+	registers[0x16061] = 0x80000000;
+	registers[0x0de3] = 0;
+	registers[0x96] = 0x10000;
+	registers[0x94] = 0x40000000;
+	registers[0x95] = 1;
+	assert(reader.ReadTmrSnapshot(false, 1, 1, &snapshot)
+		== Dcn401DiscoveryRegisterStatus::Ok);
+	inputs = {};
+	assert(reader.ApplyTmrSnapshot(snapshot, &inputs)
+		== Dcn401DiscoveryRegisterStatus::Ok);
+	assert(inputs.scratchAddressSpace
+		== DiscoveryTmrScratchAddressSpace::SystemMemory);
+	assert(ResolveDiscoveryTmr(inputs, &location) == DiscoveryTmrStatus::Ok);
+	assert(location.source == DiscoveryTmrSource::ScratchRegisters);
+	assert(location.inSystemMemory && !location.reserveTmr);
+	assert(location.offset == 0x140000000ULL && location.size == 0x10000);
 
 	// Bare-metal IFWI timeout is reported as a snapshot state; Linux continues
 	// to read memory sizing after its bounded wait.

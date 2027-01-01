@@ -18,11 +18,14 @@ The current `display/dp21` directory contains portable components for:
 
 These are portable components and injected interfaces. They do not establish that Navi48 source PHY registers are programmed, that any connector is routed to the expected AUX/link encoder/PHY, or that a physical link trains.
 
-## Correctness fix applied
+## Interval semantics audit (no code change)
 
-Linux DRM's DP 2.x channel-equalization delay helper treats a zero 7-bit interval as the 400 microsecond special case. The interval unit selector in bit 7 applies to nonzero values. Haiku previously returned 1 ms for raw value 0x80. The decoder now returns 400 microseconds for both 0x00 and 0x80; the unit selector continues to select 1 ms versus 2 ms for nonzero interval values.
+Linux exposes two related DP 2.x interval helpers with different contracts:
 
-This is a portable helper correction only. It does not add LTTPR-specific delay handling or replace the distinct 100 microsecond UHBR clock-recovery delay.
+- `drm_dp_128b132b_read_aux_rd_interval()` returns `(masked_value + 1) * unit`, where bit 7 selects a 1 ms or 2 ms unit. Thus raw 0x80 yields 1 ms. Haiku's `DecodeDp21TrainingAuxIntervalUs()` currently implements this generic interval-reader contract; its existing 0x80 -> 1 ms test is correct.
+- `drm_dp_read_channel_eq_delay()` uses a separate channel-equalization delay decoder. For the DPRX path it masks the unit bit and maps the zero interval code to 400 microseconds; it also has enumerated 4/8/12/16/32/64 ms values. The fixed UHBR clock-recovery delay is 100 microseconds.
+
+An attempted change to make Haiku's generic reader return 400 microseconds for 0x80 was reverted after this distinction was confirmed. No behavior change remains. The future training integration must choose the correct contract and should use separate, explicitly named helpers for generic interval reading, DPRX channel-EQ delay, LTTPR channel-EQ delay, and clock recovery. Do not conflate them.
 
 ## Important protocol and implementation boundaries
 

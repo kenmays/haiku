@@ -26,16 +26,39 @@ bool BuildDcn401HpoDpPhyContext(const Dcn401ConnectorRoute& route,
 	uint8_t hpoEncoderInstance, uint8_t hpoEngineId, uint8_t laneCount,
 	uint32_t pixelClockKHz, Dcn401HpoDpPhyContext* context);
 
+enum class Dcn401AtomBiosTransmitterAction : uint8_t {
+	SetVoltageAndPreemphasis
+};
+
+enum class Dcn401AtomBiosSignal : uint8_t {
+	DisplayPortMst
+};
+
+struct Dcn401AtomBiosFfeRequest {
+	Dcn401AtomBiosTransmitterAction action;
+	Dcn401AtomBiosSignal signal;
+	uint16_t encoderObjectId;
+	uint8_t transmitterIndex;
+	uint8_t hpdSource;
+	uint8_t hpoEngineId;
+	uint8_t laneCount;
+	uint32_t pixelClockKHz;
+	uint8_t ffePreset;
+};
+
+bool BuildDcn401AtomBiosFfeRequest(const Dcn401HpoDpPhyContext& context,
+	uint8_t preset, Dcn401AtomBiosFfeRequest* request);
+
 class Dcn401HpoDpPhyBackend {
 public:
 	virtual ~Dcn401HpoDpPhyBackend() {}
 	virtual bool SetHpoTrainingPattern(uint8_t hpoEncoderInstance,
 		Dp21UhbrTrainingPattern pattern) = 0;
 	virtual bool IsFfePresetSupported(uint8_t preset) const = 0;
-	// Implemented by the DCN401 ATOMBIOS transmitter-control path:
-	// TRANSMITTER_CONTROL_SET_VOLTAGE_AND_PREEMPASIS with hpo_engine_id.
-	virtual bool SetHpoFfePreset(const Dcn401HpoDpPhyContext& context,
-		uint8_t preset) = 0;
+	// The command executor maps encoderObjectId to ATOM transmitter ID and
+	// executes TRANSMITTER_CONTROL_SET_VOLTAGE_AND_PREEMPASIS.
+	virtual bool ExecuteTransmitterControl(
+		const Dcn401AtomBiosFfeRequest& request) = 0;
 };
 
 class Dcn401HpoDpSourcePhyOps : public Dp21UhbrSourcePhyOps {

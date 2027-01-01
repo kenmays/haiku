@@ -58,6 +58,16 @@ class PackageVerificationTests(unittest.TestCase):
     def test_valid_package_passes(self):
         self.assertEqual(MODULE.verify_package(self.package)["schema"], 1)
 
+    def test_package_rejects_unpinned_source_repository(self):
+        self._write_lock(lambda lock: lock.update(upstream_repository="https://example.invalid/firmware.git"))
+        with self.assertRaises(ValueError):
+            MODULE.verify_package(self.package)
+
+    def test_package_rejects_missing_license_source(self):
+        self._write_lock(lambda lock: lock.pop("license_source_path"))
+        with self.assertRaises(ValueError):
+            MODULE.verify_package(self.package)
+
     def test_missing_pair_member_fails(self):
         (self.firmware / Path(MODULE.FILES[0]).name).unlink()
         with self.assertRaises(ValueError):

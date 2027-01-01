@@ -136,6 +136,20 @@ main()
 		info.paths[0], &i2cInfo) == AtomObjectRecordStatus::Ok);
 	assert(i2cInfo.i2cId == 0x82 && i2cInfo.slaveAddress == 0);
 
+	AtomI2cIdConfig i2cConfig = {};
+	DecodeAtomI2cIdConfig(0x92, &i2cConfig);
+	assert(i2cConfig.present && i2cConfig.hardwareCapable);
+	assert(i2cConfig.hardwareEngineId == 1 && i2cConfig.lineMux == 2);
+	assert(i2cConfig.softwareI2cId == 0);
+	DecodeAtomI2cIdConfig(0x45, &i2cConfig);
+	assert(i2cConfig.present && !i2cConfig.hardwareCapable);
+	assert(i2cConfig.softwareI2cId == 0x45);
+	assert(i2cConfig.hardwareEngineId == 0 && i2cConfig.lineMux == 0);
+	DecodeAtomI2cIdConfig(0, &i2cConfig);
+	assert(!i2cConfig.present);
+	DecodeAtomI2cIdConfig(0x92, nullptr);
+
+
 	AtomConnectorLut hpd = {};
 	assert(DecodeAtomConnectorLut(table, info.tableSize, info, info.paths[0],
 		kAtomConnectorHpdPinLutRecordType, &hpd) == AtomObjectRecordStatus::Ok);

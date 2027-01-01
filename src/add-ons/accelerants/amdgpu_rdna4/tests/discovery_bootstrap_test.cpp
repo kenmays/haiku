@@ -53,13 +53,15 @@ main()
 
 	DiscoveryTmrInputs unchanged = inputs;
 	registers.ifwiReady = false;
-	assert(BuildDiscoveryTmrInputs(registers, false, true, 0, 0, &inputs)
+	assert(BuildDiscoveryTmrInputs(registers, false,
+		DiscoveryTmrScratchAddressSpace::Unknown, true, 0, 0, &inputs)
 		== DiscoveryBootstrapStatus::IfwiNotReady);
 	assert(memcmp(&inputs, &unchanged, sizeof(inputs)) == 0);
 
 	registers.ifwiReady = true;
 	registers.rccConfigMemsizeMb = UINT32_MAX;
-	assert(BuildDiscoveryTmrInputs(registers, false, false, 0, 0, &inputs)
+	assert(BuildDiscoveryTmrInputs(registers, false,
+		DiscoveryTmrScratchAddressSpace::Unknown, false, 0, 0, &inputs)
 		== DiscoveryBootstrapStatus::InvalidVramSize);
 	assert(memcmp(&inputs, &unchanged, sizeof(inputs)) == 0);
 	assert(BuildDiscoveryTmrInputs(registers, false, false, 0, 0, nullptr)

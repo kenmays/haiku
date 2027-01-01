@@ -27,6 +27,8 @@ public:
 	status_t Shutdown();
 
 	DpAuxChannel* Channel() const;
+	// Borrowed shared MMIO register interface; valid only until Shutdown().
+	Dcn401AuxRegisterIo* RegisterIo() const;
 	bool IsInitialized() const;
 	// Includes a retained BAR mapping after a failed delete_area().
 	bool HasPendingCleanup() const;

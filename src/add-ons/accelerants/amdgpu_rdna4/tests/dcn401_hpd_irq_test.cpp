@@ -73,12 +73,13 @@ main()
 	Dcn401HpdInterruptController hpd(io, map);
 	assert(hpd.IsValid());
 
-	io.registers[map.controlRegister] = 0x80000001;
+	io.registers[map.controlRegister] = 0x80000000;
 	assert(hpd.SetEnabled(true) == Dcn401HpdIrqStatus::Ok);
 	assert((io.registers[map.controlRegister] & map.interruptEnableMask) != 0);
 	assert((io.registers[map.controlRegister] & 0x80000000) != 0);
 	assert(hpd.SetEnabled(false) == Dcn401HpdIrqStatus::Ok);
 	assert((io.registers[map.controlRegister] & map.interruptEnableMask) == 0);
+	assert(hpd.SetEnabled(true) == Dcn401HpdIrqStatus::Ok);
 
 	io.registers[map.filterRegister] = 0xa50055aa;
 	assert(hpd.SetFilterCounts(0x12, 0x34) == Dcn401HpdIrqStatus::Ok);

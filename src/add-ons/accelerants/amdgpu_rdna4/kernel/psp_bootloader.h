@@ -12,6 +12,8 @@ namespace amd::rdna4 {
 
 constexpr uint32_t kPspV14StagingBufferSize = 0x100000;
 constexpr uint32_t kPspV14C2pmsg35Ready = 0x80000000;
+// Keep all polling loops bounded even if a caller supplies an unreasonable timeout.
+constexpr uint32_t kPspV14MaximumBootTimeoutMs = 30000;
 constexpr uint32_t kPspV14LoadSysDriver = 0x00010000;
 constexpr uint32_t kPspV14LoadSecureOs = 0x00020000;
 constexpr uint32_t kPspV14LoadKeyDatabase = 0x00080000;
@@ -67,7 +69,9 @@ enum class PspV14BootStatus {
 	InvalidStagingAddress,
 	InvalidFirmwareSize,
 	IoError,
-	Timeout
+	Timeout,
+	// A mailbox command may have reached PSP; caller must recover/reset before retry.
+	RecoveryRequired
 };
 
 // Runs the upstream PSP 14.x bootloader ordering through injected operations.

@@ -51,9 +51,7 @@ ValidateObject(ValidationState& state,
 				value.buffer.length);
 		case kXccAcpiTypePackage:
 		{
-			if (value.package.count > kXccDsmMaxPackageElements
-				|| value.package.count > SIZE_MAX
-					/ sizeof(XccAcpiExternalObject)) {
+			if (value.package.count > kXccDsmMaxPackageElements) {
 				return false;
 			}
 			if (value.package.count == 0)

@@ -149,7 +149,14 @@ The branch now contains a portable resolver in
 
 The resolver consumes normalized display-path records and *already
 validated internal-encoder route records*. It does not pretend to be the
-raw ATOMBIOS parser. It resolves a connector by its 16-bit object ID, checks
+raw ATOMBIOS parser.
+
+It also rejects zero `encoderobjid` paths. Linux's BIOS parser treats those
+as non-connector/generic display paths when enumerating connectors; they
+must not become synthetic connector routes. Runtime transmitter, AUX, and
+HPD counts are explicit inputs, because the static DCN401 register arrays
+are maxima and the actual AUX engine count comes from the resource pool.
+ It resolves a connector by its 16-bit object ID, checks
 for duplicate connector paths and duplicate encoder mappings, and selects
 exactly one internal encoder from the path's first and optional second
 encoder object IDs. It rejects no-route and ambiguous-route cases.

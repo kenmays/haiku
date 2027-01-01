@@ -363,3 +363,43 @@ Deliver stable single-monitor DP output using a conservative supported rate firs
 - Linux `drivers/gpu/drm/display/drm_dp_helper.c`: 128b/132b channel-EQ delay handling, UHBR status helpers and link-rate conversions.
 - Linux `drivers/gpu/drm/amd/display/dc/dc_dp_types.h`: UHBR link-rate constants.
 - Linux `drivers/gpu/drm/amd/include/atomfirmware.h`: board encoder capability flags for DP2/UHBR10/UHBR13.5/UHBR20.
+
+
+### Integrated ATOMBIOS connector route-input stage
+
+The branch now includes `kernel/atom_connector_route.h/.cpp` and
+`tests/atom_connector_route_test.cpp`. This is the first composition layer
+that consumes the normalized display path, its typed I2C and HPD records,
+the internal encoder object ID, and the parsed GPIO pin LUT together.
+
+The builder resolves only the internal UNIPHY A-D transmitter mappings,
+rejects unsupported E/F/G mappings and ambiguous internal encoders, and
+checks the ATOMBIOS I2C line-mux value against the caller's validated runtime
+AUX-engine count. It preserves the line mux as a zero-based AUX instance and
+also emits the one-based DCN401 encoder channel (line mux + 1), matching the
+DCN401 constructor's `channel - 1` AUX register-array indexing. It resolves
+the connector I2C ID and HPD pin ID to their separate GPIO LUT assignments.
+Missing GPIO entries and out-of-range AUX instances fail closed.
+
+Important boundary: this does **not** resolve the DCN HPD interrupt source.
+The HPD GPIO pin's LUT assignment is not an HPD source index. The result is
+therefore an intermediate route-input record, not a value that can yet be
+passed to `ResolveDcn401ConnectorRoute()` as a complete hardware route. The
+Haiku GPIO/pad/interrupt layer must still map the physical HPD GPIO to a
+validated DCN401 HPD source; actual board VBIOS and lane/mux/retimer data are
+also still required.
+
+The Linux Display Core reference behavior used here is pinned by the source
+implementation: `bios_parser2.c` extracts `i2c_id & I2C_HW_LANE_MUX` as the
+AUX line selector in `bios_parser_get_connector_aux_info()`, while the
+separate `get_gpio_i2c_info()` path matches the complete I2C ID fields to a
+GPIO LUT assignment. `link_ddc.c` stores the AUX instance separately from
+the GPIO DDC object, and `dcn401_resource.c` indexes its link-encoder AUX
+register array with `channel - 1`. References: Linux Display Core
+`bios_parser2.c` and `link_ddc.c`, plus DCN401 resource construction.
+
+A new portable test covers successful composition, one-based AUX conversion,
+invalid runtime AUX count, missing I2C/HPD GPIO assignments, unsupported
+transmitter object IDs, and generic paths. The CI workflow now builds and
+runs this test with `-Wall -Wextra -Werror`. The first run is pending; no
+full Haiku kernel build or physical Navi48 route validation is implied.

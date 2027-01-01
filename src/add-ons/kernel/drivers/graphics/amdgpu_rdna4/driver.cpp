@@ -29,6 +29,7 @@
 #include "pci_resources.h"
 #include "haiku_xcc_dsm.h"
 #include "haiku_rdna4_device.h"
+#include "haiku_vram_reservation.h"
 #include "owner_lifecycle.h"
 
 using namespace amdgpu_rdna4;
@@ -50,6 +51,9 @@ struct Rdna4ProbeDevice {
 	Rdna4DeviceInfo info;
 	void* pspFirmwareBuffer;
 	size_t pspFirmwareSize;
+	HaikuDcn401VramReservationOps* tmrReservationOps;
+	IpDiscoveryInfo discoveryInfo;
+	bool discoveryInfoValid;
 	HaikuRdna4Device* hardwareOwner;
 	uint32 openCount;
 	char name[64];
@@ -189,7 +193,9 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 	if (operation == RDNA4_IOCTL_SET_PSP_FIRMWARE
 		|| operation == RDNA4_IOCTL_CLEAR_PSP_FIRMWARE
 		|| operation == RDNA4_IOCTL_ACQUIRE_PCI
-		|| operation == RDNA4_IOCTL_RELEASE_PCI) {
+		|| operation == RDNA4_IOCTL_RELEASE_PCI
+		|| operation == RDNA4_IOCTL_ACQUIRE_DISCOVERY
+		|| operation == RDNA4_IOCTL_LOAD_PSP_FIRMWARE) {
 		if (!IsPrivilegedCaller())
 			return B_NOT_ALLOWED;
 	}
@@ -242,6 +248,10 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 			state.flags |= RDNA4_HW_STATE_MMIO_MAPPED;
 		if (device->hardwareOwner->HasPendingCleanup())
 			state.flags |= RDNA4_HW_STATE_CLEANUP_REQUIRED;
+		if (device->discoveryInfoValid)
+			state.flags |= RDNA4_HW_STATE_DISCOVERY_READY;
+		if (device->hardwareOwner->PspFirmwareBundle() != NULL)
+			state.flags |= RDNA4_HW_STATE_PSP_FIRMWARE_LOADED;
 		release_sem(sFirmwareLock);
 
 		return user_memcpy(buffer, &state, sizeof(state)) < B_OK
@@ -310,6 +320,111 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 			? B_BAD_ADDRESS : B_OK;
 	}
 
+	if (operation == RDNA4_IOCTL_ACQUIRE_DISCOVERY) {
+		if (buffer != NULL || length != 0)
+			return B_BAD_VALUE;
+		status_t status = acquire_sem(sFirmwareLock);
+		if (status != B_OK)
+			return status;
+		if (sUnloading)
+			status = B_BUSY;
+		else if (device->hardwareOwner == NULL
+			|| !device->hardwareOwner->IsPciAcquired())
+			status = B_NOT_ALLOWED;
+		else if (!IsRdna4DisplayQualified(device->pciId))
+			status = B_NOT_SUPPORTED;
+		else if (device->discoveryInfoValid)
+			status = B_BUSY;
+		else {
+			Dcn401DiscoveryTmrSnapshot snapshot = {};
+			Dcn401DiscoveryRegisterStatus readStatus
+				= device->hardwareOwner->ReadTmrSnapshot(false, &snapshot);
+			if (readStatus != Dcn401DiscoveryRegisterStatus::Ok)
+				status = B_ERROR;
+			else if (!snapshot.ifwiReady)
+				status = B_NOT_ALLOWED;
+			else {
+				if (device->tmrReservationOps == NULL) {
+					device->tmrReservationOps
+						= new(std::nothrow) HaikuDcn401VramReservationOps();
+					if (device->tmrReservationOps == NULL)
+						status = B_NO_MEMORY;
+					else {
+						status = device->tmrReservationOps->Initialize(
+							snapshot.vramSizeBytes);
+						if (status != B_OK) {
+							delete device->tmrReservationOps;
+							device->tmrReservationOps = NULL;
+						}
+					}
+				} else if (!device->tmrReservationOps->IsInitialized()) {
+					status = device->tmrReservationOps->Initialize(
+						snapshot.vramSizeBytes);
+				} else {
+					status = B_OK;
+				}
+
+				if (status == B_OK) {
+					uint8_t* discoveryBuffer = static_cast<uint8_t*>(
+						malloc(kDiscoveryTmrSize));
+					if (discoveryBuffer == NULL)
+						status = B_NO_MEMORY;
+					else {
+						IpDiscoveryInfo discoveryInfo = {};
+						status = device->hardwareOwner->AcquireDiscoveryTable(
+							false, device->acpiTmrValid,
+							device->acpiTmr.base, device->acpiTmr.size,
+							device->tmrReservationOps, discoveryBuffer,
+							kDiscoveryTmrSize, &discoveryInfo);
+						free(discoveryBuffer);
+						if (status == B_OK) {
+							device->discoveryInfo = discoveryInfo;
+							device->discoveryInfoValid = true;
+						}
+					}
+				}
+			}
+		}
+		release_sem(sFirmwareLock);
+		return status;
+	}
+
+	if (operation == RDNA4_IOCTL_LOAD_PSP_FIRMWARE) {
+		if (buffer == NULL || length < sizeof(Rdna4AbiHeader))
+			return B_BAD_VALUE;
+		Rdna4AbiHeader requestHeader;
+		if (user_memcpy(&requestHeader, buffer, sizeof(requestHeader)) < B_OK)
+			return B_BAD_ADDRESS;
+		if (ValidateRdna4AbiHeader(&requestHeader, length,
+				sizeof(Rdna4PspFirmwareRequest),
+				sizeof(Rdna4PspFirmwareRequest))
+				!= Rdna4AbiStatus::Ok) {
+			return B_BAD_VALUE;
+		}
+		Rdna4PspFirmwareRequest request = {};
+		if (user_memcpy(&request, buffer, sizeof(request)) < B_OK)
+			return B_BAD_ADDRESS;
+		if (request.die_id > 0xff || request.mp0_instance > 0xff
+			|| request.reserved[0] != 0 || request.reserved[1] != 0) {
+			return B_BAD_VALUE;
+		}
+		status_t status = acquire_sem(sFirmwareLock);
+		if (status != B_OK)
+			return status;
+		if (sUnloading)
+			status = B_BUSY;
+		else if (device->hardwareOwner == NULL
+			|| !device->discoveryInfoValid)
+			status = B_NOT_ALLOWED;
+		else {
+			status = device->hardwareOwner->AcquirePspFirmwareFromSystem(
+				device->discoveryInfo, (uint8_t)request.die_id,
+				(uint8_t)request.mp0_instance);
+		}
+		release_sem(sFirmwareLock);
+		return status;
+	}
+
 	if (operation == RDNA4_IOCTL_ACQUIRE_PCI) {
 		if (buffer != NULL || length != 0)
 			return B_BAD_VALUE;
@@ -349,6 +464,12 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 			if (status == B_OK
 				&& device->hardwareOwner->HasPendingCleanup()) {
 				status = B_BUSY;
+			}
+			if (status == B_OK) {
+				delete device->tmrReservationOps;
+				device->tmrReservationOps = NULL;
+				device->discoveryInfo = {};
+				device->discoveryInfoValid = false;
 			}
 		}
 		release_sem(sFirmwareLock);
@@ -501,6 +622,9 @@ init_driver(void)
 		Rdna4ProbeDevice& device = sDevices[sDeviceCount];
 		device.pspFirmwareBuffer = NULL;
 		device.pspFirmwareSize = 0;
+		device.tmrReservationOps = NULL;
+		device.discoveryInfo = {};
+		device.discoveryInfoValid = false;
 		device.openCount = 0;
 		device.pci = info;
 		device.pciId = pciId;
@@ -601,6 +725,10 @@ uninit_driver(void)
 		sDevices[i].pspFirmwareSize = 0;
 		delete sDevices[i].hardwareOwner;
 		sDevices[i].hardwareOwner = NULL;
+		delete sDevices[i].tmrReservationOps;
+		sDevices[i].tmrReservationOps = NULL;
+		sDevices[i].discoveryInfo = {};
+		sDevices[i].discoveryInfoValid = false;
 	}
 	sDeviceCount = 0;
 	sDeviceNames[0] = NULL;

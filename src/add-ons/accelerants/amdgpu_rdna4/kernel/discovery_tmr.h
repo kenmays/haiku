@@ -14,6 +14,12 @@ namespace amdgpu_rdna4 {
 static const uint32_t kDiscoveryTmrSize = 10 * 1024;
 static const uint32_t kDiscoveryTmrOffset = 64 * 1024;
 
+enum class DiscoveryTmrScratchAddressSpace : uint8_t {
+	Unknown,
+	Vram,
+	SystemMemory
+};
+
 enum class DiscoveryTmrSource : uint8_t {
 	VramDefault,
 	ScratchRegisters,
@@ -27,7 +33,8 @@ enum class DiscoveryTmrStatus : uint8_t {
 	InvalidScratchRange,
 	InvalidAcpiRange,
 	AddressOverflow,
-	RegionTooSmall
+	RegionTooSmall,
+	UnsupportedScratchAddressSpace
 };
 
 struct DiscoveryTmrInputs {
@@ -36,6 +43,7 @@ struct DiscoveryTmrInputs {
 	uint32_t scratchOffsetLow;
 	uint32_t scratchOffsetHigh;
 	uint32_t scratchSize;
+	DiscoveryTmrScratchAddressSpace scratchAddressSpace;
 	bool hasAcpiTmr;
 	uint64_t acpiTmrBase;
 	uint64_t acpiTmrSize;

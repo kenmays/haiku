@@ -13,9 +13,9 @@
 
 namespace amdgpu_rdna4 {
 
-// This is a validated intermediate, not a complete hardware route.
-// HPD GPIO identity is retained separately from the DCN HPD source index;
-// the latter must be resolved by the platform GPIO/interrupt implementation.
+// This is a validated BIOS-derived route input. HPD GPIO register data
+// and the DCN HPD source selector are separate outputs; the latter follows
+// AMD Display Core's explicit hpd_int_gpio_uid - 1 mapping.
 struct AtomConnectorRouteInputs {
 	uint16_t connectorObjectId;
 	uint16_t encoderObjectId;
@@ -24,7 +24,8 @@ struct AtomConnectorRouteInputs {
 	uint8_t auxChannel; // One-based DCN401 link-encoder channel.
 	AtomGpioPinAssignment i2cGpio;
 	AtomGpioPinAssignment hpdGpio;
-	uint8_t hpdPinId; // One-based AtomBIOS HPD GPIO UID.\n\tuint8_t hpdSource; // Zero-based DCN HPD source (UID - 1).
+	uint8_t hpdPinId; // One-based AtomBIOS HPD GPIO UID.
+	uint8_t hpdSource; // Zero-based DCN HPD source (UID - 1).
 };
 
 enum class AtomConnectorRouteStatus : uint8_t {
@@ -37,6 +38,7 @@ enum class AtomConnectorRouteStatus : uint8_t {
 	I2cRecordUnavailable,
 	HpdRecordUnavailable,
 	InvalidAuxChannel,
+	InvalidHpdSource,
 	I2cGpioNotFound,
 	HpdGpioNotFound,
 	AmbiguousGpioId
@@ -44,12 +46,12 @@ enum class AtomConnectorRouteStatus : uint8_t {
 
 // Builds the BIOS-derived portion of a connector route. auxEngineCount must
 // be the validated runtime DCN401 AUX/DDC engine count (not the static max).
-// No HPD source index is inferred here.
+// hpdSourceCount is the validated runtime DCN401 HPD source count.
 AtomConnectorRouteStatus BuildAtomConnectorRouteInputs(
 	const uint8_t* objectTable, size_t objectTableSize,
 	const AtomDisplayObjectInfo& objectInfo, const AtomDisplayPath& path,
 	const AtomGpioPinLut& gpioLut, uint8_t auxEngineCount,
-	AtomConnectorRouteInputs* result);
+	uint8_t hpdSourceCount, AtomConnectorRouteInputs* result);
 
 } // namespace amdgpu_rdna4
 

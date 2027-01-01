@@ -40,7 +40,7 @@ class Dcn401AtomBiosTransmitterControlExecutor {
 public:
 	virtual ~Dcn401AtomBiosTransmitterControlExecutor() {}
 	virtual bool IsFfePresetSupported(uint8_t preset) const = 0;
-	virtual bool Execute(const Dcn401AtomBiosFfeRequest& request) = 0;
+	virtual bool Execute(const Dcn401AtomBiosTransmitterControlRequest& request) = 0;
 };
 
 class Dcn401HpoDpPhyBackendImpl : public Dcn401HpoDpPhyBackend {
@@ -51,7 +51,7 @@ public:
 	bool SetHpoTrainingPattern(uint8_t hpoEncoderInstance,
 		Dp21UhbrTrainingPattern pattern);
 	bool IsFfePresetSupported(uint8_t preset) const;
-	bool ExecuteTransmitterControl(const Dcn401AtomBiosFfeRequest& request);
+	bool ExecuteTransmitterControl(const Dcn401AtomBiosTransmitterControlRequest& request);
 
 private:
 	Dcn401HpoDpPatternWriter& fPatternWriter;

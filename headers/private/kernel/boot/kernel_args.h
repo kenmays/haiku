@@ -49,6 +49,9 @@ typedef struct {
 	kernel_reserved_range ranges[MAX_KERNEL_RESERVED_RANGES];
 } _PACKED kernel_reserved_memory;
 
+static_assert(sizeof(kernel_reserved_range) == 32,
+	"kernel_reserved_range ABI size changed");
+
 // names of efi boot_volume fields
 #define BOOT_EFI_SMBIOS_V2_ROOT		"_boot_efi smbiosv2root"
 #define BOOT_EFI_SMBIOS_V3_ROOT		"_boot_efi smbiosv3root"

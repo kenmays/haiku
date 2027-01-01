@@ -22,6 +22,8 @@ static const uint8_t kDpIntraHopAuxReplyIndication = 1 << 3;
 class Dp21UhbrSourcePhyOps {
 public:
 	virtual ~Dp21UhbrSourcePhyOps() {}
+	virtual bool ConfigureLink(const Dp21UhbrLinkConfig& config) = 0;
+	virtual bool DisableLink() = 0;
 	virtual bool SetTrainingPattern(Dp21UhbrTrainingPattern pattern) = 0;
 	virtual bool IsLaneFfePresetSupported(uint8_t lane,
 		uint8_t preset) const = 0;
@@ -33,6 +35,9 @@ class Dp21UhbrAuxTrainingOps : public Dp21UhbrTrainingOps {
 public:
 	Dp21UhbrAuxTrainingOps(DpAuxChannel& aux, Dp21UhbrSourcePhyOps& source);
 
+	Dp21UhbrOperationStatus ConfigureLink(
+		const Dp21UhbrLinkConfig& config);
+	Dp21UhbrOperationStatus DisableLink();
 	Dp21UhbrOperationStatus SetPattern(
 		Dp21UhbrTrainingPattern pattern);
 	bool IsLaneFfePresetSupported(uint8_t lane, uint8_t preset) const;

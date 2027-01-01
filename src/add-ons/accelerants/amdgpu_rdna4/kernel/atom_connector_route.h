@@ -20,6 +20,7 @@ struct AtomConnectorRouteInputs {
 	uint16_t connectorObjectId;
 	uint16_t encoderObjectId;
 	uint8_t transmitterIndex;
+	AtomI2cIdConfig i2cConfig;
 	uint8_t auxLineMux; // Zero-based ATOMBIOS line mux / DCN AUX instance.
 	uint8_t auxChannel; // One-based DCN401 link-encoder channel.
 	AtomGpioPinAssignment i2cGpio;
@@ -39,6 +40,7 @@ enum class AtomConnectorRouteStatus : uint8_t {
 	HpdRecordUnavailable,
 	InvalidAuxChannel,
 	InvalidHpdSource,
+	InvalidTransmitter,
 	I2cGpioNotFound,
 	HpdGpioNotFound,
 	AmbiguousGpioId
@@ -51,7 +53,16 @@ AtomConnectorRouteStatus BuildAtomConnectorRouteInputs(
 	const uint8_t* objectTable, size_t objectTableSize,
 	const AtomDisplayObjectInfo& objectInfo, const AtomDisplayPath& path,
 	const AtomGpioPinLut& gpioLut, uint8_t auxEngineCount,
-	uint8_t hpdSourceCount, AtomConnectorRouteInputs* result);
+	uint8_t hpdSourceCount, uint8_t transmitterCount,
+	AtomConnectorRouteInputs* result);
+
+// Resolve a complete connector route directly from a previously parsed
+// display-object-info table and its connector records.
+AtomTopologyStatus BuildDcn401ConnectorRouteFromAtomBios(
+	uint16_t connectorObjectId, const uint8_t* objectTable,
+	size_t objectTableSize, const AtomDisplayObjectInfo& objectInfo,
+	const AtomGpioPinLut& gpioLut, const Dcn401RoutingLimits& limits,
+	Dcn401ConnectorRoute* result);
 
 } // namespace amdgpu_rdna4
 

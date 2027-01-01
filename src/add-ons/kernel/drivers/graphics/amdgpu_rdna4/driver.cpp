@@ -185,6 +185,7 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 	Rdna4ProbeDevice* device = (Rdna4ProbeDevice*)cookie;
 	if (!IsProbeDeviceCookie(device))
 		return B_BAD_VALUE;
+	// Legacy devfs nodes are normally mode 0666; keep mutations privileged.
 	if (operation == RDNA4_IOCTL_SET_PSP_FIRMWARE
 		|| operation == RDNA4_IOCTL_CLEAR_PSP_FIRMWARE
 		|| operation == RDNA4_IOCTL_ACQUIRE_PCI
@@ -281,6 +282,7 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 		}
 
 		Dcn401DiscoveryTmrSnapshot snapshot = {};
+		// VF-specific discovery is not enabled in the current PCI ID table.
 		Dcn401DiscoveryRegisterStatus readStatus
 			= device->hardwareOwner->ReadTmrSnapshot(false, &snapshot);
 		if (readStatus != Dcn401DiscoveryRegisterStatus::Ok) {

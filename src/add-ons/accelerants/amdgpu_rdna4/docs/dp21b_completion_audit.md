@@ -381,25 +381,39 @@ DCN401 constructor's `channel - 1` AUX register-array indexing. It resolves
 the connector I2C ID and HPD pin ID to their separate GPIO LUT assignments.
 Missing GPIO entries and out-of-range AUX instances fail closed.
 
-Important boundary: this does **not** resolve the DCN HPD interrupt source.
-The HPD GPIO pin's LUT assignment is not an HPD source index. The result is
-therefore an intermediate route-input record, not a value that can yet be
-passed to `ResolveDcn401ConnectorRoute()` as a complete hardware route. The
-Haiku GPIO/pad/interrupt layer must still map the physical HPD GPIO to a
-validated DCN401 HPD source; actual board VBIOS and lane/mux/retimer data are
-also still required.
+The HPD GPIO LUT assignment and DCN HPD source remain separate fields, but
+the source selector is now derived using the explicit Linux Display Core
+mapping in the pinned `link_factory.c`: `hpd_source = hpd_int_gpio_uid - 1`.
+The builder rejects UID zero and values outside the validated runtime HPD
+resource count, then retains the GPIO register assignment for physical pin
+handling. This mapping supplies the DCN selector; it does not implement the
+Haiku GPIO/pad access, interrupt registration, debounce, or hotplug event
+delivery. Actual board VBIOS and lane/mux/retimer data are also still required.
 
 The Linux Display Core reference behavior used here is pinned by the source
 implementation: `bios_parser2.c` extracts `i2c_id & I2C_HW_LANE_MUX` as the
 AUX line selector in `bios_parser_get_connector_aux_info()`, while the
-separate `get_gpio_i2c_info()` path matches the complete I2C ID fields to a
-GPIO LUT assignment. `link_ddc.c` stores the AUX instance separately from
-the GPIO DDC object, and `dcn401_resource.c` indexes its link-encoder AUX
-register array with `channel - 1`. References: Linux Display Core
-`bios_parser2.c` and `link_ddc.c`, plus DCN401 resource construction.
+separate `get_gpio_i2c_info()` path matches the I2C ID fields to a GPIO LUT
+assignment. `link_ddc.c` stores the AUX instance separately from the GPIO
+DDC object, and `dcn401_resource.c` indexes its link-encoder AUX register
+array with `channel - 1`. `bios_parser2.c` returns the HPD GPIO UID, and
+`link_factory.c` maps it to the DCN HPD source by subtracting one when no
+GPIO-backed HPD source has already been resolved. References: Linux Display
+Core `bios_parser2.c`, `link_factory.c`, `link_ddc.c`, and DCN401
+resource construction.
 
 A new portable test covers successful composition, one-based AUX conversion,
 invalid runtime AUX count, missing I2C/HPD GPIO assignments, unsupported
 transmitter object IDs, and generic paths. The CI workflow now builds and
 runs this test with `-Wall -Wextra -Werror`. The first run is pending; no
 full Haiku kernel build or physical Navi48 route validation is implied.
+
+
+The integrated builder was tightened after pinning the exact Linux
+reference commit `b82f0759346617b2cb84d8cc2d4a179795d4efd0`: the BIOS HPD
+UID is now converted to a zero-based DCN HPD source using the upstream
+`hpd_int_gpio_uid - 1` rule, with a nonzero check and runtime resource bound.
+The corresponding GPIO LUT assignment is still retained independently for
+pin register access. The test now checks both the conversion and out-of-range
+HPD source rejection. This still does not constitute GPIO interrupt or HPD
+hotplug implementation in Haiku.

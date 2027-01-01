@@ -105,6 +105,7 @@ public:
 	// and PCI module dependencies.
 	status_t Shutdown();
 
+	bool IsPciReserved() const;
 	bool IsPciAcquired() const;
 	// True while any child, discovery, or PCI resource still needs teardown.
 	bool HasPendingCleanup() const;

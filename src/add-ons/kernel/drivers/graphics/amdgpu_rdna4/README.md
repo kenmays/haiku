@@ -59,6 +59,13 @@ This method does not activate hardware. The probe
 node's ioctl path is not yet connected to a live `HaikuRdna4Device`; persistent
 per-device discovery and lifecycle wiring remain outstanding.
 
+The probe ioctl/close entry points now validate that the supplied cookie
+matches one of the driver's published per-device records before dereferencing
+it. `DeviceOpen()` also clears the output cookie before attempting a
+lookup, so failed opens cannot leave a stale caller value. This is defensive
+cookie validation only; it does not replace the future persistent hardware
+owner or solve device-removal synchronization.
+
 ## Required kernel-side stages
 
 1. PCI and IP-block discovery; validate BAR resources and device identity.

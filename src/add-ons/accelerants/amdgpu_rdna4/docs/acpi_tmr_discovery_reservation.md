@@ -660,3 +660,66 @@ A direct source inspection of the current branch confirmed the following details
 Do not store reserved records in a coalescing `addr_range` array unless their source type is retained separately and merge rules are proven. Distinct EFI types may be adjacent or overlapping in malformed maps; coalescing them without provenance would erase the very evidence the TMR lease needs. Prefer fixed-size typed records (base, length, normalized source type) with a sticky completeness flag. Reject overflow, invalid descriptor sizes, and capacity exhaustion. Kernel validation should treat an incomplete list as unusable for TMR leases.
 
 No boot ABI or memory allocator code was changed in this pass. The existing driver remains unable to map the TMR region; this audit is preparation for the coordinated ABI change.
+
+
+### Follow-up: Haiku `listarea` command audit (2026-12-31)
+
+The branch's `src/bin/listarea.c` command was inspected together with
+`headers/os/kernel/OS.h`, `src/system/libroot/os/area.c`, and the kernel
+area-info implementation in `src/system/kernel/vm/vm.cpp`.
+
+#### What the command actually reports
+
+- With no arguments, `listarea` enumerates teams using
+  `get_next_team_info()`, then enumerates each team's areas using
+  `get_next_area_info()`.
+- An argument parsed by `atoi()` as a positive number is treated as a team
+  ID. Other arguments are matched as substrings of `team_info.args`.
+- Team ID 1 is specially labelled "KERNEL SPACE"; the command then asks
+  `get_next_area_info(1, ...)` for that team's areas.
+- Each row prints the area ID/name, virtual base address, virtual size,
+  RAM-size estimate, copy count, page-in/page-out counters, wiring/lock mode,
+  and protection flags.
+- The command prints system-wide page totals from `get_system_info()`, but
+  hard-codes a 4 KiB page-size conversion and stores the converted totals in
+  `int32`. This is not a robust architecture-neutral accounting path on
+  systems with a different page size or sufficiently large page counts.
+
+#### Kernel semantics and limitations
+
+The kernel's `fill_area_info()` implementation populates:
+
+- `address` and `size` from the area's virtual base and virtual size.
+- `lock` from the area's wiring mode and `protection` from its VM
+  protection flags.
+- `ram_size` as `cache->page_count * B_PAGE_SIZE`. The source explicitly
+  notes this is a simplification: the cache may be larger than the area.
+  Therefore this value is not an exact per-area resident-page count and
+  should not be summed as if every area owned disjoint physical pages.
+- `copy_count` from the cache's copied-page count.
+- `in_count` and `out_count` as zero; the source has a TODO to retrieve
+  real values.
+
+The `get_next_area_info()` cookie is a virtual-address traversal cursor:
+the kernel finds the next area at or after that virtual base and updates the
+cookie to `area->Base() + 1`. It is not a physical-page cursor or a firmware
+memory-map iterator. The user syscall wrapper validates the user pointers and
+checks access to other teams; non-root callers have protection flags masked.
+
+#### Consequence for RDNA4 TMR validation
+
+`listarea` can help an operator confirm that a named kernel mapping/area
+exists, inspect its virtual address and size, and observe its wiring/protection
+attributes. It cannot reveal the underlying physical base, EFI/E820 descriptor
+type, whether the pages overlap allocator-managed RAM, or whether a driver
+holds a valid exclusive/non-owning reservation lease. A wired area only
+describes VM wiring; it does not independently prove firmware ownership or
+reserved-memory provenance.
+
+Do not use `listarea` output, `ram_size`, or the presence/absence of an area
+as authorization to map or read the system-memory TMR. The implementation
+gate remains typed boot-memory provenance plus kernel-side validation and an
+opaque lease. A future diagnostic command/API should expose an explicit
+kernel-validated reservation record (source type, physical base/length,
+validation state, and lease state) rather than infer it from ordinary area
+statistics.

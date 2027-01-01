@@ -78,6 +78,44 @@ bool gKernelStartup = true;
 bool gKernelShutdown = false;
 
 static kernel_args sKernelArgs;
+
+
+// Validate the copied descriptor metadata before any later kernel component
+// can consider it for a reservation. This validates structure only; it does
+// not grant ownership or establish that a descriptor is safe RAM.
+static void
+validate_reserved_memory_handoff(kernel_reserved_memory& reserved)
+{
+	if (reserved.version != 1 || reserved.size != sizeof(reserved)
+		|| reserved.count > MAX_KERNEL_RESERVED_RANGES
+		|| (reserved.flags & KERNEL_RESERVED_MEMORY_EFI_X64) == 0) {
+		reserved.flags &= ~KERNEL_RESERVED_MEMORY_COMPLETE;
+		return;
+	}
+
+	for (uint32 i = 0; i < reserved.count; i++) {
+		const kernel_reserved_range& range = reserved.ranges[i];
+		if (range.size == 0 || (range.physical_start & (B_PAGE_SIZE - 1)) != 0
+			|| (range.size & (B_PAGE_SIZE - 1)) != 0
+			|| range.physical_start > (~(uint64)0) - range.size) {
+			reserved.flags &= ~KERNEL_RESERVED_MEMORY_COMPLETE;
+			return;
+		}
+
+		uint64 end = range.physical_start + range.size;
+		for (uint32 j = 0; j < i; j++) {
+			const kernel_reserved_range& previous = reserved.ranges[j];
+			uint64 previousEnd = previous.physical_start + previous.size;
+			if (range.physical_start < previousEnd
+				&& previous.physical_start < end) {
+				reserved.flags &= ~KERNEL_RESERVED_MEMORY_COMPLETE;
+				return;
+			}
+		}
+	}
+}
+
+
 static uint32 sCpuRendezvous;
 static uint32 sCpuRendezvous2;
 static uint32 sCpuRendezvous3;
@@ -126,6 +164,8 @@ _start(kernel_args *bootKernelArgs, int currentCPU)
 				sKernelArgs.ucode_data = NULL;
 				sKernelArgs.ucode_data_size = 0;
 			}
+		} else {
+			validate_reserved_memory_handoff(sKernelArgs.reserved_memory);
 		}
 	}
 

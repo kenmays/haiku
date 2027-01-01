@@ -105,7 +105,7 @@ public:
 	{
 		return preset <= 15;
 	}
-	Dp21UhbrOperationStatus SetLaneFfePreset(uint8_t, uint8_t)
+	Dp21UhbrOperationStatus SetLaneFfePresets(const uint8_t*, uint8_t)
 	{
 		return Dp21UhbrOperationStatus::Ok;
 	}

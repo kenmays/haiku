@@ -5,8 +5,11 @@ Review baseline
 ---------------
 
 Branch: `rdna4/dcn401-hdmi-frl-foundation`
-Reviewed commit before this report:
-`ba26b281e85e2f532ba491b36d974a6231171663`
+Reviewed code commits:
+`e58e1bc4327e3ac8e78c13b35a2ebef142a3a171` (explicit lease teardown)
+`bca36b70e3b78870eab250cce62a945769da4bbe` (uncached BAR mapping)
+`01af8c4c156bdf4c43fd6ac1c78ac5691f847eff` and
+`bafe00bf6e242c62eebae2375a3f9c2e0b7b7845` (PCI unreserve error/retry handling)
 
 This audit examines the Haiku PCI bus manager and the RDNA4 BAR5 lease
 adapter. It is a source-level review; it does not claim a Haiku kernel build
@@ -18,6 +21,7 @@ Sources inspected
 * `headers/os/drivers/PCI.h`
 * `src/add-ons/kernel/bus_managers/pci/pci.cpp`
 * `src/add-ons/kernel/bus_managers/pci/pci_module.cpp`
+* `src/system/kernel/device_manager/device_manager.cpp`
 * `src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_pci_device.h`
 * `src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_pci_device.cpp`
 * `src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_mmio_platform.cpp`
@@ -35,12 +39,14 @@ the kernel's ownership arbitration mechanism for legacy drivers; it is not
 equivalent to enabling PCI decoding, mapping a BAR, or enabling bus mastering.
 
 The unreserve path locates the driver node by the same name/cookie attributes
-and unregisters the driver and legacy nodes. The implementation currently
-does not propagate the return values from both unregister calls: it assigns
-the status but proceeds and returns `B_OK` after the calls. Therefore a
-successful `unreserve_device()` return is not a strong proof that every
-device-manager node was actually removed. This is a Haiku PCI bus-manager
-behavior to account for, not something the RDNA4 driver can fix locally.
+and unregisters the driver and legacy nodes. The original implementation
+discarded both `unregister_node()` results and returned `B_OK` even if a node
+remained. This branch now propagates unregister errors. It also handles a
+partial prior unreserve: if the driver child was successfully removed but
+removing its legacy parent failed, a retry accepts `B_ENTRY_NOT_FOUND` for
+the child and continues removing the parent. This matters because the lease
+retains `fReserved` after an unreserve error and retries with the same cookie.
+The change is in `src/add-ons/kernel/bus_managers/pci/pci.cpp`.
 
 The RDNA4 lease passes its own object address as the reservation cookie and
 uses the same stable driver name for reserve/unreserve. This pairing is
@@ -91,21 +97,19 @@ failed cleanup.
 Mapping policy still needs validation
 -------------------------------------
 
-`MapDcn401RegisterBar()` uses `map_physical_memory()` with kernel
-read/write area permissions. The mapping helper validates BAR5, nonzero
-base, page alignment, size, and end-address overflow. It does not set an
-explicit memory type in the shown call. Before any register access is
-enabled, the implementation must establish the correct uncached/device
-memory attribute through Haiku's supported VM memory-type interface and
-verify architecture-specific semantics. A normal cacheable RAM mapping is
-not acceptable for device registers. This audit does not assume that
-`map_physical_memory()` automatically selects a safe MMIO cache policy.
-
-The PCI bus manager itself maps I/O-port ranges with the same basic
-`map_physical_memory()` permissions on non-x86 architectures; that is not
-proof that the same mapping policy is correct for an AMD GPU MMIO BAR on
-x86-64. Confirm the x86 PAT/MTRR and Haiku VM memory-type path before
-register access.
+`MapDcn401RegisterBar()` now passes
+`B_ANY_KERNEL_BLOCK_ADDRESS | B_UNCACHED_MEMORY` to
+`map_physical_memory()`, with kernel read/write area permissions. The
+mapping helper validates BAR5, nonzero base, page alignment, size, and
+end-address overflow. The Haiku VM implementation in
+`src/system/kernel/vm/vm.cpp` extracts the memory type from `addressSpec`
+and passes it to `arch_vm_set_memory_type()`. On x86,
+`src/system/kernel/arch/x86/arch_vm.cpp` applies the requested memory type
+through the architecture VM memory-type path. Explicitly selecting
+`B_UNCACHED_MEMORY` avoids relying on the weaker default path, which allows
+an existing overlapping range to determine the effective type. This is a
+source-level confirmation of the requested uncached policy, not runtime
+validation of Navi48 register access or every PAT/MTRR interaction.
 
 Probe-driver integration status
 -------------------------------
@@ -124,20 +128,17 @@ as evidence that the device is currently owned or mapped.
 Required next steps before enabling register access
 ----------------------------------------------------
 
-1. Resolve the destructor contract: require explicit successful release and
-   ensure no path destroys an object with pending cleanup.
-2. Verify the x86-64 MMIO memory type API and set the correct device/uncached
-   policy for the complete BAR mapping.
-3. Add a mockable PCI operations layer so reserve, command-register reads
-   and writes, mapping, unmapping, and unreserve failures can be tested.
-4. Test every partial-acquisition rollback and every retryable release
-   failure, including failed map after memory decode was enabled.
-5. Integrate one stable lease object per PCI function. Keep the object alive
+1. Add a mockable PCI/area operations layer so reserve, command-register
+   reads and writes, mapping, unmapping, and unreserve failures can be tested.
+2. Test every partial-acquisition rollback and every retryable release
+   failure, including failed map after memory decode was enabled and partial
+   device-manager child/parent unregister.
+3. Integrate one stable lease object per PCI function. Keep the object alive
    until release is confirmed and block new opens while cleanup is pending.
-6. Only after that, add register reads with BAR bounds/alignment checks.
-7. Keep bus mastering disabled until a real DMA allocation/mapping and
+4. Only after that, add register reads with BAR bounds/alignment checks.
+5. Keep bus mastering disabled until a real DMA allocation/mapping and
    teardown path is available.
-8. Add a separate full Haiku kernel add-on build and boot test; portable
+6. Add a separate full Haiku kernel add-on build and boot test; portable
    helper tests do not validate kernel ABI or VM mapping behavior.
 
 Safety boundary

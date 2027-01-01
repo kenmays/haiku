@@ -34,6 +34,7 @@ Dcn401GpioPinIo::Dcn401GpioPinIo(Dcn401AuxRegisterIo& io,
 	fMode(Dcn401GpioMode::Unknown),
 	fOpen(false)
 {
+	(void)GetMaskShift(fSignalMask, &fShift);
 }
 
 
@@ -85,9 +86,12 @@ Dcn401GpioPinIo::ReadField(uint32_t registerIndex, uint32_t* value)
 bool
 Dcn401GpioPinIo::RestoreRegisters()
 {
-	return WriteField(fRegisters.maskRegisterIndex, fSavedMask)
-		&& WriteField(fRegisters.registerIndex, fSavedA)
-		&& WriteField(fRegisters.enableRegisterIndex, fSavedEnable);
+	const bool maskRestored = WriteField(fRegisters.maskRegisterIndex,
+		fSavedMask);
+	const bool aRestored = WriteField(fRegisters.registerIndex, fSavedA);
+	const bool enableRestored = WriteField(fRegisters.enableRegisterIndex,
+		fSavedEnable);
+	return maskRestored && aRestored && enableRestored;
 }
 
 
@@ -136,9 +140,6 @@ Dcn401GpioPinIo::Open(Dcn401GpioMode mode)
 	fSavedA = savedA;
 	fSavedEnable = savedEnable;
 	fSavedMask = savedMask;
-	uint8_t shift = 0;
-	(void)GetMaskShift(fSignalMask, &shift);
-	fShift = shift;
 	if (!ConfigureMode(mode)) {
 		(void)RestoreRegisters();
 		fIo.Unlock();

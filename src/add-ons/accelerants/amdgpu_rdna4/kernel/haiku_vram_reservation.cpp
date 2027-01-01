@@ -71,9 +71,10 @@ bool
 HaikuDcn401VramReservationOps::ReserveTmr(
 	const DiscoveryTmrLocation& location)
 {
-	// Scratch-register TMR in system RAM requires a physical-memory
-	// reservation provider. This allocator only owns the GPU VRAM address
-	// space and must not pretend to reserve system memory.
+	// System-memory TMRs are firmware-reserved read-only ranges and are
+	// mapped by HaikuSystemMemoryTmrReader, never passed to this allocator.
+	// This provider owns only the GPU VRAM address space and must not pretend
+	// to reserve or manage system memory.
 	if (!fInitialized || !fAllocator.IsInitialized()
 		|| location.inSystemMemory || fLock < B_OK)
 		return false;

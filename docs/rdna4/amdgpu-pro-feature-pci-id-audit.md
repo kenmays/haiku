@@ -398,3 +398,46 @@ driver-local dependency on unexported kernel internals.
 
 No firmware provider, PSP boot, full kernel build or physical Navi48 validation
 is claimed by this audit.
+
+
+### Follow-up: kernel add-on symbol resolution verified at source level
+
+The previous blocker about runtime symbol resolution is now narrower. The
+branch's kernel build and ELF loader show that kernel add-ons are relocated
+against the kernel image:
+
+- `src/system/kernel/Jamfile` links the kernel with
+  `-export-dynamic`.
+- `src/system/kernel/kernel_versions` defines `KERNEL_BASE` with
+  `global: *;`, so the version script does not restrict the kernel's global
+  symbols to the public `KernelExport.h` declarations.
+- `src/system/kernel/elf.cpp` resolves a non-local add-on relocation against
+  the kernel image first (unless the add-on is marked symbolic), using
+  `elf_find_symbol()`. The kernel add-on load path uses this relocation
+  machinery.
+- `_kern_open()`, `_kern_read()`, and `_kern_close()` are non-static
+  kernel functions. The kernel ELF loader itself demonstrates the intended
+  kernel-context pattern: `_kern_open(-1, path, O_RDONLY, 0)`, then
+  `_kern_read(fd, offset, kernelBuffer, length)`, followed by cleanup.
+- The RDNA4 driver's Jamfile already uses `UsePrivateKernelHeaders`, which
+  supplies the private kernel header search path used by kernel add-ons.
+
+This source-level evidence makes the kernel file-descriptor route materially
+more credible than the previous audit allowed. It does not replace a real
+kernel add-on link/build: the next implementation must verify the actual
+headers selected by the build, ensure the required declarations are available
+without accidentally importing the build-only syscall remapping header, and
+confirm the resulting add-on has no unresolved symbols.
+
+The preferred implementation is now the smallest possible kernel-context
+file reader using the same `_kern_open`/`_kern_read`/`_kern_close`
+pattern used by the ELF loader. The extra vnode lookup/open path is not needed
+for this reader. Keep path selection fixed in kernel policy, stat the opened
+file, require a regular file and a bounded exact size, loop until every byte
+is read, reject early EOF, and use scoped cleanup for the fd and buffer.
+Do not use `vfs_synchronous_io()` or construct `IORequest` objects.
+
+Still unresolved before production use: exact installed firmware directory
+ownership and symlink policy, confirmation that the standard PSP 14.0.2/14.0.3
+SOS/TA pair is actually packaged for the target board, and a real kernel
+add-on build/link. No PSP boot or physical Navi48 validation is claimed.

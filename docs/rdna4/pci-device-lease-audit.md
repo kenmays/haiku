@@ -579,9 +579,10 @@ Reservation gate clarification
 ------------------------------
 
 The `systemMemoryTmrRangeReserved` gate applies to both PSP scratch-register
-system-memory TMRs and the ACPI fallback. The register snapshot reader does not set this flag. The bootstrap caller
-must obtain the result from `HaikuDiscoveryTmrReader::IsSystemMemoryRangeReserved()`
-and pass it explicitly. The earlier address-space section describes source
+system-memory TMRs and the ACPI fallback. The register snapshot reader does not set this flag. The acquisition
+coordinator obtains it automatically from the active reader's
+`IsSystemMemoryRangeReserved()` method; the resolver never trusts a caller's
+pre-set value. The earlier address-space section describes source
 classification, not authorization to map those pages.
 
 
@@ -601,8 +602,7 @@ The bootstrap builder does not claim that a range is reserved.
 `IsSystemMemoryRangeReserved()` method immediately before resolution; the
 Haiku reader implements this with the kernel query. A caller-supplied trust
 boolean is overwritten and cannot bypass the check. The system-memory path
-remains unavailable
-on BIOS and other boot modes that do not provide a complete typed EFI map;
+remains unavailable on BIOS and other boot modes that do not provide a complete typed EFI map;
 those configurations fail closed. This is a validation-only query: it does
 not change page states or dynamically reserve pages, because Haiku's
 `vm_mark_page_range_inuse()` is an early-boot-only operation.

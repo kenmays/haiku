@@ -480,7 +480,7 @@ unload_driver(legacy_driver* driver)
 		[driver]() { unload_kernel_add_on(driver->image); });
 	if (status != B_OK) {
 		driver->unload_pending = true;
-		dprintf("devfs: driver \"%s\" refused unload: %s; image retained for retry\\n",
+		dprintf("devfs: driver \"%s\" refused unload: %s; image retained for retry\n",
 			driver->name, strerror(status));
 		return status;
 	}
@@ -490,7 +490,6 @@ unload_driver(legacy_driver* driver)
 	driver->unload_pending = false;
 	driver->find_device = NULL;
 	driver->publish_devices = NULL;
-	driver->prepare_unload = NULL;
 	driver->prepare_unload = NULL;
 	driver->uninit_driver = NULL;
 	driver->uninit_hardware = NULL;
@@ -658,6 +657,7 @@ add_driver(const char* path, image_id image)
 	driver->api_version = 1;
 	driver->find_device = NULL;
 	driver->publish_devices = NULL;
+	driver->prepare_unload = NULL;
 	driver->uninit_driver = NULL;
 	driver->uninit_hardware = NULL;
 	new(&driver->devices) DeviceList;
@@ -794,8 +794,12 @@ handle_driver_events(void* /*_fs*/, int /*iteration*/)
 			|| driver->devices_used != 0)
 			continue;
 
-		// try to reload the driver
-		reload_driver(driver);
+		// A pending unload without a changed binary only needs another
+		// preflight attempt; do not reload the old image unnecessarily.
+		if (driver->binary_updated)
+			reload_driver(driver);
+		else
+			unload_driver(driver);
 	}
 
 	locker.Unlock();
@@ -1326,7 +1330,7 @@ LegacyDevice::UninitDevice()
 		if (--fDriver->devices_used == 0 && fDriver->devices.IsEmpty()) {
 			status_t status = unload_driver(fDriver);
 			if (status != B_OK) {
-				dprintf("devfs: driver \"%s\" remains loaded pending unload retry: %s\\n",
+				dprintf("devfs: driver \"%s\" remains loaded pending unload retry: %s\n",
 					fDriver->name, strerror(status));
 			}
 		}

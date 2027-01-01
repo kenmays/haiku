@@ -237,6 +237,14 @@ jobs:
             "$ROOT/kernel/discovery_tmr.cpp" \
             "$ROOT/tests/discovery_tmr_test.cpp" -o /tmp/discovery_tmr_test
           /tmp/discovery_tmr_test
+      - name: Build and run AMD XCC ACPI DSM parser tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/xcc_dsm.cpp" \
+            "$ROOT/tests/xcc_dsm_test.cpp" -o /tmp/xcc_dsm_test
+          /tmp/xcc_dsm_test
       - name: Build and run AMD IP Discovery v4 parser tests
         run: |
           set -eux
@@ -391,6 +399,8 @@ jobs:
             src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_dma_layout.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_tmr.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_tmr_reader.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/xcc_dsm.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_xcc_dsm.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_tmr.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/ip_discovery.cpp \
             src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_acquire.cpp \

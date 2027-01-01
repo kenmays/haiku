@@ -197,7 +197,7 @@ and E-EDID acquisition, EDID/CTA parsing, display mode policy, HDMI FRL and
 SCDC handling, CPU renderer and Haiku hook adapters, ABI validation, PCI
 classification/BAR validation, AMD IP Discovery/TMR bootstrap and acquisition,
 MM_INDEX VRAM reads, Navi48 discovery registers, and DCN401 AUX MMIO. The
-portable suite includes thirty programs and runs with
+portable suite includes forty programs and runs with
 `-Wall -Wextra -Werror`. GitHub Actions also syntax-checks the Haiku
 probe driver, BAR5 mapping adapter, AUX device composition and protocol
 sources against Haiku headers:

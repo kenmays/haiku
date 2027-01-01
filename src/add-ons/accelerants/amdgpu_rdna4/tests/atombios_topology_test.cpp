@@ -63,7 +63,7 @@ main()
 
 	// Path layout v3 has no second-encoder object or record offset.
 	const AtomDisplayPath pathV3[] = {
-		{0x300, 0x31, 0, 3, 0, 3, 0x20, 0x30, 0}
+		{0x300, 0x31, 0, 3, 0, 3, 0x20, 0, 0}
 	};
 	assert(ResolveDcn401ConnectorRoute(0x300, pathV3, 1, routes, 2,
 		limits, &result) == AtomTopologyStatus::Ok);

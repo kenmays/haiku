@@ -124,6 +124,8 @@ DeviceOpen(const char* name, uint32, void** cookie)
 	if (name == NULL || cookie == NULL)
 		return B_BAD_VALUE;
 	*cookie = NULL;
+	if (!IsPrivilegedCaller())
+		return B_NOT_ALLOWED;
 	if (sFirmwareLock < B_OK)
 		return B_ERROR;
 	for (uint32 i = 0; i < sDeviceCount; ++i) {

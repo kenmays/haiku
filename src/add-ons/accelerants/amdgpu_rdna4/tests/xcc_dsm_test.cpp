@@ -41,7 +41,9 @@ main()
 	assert(!IsValidXccTmrRange(info, 32));
 
 	// Wrong element type and short package must be rejected.
-	elements[1].integer.objectType = kXccAcpiTypeBuffer;
+	elements[1].buffer.objectType = kXccAcpiTypeBuffer;
+	elements[1].buffer.length = 0;
+	elements[1].buffer.buffer = NULL;
 	assert(ParseXccTmrPackage(packageBuffer, sizeof(packageBuffer), &info)
 		== XccDsmStatus::InvalidObjectType);
 	root->package.count = 1;

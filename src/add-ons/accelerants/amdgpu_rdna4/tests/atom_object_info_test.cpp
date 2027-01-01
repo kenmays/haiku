@@ -60,6 +60,20 @@ main()
 	assert(info.paths[0].priorityId == 3);
 	assert(info.paths[1].encoderObjectId == 0);
 
+	// The parsed v2 connector path resolves through the second (internal)
+	// encoder object ID, while the generic path remains non-routable.
+	const AtomInternalEncoderRoute internalRoute[] = {{0x21, 0, 1, 0}};
+	const Dcn401RoutingLimits limits = {4, 4, 4};
+	Dcn401ConnectorRoute connectorRoute = {};
+	assert(ResolveDcn401ConnectorRoute(info.paths[0].displayObjectId,
+		info.paths, info.pathCount, internalRoute, 1, limits,
+		&connectorRoute) == AtomTopologyStatus::Ok);
+	assert(connectorRoute.encoderObjectId == 0x21);
+	assert(ResolveDcn401ConnectorRoute(info.paths[1].displayObjectId,
+		info.paths, info.pathCount, internalRoute, 1, limits,
+		&connectorRoute) == AtomTopologyStatus::InvalidPathRecord);
+
+
 	// v1.5 / path v3 has no external encoder or encoder-record offsets.
 	memset(bios, 0, sizeof(bios));
 	WriteLe16(bios + 8, 40);

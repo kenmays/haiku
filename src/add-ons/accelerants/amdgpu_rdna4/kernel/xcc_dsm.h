@@ -51,6 +51,12 @@ union XccAcpiExternalObject {
 		uint32_t count;
 		const XccAcpiExternalObject* objects;
 	} package;
+	struct {
+		uint32_t objectType;
+		uint32_t cpuId;
+		uint64_t pblkAddress;
+		uint32_t pblkLength;
+	} processor;
 };
 
 static const uint32_t kXccAcpiTypeInteger = 1;

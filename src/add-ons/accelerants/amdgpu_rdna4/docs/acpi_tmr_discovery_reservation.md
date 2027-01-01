@@ -398,3 +398,110 @@ path; the previous table-only summary was incomplete.
 The exact _DSM argument construction and ACPICA output-buffer ownership must
 be confirmed against Haiku's ACPI module ABI before coding the evaluator.
 No TMR _DSM invocation or physical TMR mapping is enabled by this audit.
+
+### Haiku `_DSM` evaluation ABI and safe output-buffer path (2026-12-31)
+
+The exact ACPI ABI has now been traced through the public header, bus-manager
+wrapper, and bundled ACPICA copy code. This resolves the earlier uncertainty
+about using ACPICA-allocated output memory.
+
+#### Argument construction
+
+```c
+acpi_object_type args[4] = {};
+args[0].buffer.object_type = ACPI_TYPE_BUFFER;
+args[0].buffer.length = 16;
+args[0].buffer.buffer = uuidBytes;
+args[1].integer.object_type = ACPI_TYPE_INTEGER;
+args[1].integer.integer = 0;          /* DSM revision */
+args[2].integer.object_type = ACPI_TYPE_INTEGER;
+args[2].integer.integer = function;
+args[3].package.object_type = ACPI_TYPE_PACKAGE;
+args[3].package.count = 0;
+args[3].package.objects = NULL;
+
+acpi_objects list = {4, args};
+```
+
+For UUID `8267f5d5-a556-44f2-b8b4-45562e8c5bec`, the 16-byte ACPI
+buffer representation is the UUID's first 32-bit, 16-bit and 16-bit fields
+in little-endian byte order, followed by the final eight bytes in display
+order:
+
+`d5 f5 67 82 56 a5 f2 44 b8 b4 45 56 2e 8c 5b ec`.
+
+The implementation must keep `uuidBytes` and the argument array alive
+for the full synchronous method call. The package argument is an empty
+package, not a null pointer argument.
+
+#### Use `evaluate_method()` with caller-owned bounded storage
+
+`headers/os/drivers/ACPI.h` defines `acpi_data` as an in/out `{ length,
+pointer }` pair and exposes `acpi_module_info::evaluate_method()`. In
+`src/add-ons/kernel/bus_managers/acpi/BusManager.cpp`, the wrapper
+passes that structure directly to `AcpiEvaluateObject()` as an
+`ACPI_BUFFER`. ACPICA therefore updates `length` to the actual output size
+on success.
+
+This is the appropriate interface for the `_DSM` package response:
+
+- Allocate a fixed, bounded, suitably aligned caller-owned byte buffer.
+- Initialize `acpi_data.length` to the buffer capacity and
+  `acpi_data.pointer` to that buffer.
+- Call `evaluate_method(handle, "_DSM", &args, &result)`.
+- On success, require the returned length to be at least one external
+  `ACPI_OBJECT` and no greater than the supplied capacity.
+- Validate the root package type, package count, every element type, and
+  every nested pointer/array span against the actual returned byte interval
+  before dereferencing. Copy the integer results into driver-owned scalar
+  fields before the buffer goes out of scope.
+- Treat `AE_BUFFER_OVERFLOW` / `B_ERROR` as a hard failure. Do not retry with
+  an unbounded allocation or trust a firmware-reported package count.
+
+ACPICA `components/utilities/utcopy.c` was inspected. Its
+`AcpiUtCopyIpackageToEpackage()` path serializes the root package,
+element arrays, and nested package arrays into the caller-provided output
+buffer; package `Elements` pointers refer into that same buffer. The
+output is not a flat sequence of `acpi_object_type` values: recursive
+package pointers must be range-checked before traversal.
+
+#### Do not use the allocated-buffer shortcut
+
+`evaluate_method()` also accepts `ACPI_ALLOCATE_BUFFER`, but ACPICA
+allocates that memory through `AcpiOsAllocate()`. Haiku's
+`AcpiOsAllocate()` implementation currently uses `malloc()` and
+`AcpiOsFree()` uses `free()`. The public ACPI module does not export a
+matching free operation for returned method buffers. Although the
+allocator implementation is visible inside the ACPI bus-manager source,
+a GPU driver must not call an unexported ACPICA/OS-layer function or
+assume it may free the result with an unrelated allocator. Use the
+caller-owned buffer path instead.
+
+#### XCC enumeration and identity matching
+
+The concrete query sequence is now defined, but not yet implemented:
+
+1. Enumerate `AMD3000`, `AMD3001`, ... until `get_device()` returns
+   `B_ENTRY_NOT_FOUND`. Keep a strict upper bound of 24, matching Linux's
+   current XCC enumeration.
+2. Resolve each returned namespace path to an `acpi_handle` with
+   `get_handle(NULL, path, &handle)`.
+3. Evaluate `_DSM` function 0 and require the AMD-defined supported-function
+   bit for function 4 and function 5; do not interpret the result as a simple
+   count without checking the bitmask semantics.
+4. Evaluate function 4; decode the PF SBDF/domain mapping and match all
+   fields against the actual PCI device. Do not bind by HID ordinal,
+   namespace path, or vendor/device ID alone.
+5. Only on an exact PF match, evaluate function 5 and require a package with
+   at least two integer elements for base and size. Reject wrong types, short
+   packages, zero values, overflow, misalignment, and values outside the
+   supported physical-address width.
+6. Preserve the XCC ID and XCP node as diagnostic identity fields; do not
+   silently collapse multiple XCC objects onto one GPU.
+
+The `_DSM` evaluator and parser remain unimplemented. This section records a
+source-verified implementation contract; it is not evidence that a live
+firmware query has succeeded. The next code step should be a bounded,
+caller-buffer ACPI adapter plus a standalone recursive external-package
+validator, with malformed-buffer tests, before connecting the parsed TMR to
+the existing resolver.

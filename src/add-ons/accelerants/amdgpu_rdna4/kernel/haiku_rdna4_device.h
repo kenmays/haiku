@@ -9,6 +9,7 @@
 
 #include "haiku_pci_device.h"
 #include "haiku_aux_device.h"
+#include "haiku_hpd_monitor.h"
 #include "haiku_discovery_registers.h"
 #include "haiku_discovery_tmr_reader.h"
 #include "discovery_acquire.h"
@@ -97,6 +98,9 @@ public:
 		amd::rdna4::PspV14MailboxSnapshot* snapshot);
 	status_t InitializeAuxFromDiscovery(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t displayIpInstance, uint8_t auxInstance);
+	status_t InitializeHpdMonitor();
+	Dcn401HpdIrqStatus PollHpd(uint8_t hpdSource, bool* changed,
+		bool* connected);
 	status_t InitializeAux(uint8_t auxInstance,
 		const uint32_t* dcnRegOffsets, size_t offsetCount);
 	status_t Initialize(pci_module_info* pci, const pci_info& info,
@@ -127,6 +131,7 @@ private:
 	HaikuDcn401DiscoveryRegisters fDiscoveryRegisters;
 	HaikuDiscoveryTmrReader* fTmrReader;
 	HaikuDcn401AuxDevice fAux;
+	HaikuDcn401HpdMonitor* fHpdMonitor;
 	Dcn401RegisterBar fRegisterBar;
 	AcquiredIpDiscovery fAcquiredDiscovery;
 	// The reservation callback object must outlive this device while a TMR

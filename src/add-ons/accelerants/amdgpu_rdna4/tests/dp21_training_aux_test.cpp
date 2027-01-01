@@ -111,6 +111,13 @@ main()
 	assert(backend.dpcd[kDpTrainingLane0SetAddress + 3] == 5);
 	assert(source.fPresets[0] == 7 && source.fPresets[1] == 9
 		&& source.fPresets[2] == 12);
+	const uint32_t writesBeforePhyFailure = backend.fWriteCount;
+	source.fFailFfe = true;
+	assert(ops.SetLaneFfePresets(requestedPresets, 4)
+		== Dp21UhbrOperationStatus::PhyError);
+	assert(backend.fWriteCount == writesBeforePhyFailure);
+	source.fFailFfe = false;
+
 
 	for (uint8_t i = 0; i < kDp21LinkStatusSize; ++i)
 		backend.dpcd[kDpLinkStatusAddress + i] = i + 1;

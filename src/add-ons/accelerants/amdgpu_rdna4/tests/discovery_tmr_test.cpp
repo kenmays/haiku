@@ -73,6 +73,9 @@ main()
 	assert(ResolveDiscoveryTmr(inputs, &location)
 		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
 	inputs.scratchAddressSpace = DiscoveryTmrScratchAddressSpace::SystemMemory;
+	assert(ResolveDiscoveryTmr(inputs, &location)
+		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
+	inputs.systemMemoryTmrRangeReserved = true;
 	assert(ResolveDiscoveryTmr(inputs, &location) == DiscoveryTmrStatus::Ok);
 	assert(location.source == DiscoveryTmrSource::ScratchRegisters);
 	assert(location.offset == 0x140000000ULL);

@@ -99,10 +99,32 @@ main()
 	assert(DecodeDp21TrainingStatus(raw, 3, &status)
 		== Dp21TrainingStatusCode::InvalidArgument);
 
-	assert(DecodeDp21TrainingAuxIntervalUs(0x00) == 400);
+	assert(DecodeDp21TrainingAuxIntervalUs(0x00) == 2000);
 	assert(DecodeDp21TrainingAuxIntervalUs(0x01) == 4000);
 	assert(DecodeDp21TrainingAuxIntervalUs(0x80) == 1000);
 	assert(DecodeDp21TrainingAuxIntervalUs(0x82) == 3000);
+	assert(DecodeDp21TrainingAuxIntervalUs(0x7f) == 256000);
+	assert(DecodeDp21TrainingAuxIntervalUs(0xff) == 128000);
+
+	uint32_t channelEqDelay = 0;
+	assert(DecodeDp21ChannelEqDelayUs(0x00, &channelEqDelay)
+		&& channelEqDelay == 400);
+	assert(DecodeDp21ChannelEqDelayUs(0x80, &channelEqDelay)
+		&& channelEqDelay == 400);
+	assert(DecodeDp21ChannelEqDelayUs(0x01, &channelEqDelay)
+		&& channelEqDelay == 4000);
+	assert(DecodeDp21ChannelEqDelayUs(0x02, &channelEqDelay)
+		&& channelEqDelay == 8000);
+	assert(DecodeDp21ChannelEqDelayUs(0x03, &channelEqDelay)
+		&& channelEqDelay == 12000);
+	assert(DecodeDp21ChannelEqDelayUs(0x04, &channelEqDelay)
+		&& channelEqDelay == 16000);
+	assert(DecodeDp21ChannelEqDelayUs(0x05, &channelEqDelay)
+		&& channelEqDelay == 32000);
+	assert(DecodeDp21ChannelEqDelayUs(0x06, &channelEqDelay)
+		&& channelEqDelay == 64000);
+	assert(!DecodeDp21ChannelEqDelayUs(0x07, &channelEqDelay));
+	assert(!DecodeDp21ChannelEqDelayUs(0x00, nullptr));
 
 	FakeTrainingOps ops;
 	// TPS1: all lanes symbol-locked. TPS2: EQ + EQ align.

@@ -156,6 +156,43 @@ class PackageVerificationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MODULE.verify_installed_tree(boot, lock, expected_uid=__import__("os").getuid())
 
+    def test_installed_tree_rejects_missing_license_metadata(self):
+        boot, _, lock = self._make_installed_tree()
+        data = json.loads(lock.read_text())
+        data.pop("license")
+        lock.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):
+            MODULE.verify_installed_tree(boot, lock, expected_uid=os.getuid())
+
+    def test_installed_tree_rejects_wrong_upstream_repository(self):
+        boot, _, lock = self._make_installed_tree()
+        data = json.loads(lock.read_text())
+        data["upstream_repository"] = "https://example.invalid/firmware.git"
+        lock.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):
+            MODULE.verify_installed_tree(boot, lock, expected_uid=os.getuid())
+
+    def test_installed_tree_rejects_symlinked_lock(self):
+        boot, _, lock = self._make_installed_tree()
+        real = self.root / "real-lock.json"
+        lock.rename(real)
+        lock.symlink_to(real)
+        with self.assertRaises(ValueError):
+            MODULE.verify_installed_tree(boot, lock, expected_uid=os.getuid())
+
+    def test_installed_tree_rejects_symlinked_boot_root(self):
+        boot, _, lock = self._make_installed_tree()
+        alias = self.root / "boot-alias"
+        alias.symlink_to(boot, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            MODULE.verify_installed_tree(alias, lock, expected_uid=os.getuid())
+
+    def test_installed_tree_rejects_unsafe_directory_mode(self):
+        boot, _, lock = self._make_installed_tree()
+        (boot / "system/data/firmware").chmod(0o777)
+        with self.assertRaises(ValueError):
+            MODULE.verify_installed_tree(boot, lock, expected_uid=os.getuid())
+
     def test_unlisted_documentation_fails(self):
         (self.docs / "extra.txt").write_text("extra")
         with self.assertRaises(ValueError):

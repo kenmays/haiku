@@ -589,3 +589,52 @@ entries only for sources 0..3; its source decoder recognizes HPD1..6 context
 IDs, but that does not create usable register entries for HPD5/6. The Haiku
 path remains bounded to four sources until additional initialized hardware
 register and interrupt resources are proven.
+
+
+### UHBR training sequence and sink AUX adapter
+
+The UHBR training state machine has been reworked against the pinned Linux
+Intel DisplayPort training implementation and DRM DPCD definitions. It no
+longer invents a repeated TPS1 clock-recovery phase. The implemented order is:
+
+1. Program TPS1 at source and sink.
+2. Read DPCD `DP_128B132B_TRAINING_AUX_RD_INTERVAL` (0x2216), read the six-byte
+   link status block (0x202), and apply the initial per-lane FFE requests.
+3. Program TPS2 and poll per-lane `LANEx_EQ_DONE` using the sink-provided AUX
+   interval. Before each subsequent FFE update, refresh the AUX interval and
+   program source PHY plus the matching sink lane training-set byte at
+   0x103 + lane.
+4. Once every lane reports EQ_DONE, wait separately for EQ interlane align;
+   FFE updates stop at this boundary.
+5. Program TPS2_CDS and poll for per-lane symbol lock, EQ interlane align and
+   CDS interlane align.
+6. Stop training, using TPS2 as the intermediate pattern on failure, then
+   poll `DP_SINK_STATUS` (0x205) until `DP_INTRA_HOP_AUX_REPLY_INDICATION`
+   clears, with a 500us poll interval and 500ms upper bound.
+
+The generic training operation contract now distinguishes AUX failures from
+source-PHY failures. The new `dp21_training_aux.h/.cpp` adapter combines a
+real `DpAuxChannel` with an injected `Dp21UhbrSourcePhyOps` implementation.
+It writes TPS1/TPS2/TPS2_CDS/disabled values to DPCD 0x102, writes lane FFE
+requests to DPCD 0x103..0x106, reads link status at 0x202, reads the dynamic
+AUX interval at 0x2216, and checks the post-training intra-hop indication.
+Source PHY programming precedes the matching sink DPCD update, and the
+source backend must validate each FFE preset before the training engine uses
+it. The adapter does not yet supply a Navi48 PHY implementation.
+
+The state machine bounds lane EQ plus EQ interlane alignment to 450ms, CDS
+to 20ms (no LTTPR hops are enabled in this implementation), and limits each
+phase to at most 20 polls. The AUX interval and channel-EQ delay decoders
+remain separate; the UHBR TPS2 loop uses the dynamic 0x2216 interval, not the
+DPRX channel-EQ delay table. Tests cover the pattern values, sink/source
+writes, FFE validation, dynamic AUX interval reads, lane EQ independent of
+symbol lock, interlane and CDS phases, failure cleanup, intra-hop clear and
+timeout, and the overall 450ms budget.
+
+Still outstanding for hardware completion: the Navi48 source PHY backend
+must implement validated per-lane FFE programming and UHBR training-pattern
+generation; the driver must program the link rate/lane count/128b132b coding
+configuration before training; and physical validation must establish
+actual PHY/lane routing, sink compatibility, and timing behavior. The
+portable adapter and fake AUX tests do not establish a working physical DP
+link.

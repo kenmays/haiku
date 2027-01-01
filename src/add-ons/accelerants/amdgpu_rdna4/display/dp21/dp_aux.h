@@ -72,6 +72,7 @@ public:
 	DpAuxStatus ReadEdidBlock(uint8_t blockNumber, uint8_t block[128]);
 	DpAuxStatus ReadEdid(uint8_t* buffer, size_t capacity,
 		size_t* bytesRequired);
+	void DelayMicroseconds(uint32_t delay);
 
 private:
 	DpAuxStatus TransferNative(uint8_t request, uint32_t address,

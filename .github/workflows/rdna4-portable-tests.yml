@@ -151,7 +151,7 @@ jobs:
             -Iheaders/os/app -Iheaders/os/interface -Iheaders/os/support \
             -Iheaders/private/kernel \
             -Iheaders/private/kernel/boot -Iheaders/private/kernel/fs \
-            -Iheaders/private/kernel/util -Iheaders/private/shared \
+            -Iheaders/private/kernel/arch/x86 -Iheaders/private/kernel/util -Iheaders/private/shared \
             -Iheaders/private/system -Isrc/system/kernel/device_manager \
             src/system/kernel/device_manager/legacy_drivers.cpp
       - name: Build and run Haiku RDNA4 PCI lease failure-injection tests

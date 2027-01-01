@@ -60,6 +60,7 @@ enum class AtomTopologyStatus : uint8_t {
 	NoInternalEncoderRoute,
 	AmbiguousInternalEncoderRoute,
 	DuplicateEncoderRoute,
+	InvalidPathRecord,
 	InvalidHardwareIndex
 };
 

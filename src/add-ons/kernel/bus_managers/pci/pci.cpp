@@ -313,14 +313,18 @@ pci_unreserve_device(uchar virtualBus, uchar device, uchar function,
 		goto err2;
 
 	drv = NULL;
-	if (gDeviceManager->get_next_child_node(legacy, drvAttrs, &drv) < B_OK)
+	status = gDeviceManager->get_next_child_node(legacy, drvAttrs, &drv);
+	if (status == B_OK) {
+		status = gDeviceManager->unregister_node(drv);
+		gDeviceManager->put_node(drv);
+		if (status < B_OK)
+			goto err3;
+	} else if (status != B_ENTRY_NOT_FOUND)
 		goto err3;
 
-	status = gDeviceManager->unregister_node(drv);
-	gDeviceManager->put_node(drv);
-	if (status < B_OK)
-		goto err3;
-
+	// The driver child may already be gone after a previous partial
+	// unreserve. Continue removing the legacy parent so Release() can
+	// safely retry after an earlier parent-unregister failure.
 	status = gDeviceManager->unregister_node(legacy);
 	gDeviceManager->put_node(legacy);
 	if (status < B_OK)

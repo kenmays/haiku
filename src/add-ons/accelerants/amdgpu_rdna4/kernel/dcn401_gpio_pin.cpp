@@ -206,6 +206,8 @@ Dcn401GpioPinIo::WriteValue(uint32_t value)
 {
 	if (!fOpen)
 		return Dcn401GpioPinStatus::NotOpen;
+	if (value > 1)
+		return Dcn401GpioPinStatus::InvalidArgument;
 	if (fMode != Dcn401GpioMode::Output
 		&& fMode != Dcn401GpioMode::FastOutput) {
 		return Dcn401GpioPinStatus::InvalidMode;

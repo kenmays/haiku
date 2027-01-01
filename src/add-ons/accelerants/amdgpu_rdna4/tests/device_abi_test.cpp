@@ -80,6 +80,17 @@ main()
 		sizeof(hardwareState), sizeof(Rdna4AbiHeader),
 		sizeof(hardwareState)) == Rdna4AbiStatus::Ok);
 
+	Rdna4TmrSnapshot tmrSnapshot = {};
+	tmrSnapshot.header.magic = RDNA4_ABI_MAGIC;
+	tmrSnapshot.header.struct_size = sizeof(tmrSnapshot);
+	tmrSnapshot.header.major_version = RDNA4_ABI_MAJOR;
+	tmrSnapshot.header.minor_version = RDNA4_ABI_MINOR;
+	tmrSnapshot.flags = RDNA4_TMR_SNAPSHOT_IFWI_READY;
+	tmrSnapshot.vram_size_bytes = 16ULL * 1024 * 1024 * 1024;
+	assert(ValidateRdna4AbiHeader(&tmrSnapshot.header,
+		sizeof(tmrSnapshot), sizeof(Rdna4AbiHeader),
+		sizeof(tmrSnapshot)) == Rdna4AbiStatus::Ok);
+
 	// A v0 client can supply the prefix that existed before the framebuffer
 	// descriptor was appended; a v1 client must supply the complete v1 size.
 	Rdna4AbiHeader oldHeader = shared.header;

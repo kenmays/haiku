@@ -163,10 +163,6 @@ DecodeXccPciMapping(uint64_t mapping, XccPciIdentity* identity)
 	const uint16_t busDeviceFunction = (uint16_t)(mapping >> 48);
 	const uint8_t device = (busDeviceFunction >> 3) & 0x1f;
 	const uint8_t function = busDeviceFunction & 0x7;
-	const uint8_t reserved = busDeviceFunction & 0x00c0;
-	if (reserved != 0)
-		return XccDsmStatus::InvalidInteger;
-
 	XccPciIdentity parsed = {};
 	parsed.domain = (uint16_t)(mapping >> 16);
 	parsed.bus = (uint8_t)(busDeviceFunction >> 8);

@@ -78,17 +78,26 @@ main()
 	assert(info.recordAreaOffset == 24);
 
 	uint8_t* table = bios + 8;
-	// HPD LUT record, then AUX/DDC LUT record, then end marker.
-	table[32] = kAtomConnectorHpdPinLutRecordType;
-	table[33] = 10;
+	// Direct HPD and I2C records, followed by optional external-connector
+	// HPD/AUX LUT records and the list terminator.
+	table[32] = 2;
+	table[33] = 4;
+	table[34] = 0x06;
+	table[35] = 1;
+	table[36] = 1;
+	table[37] = 4;
+	table[38] = 0x82;
+	table[39] = 0;
+	table[40] = kAtomConnectorHpdPinLutRecordType;
+	table[41] = 10;
 	for (uint8_t i = 0; i < 8; ++i)
-		table[34 + i] = (uint8_t)(0x10 + i);
-	table[42] = kAtomConnectorAuxDdcLutRecordType;
-	table[43] = 10;
+		table[42 + i] = (uint8_t)(0x10 + i);
+	table[50] = kAtomConnectorAuxDdcLutRecordType;
+	table[51] = 10;
 	for (uint8_t i = 0; i < 8; ++i)
-		table[44 + i] = (uint8_t)(0x20 + i);
-	table[52] = kAtomRecordEndType;
-	table[53] = 0;
+		table[52 + i] = (uint8_t)(0x20 + i);
+	table[60] = kAtomRecordEndType;
+	table[61] = 0;
 
 	// Encoder caps records are attached to each encoder path's record offset.
 	table[64] = kAtomEncoderCapsRecordType;
@@ -103,6 +112,15 @@ main()
 	WriteLe16(table + 84, 0x0001);
 	table[86] = kAtomRecordEndType;
 	table[87] = 0;
+
+	AtomConnectorHpdInfo hpdInfo = {};
+	assert(DecodeAtomConnectorHpdInfo(table, info.tableSize, info,
+		info.paths[0], &hpdInfo) == AtomObjectRecordStatus::Ok);
+	assert(hpdInfo.pinId == 0x06 && hpdInfo.pluginPinState == 1);
+	AtomConnectorI2cInfo i2cInfo = {};
+	assert(DecodeAtomConnectorI2cInfo(table, info.tableSize, info,
+		info.paths[0], &i2cInfo) == AtomObjectRecordStatus::Ok);
+	assert(i2cInfo.i2cId == 0x82 && i2cInfo.slaveAddress == 0);
 
 	AtomConnectorLut hpd = {};
 	assert(DecodeAtomConnectorLut(table, info.tableSize, info, info.paths[0],

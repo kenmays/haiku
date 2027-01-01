@@ -175,7 +175,7 @@ main()
 	FakeFecSource noFecSource(noFecBackend);
 	DpFecController noFec(noFecAux, noFecSource);
 	FakeUhbrTrainingOps skippedTraining(noFecSource);
-	report = BringUpDp21UhbrLink(noFec, skippedTraining, 4, 400, 3);
+	report = BringUpDp21UhbrLink(noFec, skippedTraining, 4, 3);
 	assert(report.stage == Dp21UhbrBringupStage::FecPrepare);
 	assert(report.fecResult == DpFecResult::NotSupported);
 	assert(skippedTraining.fReadCount == 0);
@@ -201,7 +201,7 @@ main()
 	FakeUhbrTrainingOps enableFailTraining(enableFailSource);
 	SetSuccessfulTraining(enableFailTraining);
 	report = BringUpDp21UhbrLink(enableFailFec, enableFailTraining,
-		4, 400, 3);
+		4, 3);
 	assert(report.stage == Dp21UhbrBringupStage::FecEnable);
 	assert(report.fecResult == DpFecResult::SourceError);
 	assert(enableFailFec.State() == DpFecState::NotReady);

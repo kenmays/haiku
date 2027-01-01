@@ -37,7 +37,11 @@ main()
 	assert(registers.hpdSource == 2);
 
 	for (uint8_t line = 1; line <= 4; ++line) {
+		route.auxLineMux = line - 1;
 		route.auxChannel = line;
+		route.i2cConfig.rawId = 0x90 | (line - 1);
+		route.i2cConfig.lineMux = line - 1;
+		route.i2cGpio.gpioId = route.i2cConfig.rawId;
 		assert(BuildDcn401GpioRouteRegisters(route, &registers)
 			== Dcn401GpioRouteStatus::Ok);
 		assert(registers.ddc.registerIndex
@@ -57,7 +61,11 @@ main()
 	route.auxChannel = 5;
 	assert(BuildDcn401GpioRouteRegisters(route, &registers)
 		== Dcn401GpioRouteStatus::InvalidAuxChannel);
-	route.auxChannel = 1;
+	route.auxLineMux = 2;
+	route.auxChannel = 3;
+	route.i2cConfig.rawId = 0x92;
+	route.i2cConfig.lineMux = 2;
+	route.i2cGpio.gpioId = 0x92;
 	route.hpdSource = 4;
 	route.hpdPinId = 5;
 	assert(BuildDcn401GpioRouteRegisters(route, &registers)

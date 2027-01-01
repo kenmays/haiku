@@ -192,3 +192,35 @@ destructor guard: the device owner must retain the object and retry
 `Shutdown()` after a reported cleanup failure. This is an intentional
 fail-stop contract, not graceful recovery from a destructor; normal callers
 must complete shutdown before deleting the object.
+
+
+PCI reservation-node retry tests
+--------------------------------
+
+The bus-manager teardown branch is now factored through
+`src/add-ons/kernel/bus_managers/pci/pci_unreserve_nodes.h`. The helper is
+called by the production `pci_unreserve_device()` path and is also compiled
+directly by a host-side fake-device-manager test. The tests cover:
+
+* Driver-child unregister failure: the parent is not removed, the error is
+  returned, and both temporary references are released.
+* Driver-child removal followed by legacy-parent unregister failure: the
+  driver child is absent on retry, and the helper still removes the parent.
+* An already-missing child: parent cleanup proceeds normally.
+* Unexpected child lookup failure: the error propagates and parent cleanup is
+  not attempted.
+
+The helper owns the legacy-node reference passed to it and releases that
+reference on every return path. The caller retains responsibility for the
+PCI node reference. The portable test validates the helper's production
+control flow with fake nodes; it does not execute the full device manager,
+node tree locking, or kernel reference-count implementation.
+
+The portable workflow now runs this test and includes the PCI bus-manager
+source/header/test paths in its push and pull-request filters. A full kernel
+build is still needed to validate the helper's instantiation against the
+actual device-manager types.
+
+The device composition root's pending-cleanup predicate also explicitly
+includes ownership of the PSP DMA staging buffer. Its destructor contract in
+the header now matches the fail-stop implementation.

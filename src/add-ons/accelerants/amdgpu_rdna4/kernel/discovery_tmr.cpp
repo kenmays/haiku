@@ -92,6 +92,8 @@ ResolveDiscoveryTmr(const DiscoveryTmrInputs& inputs,
 		return DiscoveryTmrStatus::RegionTooSmall;
 	if (inputs.acpiTmrBase > UINT64_MAX - inputs.acpiTmrSize)
 		return DiscoveryTmrStatus::AddressOverflow;
+	if (!inputs.systemMemoryTmrRangeReserved)
+		return DiscoveryTmrStatus::UnsupportedScratchAddressSpace;
 
 	location.source = DiscoveryTmrSource::SystemMemoryAcpi;
 	location.offset = inputs.acpiTmrBase + inputs.acpiTmrSize

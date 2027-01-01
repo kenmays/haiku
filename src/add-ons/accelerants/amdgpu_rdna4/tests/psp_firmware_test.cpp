@@ -98,7 +98,11 @@ int main()
 	assert(std::strcmp(firmwareNames.sos, "amdgpu/psp_14_0_2_sos.bin") == 0);
 	assert(std::strcmp(firmwareNames.ta, "amdgpu/psp_14_0_2_ta.bin") == 0);
 	assert(SelectPspV14FirmwareNames(14, 0, 2, true, &firmwareNames)
-		== PspV14FirmwareSelectionStatus::UnsupportedKickerVariant);
+		== PspV14FirmwareSelectionStatus::Ok);
+	assert(std::strcmp(firmwareNames.sos,
+		"amdgpu/psp_14_0_2_sos_kicker.bin") == 0);
+	assert(std::strcmp(firmwareNames.ta,
+		"amdgpu/psp_14_0_2_ta_kicker.bin") == 0);
 	assert(SelectPspV14FirmwareNames(14, 0, 3, false, &firmwareNames)
 		== PspV14FirmwareSelectionStatus::Ok);
 	assert(std::strcmp(firmwareNames.sos, "amdgpu/psp_14_0_3_sos.bin") == 0);
@@ -327,7 +331,8 @@ int main()
 	assert(AcquirePspV14FirmwareBundle(invalidProvider, 14, 0, 2,
 		false, &bundle) == PspFirmwareStatus::InvalidProvider);
 	assert(AcquirePspV14FirmwareBundle(provider, 14, 0, 2,
-		true, &bundle) == PspFirmwareStatus::UnsupportedFirmwareVariant);
+		true, &bundle) == PspFirmwareStatus::Ok);
+	ReleasePspV14FirmwareBundle(&bundle);
 	assert(!bundle.acquired);
 
 	// PSP SOS v1.1 carries TOC/KDB offsets relative to SYS_DRV; v1.2

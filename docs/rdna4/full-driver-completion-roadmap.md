@@ -88,7 +88,10 @@ Remaining:
   and repeated load/release on Haiku filesystems.
 - Connect the existing PSP bootloader, DMA staging, mailbox and KM-ring
   components to the persistent device owner through a single bounded boot
-  transaction.
+  transaction. The portable loader now caps each polling timeout at 30 seconds
+  and returns the RecoveryRequired status if a mailbox command may have reached
+  PSP but completion is uncertain. A hardware recovery/reset policy is still
+  required; callers must not blindly retry that state.
 - Implement and review the actual hardware prerequisites: PSP reset/enable
   sequencing, DMA-visible staging allocation and address constraints,
   mailbox readiness/status, timeout handling, interrupt/polling strategy,

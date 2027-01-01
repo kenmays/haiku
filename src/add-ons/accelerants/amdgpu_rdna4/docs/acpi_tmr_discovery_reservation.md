@@ -273,3 +273,38 @@ semantics automatically apply to UEFI.
 - `src/system/kernel/vm/vm_page.cpp`
 - `src/system/kernel/vm/vm.cpp`
 
+
+
+#### EFI x86-64 descriptor handling is now traced
+
+The EFI path is no longer wholly unresolved for the primary x86-64 target:
+
+- `src/system/boot/platform/efi/arch/x86_64/arch_start.cpp` obtains the EFI
+  memory map with `GetMemoryMap()`, exits boot services, refreshes the map
+  if necessary, and calls `arch_mmu_post_efi_setup()`.
+- `src/system/boot/platform/efi/arch/x86_64/arch_mmu.cpp` builds
+  `physical_memory_range[]` from only `EfiLoaderCode`,
+  `EfiLoaderData`, `EfiBootServicesCode`,
+  `EfiBootServicesData`, and `EfiConventionalMemory`.
+- Its second pass removes every descriptor outside those usable types from
+  the physical-memory list. This includes `EfiACPIMemoryNVS`,
+  `EfiReservedMemoryType`, and other non-usable descriptors. The page
+  allocator later marks the resulting gaps `PAGE_STATE_UNUSED`.
+- `EfiACPIReclaimMemory` is deliberately not added to the initial usable
+  list; the source comment says it is memory that could be used later, but
+  this boot path does not make it available to the initial allocator.
+- LoaderData is added to `physical_allocated_range[]` as well as the usable
+  list, preserving bootloader-owned allocations as wired pages.
+
+Thus, for EFI x86-64 as well as BIOS/E820, a range explicitly described by
+firmware as reserved/NVS and excluded from the usable list is kept out of the
+normal page allocator. This supports a non-owning lease *only after* the
+driver can prove the exact TMR range corresponds to such a firmware descriptor
+and verify that the entire page-rounded interval remains outside all usable
+and bootloader-allocated ranges. The boot map itself is not a driver-facing
+query API, and this audit has not implemented such a query/lease yet.
+
+The 32-bit EFI x86 path delegates descriptor processing to
+`build_physical_memory_list()` and `build_physical_allocated_list()` in
+`src/system/boot/platform/efi/arch/x86/arch_mmu.cpp`; those helpers need
+their own exact descriptor-policy review before claiming equivalent coverage.

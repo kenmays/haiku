@@ -5,6 +5,7 @@
 
 
 #include "legacy_drivers.h"
+#include "legacy_driver_unload.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -100,6 +101,7 @@ struct legacy_driver {
 	image_id		image;
 	uint32			devices_used;
 	bool			binary_updated;
+	bool			unload_pending;
 	int32			priority;
 	DeviceList		devices;
 
@@ -107,7 +109,8 @@ struct legacy_driver {
 	int32			api_version;
 	device_hooks*	(*find_device)(const char *);
 	const char**	(*publish_devices)(void);
-	status_t		(*uninit_driver)(void);
+	status_t		(*prepare_unload)(void);
+	void			(*uninit_driver)(void);
 	status_t		(*uninit_hardware)(void);
 };
 
@@ -352,7 +355,9 @@ republish_driver(legacy_driver* driver)
 	if (exported == 0 && driver->devices_used == 0 && gBootDevice >= 0) {
 		TRACE(("devfs: driver \"%s\" does not publish any more nodes and is "
 			"unloaded\n", driver->path));
-		unload_driver(driver);
+		status_t status = unload_driver(driver);
+		if (status != B_OK)
+			return status;
 	}
 
 	return B_OK;
@@ -432,6 +437,9 @@ load_driver(legacy_driver* driver)
 	}
 
 	// resolve and cache those for the driver unload code
+	if (get_image_symbol(image, "prepare_unload", B_SYMBOL_TYPE_TEXT,
+			(void**)&driver->prepare_unload) != B_OK)
+		driver->prepare_unload = NULL;
 	if (get_image_symbol(image, "uninit_driver", B_SYMBOL_TYPE_TEXT,
 		(void**)&driver->uninit_driver) != B_OK)
 		driver->uninit_driver = NULL;
@@ -467,17 +475,23 @@ unload_driver(legacy_driver* driver)
 		return B_NO_INIT;
 	}
 
-	if (driver->uninit_driver)
-		driver->uninit_driver();
+	status_t status = UnloadLegacyDriver(B_OK, driver->prepare_unload,
+		driver->uninit_driver, driver->uninit_hardware,
+		[driver]() { unload_kernel_add_on(driver->image); });
+	if (status != B_OK) {
+		driver->unload_pending = true;
+		dprintf("devfs: driver \"%s\" refused unload: %s; image retained for retry\\n",
+			driver->name, strerror(status));
+		return status;
+	}
 
-	if (driver->uninit_hardware)
-		driver->uninit_hardware();
-
-	unload_kernel_add_on(driver->image);
 	driver->image = -1;
 	driver->binary_updated = false;
+	driver->unload_pending = false;
 	driver->find_device = NULL;
 	driver->publish_devices = NULL;
+	driver->prepare_unload = NULL;
+	driver->prepare_unload = NULL;
 	driver->uninit_driver = NULL;
 	driver->uninit_hardware = NULL;
 
@@ -638,6 +652,7 @@ add_driver(const char* path, image_id image)
 	driver->last_modified = stat.st_mtim;
 	driver->devices_used = 0;
 	driver->binary_updated = false;
+	driver->unload_pending = false;
 	driver->priority = priority;
 
 	driver->api_version = 1;
@@ -677,7 +692,9 @@ reload_driver(legacy_driver* driver)
 	dprintf("devfs: reload driver \"%s\" (%" B_PRIdDEV ", %" B_PRIdINO ")\n",
 		driver->name, driver->device, driver->node);
 
-	unload_driver(driver);
+	status_t unloadStatus = unload_driver(driver);
+	if (unloadStatus != B_OK)
+		return unloadStatus;
 
 	struct stat stat;
 	if (::stat(driver->path, &stat) == 0
@@ -773,7 +790,8 @@ handle_driver_events(void* /*_fs*/, int /*iteration*/)
 	while (iterator.HasNext()) {
 		legacy_driver* driver = iterator.Next();
 
-		if (!driver->binary_updated || driver->devices_used != 0)
+		if ((!driver->binary_updated && !driver->unload_pending)
+			|| driver->devices_used != 0)
 			continue;
 
 		// try to reload the driver
@@ -839,12 +857,13 @@ dump_driver(legacy_driver* driver)
 	kprintf(" devs used:      %" B_PRIu32 "\n", driver->devices_used);
 	kprintf(" devs published: %" B_PRId32 "\n", driver->devices.Count());
 	kprintf(" binary updated: %d\n", driver->binary_updated);
+	kprintf(" unload pending: %d\n", driver->unload_pending);
 	kprintf(" priority:       %" B_PRId32 "\n", driver->priority);
 	kprintf(" api version:    %" B_PRId32 "\n", driver->api_version);
 	kprintf(" hooks:          find_device %p, publish_devices %p\n"
-		"                 uninit_driver %p, uninit_hardware %p\n",
-		driver->find_device, driver->publish_devices, driver->uninit_driver,
-		driver->uninit_hardware);
+		"                 prepare_unload %p, uninit_driver %p, uninit_hardware %p\n",
+		driver->find_device, driver->publish_devices, driver->prepare_unload,
+		driver->uninit_driver, driver->uninit_hardware);
 }
 
 
@@ -1304,8 +1323,13 @@ LegacyDevice::UninitDevice()
 		return;
 
 	if (fDriver != NULL) {
-		if (--fDriver->devices_used == 0 && fDriver->devices.IsEmpty())
-			unload_driver(fDriver);
+		if (--fDriver->devices_used == 0 && fDriver->devices.IsEmpty()) {
+			status_t status = unload_driver(fDriver);
+			if (status != B_OK) {
+				dprintf("devfs: driver \"%s\" remains loaded pending unload retry: %s\\n",
+					fDriver->name, strerror(status));
+			}
+		}
 		fDriver = NULL;
 	}
 }

@@ -39,6 +39,43 @@ Dp21UhbrAuxTrainingOps::Dp21UhbrAuxTrainingOps(DpAuxChannel& aux,
 
 
 Dp21UhbrOperationStatus
+Dp21UhbrAuxTrainingOps::ConfigureLink(const Dp21UhbrLinkConfig& config)
+{
+	Dp21UhbrDpcdLinkConfig dpcdConfig = {};
+	if (!BuildDp21UhbrDpcdLinkConfig(config, &dpcdConfig))
+		return Dp21UhbrOperationStatus::PhyError;
+
+	// Enable/configure the HPO source first, then commit the sink's DPCD
+	// settings in the same order as AMD Display Core's link setup path.
+	if (!fSource.ConfigureLink(config))
+		return Dp21UhbrOperationStatus::PhyError;
+
+	const uint8_t writes[][2] = {
+		{kDpDownspreadControlAddress, dpcdConfig.downspreadControl},
+		{kDpLaneCountSetAddress, dpcdConfig.laneCountSet},
+		{kDpLinkBandwidthSetAddress, dpcdConfig.linkBandwidthSet},
+		{kDpMainLinkChannelCodingSetAddress, dpcdConfig.channelCodingSet}
+	};
+	for (uint8_t i = 0; i < sizeof(writes) / sizeof(writes[0]); ++i) {
+		uint8_t value = writes[i][1];
+		if (fAux.NativeWrite(writes[i][0], &value, 1) != DpAuxStatus::Ok) {
+			(void)fSource.DisableLink();
+			return Dp21UhbrOperationStatus::AuxError;
+		}
+	}
+	return Dp21UhbrOperationStatus::Ok;
+}
+
+
+Dp21UhbrOperationStatus
+Dp21UhbrAuxTrainingOps::DisableLink()
+{
+	return fSource.DisableLink() ? Dp21UhbrOperationStatus::Ok
+		: Dp21UhbrOperationStatus::PhyError;
+}
+
+
+Dp21UhbrOperationStatus
 Dp21UhbrAuxTrainingOps::SetPattern(Dp21UhbrTrainingPattern pattern)
 {
 	uint8_t dpcdValue = 0;

@@ -31,6 +31,14 @@ HaikuDiscoveryTmrReader::IsValid() const
 }
 
 
+bool
+HaikuDiscoveryTmrReader::IsSystemMemoryRangeReserved(
+	uint64_t physicalAddress, size_t size) const
+{
+	return fSystemMemoryReader.IsFirmwareReservedRange(physicalAddress, size);
+}
+
+
 HaikuVramIndexRegisterIo&
 HaikuDiscoveryTmrReader::VramIo()
 {

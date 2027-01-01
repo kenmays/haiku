@@ -227,8 +227,10 @@ The branch now has a bounded display-object-info table parser in
 
 The object-info parser tests build synthetic v1.4 and v1.5 tables and verify
 that parsed connector paths feed the object-ID route resolver while generic
-paths remain non-routable. The CI workflow now builds and runs this parser
-test as well as the independent resolver test.
+paths remain non-routable. Workflow run `53209784730` completed successfully for commit
+`d0c97c411144c72819ae70b9f4cf0b58db57cb0b`; both the parser and independent
+connector-routing test steps passed. This is host-side portable validation,
+not a full Haiku kernel build or physical Navi48 test.
 
 The raw object-record walkers are still separate work. Connector AUX/DDC
 and HPD LUT records and encoder capability records must be walked using

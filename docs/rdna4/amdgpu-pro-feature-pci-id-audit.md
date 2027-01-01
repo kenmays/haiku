@@ -488,3 +488,17 @@ separate and is not adopted for PSP boot.
 
 No PSP boot, GPU reset, hardware activation, or physical Navi48 validation
 is claimed.
+
+
+The reader was hardened further after the initial provider implementation:
+it now opens `/boot`, `system`, `data`, `firmware`, and `amdgpu` as
+separate directory descriptors, applying no-follow, directory-type,
+root-ownership and non-group/world-writable checks at each step before
+opening the leaf firmware file. This avoids relying on a single multi-component
+path lookup for the trusted firmware subtree.
+
+The directory convention remains a proposed package target, not an assertion
+that the directory or PSP blobs are currently installed. The latest
+hardening commit is being checked by the branch workflow; the prior head
+`3a4c3cf74c05a5fffa9fcd2471a948286ffd3e58` passed the portable firmware tests
+and kernel add-on syntax-check step.

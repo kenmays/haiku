@@ -372,6 +372,28 @@ init_driver(void)
 }
 
 
+extern "C" status_t
+prepare_unload(void)
+{
+	if (sFirmwareLock < B_OK)
+		return B_NO_INIT;
+
+	status_t status = acquire_sem(sFirmwareLock);
+	if (status != B_OK)
+		return status;
+
+	for (uint32 i = 0; i < sDeviceCount; ++i) {
+		if (sDevices[i].openCount != 0) {
+			release_sem(sFirmwareLock);
+			return B_BUSY;
+		}
+	}
+
+	release_sem(sFirmwareLock);
+	return B_OK;
+}
+
+
 extern "C" void
 uninit_driver(void)
 {

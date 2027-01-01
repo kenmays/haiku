@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -132,7 +133,7 @@ class PackageVerificationTests(unittest.TestCase):
 
     def test_installed_tree_verifies(self):
         boot, _, lock = self._make_installed_tree()
-        result = MODULE.verify_installed_tree(boot, lock, expected_uid=__import__("os").getuid())
+        result = MODULE.verify_installed_tree(boot, lock, expected_uid=os.getuid())
         self.assertEqual(result["upstream_commit"], MODULE.SOURCE_COMMIT)
 
     def test_installed_tree_rejects_modified_firmware(self):

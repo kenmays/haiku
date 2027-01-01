@@ -44,6 +44,11 @@ main()
 			== uint32_t(0x000034c0 + 0x28d1) + uint32_t(line - 1) * 4);
 	}
 
+	AtomConnectorRouteInputs invalidAux = route;
+	invalidAux.auxLineMux = 1;
+	assert(BuildDcn401GpioRouteRegisters(invalidAux, &registers)
+		== Dcn401GpioRouteStatus::InvalidBiosGpioIdentity);
+
 	AtomConnectorRouteInputs invalidI2c = route;
 	invalidI2c.i2cConfig.hardwareEngineId = 2;
 	assert(BuildDcn401GpioRouteRegisters(invalidI2c, &registers)

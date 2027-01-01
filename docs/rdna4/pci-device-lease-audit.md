@@ -76,23 +76,19 @@ A small hardening change was committed: `Acquire()` now rejects any
 mapping fields. This prevents a new acquisition from overwriting a lease
 object that still records unfinished cleanup.
 
-Important unresolved lifecycle hazard
+Lease and device destruction contract
 --------------------------------------
 
-The lease destructor calls `Release()` and discards its return status.
-That is not a safe failure-recovery contract: if unmapping, command-register
-restoration, or unreservation fails, the object can be destroyed while it
-still contains the state required for a retry. The class comment already
-requires callers to keep the object alive and retry `Release()` after
-failure, but the destructor's best-effort call cannot enforce that rule.
+The lease destructor no longer discards a failed `Release()`: it fail-stops
+if pending cleanup remains. The `HaikuRdna4Device` composition-root
+destructor similarly checks `Shutdown()` and `HasPendingCleanup()`, and
+fail-stops if ownership remains. Callers must explicitly complete teardown
+and retain the object after any failed cleanup so they can retry.
 
-Until a robust owner exists, the driver must explicitly call `Release()`
-and confirm `HasPendingCleanup() == false` before destroying the lease or
-unloading the driver. The current probe driver does not instantiate this
-lease, so this issue is isolated to the adapter and is not yet an active
-driver teardown failure. A future integration must make lease lifetime part
-of the persistent per-device state and must not discard that state after a
-failed cleanup.
+The current probe driver still does not instantiate this lease. The next
+integration must use persistent per-function state, not a temporary open
+cookie, and must keep that state alive until `Shutdown()` confirms that all
+resources are released.
 
 Mapping policy still needs validation
 -------------------------------------
@@ -128,18 +124,20 @@ as evidence that the device is currently owned or mapped.
 Required next steps before enabling register access
 ----------------------------------------------------
 
-1. Add a mockable PCI/area operations layer so reserve, command-register
-   reads and writes, mapping, unmapping, and unreserve failures can be tested.
-2. Test every partial-acquisition rollback and every retryable release
-   failure, including failed map after memory decode was enabled and partial
-   device-manager child/parent unregister.
-3. Integrate one stable lease object per PCI function. Keep the object alive
-   until release is confirmed and block new opens while cleanup is pending.
+1. Extend failure injection to cover all PCI command-register write/readback
+   and acquisition rollback branches, including failures while restoring
+   memory decoding.
+2. Add a full Haiku kernel build that compiles the changed PCI bus manager and
+   RDNA4 add-on together; portable tests only instantiate the extracted
+   retry helper against fake node objects.
+3. Integrate one stable lease object per PCI function in persistent driver
+   state. Keep it alive until release is confirmed and block new operations
+   while cleanup is pending. Do not acquire hardware merely to serve the
+   existing read-only probe ABI.
 4. Only after that, add register reads with BAR bounds/alignment checks.
 5. Keep bus mastering disabled until a real DMA allocation/mapping and
    teardown path is available.
-6. Add a separate full Haiku kernel add-on build and boot test; portable
-   helper tests do not validate kernel ABI or VM mapping behavior.
+6. Validate boot and probe behavior on Haiku, then test Navi48 hardware.
 
 Safety boundary
 ---------------

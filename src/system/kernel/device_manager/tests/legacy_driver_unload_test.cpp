@@ -82,6 +82,17 @@ main()
 	assert(status == kError);
 	AssertOrder(refused, 1);
 
+	Reset(kBusy);
+	status = UnloadLegacyDriver(kOk, PrepareUnload,
+		UninitDriver, UninitHardware, UnloadImage);
+	assert(status == kBusy);
+	sPrepareResult = kOk;
+	status = UnloadLegacyDriver(kOk, PrepareUnload,
+		UninitDriver, UninitHardware, UnloadImage);
+	assert(status == kOk);
+	const int retried[] = {1, 1, 2, 3, 4};
+	AssertOrder(retried, 5);
+
 	Reset(kOk);
 	status = UnloadLegacyDriver(kOk, PrepareUnload,
 		UninitDriver, UninitHardware, UnloadImage);

@@ -64,6 +64,16 @@ struct AtomEncoderCapabilities {
 	uint32_t flags;
 };
 
+struct AtomConnectorI2cInfo {
+	uint8_t i2cId;
+	uint8_t slaveAddress;
+};
+
+struct AtomConnectorHpdInfo {
+	uint8_t pinId;
+	uint8_t pluginPinState;
+};
+
 enum class AtomObjectRecordStatus : uint8_t {
 	Ok,
 	InvalidArgument,
@@ -82,6 +92,14 @@ AtomObjectRecordStatus FindAtomObjectRecord(const uint8_t* table,
 	size_t tableSize, uint16_t recordAreaOffset, uint16_t recordOffset,
 	uint8_t recordType, uint8_t minimumRecordSize,
 	AtomObjectRecordView* result);
+
+AtomObjectRecordStatus DecodeAtomConnectorI2cInfo(const uint8_t* table,
+	size_t tableSize, const AtomDisplayObjectInfo& objectInfo,
+	const AtomDisplayPath& path, AtomConnectorI2cInfo* result);
+
+AtomObjectRecordStatus DecodeAtomConnectorHpdInfo(const uint8_t* table,
+	size_t tableSize, const AtomDisplayObjectInfo& objectInfo,
+	const AtomDisplayPath& path, AtomConnectorHpdInfo* result);
 
 AtomObjectRecordStatus DecodeAtomConnectorLut(const uint8_t* table,
 	size_t tableSize, const AtomDisplayObjectInfo& objectInfo,

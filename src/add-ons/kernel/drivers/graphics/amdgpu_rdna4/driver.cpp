@@ -81,11 +81,25 @@ BuildBarResources(const pci_info& info, PciBarResource* bars)
 }
 
 
+static bool
+IsProbeDeviceCookie(const Rdna4ProbeDevice* device)
+{
+	for (uint32 i = 0; i < sDeviceCount; ++i) {
+		if (device == &sDevices[i])
+			return true;
+	}
+	return false;
+}
+
+
 static status_t
 DeviceOpen(const char* name, uint32, void** cookie)
 {
 	if (name == NULL || cookie == NULL)
 		return B_BAD_VALUE;
+	*cookie = NULL;
+	if (sFirmwareLock < B_OK)
+		return B_ERROR;
 	for (uint32 i = 0; i < sDeviceCount; ++i) {
 		if (strcmp(name, sDevices[i].name) != 0)
 			continue;
@@ -108,9 +122,11 @@ DeviceOpen(const char* name, uint32, void** cookie)
 static status_t
 DeviceClose(void* cookie)
 {
-	if (cookie == NULL)
+	if (cookie == NULL || sFirmwareLock < B_OK)
 		return B_BAD_VALUE;
 	Rdna4ProbeDevice* device = (Rdna4ProbeDevice*)cookie;
+	if (!IsProbeDeviceCookie(device))
+		return B_BAD_VALUE;
 	status_t status = acquire_sem(sFirmwareLock);
 	if (status != B_OK)
 		return status;
@@ -134,10 +150,12 @@ DeviceFree(void*)
 static status_t
 DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 {
-	if (cookie == NULL)
+	if (cookie == NULL || sFirmwareLock < B_OK)
 		return B_BAD_VALUE;
 
 	Rdna4ProbeDevice* device = (Rdna4ProbeDevice*)cookie;
+	if (!IsProbeDeviceCookie(device))
+		return B_BAD_VALUE;
 	if (operation == RDNA4_IOCTL_GET_DEVICE_INFO) {
 		if (buffer == NULL || length < sizeof(Rdna4AbiHeader))
 			return B_BAD_VALUE;

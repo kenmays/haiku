@@ -56,6 +56,8 @@ BuildDcn401GpioRouteRegisters(const AtomConnectorRouteInputs& route,
 			: (route.i2cConfig.softwareI2cId
 					== (route.i2cConfig.rawId & 0x7f)));
 	if (!i2cConfigMatches
+		|| route.auxLineMux != (route.i2cConfig.rawId & 0x0f)
+		|| route.auxChannel != route.auxLineMux + 1
 		|| route.i2cConfig.rawId != route.i2cGpio.gpioId
 		|| route.hpdPinId != route.hpdGpio.gpioId
 		|| route.i2cGpio.gpioBitshift >= 32

@@ -4,6 +4,7 @@
 #include <stddef.h>
 typedef int32_t status_t;
 typedef int32_t area_id;
+typedef int32_t sem_id;
 typedef uint8_t uint8;
 typedef uint16_t uint16;
 typedef uint32_t uint32;

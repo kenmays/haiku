@@ -1,0 +1,72 @@
+/*
+ * Copyright 2026, Haiku, Inc.
+ * Distributed under the terms of the MIT License.
+ *
+ * Validated AtomBIOS display-path to DCN401 route resolution.
+ */
+#ifndef HAIKU_AMDGPU_RDNA4_ATOMBIOS_TOPOLOGY_H
+#define HAIKU_AMDGPU_RDNA4_ATOMBIOS_TOPOLOGY_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+namespace amdgpu_rdna4 {
+
+// DCN401 register resources in the pinned Linux reference contain four
+// link-encoder, AUX, and HPD register instances. AUX channels are one-based
+// in encoder_init_data; transmitter and HPD selectors are zero-based.
+static const uint8_t kDcn401LinkEncoderCount = 4;
+static const uint8_t kDcn401AuxChannelCount = 4;
+static const uint8_t kDcn401HpdSourceCount = 4;
+
+// Normalized from atom_display_object_path_v2. These are object IDs, not
+// array indices. encoderObjectId is the first encoder in connector order;
+// externalEncoderObjectId is the optional second encoder.
+struct AtomDisplayPath {
+	uint16_t displayObjectId;
+	uint16_t encoderObjectId;
+	uint16_t externalEncoderObjectId;
+	uint16_t deviceTag;
+	uint8_t priorityId;
+};
+
+// A route is emitted only after the ATOMBIOS object/record parser has
+// identified this object as an internal encoder and decoded its transmitter,
+// AUX DDC, and HPD assignments. Do not synthesize these from object ID order.
+struct AtomInternalEncoderRoute {
+	uint16_t encoderObjectId;
+	uint8_t transmitterIndex;
+	uint8_t auxChannel; // One-based, matching DCN401 encoder construction.
+	uint8_t hpdSource;
+};
+
+struct Dcn401ConnectorRoute {
+	uint16_t connectorObjectId;
+	uint16_t encoderObjectId;
+	uint8_t transmitterIndex;
+	uint8_t auxChannel; // One-based.
+	uint8_t hpdSource;
+};
+
+enum class AtomTopologyStatus : uint8_t {
+	Ok,
+	InvalidArgument,
+	ConnectorNotFound,
+	DuplicateConnectorPath,
+	NoInternalEncoderRoute,
+	AmbiguousInternalEncoderRoute,
+	DuplicateEncoderRoute,
+	InvalidHardwareIndex
+};
+
+// Resolve by ATOMBIOS object ID, never by display-path array position.
+// A route is accepted only when exactly one of the path's two encoder object
+// IDs has a validated internal-encoder route.
+AtomTopologyStatus ResolveDcn401ConnectorRoute(
+	uint16_t connectorObjectId, const AtomDisplayPath* paths,
+	size_t pathCount, const AtomInternalEncoderRoute* routes,
+	size_t routeCount, Dcn401ConnectorRoute* result);
+
+} // namespace amdgpu_rdna4
+
+#endif

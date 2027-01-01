@@ -21,6 +21,8 @@
 #include <stdlib.h>
 #include <new>
 
+#include <team.h>
+
 #include "device_abi.h"
 #include "psp_firmware_handoff.h"
 #include "device_probe_info.h"
@@ -104,6 +106,14 @@ IsProbeDeviceCookie(const Rdna4ProbeDevice* device)
 }
 
 
+static bool
+IsPrivilegedCaller()
+{
+	team_id team = team_get_current_team_id();
+	return team >= 0 && team_geteuid(team) == 0;
+}
+
+
 static status_t
 DeviceOpen(const char* name, uint32, void** cookie)
 {
@@ -139,6 +149,14 @@ DeviceClose(void* cookie)
 	Rdna4ProbeDevice* device = (Rdna4ProbeDevice*)cookie;
 	if (!IsProbeDeviceCookie(device))
 		return B_BAD_VALUE;
+
+	if (operation == RDNA4_IOCTL_SET_PSP_FIRMWARE
+		|| operation == RDNA4_IOCTL_CLEAR_PSP_FIRMWARE
+		|| operation == RDNA4_IOCTL_ACQUIRE_PCI
+		|| operation == RDNA4_IOCTL_RELEASE_PCI) {
+		if (!IsPrivilegedCaller())
+			return B_NOT_ALLOWED;
+	}
 	status_t status = acquire_sem(sFirmwareLock);
 	if (status != B_OK)
 		return status;

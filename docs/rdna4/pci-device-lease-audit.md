@@ -148,3 +148,34 @@ This stage must not enable bus mastering, PSP firmware boot, GPUVM, TMR
 mapping, or display modesetting. PCI reservation plus BAR mapping is only
 the beginning of safe hardware ownership; it is not proof that DMA, firmware,
 or scanout resources are ready.
+
+
+Failure-injection test coverage
+-------------------------------
+
+The portable workflow now compiles the actual
+`kernel/haiku_pci_device.cpp` lease implementation against small test-only
+Haiku API headers and fake PCI/area operations. This avoids testing a
+parallel reimplementation of the lease logic. The test covers:
+
+* BAR mapping failure after memory decoding was enabled, including rollback
+  and reservation release.
+* PCI command-register read failure during teardown, retention of pending
+  state, and successful retry.
+* BAR unmap failure, retention of the live mapping, and successful retry.
+* PCI unreserve failure after mapping/configuration cleanup, retention of the
+  reservation cookie, and successful retry.
+* Preservation of memory decoding that was already enabled before acquire.
+* Reservation failure without config-register access or an unreserve call.
+
+The fake API layer is deliberately limited to the types and calls needed by
+this lease translation unit; it is not a substitute for the real Haiku kernel
+headers or device manager. The tests do not yet inject failures inside the
+PCI bus manager's child/parent node unregister implementation itself. That
+partial-node cleanup still requires a dedicated device-manager test.
+
+The test is registered as
+`Build and run Haiku RDNA4 PCI lease failure-injection tests` in
+`.github/workflows/rdna4-portable-tests.yml`. It compiles with
+`-Wall -Wextra -Werror`. This validates lease sequencing and retry state on
+the host, but not the kernel ABI, real area mapping, or Navi48 hardware.

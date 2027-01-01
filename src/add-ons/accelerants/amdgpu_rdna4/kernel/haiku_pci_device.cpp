@@ -21,7 +21,13 @@ HaikuDcn401DeviceLease::HaikuDcn401DeviceLease()
 
 HaikuDcn401DeviceLease::~HaikuDcn401DeviceLease()
 {
-	(void)Release();
+	// Release() can fail while unmapping BAR5, restoring PCI command state,
+	// or dropping the reservation. The reservation cookie is this object's
+	// address, so destroying a dirty lease would leave device-manager state
+	// referring to a dead object. Require the owner to complete Release()
+	// explicitly; never hide a teardown failure in a destructor.
+	if (HasPendingCleanup())
+		panic("amdgpu_rdna4: destroying device lease with pending PCI cleanup");
 }
 
 

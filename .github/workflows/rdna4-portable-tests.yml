@@ -60,12 +60,21 @@ jobs:
             "$ROOT/display/dp21/dp_aux.cpp" \
             "$ROOT/tests/dp_aux_test.cpp" -o /tmp/dp_aux_test
           /tmp/dp_aux_test
+      - name: Build and run DP UHBR link configuration tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp21_link_config.cpp" \
+            "$ROOT/tests/dp21_link_config_test.cpp" -o /tmp/dp21_link_config_test
+          /tmp/dp21_link_config_test
       - name: Build and run DP UHBR AUX training adapter tests
         run: |
           set -eux
           ROOT=src/add-ons/accelerants/amdgpu_rdna4
           c++ -std=c++17 -Wall -Wextra -Werror \
             "$ROOT/display/dp21/dp_aux.cpp" \
+            "$ROOT/display/dp21/dp21_link_config.cpp" \
             "$ROOT/display/dp21/dp21_training.cpp" \
             "$ROOT/display/dp21/dp21_training_aux.cpp" \
             "$ROOT/tests/dp21_training_aux_test.cpp" -o /tmp/dp21_training_aux_test
@@ -350,6 +359,8 @@ jobs:
           set -eux
           ROOT=src/add-ons/accelerants/amdgpu_rdna4
           c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp21_link_config.cpp" \
+            "$ROOT/kernel/dcn401_hpo_dp_phy.cpp" \
             "$ROOT/kernel/dcn401_hpo_dp_backend.cpp" \
             "$ROOT/tests/dcn401_hpo_dp_backend_test.cpp" -o /tmp/dcn401_hpo_dp_backend_test
           /tmp/dcn401_hpo_dp_backend_test
@@ -358,6 +369,7 @@ jobs:
           set -eux
           ROOT=src/add-ons/accelerants/amdgpu_rdna4
           c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp21_link_config.cpp" \
             "$ROOT/kernel/dcn401_hpo_dp_phy.cpp" \
             "$ROOT/tests/dcn401_hpo_dp_phy_test.cpp" -o /tmp/dcn401_hpo_dp_phy_test
           /tmp/dcn401_hpo_dp_phy_test

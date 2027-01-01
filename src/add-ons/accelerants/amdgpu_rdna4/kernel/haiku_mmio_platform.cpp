@@ -26,7 +26,7 @@ MapDcn401RegisterBar(const Dcn401RegisterBar& registerBar,
 	void* address = nullptr;
 	area_id area = map_physical_memory("amdgpu_rdna4 DCN401 BAR5",
 		(phys_addr_t)registerBar.physicalBase, (size_t)registerBar.size,
-		B_ANY_KERNEL_BLOCK_ADDRESS,
+		B_ANY_KERNEL_BLOCK_ADDRESS | B_UNCACHED_MEMORY,
 		B_KERNEL_READ_AREA | B_KERNEL_WRITE_AREA, &address);
 	if (area < B_OK)
 		return area;

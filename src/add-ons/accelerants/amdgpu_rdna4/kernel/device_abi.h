@@ -16,7 +16,7 @@
 
 #define RDNA4_ABI_MAGIC 0x344E4452U /* "RDN4" in little-endian bytes */
 #define RDNA4_ABI_MAJOR 1
-#define RDNA4_ABI_MINOR 3
+#define RDNA4_ABI_MINOR 4
 
 #define RDNA4_MAX_DISPLAY_HEADS 6
 
@@ -36,6 +36,10 @@
 #define RDNA4_IOCTL_GET_HARDWARE_STATE 0x52440006U
 // Read a fixed-width, read-only snapshot of IFWI readiness and VRAM scratch data.
 #define RDNA4_IOCTL_READ_TMR_SNAPSHOT 0x52440007U
+// Acquire and validate the firmware IP Discovery table after PCI acquisition.
+#define RDNA4_IOCTL_ACQUIRE_DISCOVERY 0x52440008U
+// Load the kernel-selected standard PSP SOS/TA pair for a discovered MP0.
+#define RDNA4_IOCTL_LOAD_PSP_FIRMWARE 0x52440009U
 
 enum Rdna4AbiFlag : uint32_t {
 	RDNA4_ABI_FLAG_REGISTER_BAR_VALID = 1U << 0,
@@ -89,7 +93,9 @@ struct Rdna4DeviceInfo {
 enum Rdna4HardwareStateFlag : uint32_t {
 	RDNA4_HW_STATE_PCI_RESERVED = 1U << 0,
 	RDNA4_HW_STATE_MMIO_MAPPED = 1U << 1,
-	RDNA4_HW_STATE_CLEANUP_REQUIRED = 1U << 2
+	RDNA4_HW_STATE_CLEANUP_REQUIRED = 1U << 2,
+	RDNA4_HW_STATE_DISCOVERY_READY = 1U << 3,
+	RDNA4_HW_STATE_PSP_FIRMWARE_LOADED = 1U << 4
 };
 
 struct Rdna4HardwareState {
@@ -110,6 +116,13 @@ struct Rdna4TmrSnapshot {
 	uint32_t scratch_offset_high;
 	uint64_t vram_size_bytes;
 	uint32_t reserved[4];
+};
+
+struct Rdna4PspFirmwareRequest {
+	Rdna4AbiHeader header;
+	uint32_t die_id;
+	uint32_t mp0_instance;
+	uint32_t reserved[2];
 };
 
 struct Rdna4DisplayHeadInfo {

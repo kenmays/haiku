@@ -101,6 +101,27 @@ Remaining:
   board/stepping.
 - Keep user-supplied staged firmware diagnostic-only until provenance and
   variant identity are authenticated.
+- Follow-up ASIC reset-path audit against Linux commit
+  `8565fdaad0c5e4dca8dff76488c5f4bb809ef85b`:
+  `soc24_asic_reset_method()` selects MODE1 for MP1 IP 14.0.2/14.0.3.
+  `soc24_need_reset_on_init()` is a separate dGPU policy check: a nonzero
+  C2PMSG_81 sign-of-life value means the PSP sOS is already active and a reset
+  is required before normal initialization. This is not a PSP bootloader
+  retry rule.
+- The generic Linux MODE1 wrapper is a whole-device operation: cache PCI
+  configuration, disable PCI bus mastering, dispatch to SMU MODE1 reset when
+  supported or PSP MODE1 reset otherwise, restore PCI configuration, wait for
+  PSP bootloader readiness, then poll NBIO memory-size state until the ASIC
+  leaves reset. A failure at any stage aborts recovery. Haiku has not ported
+  this transaction, its bus-master exclusion, or the SMU/PSP reset backend.
+  Therefore `RecoveryRequired` remains terminal for the current device
+  session; no automatic retry or direct register reset is authorized.
+- Next reset research gate: trace the exact generic `psp_mode1_reset` command
+  implementation, PSP KM-ring requirements, SMU reset support predicates,
+  NBIO memory-size semantics and PCI config restore behavior for the target
+  Navi48 board. Porting only the outer wrapper without these dependencies
+  would be unsafe.
+
 - Upstream PSP 14.0 sequence audit recorded against Linux
   `drivers/gpu/drm/amd/amdgpu/psp_v14_0.c` at commit
   `8565fdaad0c5e4dca8dff76488c5f4bb809ef85b`: C2PMSG_35 bit 31 is the

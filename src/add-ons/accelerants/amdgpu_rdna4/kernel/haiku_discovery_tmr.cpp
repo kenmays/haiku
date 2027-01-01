@@ -33,6 +33,14 @@ HaikuSystemMemoryTmrReader::IsFirmwareReservedRange(uint64_t physicalAddress,
 
 
 bool
+HaikuSystemMemoryTmrReader::IsSystemMemoryRangeReserved(
+	uint64_t physicalAddress, size_t size) const
+{
+	return IsFirmwareReservedRange(physicalAddress, size);
+}
+
+
+bool
 HaikuSystemMemoryTmrReader::ReserveTmr(const DiscoveryTmrLocation&)
 {
 	// System-memory TMR regions are firmware-reserved and read-only. The

@@ -345,6 +345,14 @@ jobs:
             "$ROOT/kernel/atom_gpio_pin_lut.cpp" \
             "$ROOT/tests/atom_gpio_pin_lut_test.cpp" -o /tmp/atom_gpio_pin_lut_test
           /tmp/atom_gpio_pin_lut_test
+      - name: Build and run DCN401 HPO DP backend tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/dcn401_hpo_dp_backend.cpp" \
+            "$ROOT/tests/dcn401_hpo_dp_backend_test.cpp" -o /tmp/dcn401_hpo_dp_backend_test
+          /tmp/dcn401_hpo_dp_backend_test
       - name: Build and run DCN401 HPO DP source PHY policy tests
         run: |
           set -eux

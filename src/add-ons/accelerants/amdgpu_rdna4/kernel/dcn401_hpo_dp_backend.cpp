@@ -106,6 +106,16 @@ bool
 Dcn401HpoDpPhyBackendImpl::ExecuteTransmitterControl(
 	const Dcn401AtomBiosFfeRequest& request)
 {
+	if (request.action
+			!= Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis
+		|| request.signal != Dcn401AtomBiosSignal::DisplayPortMst
+		|| request.encoderObjectId == 0 || request.transmitterIndex >= 4
+		|| request.hpdSource >= 4
+		|| (request.laneCount != 1 && request.laneCount != 2
+			&& request.laneCount != 4)
+		|| request.pixelClockKHz == 0 || request.ffePreset > 0x0f) {
+		return false;
+	}
 	return fBiosExecutor.Execute(request);
 }
 

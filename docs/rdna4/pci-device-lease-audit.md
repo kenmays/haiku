@@ -502,10 +502,11 @@ ioctls:
 
 All three operations serialize on the probe driver's firmware semaphore.
 Acquisition is rejected if the BAR metadata is invalid, the PCI module or
-owner is unavailable, or unload has begun. The mutating PSP staging, PCI
-acquire, and PCI release ioctls require effective UID 0; this is necessary
-because devfs publishes ordinary legacy device nodes with mode 0666 by
-default. Device-info and hardware-state queries remain read-only. The lease
+owner is unavailable, or unload has begun. Device opens and the mutating PSP
+staging, PCI acquire, and PCI release ioctls require effective UID 0; this is
+necessary because devfs publishes ordinary legacy device nodes with mode
+0666 by default. Device-info and hardware-state queries remain read-only for
+privileged callers. The lease
 path still does not enable PCI bus mastering. No PSP command, firmware boot,
 GPU reset, TMR mapping, or display modeset is part of these ioctls.
 

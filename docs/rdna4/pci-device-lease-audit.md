@@ -483,3 +483,32 @@ RDNA4 probe syntax check compiles the new callback and owner wiring. The
 portable tests do not emulate devfs node locking or real image unloading,
 and the changed legacy device-manager translation unit still requires a full
 Haiku kernel build for definitive compile/runtime validation.
+
+
+Explicit PCI lease control ABI
+------------------------------
+
+The versioned device ABI is now minor version 2 and defines three additional
+ioctls:
+
+* `RDNA4_IOCTL_ACQUIRE_PCI` explicitly reserves the PCI function and maps
+  validated BAR5 through the persistent owner. It is never invoked by
+  enumeration or `DeviceOpen()`.
+* `RDNA4_IOCTL_RELEASE_PCI` calls the owner's retryable `Shutdown()`
+  without destroying the owner object.
+* `RDNA4_IOCTL_GET_HARDWARE_STATE` reports PCI-acquired, MMIO-mapped, and
+  cleanup-required flags. It does not return a physical BAR address or kernel
+  mapping pointer.
+
+All three operations serialize on the probe driver's firmware semaphore.
+Acquisition is rejected if the BAR metadata is invalid, the PCI module or
+owner is unavailable, or unload has begun. The lease path still does not
+enable PCI bus mastering. No PSP command, firmware boot, GPU reset, TMR
+mapping, or display modeset is part of these ioctls.
+
+The portable ABI test validates the new state structure and versioned header.
+The lease failure-injection suite continues to test the actual
+`HaikuDcn401DeviceLease` implementation. The RDNA4 probe syntax check covers
+the ioctl dispatch and owner wiring. This is a controlled PCI/MMIO ownership
+foundation, not yet a validated register-programming or scanout path; real
+Navi48 testing and a full Haiku kernel build remain outstanding.

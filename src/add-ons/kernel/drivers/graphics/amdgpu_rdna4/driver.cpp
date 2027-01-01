@@ -4,9 +4,10 @@
  *
  * RDNA4 PCI probe-only kernel driver.
  *
- * This stage enumerates Navi44/Navi48 functions and validates the register
- * BAR metadata. It intentionally does not reserve the GPU, map MMIO, enable
- * bus mastering, reset hardware, load firmware or advertise an accelerant.
+ * This stage enumerates Navi44/Navi48 functions, validates register BAR
+ * metadata, and optionally reads AMD XCC TMR metadata through ACPI. It does
+ * not reserve the GPU, map MMIO/TMR memory, enable bus mastering, reset
+ * hardware, load firmware or advertise an accelerant.
  */
 #include <SupportDefs.h>
 #include <KernelExport.h>

@@ -737,3 +737,13 @@ writer, typed ATOMBIOS request validation and delegation, link-wide FFE
 policy, and the AUX adapter rule that a source-PHY rejection prevents the
 sink lane-setting write. The actual HPO register map and ATOMBIOS command
 executor remain production integration dependencies.
+
+
+### HPD polling fallback
+
+A portable `Dcn401HpdPollingService` now consumes the HPD controller's
+`DC_HPD_SENSE_DELAYED` sample and reports first-sample/change/no-change
+transitions. It is suitable for a scheduled polling fallback while the Haiku
+PCI interrupt dispatch and hotplug notification path are being built. It does
+not enable the HPD interrupt or install a kernel ISR; callers must schedule
+polling and deliver any resulting connector state change themselves.

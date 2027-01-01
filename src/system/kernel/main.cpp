@@ -97,12 +97,12 @@ non_boot_cpu_init(void* args, int currentCPU)
 extern "C" int
 _start(kernel_args *bootKernelArgs, int currentCPU)
 {
-	if (bootKernelArgs->version == CURRENT_KERNEL_ARGS_VERSION
-		&& bootKernelArgs->kernel_args_size == kernel_args_size_v1) {
-		sKernelArgs.ucode_data = NULL;
-		sKernelArgs.ucode_data_size = 0;
-	} else if (bootKernelArgs->kernel_args_size != sizeof(kernel_args)
-		|| bootKernelArgs->version != CURRENT_KERNEL_ARGS_VERSION) {
+	bool validVersion1 = bootKernelArgs->version == KERNEL_ARGS_VERSION_1
+		&& (bootKernelArgs->kernel_args_size == kernel_args_size_v1
+			|| bootKernelArgs->kernel_args_size == kernel_args_size_v1_full);
+	bool validVersion2 = bootKernelArgs->version == CURRENT_KERNEL_ARGS_VERSION
+		&& bootKernelArgs->kernel_args_size == sizeof(kernel_args);
+	if (!validVersion1 && !validVersion2) {
 		// This is something we cannot handle right now - release kernels
 		// should always be able to handle the kernel_args of earlier
 		// released kernels.
@@ -117,8 +117,17 @@ _start(kernel_args *bootKernelArgs, int currentCPU)
 	smp_cpu_rendezvous(&sCpuRendezvous);
 
 	// the passed in kernel args are in a non-allocated range of memory
-	if (currentCPU == 0)
+	if (currentCPU == 0) {
 		memcpy((void*)&sKernelArgs, bootKernelArgs, bootKernelArgs->kernel_args_size);
+		if (validVersion1) {
+			memset(&sKernelArgs.reserved_memory, 0,
+				sizeof(sKernelArgs.reserved_memory));
+			if (bootKernelArgs->kernel_args_size == kernel_args_size_v1) {
+				sKernelArgs.ucode_data = NULL;
+				sKernelArgs.ucode_data_size = 0;
+			}
+		}
+	}
 
 	smp_cpu_rendezvous(&sCpuRendezvous2);
 

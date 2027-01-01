@@ -52,6 +52,14 @@ struct Dcn401ConnectorRoute {
 	uint8_t hpdSource;
 };
 
+// Runtime resource-pool limits. These must come from validated DCN401
+// resource capabilities, not from the static maximum register-array sizes.
+struct Dcn401RoutingLimits {
+	uint8_t transmitterCount;
+	uint8_t auxChannelCount;
+	uint8_t hpdSourceCount;
+};
+
 enum class AtomTopologyStatus : uint8_t {
 	Ok,
 	InvalidArgument,
@@ -61,6 +69,7 @@ enum class AtomTopologyStatus : uint8_t {
 	AmbiguousInternalEncoderRoute,
 	DuplicateEncoderRoute,
 	InvalidPathRecord,
+	InvalidResourceLimits,
 	InvalidHardwareIndex
 };
 
@@ -70,7 +79,8 @@ enum class AtomTopologyStatus : uint8_t {
 AtomTopologyStatus ResolveDcn401ConnectorRoute(
 	uint16_t connectorObjectId, const AtomDisplayPath* paths,
 	size_t pathCount, const AtomInternalEncoderRoute* routes,
-	size_t routeCount, Dcn401ConnectorRoute* result);
+	size_t routeCount, const Dcn401RoutingLimits& limits,
+	Dcn401ConnectorRoute* result);
 
 } // namespace amdgpu_rdna4
 

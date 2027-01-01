@@ -582,10 +582,12 @@ Build integration now includes both adapter source files in the RDNA4
 kernel add-on Jamfile. The portable test workflow builds/runs the parser
 tests and syntax-checks the Haiku adapter against the public ACPI headers.
 
-**Not yet connected to the probe driver:** the caller must load the ACPI
-module and invoke `QueryXccTmr()` with the device's PCI identity. No firmware
-has been queried on physical Navi48 hardware. The resulting TMR still must
-pass a kernel-supported reserved-memory verification/lease before any
-system-memory mapping or IP Discovery read is permitted. Therefore this
-commit does not enable system-memory TMR acquisition, GPU initialization,
-or display modesetting.
+**Probe integration is now present:** the probe driver loads the ACPI module
+optionally and calls `QueryXccTmr()` for each supported PCI function using its
+x86-64 domain-zero BDF. A successful result is retained in the probe-device
+state and logged; ACPI absence or an unsupported XCC namespace does not block
+ordinary PCI probing. This is metadata discovery only. No firmware has been
+queried on physical Navi48 hardware. The returned TMR still must pass a
+kernel-supported reserved-memory verification/lease before any system-memory
+mapping or IP Discovery read is permitted. This integration does not enable
+system-memory TMR acquisition, GPU initialization, or display modesetting.

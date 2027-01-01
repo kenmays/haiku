@@ -144,6 +144,22 @@ package-manager archive or an installed system tree. The generated lock
 contains the actual measured digest values; no checksum values are
 hand-entered or guessed.
 
+After the package has been installed, verify the live firmware directory
+against the generated lock (run with sufficient permission to inspect the
+root-owned system tree):
+
+```sh
+python3 src/add-ons/accelerants/amdgpu_rdna4/tools/package_psp_firmware.py \\
+  --verify-installed-root /boot \\
+  --lock /path/to/firmware-lock.json
+```
+
+The installed-tree verifier checks every directory from `/boot` through
+`system/data/firmware/amdgpu` for root ownership and safe write permissions,
+requires the exact four-file allowlist, rejects symlinks and hard links, and
+recomputes each file's size and SHA-256. It does not install files or replace
+the need for an atomic HaikuPorts package recipe.
+
 The portable test suite now includes package-verifier tests for a valid
 payload, missing pair member, digest mismatch, unlisted file, symlink
 substitution and unsafe file permissions. Those tests are wired into the

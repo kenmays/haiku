@@ -13,6 +13,7 @@ public:
 		fFailRead(false),
 		fFailPattern(false),
 		fFailFfe(false),
+		fMaxFfePreset(15),
 		fFfeWrites(0),
 		fDelayTotal(0),
 		fPatternCount(0)
@@ -28,6 +29,11 @@ public:
 		if (fPatternCount < 8)
 			fPatterns[fPatternCount++] = pattern;
 		return true;
+	}
+
+	bool IsLaneFfePresetSupported(uint8_t, uint8_t preset) const
+	{
+		return preset <= fMaxFfePreset;
 	}
 
 	bool SetLaneFfePreset(uint8_t, uint8_t)
@@ -54,6 +60,7 @@ public:
 	bool fFailRead;
 	bool fFailPattern;
 	bool fFailFfe;
+	uint8_t fMaxFfePreset;
 	uint32_t fFfeWrites;
 	uint32_t fDelayTotal;
 	uint8_t fPatternCount;
@@ -125,6 +132,15 @@ main()
 	auxFailedOps.fFailRead = true;
 	assert(TrainDp21UhbrLink(auxFailedOps, 4, 400, 2)
 		== Dp21UhbrTrainingResult::AuxError);
+
+	FakeTrainingOps unsupportedFfeOps;
+	unsupportedFfeOps.fMaxFfePreset = 2;
+	unsupportedFfeOps.fStatuses[0][4] = 0x03; // Lane 0 requests preset 3.
+	assert(TrainDp21UhbrLink(unsupportedFfeOps, 4, 400, 2)
+		== Dp21UhbrTrainingResult::FfePresetUnsupported);
+	assert(unsupportedFfeOps.fFfeWrites == 0);
+	assert(unsupportedFfeOps.fPatterns[unsupportedFfeOps.fPatternCount - 1]
+		== Dp21UhbrTrainingPattern::Disabled);
 
 	assert(TrainDp21UhbrLink(ops, 3, 400, 2)
 		== Dp21UhbrTrainingResult::InvalidArgument);

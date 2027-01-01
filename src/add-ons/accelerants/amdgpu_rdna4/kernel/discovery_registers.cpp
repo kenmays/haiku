@@ -148,6 +148,14 @@ Dcn401DiscoveryRegisterReader::ApplyTmrSnapshot(
 	inputs->scratchOffsetLow = snapshot.scratchOffsetLow;
 	inputs->scratchOffsetHigh = snapshot.scratchOffsetHigh;
 
+	// Match AMDGPU's address-space classification: after the VF-specific
+	// RCC_HW_DEBUG fallback, a zero memory-size register means system memory;
+	// a nonzero value means VRAM. This is the discriminator used by
+	// amdgpu_discovery_get_tmr_info(), not a guessed address range.
+	inputs->scratchAddressSpace = snapshot.vramSizeBytes == 0
+		? DiscoveryTmrScratchAddressSpace::SystemMemory
+		: DiscoveryTmrScratchAddressSpace::Vram;
+
 	// This reader does not map the VRAM aperture, so the caller owns the
 	// default-signature result. Preserve it: a verified default signature
 	// takes precedence over scratch registers in AMDGPU.

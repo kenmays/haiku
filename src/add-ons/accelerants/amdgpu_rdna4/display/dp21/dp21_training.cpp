@@ -339,6 +339,16 @@ cleanup:
 		&& result == Dp21UhbrTrainingResult::Success) {
 		return cleanupResult;
 	}
+	const Dp21UhbrOperationStatus intraHopStatus =
+		ops.WaitForIntraHopClear(500, 500000);
+	if (intraHopStatus != Dp21UhbrOperationStatus::Ok
+		&& result == Dp21UhbrTrainingResult::Success) {
+		if (intraHopStatus == Dp21UhbrOperationStatus::AuxError)
+			return Dp21UhbrTrainingResult::AuxError;
+		if (intraHopStatus == Dp21UhbrOperationStatus::Timeout)
+			return Dp21UhbrTrainingResult::IntraHopTimeout;
+		return Dp21UhbrTrainingResult::PhyError;
+	}
 	return result;
 }
 

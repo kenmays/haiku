@@ -51,8 +51,12 @@ ResolveDiscoveryTmr(const DiscoveryTmrInputs& inputs,
 		location.size = inputs.scratchSize;
 		if (inputs.scratchAddressSpace
 			== DiscoveryTmrScratchAddressSpace::SystemMemory) {
-			// The firmware-published system-memory region is read-only.
-			// It is mapped but not entered in the VRAM allocator.
+			// The address-space discriminator comes from RCC_CONFIG_MEMSIZE,
+			// but that alone does not prove Haiku has reserved the physical
+			// pages. Require an independent platform reservation check before
+			// allowing the read-only mapping.
+			if (!inputs.systemMemoryTmrRangeReserved)
+				return DiscoveryTmrStatus::UnsupportedScratchAddressSpace;
 			location.reserveTmr = false;
 			location.inSystemMemory = true;
 			*result = location;

@@ -17,8 +17,7 @@ HaikuDcn401HpdMonitor::HaikuDcn401HpdMonitor()
 
 HaikuDcn401HpdMonitor::~HaikuDcn401HpdMonitor()
 {
-	if (fInitialized || fControllers[0] != nullptr || fPollers[0] != nullptr)
-		panic("amdgpu_rdna4: destroying HPD monitor before Shutdown()");
+	Shutdown();
 }
 
 

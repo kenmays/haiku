@@ -84,7 +84,7 @@ public:
 		memset(fMemory, 0, sizeof(fMemory));
 	}
 
-	bool IsSystemMemoryRangeReserved(uint64_t, size_t) const
+	bool IsSystemMemoryRangeReserved(uint64_t, size_t) const override
 	{
 		return fSystemMemoryReserved;
 	}

@@ -62,6 +62,7 @@ const char**	publish_devices(void);
 device_hooks*	find_device(const char* name);
 status_t		init_driver(void);
 void			uninit_driver(void);
+status_t		prepare_unload(void); /* optional unload preflight */
 
 extern int32	api_version;
 

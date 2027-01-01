@@ -172,9 +172,18 @@ def verify_package(package: Path) -> dict:
 def verify_installed_tree(boot_root: Path, lock_path: Path,
         expected_uid: int = 0) -> dict:
     """Verify the live /boot installation against the build-time lock."""
+    lock_info = lock_path.lstat()
+    if not stat.S_ISREG(lock_info.st_mode) or lock_info.st_nlink != 1:
+        raise ValueError("installed firmware lock must be a single-link regular file")
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
-    if lock.get("schema") != 1 or lock.get("upstream_commit") != SOURCE_COMMIT:
+    if (lock.get("schema") != 1
+            or lock.get("upstream_commit") != SOURCE_COMMIT
+            or lock.get("upstream_repository") != "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git"):
         raise ValueError("unsupported or unpinned installed firmware lock")
+    if (lock.get("license") != "LICENSE.amdgpu"
+            or lock.get("provenance") != "WHENCE"
+            or lock.get("license_source_path") not in ("LICENSES/LICENSE.amdgpu", "LICENSE.amdgpu")):
+        raise ValueError("installed firmware lock is missing required license/provenance metadata")
     entries = lock.get("files")
     if not isinstance(entries, list) or {e.get("source_path") for e in entries} != set(FILES) or len(entries) != len(FILES):
         raise ValueError("installed firmware lock inventory does not match allowlist")

@@ -41,9 +41,11 @@ LoadComponent(const PspV14FirmwareComponent& component, uint32_t command,
 		return PspV14BootStatus::IoError;
 	}
 	if (!ops.writeC2pmsg35(ops.context, command))
-		return PspV14BootStatus::IoError;
+		return PspV14BootStatus::RecoveryRequired;
+	// Once the command write is attempted, hardware may have consumed it even
+	// if the transport reports an error. Do not allow a blind retry.
 	if (!ops.waitForBootloaderReady(ops.context, timeoutMs))
-		return PspV14BootStatus::Timeout;
+		return PspV14BootStatus::RecoveryRequired;
 	return PspV14BootStatus::Ok;
 }
 
@@ -62,7 +64,8 @@ RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 		|| ops.syncStagingBufferForDevice == nullptr
 		|| ops.writeC2pmsg36 == nullptr || ops.writeC2pmsg35 == nullptr
 		|| ops.delayMilliseconds == nullptr
-		|| ops.waitForSosSignOfLifeChange == nullptr || timeoutMs == 0) {
+		|| ops.waitForSosSignOfLifeChange == nullptr || timeoutMs == 0
+		|| timeoutMs > kPspV14MaximumBootTimeoutMs) {
 		return PspV14BootStatus::InvalidArgument;
 	}
 	if ((stagingGpuAddress & (kPspV14StagingBufferSize - 1)) != 0
@@ -143,12 +146,12 @@ RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 		return PspV14BootStatus::IoError;
 	}
 	if (!ops.writeC2pmsg35(ops.context, kPspV14LoadSecureOs))
-		return PspV14BootStatus::IoError;
+		return PspV14BootStatus::RecoveryRequired;
 
 	// Linux inserts this delay before waiting for the sOS sign-of-life change.
 	ops.delayMilliseconds(ops.context, 20);
 	if (!ops.waitForSosSignOfLifeChange(ops.context, sosValue, timeoutMs))
-		return PspV14BootStatus::Timeout;
+		return PspV14BootStatus::RecoveryRequired;
 	return PspV14BootStatus::Ok;
 }
 

@@ -21,8 +21,33 @@
 #include <util/FixedWidthPointer.h>
 
 
-#define CURRENT_KERNEL_ARGS_VERSION	1
+#define CURRENT_KERNEL_ARGS_VERSION	2
+#define KERNEL_ARGS_VERSION_1		1
 #define MAX_KERNEL_ARGS_RANGE		20
+#define MAX_KERNEL_RESERVED_RANGES	128
+
+// Version 2 carries typed firmware memory descriptors without merging away
+// their original type or attributes.
+enum {
+	KERNEL_RESERVED_MEMORY_COMPLETE	= 1 << 0,
+	KERNEL_RESERVED_MEMORY_EFI_X64	= 1 << 1
+};
+
+typedef struct {
+	uint32		type;
+	uint32		reserved;
+	uint64		physical_start;
+	uint64		size;
+	uint64		attributes;
+} _PACKED kernel_reserved_range;
+
+typedef struct {
+	uint32		version;
+	uint32		size;
+	uint32		count;
+	uint32		flags;
+	kernel_reserved_range ranges[MAX_KERNEL_RESERVED_RANGES];
+} _PACKED kernel_reserved_memory;
 
 // names of efi boot_volume fields
 #define BOOT_EFI_SMBIOS_V2_ROOT		"_boot_efi smbiosv2root"
@@ -113,10 +138,16 @@ typedef struct kernel_args {
 	FixedWidthPointer<void> ucode_data;
 	uint32	ucode_data_size;
 
+	// Version 2 extension. Version 1 ends immediately before this field.
+	kernel_reserved_memory reserved_memory;
+
 } _PACKED kernel_args;
 
 
-const size_t kernel_args_size_v1 = sizeof(kernel_args)
+// Version 1 had both the legacy no-microcode size and the full size with
+// the optional microcode fields. Keep accepting both layouts.
+const size_t kernel_args_size_v1_full = offsetof(kernel_args, reserved_memory);
+const size_t kernel_args_size_v1 = kernel_args_size_v1_full
 	- sizeof(FixedWidthPointer<void>) - sizeof(uint32);
 
 

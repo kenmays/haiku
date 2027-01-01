@@ -101,6 +101,10 @@ public:
 		fPatterns[fPatternCount++] = pattern;
 		return true;
 	}
+	bool IsLaneFfePresetSupported(uint8_t, uint8_t preset) const
+	{
+		return preset <= 15;
+	}
 	bool SetLaneFfePreset(uint8_t, uint8_t) { return true; }
 	bool ReadLinkStatus(uint8_t status[kDp21LinkStatusSize])
 	{

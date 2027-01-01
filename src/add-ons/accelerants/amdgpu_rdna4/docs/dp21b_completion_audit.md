@@ -533,3 +533,30 @@ The GPIO test was expanded to cover all four DDC register indices and all
 four initialized HPD masks. It also validates that the AUX zero-based mux,
 one-based channel, and decoded I2C ID remain mutually consistent before a
 register descriptor is returned.
+
+
+### DCN401 GPIO pin-operation layer
+
+The branch now contains `kernel/dcn401_gpio_pin.h/.cpp` and
+`tests/dcn401_gpio_pin_test.cpp`. This portable layer consumes the
+register descriptors above and the existing `Dcn401AuxRegisterIo` interface,
+so it uses the same base-index/register-index contract, serialization lock,
+and MMIO window as the AUX implementation.
+
+It ports the verified basic AMD GPIO pin semantics for input, output,
+fast-output and hardware-controlled modes: input clears EN and sets MASK;
+output/fast-output initializes A low and sets MASK; hardware mode clears
+MASK; reads sample Y; output writes update A; fast-output writes update EN
+with inverted line semantics. Every update is masked read-modify-write so
+neighboring GPIO fields are preserved. Open saves the original A/EN/MASK
+field values, close restores them, and failed mode changes attempt rollback.
+
+The layer deliberately does not expose interrupt mode, HPD filter timing,
+HPD interrupt enable/acknowledge, or hotplug notification. Those require the
+DCN401 HPD interrupt register map and Haiku interrupt-service integration,
+which are not yet implemented. It also does not implement the DDC-specific
+pull-down and AUX pad-mode configuration sequence from AMD's DDC pin
+service; a raw GPIO pin object is not yet a complete AUX/DDC controller.
+The new test checks field-preserving read-modify-write, input sampling,
+fast-output polarity, saved-register restoration, HPD bit masks and invalid
+mask rejection. CI now compiles and runs this test with warnings as errors.

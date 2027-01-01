@@ -15,6 +15,12 @@ namespace amdgpu_rdna4 {
 class DiscoveryTmrReader {
 public:
 	virtual ~DiscoveryTmrReader() {}
+	// Must verify the complete page-rounded range against trusted firmware
+	// memory descriptors. The default rejects system-memory TMR access.
+	virtual bool IsSystemMemoryRangeReserved(uint64_t, size_t) const
+	{
+		return false;
+	}
 	virtual bool ReserveTmr(const DiscoveryTmrLocation& location) = 0;
 	// False means ownership is still retained and the caller must retry.
 	virtual bool ReleaseTmr(const DiscoveryTmrLocation& location) = 0;

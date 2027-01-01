@@ -548,3 +548,46 @@ The follow-up request-flag hardening commit
 `49b1cb32128569dba326c185e9f5460eef8dc39d` also passed the complete
 `RDNA4 portable display tests` workflow, including the versioned ABI test,
 PSP firmware container test, and kernel add-on syntax-check step.
+
+
+### Firmware provenance and redistribution audit
+
+The current Haiku firmware repository was checked before choosing a package
+source. Its published contents are U-Boot and Wi-Fi firmware; it does not
+currently contain an AMDGPU firmware subtree. Its README requires firmware
+binaries to have documented source locations and says licenses are followed
+strictly.
+
+The upstream Linux firmware `WHENCE` manifest currently lists the exact
+standard PSP pairs used by this provider:
+- PSP 14.0.2: `psp_14_0_2_sos.bin` and `psp_14_0_2_ta.bin`.
+- PSP 14.0.3: `psp_14_0_3_sos.bin` and `psp_14_0_3_ta.bin`.
+It also lists 14.0.3 kicker SOS/TA files, which this provider intentionally
+does not accept. An upstream firmware commit dated 2026-10-16 updated the
+14.0.2 TA blob; this is evidence of ongoing blob maintenance, not a pinned
+Haiku package release.
+
+The AMDGPU section of `WHENCE` marks these blobs redistributable under
+`LICENSE.amdgpu`. That license allows binary redistribution subject to
+conditions including retaining the copyright/permission/disclaimer notices,
+prohibiting reverse engineering, decompilation and disassembly, and complying
+with applicable export laws. Any Haiku firmware package must therefore ship
+the exact license text and provenance metadata alongside the unmodified
+binaries. The current Haiku firmware repository's README policy is consistent
+with requiring this review before adding blobs.
+
+Decision: do not copy firmware binaries into the Haiku kernel repository or
+claim that the proposed system firmware directory is populated. The next
+packaging step should create/review a separate firmware package (or a
+reviewed addition to the Haiku firmware repository) that installs the four
+standard files under `/boot/system/data/firmware/amdgpu/`, includes
+`LICENSE.amdgpu` and a pinned `WHENCE`/source commit record, preserves the
+binaries byte-for-byte, and passes package ownership/permission checks.
+Until then, the provider safely returns unavailable when files are absent.
+
+Sources reviewed:
+- Haiku firmware repository README and current top-level contents.
+- Linux firmware `WHENCE` entries for PSP 14.0.2/14.0.3 and the AMDGPU
+  redistributable license declaration.
+- Upstream PSP 14.0.2 firmware update commit
+  `ff4209304cec50d7790e5a288360b0cb635d1f3c`.

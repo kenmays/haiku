@@ -83,13 +83,13 @@ Dp21UhbrAuxTrainingOps::SetLaneFfePresets(
 	// HPO PHY implementations may support one link-wide preset rather than
 	// independent lane presets. The source backend receives the whole vector
 	// and must reject combinations it cannot represent.
-	const bool sourceOk = fSource.SetLaneFfePresets(presets, laneCount);
+	if (!fSource.SetLaneFfePresets(presets, laneCount))
+		return Dp21UhbrOperationStatus::PhyError;
 	if (fAux.NativeWrite(kDpTrainingLane0SetAddress, presets, laneCount)
 		!= DpAuxStatus::Ok) {
 		return Dp21UhbrOperationStatus::AuxError;
 	}
-	return sourceOk ? Dp21UhbrOperationStatus::Ok
-		: Dp21UhbrOperationStatus::PhyError;
+	return Dp21UhbrOperationStatus::Ok;
 }
 
 Dp21UhbrOperationStatus

@@ -316,14 +316,15 @@ pci_unreserve_device(uchar virtualBus, uchar device, uchar function,
 	if (gDeviceManager->get_next_child_node(legacy, drvAttrs, &drv) < B_OK)
 		goto err3;
 
-	gDeviceManager->put_node(drv);
 	status = gDeviceManager->unregister_node(drv);
-	//dprintf("unreg:drv:%s\n", strerror(status));
+	gDeviceManager->put_node(drv);
+	if (status < B_OK)
+		goto err3;
 
-	gDeviceManager->put_node(legacy);
 	status = gDeviceManager->unregister_node(legacy);
-	//dprintf("unreg:legacy:%s\n", strerror(status));
-	// we'll get EBUSY here anyway...
+	gDeviceManager->put_node(legacy);
+	if (status < B_OK)
+		goto err2;
 
 	gDeviceManager->put_node(node);
 	return B_OK;

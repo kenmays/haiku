@@ -24,7 +24,7 @@ struct AtomConnectorRouteInputs {
 	uint8_t auxChannel; // One-based DCN401 link-encoder channel.
 	AtomGpioPinAssignment i2cGpio;
 	AtomGpioPinAssignment hpdGpio;
-	uint8_t hpdPinId;
+	uint8_t hpdPinId; // One-based AtomBIOS HPD GPIO UID.\n\tuint8_t hpdSource; // Zero-based DCN HPD source (UID - 1).
 };
 
 enum class AtomConnectorRouteStatus : uint8_t {

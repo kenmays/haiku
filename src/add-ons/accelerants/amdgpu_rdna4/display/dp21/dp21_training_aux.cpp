@@ -68,25 +68,29 @@ Dp21UhbrAuxTrainingOps::IsLaneFfePresetSupported(uint8_t lane,
 
 
 Dp21UhbrOperationStatus
-Dp21UhbrAuxTrainingOps::SetLaneFfePreset(uint8_t lane, uint8_t preset)
+Dp21UhbrAuxTrainingOps::SetLaneFfePresets(
+	const uint8_t presets[kDp21LaneCountMax], uint8_t laneCount)
 {
-	if (lane >= kDp21LaneCountMax || preset > 0x0f
-		|| !fSource.IsLaneFfePresetSupported(lane, preset)) {
+	if (presets == nullptr
+		|| (laneCount != 1 && laneCount != 2 && laneCount != 4)) {
 		return Dp21UhbrOperationStatus::PhyError;
 	}
+	for (uint8_t lane = 0; lane < laneCount; ++lane) {
+		if (!IsLaneFfePresetSupported(lane, presets[lane]))
+			return Dp21UhbrOperationStatus::PhyError;
+	}
 
-	// The source transmitter is adjusted before the matching sink DPCD lane
-	// setting, matching the DP link-training update sequence.
-	const bool sourceOk = fSource.SetLaneFfePreset(lane, preset);
-	const uint8_t dpcdValue = preset & 0x0f;
-	if (fAux.NativeWrite(kDpTrainingLane0SetAddress + lane,
-			&dpcdValue, 1) != DpAuxStatus::Ok) {
+	// HPO PHY implementations may support one link-wide preset rather than
+	// independent lane presets. The source backend receives the whole vector
+	// and must reject combinations it cannot represent.
+	const bool sourceOk = fSource.SetLaneFfePresets(presets, laneCount);
+	if (fAux.NativeWrite(kDpTrainingLane0SetAddress, presets, laneCount)
+		!= DpAuxStatus::Ok) {
 		return Dp21UhbrOperationStatus::AuxError;
 	}
 	return sourceOk ? Dp21UhbrOperationStatus::Ok
 		: Dp21UhbrOperationStatus::PhyError;
 }
-
 
 Dp21UhbrOperationStatus
 Dp21UhbrAuxTrainingOps::ReadLinkStatus(uint8_t status[kDp21LinkStatusSize])

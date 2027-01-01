@@ -119,7 +119,7 @@ BuildAtomConnectorRouteInputs(const uint8_t* objectTable,
 	decoded.auxChannel = auxLineMux + 1;
 	decoded.i2cGpio = i2cGpio;
 	decoded.hpdGpio = hpdGpio;
-	decoded.hpdPinId = hpdInfo.pinId;
+	decoded.hpdPinId = hpdInfo.pinId;\n\tdecoded.hpdSource = hpdInfo.pinId - 1;
 	*result = decoded;
 	return AtomConnectorRouteStatus::Ok;
 }

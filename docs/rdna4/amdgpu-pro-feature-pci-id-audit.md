@@ -623,3 +623,29 @@ objects, include the exact `LICENSE.amdgpu` and pinned `WHENCE`, then run
 package install/verification tests on Haiku. PSP boot remains a separate
 future milestone; this package work does not enable bus mastering, GPU reset
 or display modesetting.
+
+
+### PSP package tooling added
+
+Added a source-pinned package builder at
+`src/add-ons/accelerants/amdgpu_rdna4/tools/package_psp_firmware.py`.
+It requires the exact upstream commit, extracts the four standard PSP blobs
+directly from Git objects, computes Git blob IDs, sizes and SHA-256 digests,
+copies the pinned WHENCE and full AMDGPU license text, and stages the payload
+under the same directory layout checked by the kernel provider. The builder
+detects either the legacy root-level license path or the newer
+`LICENSES/LICENSE.amdgpu` location in the pinned source tree; it never
+substitutes a license from a different revision.
+
+A package verifier now rejects missing or extra firmware entries, symlinks,
+unsafe write permissions, and digest/size mismatches. Unit tests cover those
+negative cases and are wired into `RDNA4 portable display tests`.
+
+The generated lock is intentionally created from the checked-out pinned Git
+objects at package-build time rather than populated with guessed values.
+The build script and test workflow are committed, but the current GitHub
+connector query did not return a workflow run/status for the latest commit.
+Therefore these tests are **added but not yet confirmed passing**. The package
+staging tree is also not yet a Haiku package-manager archive; package recipe,
+root-owned installation test, and real Haiku filesystem/provider validation
+remain open.

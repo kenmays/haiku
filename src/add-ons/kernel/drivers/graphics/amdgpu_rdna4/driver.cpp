@@ -184,6 +184,87 @@ DeviceIoctl(void* cookie, uint32 operation, void* buffer, size_t length)
 		return B_OK;
 	}
 
+	if (operation == RDNA4_IOCTL_GET_HARDWARE_STATE) {
+		if (buffer == NULL || length < sizeof(Rdna4AbiHeader))
+			return B_BAD_VALUE;
+
+		Rdna4AbiHeader requestHeader;
+		if (user_memcpy(&requestHeader, buffer, sizeof(requestHeader)) < B_OK)
+			return B_BAD_ADDRESS;
+		if (ValidateRdna4AbiHeader(&requestHeader, length,
+				sizeof(Rdna4HardwareState), sizeof(Rdna4HardwareState))
+				!= Rdna4AbiStatus::Ok) {
+			return B_BAD_VALUE;
+		}
+
+		status_t status = acquire_sem(sFirmwareLock);
+		if (status != B_OK)
+			return status;
+		if (sUnloading || device->hardwareOwner == NULL) {
+			release_sem(sFirmwareLock);
+			return sUnloading ? B_BUSY : B_NO_INIT;
+		}
+
+		Rdna4HardwareState state = {};
+		state.header.magic = RDNA4_ABI_MAGIC;
+		state.header.struct_size = sizeof(state);
+		state.header.major_version = RDNA4_ABI_MAJOR;
+		state.header.minor_version = RDNA4_ABI_MINOR;
+		if (device->hardwareOwner->IsPciAcquired())
+			state.flags |= RDNA4_HW_STATE_PCI_ACQUIRED;
+		if (device->hardwareOwner->MmioBase() != NULL)
+			state.flags |= RDNA4_HW_STATE_MMIO_MAPPED;
+		if (device->hardwareOwner->HasPendingCleanup())
+			state.flags |= RDNA4_HW_STATE_CLEANUP_REQUIRED;
+		release_sem(sFirmwareLock);
+
+		return user_memcpy(buffer, &state, sizeof(state)) < B_OK
+			? B_BAD_ADDRESS : B_OK;
+	}
+
+	if (operation == RDNA4_IOCTL_ACQUIRE_PCI) {
+		if (buffer != NULL || length != 0)
+			return B_BAD_VALUE;
+		status_t status = acquire_sem(sFirmwareLock);
+		if (status != B_OK)
+			return status;
+		if (sUnloading)
+			status = B_BUSY;
+		else if (sPci == NULL || device->hardwareOwner == NULL)
+			status = B_NO_INIT;
+		else if (!device->registerBarValid)
+			status = B_NOT_SUPPORTED;
+		else {
+			// This reserves the function and maps BAR5. It deliberately does
+			// not enable PCI bus mastering or start PSP/display firmware.
+			status = device->hardwareOwner->AcquirePci(sPci, device->pci,
+				device->registerBar);
+		}
+		release_sem(sFirmwareLock);
+		return status;
+	}
+
+	if (operation == RDNA4_IOCTL_RELEASE_PCI) {
+		if (buffer != NULL || length != 0)
+			return B_BAD_VALUE;
+		status_t status = acquire_sem(sFirmwareLock);
+		if (status != B_OK)
+			return status;
+		if (sUnloading)
+			status = B_BUSY;
+		else if (device->hardwareOwner == NULL)
+			status = B_NO_INIT;
+		else {
+			status = device->hardwareOwner->Shutdown();
+			if (status == B_OK
+				&& device->hardwareOwner->HasPendingCleanup()) {
+				status = B_BUSY;
+			}
+		}
+		release_sem(sFirmwareLock);
+		return status;
+	}
+
 	if (operation == RDNA4_IOCTL_SET_PSP_FIRMWARE) {
 		if (buffer == NULL
 			|| length < sizeof(amd::rdna4::PspFirmwareHandoffRequest)

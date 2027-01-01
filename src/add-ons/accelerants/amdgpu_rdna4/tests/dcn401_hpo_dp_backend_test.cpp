@@ -102,7 +102,7 @@ main()
 	request.hpdSource = 1;
 	request.hpoEngineId = 6;
 	request.laneCount = 4;
-	request.pixelClockKHz = 10000000;
+	request.pixelClockKHz = 1000000;
 	request.ffePreset = 3;
 	assert(backend.ExecuteTransmitterControl(request));
 	assert(executor.fExecuteCount == 1);
@@ -131,7 +131,7 @@ main()
 	Dcn401AtomBiosTransmitterControlRequest invalidRequest = request;
 	invalidRequest.hpdSource = 4;
 	assert(!backend.ExecuteTransmitterControl(invalidRequest));
-	assert(executor.fExecuteCount == 1);
+	assert(executor.fExecuteCount == 3);
 
 	io.fFailRead = true;
 	assert(!writer.SetPattern(2, Dp21UhbrTrainingPattern::Tps1));

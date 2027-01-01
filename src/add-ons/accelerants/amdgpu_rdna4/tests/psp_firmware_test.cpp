@@ -1,4 +1,5 @@
 #include "../kernel/psp_firmware.h"
+#include "../kernel/haiku_psp_firmware_provider.h"
 
 #include <cassert>
 #include <cstdint>
@@ -92,6 +93,13 @@ static void ReleaseFakeFirmware(void* context, void* token)
 
 int main()
 {
+	assert(IsHaikuPspV14FirmwarePathAllowed("amdgpu/psp_14_0_2_sos.bin"));
+	assert(IsHaikuPspV14FirmwarePathAllowed("amdgpu/psp_14_0_3_ta.bin"));
+	assert(!IsHaikuPspV14FirmwarePathAllowed("amdgpu/psp_14_0_2_sos_kicker.bin"));
+	assert(!IsHaikuPspV14FirmwarePathAllowed("../amdgpu/psp_14_0_2_sos.bin"));
+	assert(!IsHaikuPspV14FirmwarePathAllowed("/boot/system/data/firmware/amdgpu/psp_14_0_2_sos.bin"));
+	assert(!IsHaikuPspV14FirmwarePathAllowed("amdgpu/psp_14_0_4_sos.bin"));
+
 	PspV14FirmwareNames firmwareNames{};
 	assert(SelectPspV14FirmwareNames(14, 0, 2, false, &firmwareNames)
 		== PspV14FirmwareSelectionStatus::Ok);

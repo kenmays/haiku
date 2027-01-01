@@ -53,6 +53,8 @@ main()
 	assert(reader.ApplyTmrSnapshot(snapshot, &inputs)
 		== Dcn401DiscoveryRegisterStatus::Ok);
 	assert(inputs.hasAcpiTmr && inputs.acpiTmrBase == 0x100000);
+	// The test fixture's scratch range is explicitly classified as VRAM.
+	inputs.scratchAddressSpace = DiscoveryTmrScratchAddressSpace::Vram;
 	DiscoveryTmrLocation location = {};
 	assert(ResolveDiscoveryTmr(inputs, &location) == DiscoveryTmrStatus::Ok);
 	assert(location.source == DiscoveryTmrSource::ScratchRegisters);

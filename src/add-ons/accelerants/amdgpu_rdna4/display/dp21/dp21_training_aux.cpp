@@ -1,0 +1,124 @@
+#include "dp21_training_aux.h"
+
+namespace amdgpu_rdna4 {
+
+namespace {
+
+static bool
+EncodeTrainingPattern(Dp21UhbrTrainingPattern pattern, uint8_t* value)
+{
+	if (value == nullptr)
+		return false;
+	switch (pattern) {
+		case Dp21UhbrTrainingPattern::Disabled:
+			*value = 0;
+			return true;
+		case Dp21UhbrTrainingPattern::Tps1:
+			*value = 1;
+			return true;
+		case Dp21UhbrTrainingPattern::Tps2:
+			*value = 2;
+			return true;
+		case Dp21UhbrTrainingPattern::Tps2Cds:
+			*value = 3;
+			return true;
+	}
+	return false;
+}
+
+} // anonymous namespace
+
+
+Dp21UhbrAuxTrainingOps::Dp21UhbrAuxTrainingOps(DpAuxChannel& aux,
+	Dp21UhbrSourcePhyOps& source)
+	:
+	fAux(aux),
+	fSource(source)
+{
+}
+
+
+Dp21UhbrOperationStatus
+Dp21UhbrAuxTrainingOps::SetPattern(Dp21UhbrTrainingPattern pattern)
+{
+	uint8_t dpcdValue = 0;
+	if (!EncodeTrainingPattern(pattern, &dpcdValue))
+		return Dp21UhbrOperationStatus::PhyError;
+
+	// Match Display Core's order: program source symbols, then the sink's
+	// DPCD pattern selector. Attempt the sink write even if source setup fails
+	// so the caller's cleanup can leave both sides in a known disabled state.
+	const bool sourceOk = fSource.SetTrainingPattern(pattern);
+	if (fAux.NativeWrite(kDpTrainingPatternSetAddress, &dpcdValue, 1)
+		!= DpAuxStatus::Ok) {
+		return Dp21UhbrOperationStatus::AuxError;
+	}
+	return sourceOk ? Dp21UhbrOperationStatus::Ok
+		: Dp21UhbrOperationStatus::PhyError;
+}
+
+
+bool
+Dp21UhbrAuxTrainingOps::IsLaneFfePresetSupported(uint8_t lane,
+	uint8_t preset) const
+{
+	return lane < kDp21LaneCountMax && preset <= 0x0f
+		&& fSource.IsLaneFfePresetSupported(lane, preset);
+}
+
+
+Dp21UhbrOperationStatus
+Dp21UhbrAuxTrainingOps::SetLaneFfePreset(uint8_t lane, uint8_t preset)
+{
+	if (lane >= kDp21LaneCountMax || preset > 0x0f
+		|| !fSource.IsLaneFfePresetSupported(lane, preset)) {
+		return Dp21UhbrOperationStatus::PhyError;
+	}
+
+	// The source transmitter is adjusted before the matching sink DPCD lane
+	// setting, matching the DP link-training update sequence.
+	const bool sourceOk = fSource.SetLaneFfePreset(lane, preset);
+	const uint8_t dpcdValue = preset & 0x0f;
+	if (fAux.NativeWrite(kDpTrainingLane0SetAddress + lane,
+			&dpcdValue, 1) != DpAuxStatus::Ok) {
+		return Dp21UhbrOperationStatus::AuxError;
+	}
+	return sourceOk ? Dp21UhbrOperationStatus::Ok
+		: Dp21UhbrOperationStatus::PhyError;
+}
+
+
+Dp21UhbrOperationStatus
+Dp21UhbrAuxTrainingOps::ReadLinkStatus(uint8_t status[kDp21LinkStatusSize])
+{
+	if (status == nullptr)
+		return Dp21UhbrOperationStatus::AuxError;
+	return fAux.NativeRead(kDpLinkStatusAddress, status,
+		kDp21LinkStatusSize) == DpAuxStatus::Ok
+		? Dp21UhbrOperationStatus::Ok : Dp21UhbrOperationStatus::AuxError;
+}
+
+
+Dp21UhbrOperationStatus
+Dp21UhbrAuxTrainingOps::ReadTrainingAuxIntervalUs(uint32_t* delayUs)
+{
+	if (delayUs == nullptr)
+		return Dp21UhbrOperationStatus::AuxError;
+	uint8_t dpcdValue = 0;
+	if (fAux.NativeRead(kDpTrainingAuxReadIntervalAddress, &dpcdValue, 1)
+		!= DpAuxStatus::Ok) {
+		return Dp21UhbrOperationStatus::AuxError;
+	}
+	*delayUs = DecodeDp21TrainingAuxIntervalUs(dpcdValue);
+	return *delayUs != 0 ? Dp21UhbrOperationStatus::Ok
+		: Dp21UhbrOperationStatus::AuxError;
+}
+
+
+void
+Dp21UhbrAuxTrainingOps::DelayMicroseconds(uint32_t delay)
+{
+	fAux.DelayMicroseconds(delay);
+}
+
+} // namespace amdgpu_rdna4

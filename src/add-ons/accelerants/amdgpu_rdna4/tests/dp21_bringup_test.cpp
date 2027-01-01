@@ -127,6 +127,10 @@ public:
 		*delayUs = 1000;
 		return Dp21UhbrOperationStatus::Ok;
 	}
+	Dp21UhbrOperationStatus WaitForIntraHopClear(uint32_t, uint32_t)
+	{
+		return Dp21UhbrOperationStatus::Ok;
+	}
 	void DelayMicroseconds(uint32_t) {}
 	FakeFecSource& fSource;
 	uint8_t fStatuses[3][kDp21LinkStatusSize];

@@ -24,6 +24,8 @@ public:
 	~HaikuDiscoveryTmrReader();
 
 	bool IsValid() const;
+	bool IsSystemMemoryRangeReserved(uint64_t physicalAddress,
+		size_t size) const;
 	HaikuVramIndexRegisterIo& VramIo();
 
 	bool ReserveTmr(const DiscoveryTmrLocation& location);

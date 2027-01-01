@@ -7,7 +7,7 @@ using namespace amdgpu_rdna4;
 
 class FakeHpoPhyBackend : public Dcn401HpoDpPhyBackend {
 public:
-	FakeHpoPhyBackend() : fPatternCalls(0), fFfeCalls(0), fMaxPreset(3),
+	FakeHpoPhyBackend() : fMaxPreset(3), fPatternCalls(0), fFfeCalls(0),
 		fLastInstance(0xff), fLastPattern(Dp21UhbrTrainingPattern::Disabled),
 		fLastPreset(0xff)
 	{

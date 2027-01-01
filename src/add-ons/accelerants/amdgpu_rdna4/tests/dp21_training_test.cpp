@@ -22,13 +22,13 @@ public:
 		memset(fStatuses, 0, sizeof(fStatuses));
 	}
 
-	bool SetPattern(Dp21UhbrTrainingPattern pattern)
+	Dp21UhbrOperationStatus SetPattern(Dp21UhbrTrainingPattern pattern)
 	{
 		if (fFailPattern)
-			return false;
+			return Dp21UhbrOperationStatus::PhyError;
 		if (fPatternCount < 8)
 			fPatterns[fPatternCount++] = pattern;
-		return true;
+		return Dp21UhbrOperationStatus::Ok;
 	}
 
 	bool IsLaneFfePresetSupported(uint8_t, uint8_t preset) const
@@ -36,20 +36,22 @@ public:
 		return preset <= fMaxFfePreset;
 	}
 
-	bool SetLaneFfePreset(uint8_t, uint8_t)
+	Dp21UhbrOperationStatus SetLaneFfePreset(uint8_t, uint8_t)
 	{
 		++fFfeWrites;
-		return !fFailFfe;
+		return fFailFfe ? Dp21UhbrOperationStatus::PhyError
+			: Dp21UhbrOperationStatus::Ok;
 	}
 
-	bool ReadLinkStatus(uint8_t status[kDp21LinkStatusSize])
+	Dp21UhbrOperationStatus ReadLinkStatus(
+		uint8_t status[kDp21LinkStatusSize])
 	{
 		if (fFailRead)
-			return false;
+			return Dp21UhbrOperationStatus::AuxError;
 		const uint8_t index = fStatusIndex < 3 ? fStatusIndex : 2;
 		memcpy(status, fStatuses[index], kDp21LinkStatusSize);
 		++fStatusIndex;
-		return true;
+		return Dp21UhbrOperationStatus::Ok;
 	}
 
 	void DelayMicroseconds(uint32_t delay) { fDelayTotal += delay; }

@@ -853,3 +853,44 @@ No source or ABI changes were made in this audit. The next source pass
 must inspect the actual platform selection/build include paths and
 boot-entry paths for x86 BIOS, PXE, EFI IA-32, and EFI x86-64, then
 design the x86-only v2 handoff so non-x86 builds remain unaffected.
+
+
+### Follow-up: x86 boot-platform build-path audit (2026-12-31)
+
+The boot Jamfiles were inspected to establish which platform and
+architecture headers are selected for the relevant x86 paths.
+
+- The common loader is built with `UsePrivateKernelHeaders` and selects
+  `_BOOT_PLATFORM_EFI` for EFI, or `_BOOT_PLATFORM_BIOS` for non-EFI
+  x86 boot. Its x86 loader configuration also defines the alternate
+  x86-64 boot architecture.
+- The EFI platform Jamfile adds the EFI platform header directory and
+  selects `arch/$(TARGET_ARCH)`. For x86-64, its architecture Jamfile
+  compiles the x86-64-specific `arch_mmu.cpp` plus the generic EFI MMU
+  collector. This is the direct path relevant to Navi48 systems booted
+  through UEFI.
+- EFI IA-32 selects the separate x86 architecture implementation and
+  also compiles the generic EFI MMU collector.
+- BIOS IA-32 uses the BIOS platform header and BIOS platform MMU
+  implementation. PXE IA-32 reuses the BIOS platform source set and
+  includes the PXE platform header, which itself includes the BIOS
+  platform kernel-argument header.
+- The EFI platform header and BIOS IA-32 platform header currently
+  define the same 32/32/32 range capacities and the same x86 platform
+  argument payload. The PXE header inherits those definitions.
+
+#### Implementation boundary
+
+For the RDNA4 TMR path, the first implementation should target the
+EFI x86-64 collector in
+`src/system/boot/platform/efi/arch/x86_64/arch_mmu.cpp`. The EFI IA-32
+and BIOS/PXE collectors should be handled as explicit follow-up
+implementations, not assumed to inherit correct typed provenance merely
+because they share the legacy range capacities. Non-x86 EFI builds must
+continue to compile without advertising TMR reservation support.
+
+The extension design should avoid changing the existing platform
+argument payload: the common versioned extension can be referenced from
+a new, explicitly versioned handoff field, while the platform collector
+populates typed records. This remains a design direction, not an
+implemented ABI. No boot code or structure layout has been changed.

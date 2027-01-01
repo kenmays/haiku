@@ -4,6 +4,7 @@
 #include "haiku_vram_access.h"
 #include "haiku_psp_vram_memory.h"
 #include "haiku_psp_mailbox.h"
+#include "haiku_psp_firmware_provider.h"
 
 #include <new>
 #include <string.h>
@@ -165,6 +166,18 @@ HaikuRdna4Device::AcquireDiscoveryTable(bool isVirtualFunction,
 	fTmrReservationOps = reservationOps;
 	fHasDiscoveryTable = true;
 	return B_OK;
+}
+
+
+status_t
+HaikuRdna4Device::AcquirePspFirmwareFromSystem(const IpDiscoveryInfo& info,
+	uint8_t dieId, uint8_t mp0Instance)
+{
+	const amd::rdna4::PspV14FirmwareProvider provider
+		= CreateHaikuPspV14FirmwareProvider();
+	// Standard firmware only. Kicker images remain disabled until their
+	// provenance and Navi48 board requirements are established.
+	return AcquirePspFirmware(provider, info, dieId, mp0Instance, false);
 }
 
 

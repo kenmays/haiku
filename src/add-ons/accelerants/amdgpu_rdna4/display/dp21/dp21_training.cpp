@@ -311,6 +311,10 @@ TrainDp21UhbrLink(Dp21UhbrTrainingOps& ops, uint8_t laneCount,
 	}
 
 cleanup:
+	// DCN401/transcoder cleanup expects TPS2 as the safe intermediate state
+	// after a failed UHBR sequence before the sink training pattern is disabled.
+	if (result != Dp21UhbrTrainingResult::Success)
+		(void)SetTrainingPattern(ops, Dp21UhbrTrainingPattern::Tps2);
 	const Dp21UhbrTrainingResult cleanupResult = SetTrainingPattern(ops,
 		Dp21UhbrTrainingPattern::Disabled);
 	if (cleanupResult != Dp21UhbrTrainingResult::Success

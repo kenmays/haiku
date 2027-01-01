@@ -29,7 +29,8 @@ enum class DiscoveryBootstrapStatus : uint8_t {
 DiscoveryBootstrapStatus BuildDiscoveryTmrInputs(
 	const DiscoveryBootstrapRegisters& registers,
 	bool defaultVramSignatureValid,
-	DiscoveryTmrScratchAddressSpace scratchAddressSpace, bool hasAcpiTmr,
+	DiscoveryTmrScratchAddressSpace scratchAddressSpace,
+	bool systemMemoryTmrRangeReserved, bool hasAcpiTmr,
 	uint64_t acpiTmrBase, uint64_t acpiTmrSize,
 	DiscoveryTmrInputs* result);
 

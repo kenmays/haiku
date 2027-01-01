@@ -7,6 +7,7 @@ on:
     paths:
       - 'src/add-ons/accelerants/amdgpu_rdna4/**'
       - 'src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/**'
+      - 'src/add-ons/kernel/bus_managers/pci/pci.cpp'
       - 'src/add-ons/kernel/bus_managers/pci/pci_unreserve_nodes.h'
       - 'src/add-ons/kernel/bus_managers/pci/tests/**'
       - '.github/workflows/rdna4-portable-tests.yml'
@@ -14,6 +15,9 @@ on:
     paths:
       - 'src/add-ons/accelerants/amdgpu_rdna4/**'
       - 'src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/**'
+      - 'src/add-ons/kernel/bus_managers/pci/pci.cpp'
+      - 'src/add-ons/kernel/bus_managers/pci/pci_unreserve_nodes.h'
+      - 'src/add-ons/kernel/bus_managers/pci/tests/**'
       - '.github/workflows/rdna4-portable-tests.yml'
 
 jobs:

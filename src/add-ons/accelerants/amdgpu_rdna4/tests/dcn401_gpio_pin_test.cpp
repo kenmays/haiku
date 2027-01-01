@@ -71,6 +71,7 @@ main()
 	assert(dataPin.ReadValue(&value) == Dcn401GpioPinStatus::Ok);
 	assert(value == 1);
 	assert(dataPin.WriteValue(1) == Dcn401GpioPinStatus::InvalidMode);
+	assert(dataPin.WriteValue(2) == Dcn401GpioPinStatus::InvalidArgument);
 
 	assert(dataPin.ChangeMode(Dcn401GpioMode::FastOutput)
 		== Dcn401GpioPinStatus::Ok);

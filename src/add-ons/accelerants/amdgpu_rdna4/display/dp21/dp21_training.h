@@ -30,6 +30,12 @@ enum class Dp21UhbrTrainingPattern : uint8_t {
 	Tps2Cds
 };
 
+enum class Dp21UhbrOperationStatus : uint8_t {
+	Ok,
+	AuxError,
+	PhyError
+};
+
 enum class Dp21UhbrTrainingResult : uint8_t {
 	Success,
 	InvalidArgument,
@@ -45,10 +51,13 @@ enum class Dp21UhbrTrainingResult : uint8_t {
 class Dp21UhbrTrainingOps {
 public:
 	virtual ~Dp21UhbrTrainingOps() {}
-	virtual bool SetPattern(Dp21UhbrTrainingPattern pattern) = 0;
+	virtual Dp21UhbrOperationStatus SetPattern(
+		Dp21UhbrTrainingPattern pattern) = 0;
 	virtual bool IsLaneFfePresetSupported(uint8_t lane, uint8_t preset) const = 0;
-	virtual bool SetLaneFfePreset(uint8_t lane, uint8_t preset) = 0;
-	virtual bool ReadLinkStatus(uint8_t status[kDp21LinkStatusSize]) = 0;
+	virtual Dp21UhbrOperationStatus SetLaneFfePreset(
+		uint8_t lane, uint8_t preset) = 0;
+	virtual Dp21UhbrOperationStatus ReadLinkStatus(
+		uint8_t status[kDp21LinkStatusSize]) = 0;
 	virtual void DelayMicroseconds(uint32_t delay) = 0;
 };
 

@@ -596,9 +596,12 @@ reclaim memory, MMIO, usable loader/conventional memory, descriptor overlaps,
 gaps, and arithmetic overflow. The system-memory mapping adapter repeats the
 check immediately before calling `map_physical_memory()`.
 
-The bootstrap builder now requires the caller to pass the reservation result
-explicitly. `HaikuDiscoveryTmrReader::IsSystemMemoryRangeReserved()` exposes
-the kernel query for that caller. The system-memory path remains unavailable
+The bootstrap builder does not claim that a range is reserved.
+`AcquireIpDiscovery()` obtains the proof from the active reader's
+`IsSystemMemoryRangeReserved()` method immediately before resolution; the
+Haiku reader implements this with the kernel query. A caller-supplied trust
+boolean is overwritten and cannot bypass the check. The system-memory path
+remains unavailable
 on BIOS and other boot modes that do not provide a complete typed EFI map;
 those configurations fail closed. This is a validation-only query: it does
 not change page states or dynamically reserve pages, because Haiku's

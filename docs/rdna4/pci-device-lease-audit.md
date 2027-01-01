@@ -526,3 +526,9 @@ restricted to Navi48 IDs. Navi44 remains enumerated for probe metadata only;
 the branch does not assume that its display IP and register map are identical
 to DCN 4.0.1. This gate stays in place until Navi44 display IP compatibility
 is independently established.
+
+
+SR-IOV virtual-function handling is not implemented in this probe path.
+The current TMR snapshot call uses the physical-function IFWI readiness
+polling behavior. Do not add VF PCI IDs to the supported table until the
+driver can identify VFs and select the correct VF-specific discovery path.

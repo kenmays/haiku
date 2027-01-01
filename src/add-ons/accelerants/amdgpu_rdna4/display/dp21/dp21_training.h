@@ -9,6 +9,8 @@
 
 #include <stdint.h>
 
+#include "dp21_link_config.h"
+
 namespace amdgpu_rdna4 {
 
 static const uint8_t kDp21LaneCountMax = 4;

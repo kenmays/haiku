@@ -15,6 +15,7 @@ namespace amdgpu_rdna4 {
 // They are NOT byte offsets. The Haiku MMIO backend must apply its documented
 // register-index-to-byte-offset conversion before any access.
 struct Dcn401GpioRegisterPin {
+	uint32_t baseIndex;
 	uint32_t registerIndex;
 	uint32_t dataMask;
 	uint32_t clockMask;

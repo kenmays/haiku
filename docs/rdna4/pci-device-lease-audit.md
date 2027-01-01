@@ -488,7 +488,7 @@ Haiku kernel build for definitive compile/runtime validation.
 Explicit PCI lease control ABI
 ------------------------------
 
-The versioned device ABI is now minor version 2 and defines three additional
+The versioned device ABI is now minor version 3 and defines four additional
 ioctls:
 
 * `RDNA4_IOCTL_ACQUIRE_PCI` explicitly reserves the PCI function and maps
@@ -496,19 +496,22 @@ ioctls:
   enumeration or `DeviceOpen()`.
 * `RDNA4_IOCTL_RELEASE_PCI` calls the owner's retryable `Shutdown()`
   without destroying the owner object.
-* `RDNA4_IOCTL_GET_HARDWARE_STATE` reports PCI-acquired, MMIO-mapped, and
+* `RDNA4_IOCTL_GET_HARDWARE_STATE` reports PCI-reserved, MMIO-mapped, and
   cleanup-required flags. It does not return a physical BAR address or kernel
   mapping pointer.
+* `RDNA4_IOCTL_READ_TMR_SNAPSHOT` returns IFWI readiness, VRAM size, and
+  scratch-register values in a fixed-width structure. It is read-only and
+  requires an acquired DCN401 mapping.
 
-All three operations serialize on the probe driver's firmware semaphore.
+All four operations serialize on the probe driver's firmware semaphore.
 Acquisition is rejected if the BAR metadata is invalid, the PCI module or
 owner is unavailable, or unload has begun. Device opens and the mutating PSP
 staging, PCI acquire, and PCI release ioctls require effective UID 0; this is
 necessary because devfs publishes ordinary legacy device nodes with mode
-0666 by default. Device-info and hardware-state queries remain read-only for
-privileged callers. The lease
-path still does not enable PCI bus mastering. No PSP command, firmware boot,
-GPU reset, TMR mapping, or display modeset is part of these ioctls.
+0666 by default. Device-info, hardware-state, and TMR snapshot queries are
+read-only for privileged callers. The lease path still does not enable PCI
+bus mastering. No PSP command, firmware boot, GPU reset, TMR memory mapping,
+or display modeset is part of these ioctls.
 
 The portable ABI test validates the new state structure and versioned header.
 The lease failure-injection suite continues to test the actual

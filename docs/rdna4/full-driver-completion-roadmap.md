@@ -124,6 +124,16 @@ Remaining:
   Navi48 recovery must first establish whether the matching SMU 14.x
   `amdgpu_dpm_is_mode1_reset_supported()` path is available and qualified;
   otherwise a separately documented hardware reset mechanism is required.
+- Further SMU 14.0.2 source inspection found a concrete MODE1 backend:
+  `smu_v14_0_2_is_mode1_reset_supported()` currently returns true with a
+  TODO comment, and `smu_v14_0_2_mode1_reset()` sends
+  `DEBUGSMC_MSG_Mode1Reset`; on success it marks MMIO unavailable and waits
+  one second (50 seconds in emulator mode). This is an upstream implementation
+  detail, not proof that every Navi48 board/MP1 stepping supports the command.
+  Haiku must not copy the unconditional support predicate. It must qualify the
+  live MP1 version, SMU firmware and command transport, quiesce DMA/PCI bus
+  mastering, and keep MMIO disabled until a documented post-reset readiness
+  sequence completes.
 - Next reset research gate: trace the exact generic `psp_mode1_reset` command
   implementation, PSP KM-ring requirements, SMU reset support predicates,
   NBIO memory-size semantics and PCI config restore behavior for the target

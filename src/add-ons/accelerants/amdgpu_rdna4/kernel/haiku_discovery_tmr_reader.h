@@ -25,7 +25,7 @@ public:
 
 	bool IsValid() const;
 	bool IsSystemMemoryRangeReserved(uint64_t physicalAddress,
-		size_t size) const;
+		size_t size) const override;
 	HaikuVramIndexRegisterIo& VramIo();
 
 	bool ReserveTmr(const DiscoveryTmrLocation& location);

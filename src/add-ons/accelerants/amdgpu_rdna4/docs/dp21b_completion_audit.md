@@ -679,3 +679,14 @@ backend remains outstanding: Haiku still needs an HPO DP register writer for
 the generated DCN3.1/3.2 HPO register layout and an ATOMBIOS transmitter-
 control command executor for the FFE operation. Until those exist, no actual
 Navi48 source FFE or TPS register programming is claimed.
+
+The HPO source adapter now builds a typed
+`Dcn401AtomBiosFfeRequest` before handing the operation to the backend. The
+request explicitly carries action `SetVoltageAndPreemphasis`, signal
+`DisplayPortMst`, raw ATOMBIOS encoder object ID, validated A-D transmitter
+index, zero-based HPD source, HPO engine ID, active lane count, link pixel
+clock in kHz and common FFE preset. The future ATOMBIOS executor is responsible
+for mapping the object ID to the firmware transmitter enum and invoking the
+bounded `TRANSMITTER_CONTROL` command table. The portable policy layer does
+not pretend that constructing this request is equivalent to executing the
+firmware command.

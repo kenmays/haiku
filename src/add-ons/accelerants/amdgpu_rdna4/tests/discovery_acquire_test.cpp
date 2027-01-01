@@ -232,6 +232,7 @@ main()
 	inputs.hasAcpiTmr = true;
 	inputs.acpiTmrBase = 0x100000000ULL;
 	inputs.acpiTmrSize = 2 * 1024 * 1024;
+	reader.fSystemMemoryReserved = false;
 	reader.fMapOk = true;
 	assert(AcquireIpDiscovery(inputs, reader, buffer, sizeof(buffer),
 		&info, &acquired) == DiscoveryAcquireStatus::ResolveFailed);

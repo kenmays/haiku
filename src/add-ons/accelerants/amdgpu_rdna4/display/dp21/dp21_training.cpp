@@ -91,10 +91,26 @@ uint32_t
 DecodeDp21TrainingAuxIntervalUs(uint8_t dpcdValue)
 {
 	const uint8_t interval = dpcdValue & 0x7f;
-	if (interval == 0 && (dpcdValue & 0x80) == 0)
-		return 400;
 	const uint32_t unitUs = (dpcdValue & 0x80) != 0 ? 1000 : 2000;
 	return ((uint32_t)interval + 1) * unitUs;
+}
+
+
+bool
+DecodeDp21ChannelEqDelayUs(uint8_t dpcdValue, uint32_t* delayUs)
+{
+	if (delayUs == nullptr)
+		return false;
+
+	static const uint32_t kDelayByCodeUs[] = {
+		400, 4000, 8000, 12000, 16000, 32000, 64000
+	};
+	const uint8_t code = dpcdValue & 0x7f;
+	if (code >= sizeof(kDelayByCodeUs) / sizeof(kDelayByCodeUs[0]))
+		return false;
+
+	*delayUs = kDelayByCodeUs[code];
+	return true;
 }
 
 namespace {

@@ -48,6 +48,9 @@ public:
 	Dcn401HpoDpPhyBackendImpl(Dcn401HpoDpPatternWriter& patternWriter,
 		Dcn401AtomBiosTransmitterControlExecutor& biosExecutor);
 
+	bool EnableHpoDpOutput(const Dcn401HpoDpPhyContext& context,
+		const Dp21UhbrLinkConfig& config);
+	bool DisableHpoDpOutput(const Dcn401HpoDpPhyContext& context);
 	bool SetHpoTrainingPattern(uint8_t hpoEncoderInstance,
 		Dp21UhbrTrainingPattern pattern);
 	bool IsFfePresetSupported(uint8_t preset) const;

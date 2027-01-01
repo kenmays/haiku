@@ -68,10 +68,21 @@ main()
 	inputs.scratchSize = 1024;
 	inputs.scratchAddressSpace = DiscoveryTmrScratchAddressSpace::Unknown;
 	inputs.vramSizeBytes = 0;
+	inputs.scratchOffsetLow = 0x40000000;
+	inputs.scratchOffsetHigh = 1;
+	assert(ResolveDiscoveryTmr(inputs, &location)
+		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
+	inputs.scratchAddressSpace = DiscoveryTmrScratchAddressSpace::SystemMemory;
+	assert(ResolveDiscoveryTmr(inputs, &location) == DiscoveryTmrStatus::Ok);
+	assert(location.source == DiscoveryTmrSource::ScratchRegisters);
+	assert(location.offset == 0x140000000ULL);
+	assert(location.size == 1024);
+	assert(location.inSystemMemory && !location.reserveTmr);
+
 	inputs.scratchOffsetLow = 0xfffffff0;
 	inputs.scratchOffsetHigh = UINT32_MAX;
 	assert(ResolveDiscoveryTmr(inputs, &location)
-		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
+		== DiscoveryTmrStatus::AddressOverflow);
 	inputs.scratchAddressSpace = DiscoveryTmrScratchAddressSpace::Vram;
 	assert(ResolveDiscoveryTmr(inputs, &location)
 		== DiscoveryTmrStatus::AddressOverflow);

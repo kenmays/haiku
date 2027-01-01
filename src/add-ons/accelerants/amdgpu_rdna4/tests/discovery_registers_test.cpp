@@ -104,6 +104,11 @@ main()
 		== Dcn401DiscoveryRegisterStatus::Ok);
 	assert(inputs.scratchAddressSpace
 		== DiscoveryTmrScratchAddressSpace::SystemMemory);
+	// Register metadata identifies the address space but cannot certify
+	// that the physical pages are reserved from Haiku's general allocator.
+	assert(ResolveDiscoveryTmr(inputs, &location)
+		== DiscoveryTmrStatus::UnsupportedScratchAddressSpace);
+	inputs.systemMemoryTmrRangeReserved = true;
 	assert(ResolveDiscoveryTmr(inputs, &location) == DiscoveryTmrStatus::Ok);
 	assert(location.source == DiscoveryTmrSource::ScratchRegisters);
 	assert(location.inSystemMemory && !location.reserveTmr);

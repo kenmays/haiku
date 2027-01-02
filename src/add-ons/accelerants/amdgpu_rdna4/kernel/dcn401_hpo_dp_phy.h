@@ -54,6 +54,32 @@ struct Dcn401AtomBiosTransmitterControlRequest {
 	uint8_t ffePreset;
 };
 
+// Byte layout of the v1.7 DIG1_TRANSMITTER_CONTROL payload used by
+// AMD Display Core. Natural layout is 60 bytes (the 32-bit symbol clock
+// begins at offset 4); reserved bytes must be zero.
+struct Dcn401AtomBiosTransmitterControlV17Payload {
+	uint8_t phyId;
+	uint8_t action;
+	uint8_t modeLaneSet;
+	uint8_t laneCount;
+	uint32_t symbolClock10Khz;
+	uint8_t hpdSelect;
+	uint8_t digFrontEndSelect;
+	uint8_t connectorObjectId;
+	uint8_t hpoInstance;
+	uint8_t reserved1;
+	uint8_t skipPhySscReduction;
+	uint8_t reserved2[2];
+	uint32_t reserved3[11];
+};
+
+static_assert(sizeof(Dcn401AtomBiosTransmitterControlV17Payload) == 60,
+	"ATOMBIOS v1.7 transmitter-control payload size mismatch");
+
+bool BuildDcn401AtomBiosV17TransmitterControlPayload(
+	const Dcn401AtomBiosTransmitterControlRequest& request,
+	Dcn401AtomBiosTransmitterControlV17Payload* payload);
+
 bool BuildDcn401AtomBiosTransmitterControlRequest(const Dcn401HpoDpPhyContext& context,
 	uint8_t preset, Dcn401AtomBiosTransmitterControlRequest* request);
 bool BuildDcn401AtomBiosOutputRequest(const Dcn401HpoDpPhyContext& context,

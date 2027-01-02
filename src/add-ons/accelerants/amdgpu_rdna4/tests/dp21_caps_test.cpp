@@ -35,6 +35,8 @@ main()
 
 	Dp21Capabilities caps = {};
 	Dp21SinkRegisters registers = {};
+	registers.channelCodingCapability = kDpCapAnsi128b132b;
+	registers.channelCodingCapabilityRead = true;
 
 	// Verify the DPCD wire mapping independently with one-hot values:
 	// bit 0 = UHBR10, bit 1 = UHBR20, bit 2 = UHBR13.5.
@@ -43,6 +45,15 @@ main()
 	assert(DecodeDp21Capabilities(registers, Uhbr10 | Uhbr13_5 | Uhbr20,
 		&caps) == Dp21Status::Ok);
 	assert(caps.sinkRates == Uhbr10);
+	registers.channelCodingCapabilityRead = false;
+	assert(DecodeDp21Capabilities(registers, Uhbr10 | Uhbr13_5 | Uhbr20,
+		&caps) == Dp21Status::NoUhbrRate);
+	registers.channelCodingCapabilityRead = true;
+	registers.channelCodingCapability = 0x01;
+	assert(DecodeDp21Capabilities(registers, Uhbr10 | Uhbr13_5 | Uhbr20,
+		&caps) == Dp21Status::NoUhbrRate);
+	registers.channelCodingCapability = kDpCapAnsi128b132b;
+
 
 	registers.supportedRates = 0x02;
 	assert(DecodeDp21Capabilities(registers, Uhbr10 | Uhbr13_5 | Uhbr20,

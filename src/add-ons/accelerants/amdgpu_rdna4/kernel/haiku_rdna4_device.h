@@ -8,6 +8,7 @@
 #define HAIKU_AMDGPU_RDNA4_HAIKU_RDNA4_DEVICE_H
 
 #include "haiku_pci_device.h"
+#include "atom_bios_command_table.h"
 #include "haiku_aux_device.h"
 #include "haiku_hpd_monitor.h"
 #include "../display/dp21/dp21_caps_aux.h"
@@ -124,6 +125,8 @@ public:
 	status_t MapVbiosRom();
 	const uint8_t* VbiosData() const;
 	size_t VbiosSize() const;
+	AtomBiosCommandTableStatus FindTransmitterControlV17Table(
+		AtomBiosCommandTableView* view) const;
 	// Borrowed MMIO register interface; valid only while AUX is initialized.
 	Dcn401AuxRegisterIo* DisplayRegisterIo() const;
 	Dp21CapabilityReadStatus ReadDp21Capabilities(uint8_t sourceRates,

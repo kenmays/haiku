@@ -11,24 +11,27 @@ bool
 ClearStaging(void* context)
 {
 	auto* platform = static_cast<PspV14PlatformContext*>(context);
-	return platform != nullptr && platform->clearStagingBuffer(
-		platform->stagingContext);
+	return platform != nullptr && platform->stagingContext != nullptr
+		&& platform->clearStagingBuffer != nullptr
+		&& platform->clearStagingBuffer(platform->stagingContext);
 }
 
 bool
 CopyStaging(void* context, const uint8_t* data, uint32_t size)
 {
 	auto* platform = static_cast<PspV14PlatformContext*>(context);
-	return platform != nullptr && platform->copyToStagingBuffer(
-		platform->stagingContext, data, size);
+	return platform != nullptr && platform->stagingContext != nullptr
+		&& platform->copyToStagingBuffer != nullptr
+		&& platform->copyToStagingBuffer(platform->stagingContext, data, size);
 }
 
 bool
 SyncStaging(void* context)
 {
 	auto* platform = static_cast<PspV14PlatformContext*>(context);
-	return platform != nullptr && platform->syncStagingBufferForDevice(
-		platform->stagingContext);
+	return platform != nullptr && platform->stagingContext != nullptr
+		&& platform->syncStagingBufferForDevice != nullptr
+		&& platform->syncStagingBufferForDevice(platform->stagingContext);
 }
 
 bool
@@ -36,6 +39,7 @@ ReadSosSignOfLife(void* context, uint32_t* value)
 {
 	auto* platform = static_cast<PspV14PlatformContext*>(context);
 	return platform != nullptr && value != nullptr
+		&& platform->mailbox.readRegister != nullptr
 		&& platform->mailbox.readRegister(platform->mailbox.context,
 			PspV14MailboxRegister::C2pmsg81, value);
 }
@@ -44,7 +48,9 @@ bool
 WaitForBootloaderReady(void* context, uint32_t timeoutMs)
 {
 	auto* platform = static_cast<PspV14PlatformContext*>(context);
-	if (platform == nullptr || timeoutMs == 0)
+	if (platform == nullptr || timeoutMs == 0
+		|| platform->mailbox.readRegister == nullptr
+		|| platform->mailbox.delayMilliseconds == nullptr)
 		return false;
 	for (uint32_t elapsed = 0; elapsed < timeoutMs; ++elapsed) {
 		uint32_t value = 0;
@@ -63,6 +69,7 @@ WriteC2pmsg36(void* context, uint32_t value)
 {
 	auto* platform = static_cast<PspV14PlatformContext*>(context);
 	return platform != nullptr
+		&& platform->mailbox.writeRegister != nullptr
 		&& platform->mailbox.writeRegister(platform->mailbox.context,
 			PspV14MailboxRegister::C2pmsg36, value);
 }
@@ -72,6 +79,7 @@ WriteC2pmsg35(void* context, uint32_t value)
 {
 	auto* platform = static_cast<PspV14PlatformContext*>(context);
 	return platform != nullptr
+		&& platform->mailbox.writeRegister != nullptr
 		&& platform->mailbox.writeRegister(platform->mailbox.context,
 			PspV14MailboxRegister::C2pmsg35, value);
 }
@@ -80,9 +88,11 @@ void
 DelayMilliseconds(void* context, uint32_t milliseconds)
 {
 	auto* platform = static_cast<PspV14PlatformContext*>(context);
-	if (platform != nullptr)
+	if (platform != nullptr
+		&& platform->mailbox.delayMilliseconds != nullptr) {
 		platform->mailbox.delayMilliseconds(platform->mailbox.context,
 			milliseconds);
+	}
 }
 
 bool
@@ -90,7 +100,9 @@ WaitForSosSignOfLifeChange(void* context, uint32_t previousValue,
 	uint32_t timeoutMs)
 {
 	auto* platform = static_cast<PspV14PlatformContext*>(context);
-	if (platform == nullptr || timeoutMs == 0)
+	if (platform == nullptr || timeoutMs == 0
+		|| platform->mailbox.readRegister == nullptr
+		|| platform->mailbox.delayMilliseconds == nullptr)
 		return false;
 	for (uint32_t elapsed = 0; elapsed < timeoutMs; ++elapsed) {
 		uint32_t value = 0;

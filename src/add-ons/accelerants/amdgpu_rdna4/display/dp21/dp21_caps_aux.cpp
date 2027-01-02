@@ -33,11 +33,28 @@ ReadDp21Capabilities(DpAuxChannel& aux, uint8_t sourceRates,
 	sink.cableAttributes = uhbrRegisters[2];
 	sink.cableAttributesRead = true;
 
+	uint8_t lttprCount = 0;
+	const DpAuxStatus lttprStatus =
+		aux.NativeRead(kDpcdPhyRepeaterCount, &lttprCount, 1);
+	if (lttprStatus == DpAuxStatus::Ok) {
+		sink.lttprCount = lttprCount;
+		sink.lttprCountRead = true;
+	} else if (lttprStatus != DpAuxStatus::NativeNack) {
+		return Dp21CapabilityReadStatus::AuxError;
+	}
+
 	const Dp21Status status =
 		DecodeDp21Capabilities(sink, sourceRates, capabilities);
-	return status == Dp21Status::Ok
-		? Dp21CapabilityReadStatus::Ok
-		: Dp21CapabilityReadStatus::Unsupported;
+	if (status == Dp21Status::LttprUnsupported)
+		return Dp21CapabilityReadStatus::UnsupportedTopology;
+	if (status != Dp21Status::Ok)
+		return Dp21CapabilityReadStatus::Unsupported;
+	// The current source-PHY implementation does not program or train a
+	// retimer inside an active cable. Do not treat its sink rate mask as
+	// sufficient proof that the end-to-end path is qualified.
+	if (capabilities->cableType == CableTypeRetimerActive)
+		return Dp21CapabilityReadStatus::UnsupportedTopology;
+	return Dp21CapabilityReadStatus::Ok;
 }
 
 } // namespace amdgpu_rdna4

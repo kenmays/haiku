@@ -46,6 +46,10 @@ struct Dp21UhbrDpcdLinkConfig {
 bool BuildDp21UhbrDpcdLinkConfig(const Dp21UhbrLinkConfig& config,
 	Dp21UhbrDpcdLinkConfig* dpcdConfig);
 uint32_t Dp21UhbrLinkRateToPixelClockKHz(Dp21UhbrLinkRate rate);
+Dp21LinkStatus SelectDp21UhbrLinkConfig(
+	const Dp21Capabilities& capabilities, uint8_t sourceLaneCount,
+	uint8_t sinkLaneCount, uint64_t requiredPayloadBps,
+	bool enhancedFraming, bool downspread, Dp21UhbrLinkConfig* config);
 bool BuildDp21UhbrLinkConfig(const Dp21LinkConfig& selected,
 	bool enhancedFraming, bool downspread, Dp21UhbrLinkConfig* config);
 

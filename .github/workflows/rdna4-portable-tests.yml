@@ -386,6 +386,7 @@ jobs:
           ROOT=src/add-ons/accelerants/amdgpu_rdna4
           c++ -std=c++17 -Wall -Wextra -Werror \
             "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/display/dp21/dp21_link.cpp" \
             "$ROOT/display/dp21/dp21_link_config.cpp" \
             "$ROOT/kernel/dcn401_hpo_dp_phy.cpp" \
             "$ROOT/tests/dcn401_hpo_dp_phy_test.cpp" -o /tmp/dcn401_hpo_dp_phy_test

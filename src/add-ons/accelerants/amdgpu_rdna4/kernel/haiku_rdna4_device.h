@@ -90,8 +90,10 @@ public:
 	status_t GetPspDmaStagingBusAddress(uint64_t* address) const;
 	status_t BuildPspBootFirmware(amd::rdna4::PspV14SosFirmwareSet firmwareSet,
 		amd::rdna4::PspV14BootFirmware* firmware) const;
-	status_t BuildPspBootloaderOps(amd::rdna4::PspV14PlatformContext* context,
-		amd::rdna4::PspV14BootloaderOps* ops) const;
+	// Builds callbacks against platform context owned by this device. The
+	// returned ops remain valid only until Shutdown() begins.
+	status_t BuildPspBootloaderOps(
+		amd::rdna4::PspV14BootloaderOps* ops);
 	status_t ReadPspKmRingSnapshot(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t mp0Instance,
 		amd::rdna4::PspV14KmRingMailboxSnapshot* snapshot);
@@ -155,6 +157,9 @@ private:
 	HaikuDcn401VramAccess* fVramAccess;
 	HaikuPspVramMemoryProvider* fPspVramMemoryProvider;
 	HaikuPspMailboxTransport* fPspMailboxTransport;
+	amd::rdna4::PspV14PlatformContext fPspPlatformContext;
+	amd::rdna4::PspV14BootloaderOps fPspBootloaderOps;
+	bool fPspBootloaderOpsInitialized;
 	bool fHasDiscoveryTable;
 };
 

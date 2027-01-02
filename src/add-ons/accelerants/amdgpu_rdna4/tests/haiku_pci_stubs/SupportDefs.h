@@ -12,5 +12,6 @@ typedef uint32_t uint32;
 #define B_ERROR (-1)
 #define B_BAD_VALUE (-2)
 #define B_BUSY (-3)
+#define B_NOT_ALLOWED (-4)
 #define B_PAGE_SIZE 4096
 #endif

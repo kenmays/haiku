@@ -387,6 +387,7 @@ int main()
   auto module = MakeModule(fake);
   HaikuDcn401DeviceLease lease;
   assert(lease.Acquire(&module, MakeInfo(), MakeBar()) == B_OK);
+  assert((fake.command & PCI_command_master) == 0);
   assert(lease.DisableBusMastering() == B_OK);
   assert((fake.command & PCI_command_master) == 0);
   assert(lease.Release() == B_OK);

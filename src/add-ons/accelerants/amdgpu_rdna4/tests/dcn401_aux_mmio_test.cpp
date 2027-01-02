@@ -156,11 +156,15 @@ public:
 static void
 TestMmioWindow()
 {
-	uint32_t words[8192] = {};
-	const uint32_t offsets[3] = {0, 0x100, 0x200};
+	const uint32_t* offsets = nullptr;
+	size_t offsetCount = 0;
+	assert(Dcn401Navi48RegisterOffsets(&offsets, &offsetCount));
+	assert(offsets != nullptr && offsetCount == 3);
+	assert(offsets[2] == 0x34c0);
+	uint32_t words[20000] = {};
 	FakeMmioPlatformOps ops;
 	Dcn401AuxMmioWindow window((volatile uint8_t*)words, sizeof(words),
-		offsets, 3, ops);
+		offsets, offsetCount, ops);
 
 	const size_t byteOffset = (size_t)(offsets[2] + 0x16b2) * 4;
 	words[byteOffset / 4] = 0x12345678;
@@ -174,7 +178,7 @@ TestMmioWindow()
 	assert(!window.Write32(2, 0xffffffff, 0));
 	uint8_t unaligned[sizeof(words) + 1] = {};
 	Dcn401AuxMmioWindow unalignedWindow(unaligned + 1,
-		sizeof(unaligned) - 1, offsets, 3, ops);
+		sizeof(unaligned) - 1, offsets, offsetCount, ops);
 	assert(!unalignedWindow.Read32(2, 0x16b2, &value));
 	assert(window.Lock());
 	assert(!window.Lock());

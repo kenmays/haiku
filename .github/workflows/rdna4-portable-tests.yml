@@ -375,6 +375,14 @@ jobs:
             "$ROOT/kernel/atombios_topology.cpp" \
             "$ROOT/tests/atom_object_info_test.cpp" -o /tmp/atom_object_info_test
           /tmp/atom_object_info_test
+      - name: Build and run ATOMBIOS v1.7 command-table lookup tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/atom_bios_command_table.cpp" \
+            "$ROOT/tests/atom_bios_command_table_test.cpp" -o /tmp/atom_bios_command_table_test
+          /tmp/atom_bios_command_table_test
       - name: Build and run ATOMBIOS GPIO pin LUT tests
         run: |
           set -eux

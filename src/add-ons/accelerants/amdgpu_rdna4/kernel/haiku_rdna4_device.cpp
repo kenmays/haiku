@@ -669,6 +669,13 @@ HaikuRdna4Device::Initialize(pci_module_info* pci, const pci_info& info,
 status_t
 HaikuRdna4Device::Shutdown()
 {
+	// Revoke any previously returned bootloader callback context before
+	// tearing down the staging area or mailbox. A caller must not race
+	// Shutdown() with PSP work; the callbacks become inert for later calls.
+	fPspBootloaderOps = {};
+	fPspPlatformContext = {};
+	fPspBootloaderOpsInitialized = false;
+
 	if (fHpdMonitor != nullptr) {
 		if (!fHpdMonitor->Shutdown())
 			return B_ERROR;
@@ -700,11 +707,6 @@ HaikuRdna4Device::Shutdown()
 		delete fPspMailboxTransport;
 		fPspMailboxTransport = nullptr;
 	}
-	// Invalidate callback copies only after the mailbox and staging resources
-	// they reference have been shut down successfully.
-	fPspBootloaderOps = {};
-	fPspPlatformContext = {};
-	fPspBootloaderOpsInitialized = false;
 	if (fAcquiredDiscovery.tmrReserved
 		|| fAcquiredDiscovery.systemMemoryMapped) {
 		if (fTmrReader == nullptr)

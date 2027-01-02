@@ -36,6 +36,21 @@ main()
 	assert(dpcd.laneCountSet == 1);
 	assert(dpcd.pixelClockKHz == 2000000);
 
+
+	Dp21Capabilities capabilities = {};
+	capabilities.usableRates = Uhbr13_5;
+	capabilities.maxLaneCount = 4;
+	Dp21LinkConfig selected = {};
+	assert(SelectDp21Link(capabilities, 4, 4, 1, &selected)
+		== Dp21LinkStatus::Ok);
+	Dp21UhbrLinkConfig fromSelection = {};
+	assert(BuildDp21UhbrLinkConfig(selected, true, false, &fromSelection));
+	assert(fromSelection.rate == Dp21UhbrLinkRate::Uhbr13_5);
+	assert(fromSelection.laneCount == selected.laneCount);
+	assert(fromSelection.enhancedFraming && !fromSelection.downspread);
+
+	selected.rateMaskBit = 0x80;
+	assert(!BuildDp21UhbrLinkConfig(selected, true, false, &fromSelection));
 	config.laneCount = 3;
 	assert(!BuildDp21UhbrDpcdLinkConfig(config, &dpcd));
 	assert(!BuildDp21UhbrDpcdLinkConfig(config, nullptr));

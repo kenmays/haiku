@@ -35,7 +35,6 @@ private:
 	HaikuGttDmaMapping(const HaikuGttDmaMapping&);
 	HaikuGttDmaMapping& operator=(const HaikuGttDmaMapping&);
 
-	pci_module_info* fPci;
 	void* fBuffer;
 	size_t fSize;
 	uint32 fLockFlags;

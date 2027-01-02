@@ -16,7 +16,8 @@ enum class Dp21CapabilityReadStatus : uint8_t {
 	Ok,
 	InvalidArgument,
 	AuxError,
-	Unsupported
+	Unsupported,
+	UnsupportedTopology
 };
 
 Dp21CapabilityReadStatus ReadDp21Capabilities(DpAuxChannel& aux,

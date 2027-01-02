@@ -170,7 +170,7 @@ main()
 	Dcn401AtomBiosTransmitterControlRequest request = {};
 	request.action = Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis;
 	request.signal = Dcn401AtomBiosSignal::DisplayPortMst;
-	request.connectorObjectId = 0x100;
+	request.connectorObjectId = 0x3101;
 	request.encoderObjectId = 0x211e;
 	request.transmitterIndex = 0;
 	request.hpdSource = 1;
@@ -178,6 +178,44 @@ main()
 	request.laneCount = 4;
 	request.pixelClockKHz = 1000000;
 	request.ffePreset = 3;
+
+	Dcn401AtomBiosTransmitterControlV17Payload payload = {};
+	assert(BuildDcn401AtomBiosV17TransmitterControlPayload(request, &payload));
+	assert(payload.phyId == 0);
+	assert(payload.action == 11);
+	assert(payload.modeLaneSet == 3);
+	assert(payload.laneCount == 4);
+	assert(payload.symbolClock10Khz == 100000);
+	assert(payload.hpdSelect == 2);
+	assert(payload.digFrontEndSelect == 0);
+	assert(payload.connectorObjectId == 1);
+	assert(payload.hpoInstance == 1);
+	assert(payload.reserved1 == 0 && payload.skipPhySscReduction == 0);
+	assert(payload.reserved2[0] == 0 && payload.reserved2[1] == 0);
+	for (uint8_t i = 0; i < 11; ++i)
+		assert(payload.reserved3[i] == 0);
+
+	Dcn401AtomBiosTransmitterControlRequest payloadEnable = request;
+	payloadEnable.action = Dcn401AtomBiosTransmitterAction::EnableOutput;
+	payloadEnable.ffePreset = 0;
+	assert(BuildDcn401AtomBiosV17TransmitterControlPayload(payloadEnable,
+		&payload));
+	assert(payload.action == 1 && payload.modeLaneSet == 5);
+	Dcn401AtomBiosTransmitterControlRequest payloadDisable = payloadEnable;
+	payloadDisable.action = Dcn401AtomBiosTransmitterAction::DisableOutput;
+	assert(BuildDcn401AtomBiosV17TransmitterControlPayload(payloadDisable,
+		&payload));
+	assert(payload.action == 0 && payload.modeLaneSet == 5);
+
+	Dcn401AtomBiosTransmitterControlRequest invalidPayload = request;
+	invalidPayload.connectorObjectId = 0x3100;
+	assert(!BuildDcn401AtomBiosV17TransmitterControlPayload(invalidPayload,
+		&payload));
+	invalidPayload = request;
+	invalidPayload.hpoEngineId = 6;
+	assert(!BuildDcn401AtomBiosV17TransmitterControlPayload(invalidPayload,
+		&payload));
+
 	assert(backend.ExecuteTransmitterControl(request));
 	assert(executor.fExecuteCount == 1);
 	assert(executor.fLastRequest.ffePreset == 3);
@@ -185,7 +223,7 @@ main()
 	Dcn401HpoDpPhyContext context = {};
 	context.hpoEncoderInstance = 1;
 	context.hpoEngineId = kDcn401HpoDpEngineIdBase + 1;
-	context.connectorObjectId = 0x100;
+	context.connectorObjectId = 0x3101;
 	context.encoderObjectId = 0x211e;
 	context.transmitterIndex = 0;
 	context.hpdSource = 1;
@@ -200,7 +238,7 @@ main()
 	assert((io.registers[controlMaps[1].controlRegister] & 0x305) == 0x305);
 	assert(executor.fLastRequest.action
 		== Dcn401AtomBiosTransmitterAction::EnableOutput);
-	assert(executor.fLastRequest.connectorObjectId == 0x100);
+	assert(executor.fLastRequest.connectorObjectId == 0x3101);
 	assert(executor.fLastRequest.encoderObjectId == 0x211e);
 	assert(executor.fLastRequest.hpoEngineId
 		== kDcn401HpoDpEngineIdBase + 1);

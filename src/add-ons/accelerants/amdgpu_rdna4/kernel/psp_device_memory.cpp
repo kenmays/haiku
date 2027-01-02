@@ -65,12 +65,28 @@ AcquirePspV14DeviceMemory(const PspV14MemoryProvider& provider,
 		|| allocation.size < size || allocation.mcAddress == 0
 		|| (allocation.mcAddress & (alignment - 1)) != 0
 		|| addressOverflows) {
-		provider.release(provider.context, &allocation);
+		if (!provider.release(provider.context, &allocation)) {
+			memory->allocation = allocation;
+			memory->providerContext = provider.context;
+			memory->release = provider.release;
+			memory->syncForDevice = provider.syncForDevice;
+			memory->syncForCpu = provider.syncForCpu;
+			memory->acquired = true;
+			return PspV14DeviceMemoryStatus::ReleaseFailed;
+		}
 		return PspV14DeviceMemoryStatus::InvalidAllocation;
 	}
 
 	if (!provider.syncForDevice(provider.context, &allocation, 0, size)) {
-		provider.release(provider.context, &allocation);
+		if (!provider.release(provider.context, &allocation)) {
+			memory->allocation = allocation;
+			memory->providerContext = provider.context;
+			memory->release = provider.release;
+			memory->syncForDevice = provider.syncForDevice;
+			memory->syncForCpu = provider.syncForCpu;
+			memory->acquired = true;
+			return PspV14DeviceMemoryStatus::ReleaseFailed;
+		}
 		return PspV14DeviceMemoryStatus::SyncFailed;
 	}
 
@@ -84,15 +100,19 @@ AcquirePspV14DeviceMemory(const PspV14MemoryProvider& provider,
 }
 
 
-void
+PspV14DeviceMemoryStatus
 ReleasePspV14DeviceMemory(PspV14DeviceMemory* memory)
 {
 	if (memory == nullptr)
-		return;
-	if (memory->acquired && memory->release != nullptr) {
-		memory->release(memory->providerContext, &memory->allocation);
-	}
+		return PspV14DeviceMemoryStatus::InvalidArgument;
+	if (!memory->acquired)
+		return PspV14DeviceMemoryStatus::NotAcquired;
+	if (memory->release == nullptr)
+		return PspV14DeviceMemoryStatus::InvalidArgument;
+	if (!memory->release(memory->providerContext, &memory->allocation))
+		return PspV14DeviceMemoryStatus::ReleaseFailed;
 	*memory = {};
+	return PspV14DeviceMemoryStatus::Ok;
 }
 
 

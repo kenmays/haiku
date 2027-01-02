@@ -113,6 +113,7 @@ MakeInfo()
 {
  pci_info info{};
  info.bus = 3; info.device = 4; info.function = 1;
+ info.header_type = PCI_header_type_generic;
  info.u.h0.rom_base = 0x91000000;
  info.u.h0.rom_base_pci = 0x91000000;
  info.u.h0.rom_size = 0x10000;
@@ -165,6 +166,21 @@ int main()
   assert(sVbiosMapCalls == 1 && fake.writes == writesBefore);
   assert(lease.Release() == B_OK);
   assert(sVbiosUnmapCalls == 1 && !lease.IsVbiosMapped());
+ }
+
+ // PCI bridge header types cannot be interpreted through the endpoint
+ // h0 ROM fields.
+ {
+  FakePci fake{}; fake.romBarValue = 0x91000001;
+  auto module = MakeModule(fake);
+  pci_info info = MakeInfo();
+  info.header_type = PCI_header_type_PCI_to_PCI_bridge;
+  sVbiosMapCalls = 0;
+  HaikuDcn401DeviceLease lease;
+  assert(lease.Acquire(&module, info, MakeBar()) == B_OK);
+  assert(lease.MapVbiosRom() == B_BAD_VALUE);
+  assert(sVbiosMapCalls == 0);
+  assert(lease.Release() == B_OK);
  }
 
  // A stale/mismatched ROM BAR base is rejected without mapping.

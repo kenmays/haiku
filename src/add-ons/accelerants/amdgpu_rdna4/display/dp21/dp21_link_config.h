@@ -9,6 +9,8 @@
 
 #include <stdint.h>
 
+#include "dp21_link.h"
+
 namespace amdgpu_rdna4 {
 
 static const uint32_t kDpLinkBandwidthSetAddress = 0x100;
@@ -44,6 +46,8 @@ struct Dp21UhbrDpcdLinkConfig {
 bool BuildDp21UhbrDpcdLinkConfig(const Dp21UhbrLinkConfig& config,
 	Dp21UhbrDpcdLinkConfig* dpcdConfig);
 uint32_t Dp21UhbrLinkRateToPixelClockKHz(Dp21UhbrLinkRate rate);
+bool BuildDp21UhbrLinkConfig(const Dp21LinkConfig& selected,
+	bool enhancedFraming, bool downspread, Dp21UhbrLinkConfig* config);
 
 } // namespace amdgpu_rdna4
 

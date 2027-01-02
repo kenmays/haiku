@@ -52,8 +52,10 @@ ReadDp21Capabilities(DpAuxChannel& aux, uint8_t sourceRates,
 	// The current source-PHY implementation does not program or train a
 	// retimer inside an active cable. Do not treat its sink rate mask as
 	// sufficient proof that the end-to-end path is qualified.
-	if (capabilities->cableType == CableTypeRetimerActive)
+	if (capabilities->cableType == CableTypeRetimerActive) {
+		*capabilities = {};
 		return Dp21CapabilityReadStatus::UnsupportedTopology;
+	}
 	return Dp21CapabilityReadStatus::Ok;
 }
 

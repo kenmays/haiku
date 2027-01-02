@@ -73,6 +73,10 @@ private:
 
 // Verified AUX0-AUX3 register indices from Linux DCN 4.1.0 generated
 // headers. These are register indices, not PCI BAR byte offsets.
+// DCN401 REG() base segment table from Linux hw_translate_dcn401.c.
+// Only segment 2 is currently exposed by this Navi48 bring-up path.
+bool Dcn401Navi48RegisterOffsets(const uint32_t** offsets, size_t* count);
+
 bool Dcn401Navi48AuxRegisterMap(uint8_t instance,
 	Dcn401AuxRegisterMap* registerMap);
 Dcn401AuxRegisterMap Dcn401Navi48Aux0RegisterMap();

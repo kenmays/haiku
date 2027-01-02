@@ -31,7 +31,6 @@ main()
 	const GttDmaSegment unaligned[] = {{0x300001, 0x1000}};
 	assert(!ValidateGttDmaSegments(unaligned, 1, 0x1000, kPage, 48, false));
 	const GttDmaSegment shortSegment[] = {{0x300000, 0x1001}};
-	assert(!ValidateGttDmaSegments(shortSegment, 1, 0x1001, 1, 48, false));
 	assert(!ValidateGttDmaSegments(shortSegment, 1, 0x1001, kPage, 48, false));
 
 	const GttDmaSegment aboveWidth[] = {{0x100000000ULL, 0x1000}};

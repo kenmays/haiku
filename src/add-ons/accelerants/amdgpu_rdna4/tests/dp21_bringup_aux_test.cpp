@@ -17,7 +17,6 @@ public:
 		lttprCount(0),
 		fecCapability(kDpFecCapable),
 		sinkFecReady(false),
-		sinkFecEnabled(false),
 		sourceFecReady(false),
 		sourceFecEnabled(false),
 		readCount(0)
@@ -47,10 +46,10 @@ public:
 				else if (address == kDpFecCapabilityAddress)
 					value = fecCapability;
 				else if (address == kDpFecStatusAddress) {
-					if (sinkFecEnabled && sourceFecEnabled)
+					if (sinkFecReady && sourceFecEnabled)
 						value = kDpFecDecodeEnabledDetected;
 					else if (!sinkFecReady && !sourceFecReady
-						&& !sinkFecEnabled && !sourceFecEnabled) {
+						&& !sourceFecEnabled) {
 						value = kDpFecDecodeDisabledDetected;
 					}
 				}
@@ -65,7 +64,6 @@ public:
 				const uint32_t address = message.address + (uint32_t)i;
 				if (address == kDpFecConfigurationAddress) {
 					sinkFecReady = (message.buffer[i] & kDpFecReady) != 0;
-					sinkFecEnabled = (message.buffer[i] & kDpFecEnabled) != 0;
 				}
 			}
 			return 0;
@@ -81,7 +79,6 @@ public:
 	uint8_t lttprCount;
 	uint8_t fecCapability;
 	bool sinkFecReady;
-	bool sinkFecEnabled;
 	bool sourceFecReady;
 	bool sourceFecEnabled;
 	uint32_t readCount;
@@ -189,7 +186,7 @@ main()
 	assert(training.configureCount == 1);
 	assert(training.fLastConfig.rate == Dp21UhbrLinkRate::Uhbr10);
 	assert(training.fLastConfig.laneCount == 1);
-	assert(backend.sinkFecEnabled && backend.sourceFecEnabled);
+	assert(backend.sinkFecReady && backend.sourceFecEnabled);
 
 	FakeBringupAux noCoding;
 	noCoding.channelCoding = 0x01;

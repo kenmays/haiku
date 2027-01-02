@@ -85,6 +85,7 @@ BuildDcn401AtomBiosOutputRequest(const Dcn401HpoDpPhyContext& context,
 	Dcn401AtomBiosTransmitterControlRequest decoded = {};
 	decoded.action = action;
 	decoded.signal = Dcn401AtomBiosSignal::DisplayPortMst;
+	decoded.connectorObjectId = context.connectorObjectId;
 	decoded.encoderObjectId = context.encoderObjectId;
 	decoded.transmitterIndex = context.transmitterIndex;
 	decoded.hpdSource = context.hpdSource;

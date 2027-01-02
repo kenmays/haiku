@@ -755,3 +755,33 @@ monitor before shutting down the shared AUX/MMIO register interface, and
 `HasPendingCleanup()` includes monitor ownership. Poll scheduling and
 connector event delivery remain the caller's responsibility; no PCI IRQ or
 app_server hotplug event path is installed by this step.
+
+
+### UHBR source/sink link configuration stage
+
+The driver now has an explicit link-configuration stage before FEC setup and
+training. `BuildDp21UhbrLinkConfig()` converts the rate/lane tuple selected
+by `SelectDp21Link()` into a validated configuration, checking that the
+reported line-coded capacity matches the selected UHBR rate and lane count.
+The DPCD encoder uses the DP 2.x `DP_LINK_BW_SET` codes UHBR10=0x01,
+UHBR13.5=0x04 and UHBR20=0x02; it also encodes lane count plus optional
+Enhanced Framing, optional 0.5% downspread, and 128b/132b channel coding.
+
+`Dp21UhbrAuxTrainingOps::ConfigureLink()` first enables/configures the HPO
+source output through the source-PHY adapter, then writes the sink DPCD
+registers: downspread control (0x107), lane count (0x101), link bandwidth
+(0x100), and main-link channel coding (0x108). If a sink write fails, it
+attempts to disable the source output. If source configuration itself fails,
+no sink configuration writes are attempted and source disable is attempted.
+The bring-up state machine now runs link configuration, FEC prepare, UHBR
+training, and FEC enable in that order. It disables the source output on
+configuration, FEC-prepare, training, or FEC-enable failure.
+
+The HPO adapter creates typed ATOMBIOS transmitter-control requests for
+ENABLE, DISABLE, and SET_VOLTAGE_AND_PREEMPHASIS. The requests include the
+ATOMBIOS encoder object, transmitter index, HPD source, HPO engine ID, lane
+count, and link-rate-derived pixel clock. The actual ATOMBIOS command-table
+executor is still an injected backend and is not implemented in this branch.
+The portable tests cover rate selection/config conversion, DPCD register
+writes, source/sink rollback, output enable/disable request construction, and
+bring-up failure cleanup.

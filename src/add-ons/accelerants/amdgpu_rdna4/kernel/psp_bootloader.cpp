@@ -96,6 +96,7 @@ RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 	if (sosValue != 0)
 		return PspV14BootStatus::AlreadyRunning;
 
+	bool componentAccepted = false;
 	const Stage stages[] = {
 		{&firmware.keyDatabase, kPspV14LoadKeyDatabase},
 		{&firmware.splTable, kPspV14LoadSplTable},
@@ -118,32 +119,43 @@ RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 			return PspV14BootStatus::InvalidFirmwareSize;
 		PspV14BootStatus status = LoadComponent(component, stage.command,
 			stagingDmaAddress, timeoutMs, ops);
-		if (status == PspV14BootStatus::AlreadyRunning)
-			return PspV14BootStatus::AlreadyRunning;
-		if (status != PspV14BootStatus::Ok)
+		if (status != PspV14BootStatus::Ok) {
+			// SOS sign-of-life alone cannot identify a partially loaded
+			// bootloader. Once any component command has completed, every
+			// later failure requires an explicit platform recovery/reset.
+			if (componentAccepted && status != PspV14BootStatus::RecoveryRequired)
+				return PspV14BootStatus::RecoveryRequired;
 			return status;
+		}
+		componentAccepted = true;
 	}
 
-	if (!IsPresent(firmware.secureOs))
-		return PspV14BootStatus::InvalidFirmwareSize;
-	if (firmware.secureOs.size > kPspV14StagingBufferSize)
-		return PspV14BootStatus::InvalidFirmwareSize;
+	if (!IsPresent(firmware.secureOs) || firmware.secureOs.size == 0
+		|| firmware.secureOs.size > kPspV14StagingBufferSize) {
+		return componentAccepted ? PspV14BootStatus::RecoveryRequired
+			: PspV14BootStatus::InvalidFirmwareSize;
+	}
 
 	if (!ops.readSosSignOfLife(ops.context, &sosValue))
-		return PspV14BootStatus::IoError;
+		return componentAccepted ? PspV14BootStatus::RecoveryRequired
+			: PspV14BootStatus::IoError;
 	if (sosValue != 0)
-		return PspV14BootStatus::AlreadyRunning;
+		return componentAccepted ? PspV14BootStatus::RecoveryRequired
+			: PspV14BootStatus::AlreadyRunning;
 	if (!ops.waitForBootloaderReady(ops.context, timeoutMs))
-		return PspV14BootStatus::Timeout;
+		return componentAccepted ? PspV14BootStatus::RecoveryRequired
+			: PspV14BootStatus::Timeout;
 	if (!ops.clearStagingBuffer(ops.context)
 		|| !ops.copyToStagingBuffer(ops.context, firmware.secureOs.data,
 			firmware.secureOs.size)
 		|| !ops.syncStagingBufferForDevice(ops.context)) {
-		return PspV14BootStatus::IoError;
+		return componentAccepted ? PspV14BootStatus::RecoveryRequired
+			: PspV14BootStatus::IoError;
 	}
 	if (!ops.writeC2pmsg36(ops.context,
 		static_cast<uint32_t>(stagingDmaAddress >> 20))) {
-		return PspV14BootStatus::IoError;
+		return componentAccepted ? PspV14BootStatus::RecoveryRequired
+			: PspV14BootStatus::IoError;
 	}
 	if (!ops.writeC2pmsg35(ops.context, kPspV14LoadSecureOs))
 		return PspV14BootStatus::RecoveryRequired;

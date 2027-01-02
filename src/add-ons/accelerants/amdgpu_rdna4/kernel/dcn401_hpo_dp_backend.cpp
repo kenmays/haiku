@@ -342,7 +342,8 @@ Dcn401HpoDpPhyBackendImpl::ExecuteTransmitterControl(
 			&& request.action != Dcn401AtomBiosTransmitterAction::EnableOutput
 			&& request.action != Dcn401AtomBiosTransmitterAction::DisableOutput)
 		|| request.signal != Dcn401AtomBiosSignal::DisplayPortMst
-		|| request.encoderObjectId == 0 || request.transmitterIndex >= 4
+		|| request.connectorObjectId == 0 || request.encoderObjectId == 0
+		|| request.transmitterIndex >= 4
 		|| request.hpoEngineId < kDcn401HpoDpEngineIdBase
 		|| request.hpoEngineId >= kDcn401HpoDpEngineIdBase
 			+ kDcn401HpoDpEngineCount

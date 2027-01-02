@@ -4,6 +4,191 @@
 
 namespace amdgpu_rdna4 {
 
+
+bool
+Dcn401Navi48HpoDpPatternRegisterMaps(Dcn401HpoDpPatternRegisterMap maps[4])
+{
+	if (maps == nullptr)
+		return false;
+
+	// DCN 4.1.0 generated offsets, commit
+	// b82f0759346617b2cb84d8cc2d4a179795d4efd0:
+	// DP_DPHY_SYM320..323_DP_DPHY_SYM32_CONTROL.
+	const uint32_t controlRegisters[4] = {
+		0x36b4, 0x3788, 0x385c, 0x3930
+	};
+	for (uint8_t i = 0; i < 4; ++i) {
+		Dcn401HpoDpPatternRegisterMap map = {};
+		map.baseIndex = 2;
+		map.controlRegister = controlRegisters[i];
+		map.modeMask = 0x00000030;
+		map.modeShift = 4;
+		// enum dp2_link_mode in Linux Display Core:
+		// TPS1=0, TPS2=1, ACTIVE=2, TEST_PATTERN=3.
+		map.modeTps1 = 0;
+		map.modeTps2 = 1;
+		map.modeLinkActive = 2;
+		maps[i] = map;
+	}
+	return true;
+}
+
+
+bool
+Dcn401Navi48HpoDpControlRegisterMaps(
+	Dcn401HpoDpControlRegisterMap maps[4])
+{
+	if (maps == nullptr)
+		return false;
+
+	// DCN 4.1.0 generated register offsets. The DCN401 resource pool
+	// uses the DCN31 HPO encoder implementation with DCN401 offsets.
+	const uint32_t clockRegisters[4] = {
+		0x369f, 0x3773, 0x3847, 0x391b
+	};
+	const uint32_t controlRegisters[4] = {
+		0x36b4, 0x3788, 0x385c, 0x3930
+	};
+	const uint32_t statusRegisters[4] = {
+		0x36b5, 0x3789, 0x385d, 0x3931
+	};
+	for (uint8_t i = 0; i < 4; ++i) {
+		Dcn401HpoDpControlRegisterMap map = {};
+		map.baseIndex = 2;
+		map.clockControlRegister = clockRegisters[i];
+		map.clockEnableMask = 0x00000001;
+		map.controlRegister = controlRegisters[i];
+		map.statusRegister = statusRegisters[i];
+		map.statusMask = 0x00000001;
+		map.dphyResetMask = 0x00000002;
+		map.dphyEnableMask = 0x00000001;
+		map.precoderEnableMask = 0x00000004;
+		map.laneCountMask = 0x00000300;
+		map.laneCountShift = 8;
+		maps[i] = map;
+	}
+	return true;
+}
+
+
+Dcn401HpoDpLinkControlWriter::Dcn401HpoDpLinkControlWriter(
+	Dcn401AuxRegisterIo& io, const Dcn401HpoDpControlRegisterMap maps[4])
+	:
+	fIo(io)
+{
+	if (maps != nullptr)
+		memcpy(fMaps, maps, sizeof(fMaps));
+	else
+		memset(fMaps, 0, sizeof(fMaps));
+}
+
+
+bool
+Dcn401HpoDpLinkControlWriter::IsValid(uint8_t hpoEncoderInstance) const
+{
+	if (hpoEncoderInstance >= 4)
+		return false;
+	const Dcn401HpoDpControlRegisterMap& map = fMaps[hpoEncoderInstance];
+	if (map.baseIndex >= 16 || map.clockControlRegister == 0
+		|| map.controlRegister == 0 || map.statusRegister == 0
+		|| map.clockEnableMask == 0 || map.statusMask == 0
+		|| map.dphyResetMask == 0 || map.dphyEnableMask == 0
+		|| map.precoderEnableMask == 0 || map.laneCountMask == 0
+		|| map.laneCountShift >= 32
+		|| (map.laneCountMask & ((uint32_t(1) << map.laneCountShift) - 1)) != 0) {
+		return false;
+	}
+	const uint32_t laneField = map.laneCountMask >> map.laneCountShift;
+	if ((laneField & (laneField + 1)) != 0)
+		return false;
+	const uint32_t controlFields = map.dphyResetMask
+		| map.dphyEnableMask | map.precoderEnableMask | map.laneCountMask;
+	if ((map.dphyResetMask & map.dphyEnableMask) != 0
+		|| (map.dphyResetMask & map.precoderEnableMask) != 0
+		|| (map.dphyEnableMask & map.precoderEnableMask) != 0
+		|| (controlFields & (controlFields - map.dphyResetMask
+			- map.dphyEnableMask - map.precoderEnableMask
+			- map.laneCountMask)) != 0) {
+		return false;
+	}
+	return true;
+}
+
+
+bool
+Dcn401HpoDpLinkControlWriter::UpdateField(
+	const Dcn401HpoDpControlRegisterMap& map, uint32_t registerIndex,
+	uint32_t mask, uint32_t value)
+{
+	uint32_t current = 0;
+	if (!fIo.Read32(map.baseIndex, registerIndex, &current))
+		return false;
+	current = (current & ~mask) | (value & mask);
+	return fIo.Write32(map.baseIndex, registerIndex, current);
+}
+
+
+bool
+Dcn401HpoDpLinkControlWriter::Enable(uint8_t hpoEncoderInstance,
+	uint8_t laneCount)
+{
+	if (!IsValid(hpoEncoderInstance)
+		|| (laneCount != 1 && laneCount != 2 && laneCount != 4)) {
+		return false;
+	}
+	const Dcn401HpoDpControlRegisterMap& map = fMaps[hpoEncoderInstance];
+	if (!fIo.Lock())
+		return false;
+
+	uint32_t status = 0;
+	bool ok = fIo.Read32(map.baseIndex, map.statusRegister, &status);
+	if (ok)
+		ok = UpdateField(map, map.clockControlRegister,
+			map.clockEnableMask, map.clockEnableMask);
+
+	// Match dcn31_hpo_dp_link_enc_enable(): reset only when transitioning
+	// from disabled to enabled, after enabling the link-encoder clock.
+	if (ok && (status & map.statusMask) == 0) {
+		ok = UpdateField(map, map.controlRegister, map.dphyResetMask,
+			map.dphyResetMask);
+		if (ok)
+			ok = UpdateField(map, map.controlRegister, map.dphyResetMask, 0);
+	}
+
+	uint32_t laneValue = laneCount == 1 ? 0 : laneCount == 2 ? 1 : 3;
+	const uint32_t controlMask = map.dphyEnableMask
+		| map.precoderEnableMask | map.laneCountMask;
+	const uint32_t controlValue = map.dphyEnableMask
+		| map.precoderEnableMask | (laneValue << map.laneCountShift);
+	if (ok)
+		ok = UpdateField(map, map.controlRegister, controlMask, controlValue);
+
+	if (!ok) {
+		// Best-effort fail-safe rollback while the shared register lock is
+		// still held. Do not hide the original failure.
+		UpdateField(map, map.controlRegister, map.dphyEnableMask, 0);
+		UpdateField(map, map.clockControlRegister, map.clockEnableMask, 0);
+	}
+	fIo.Unlock();
+	return ok;
+}
+
+
+bool
+Dcn401HpoDpLinkControlWriter::Disable(uint8_t hpoEncoderInstance)
+{
+	if (!IsValid(hpoEncoderInstance) || !fIo.Lock())
+		return false;
+	const Dcn401HpoDpControlRegisterMap& map = fMaps[hpoEncoderInstance];
+	bool ok = UpdateField(map, map.controlRegister, map.dphyEnableMask, 0);
+	if (ok)
+		ok = UpdateField(map, map.clockControlRegister,
+			map.clockEnableMask, 0);
+	fIo.Unlock();
+	return ok;
+}
+
+
 Dcn401HpoDpPatternWriter::Dcn401HpoDpPatternWriter(
 	Dcn401AuxRegisterIo& io, const Dcn401HpoDpPatternRegisterMap maps[4])
 	:

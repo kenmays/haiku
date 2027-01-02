@@ -2,7 +2,6 @@
 
 #include <assert.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <string.h>
 
 using namespace amdgpu_rdna4;
@@ -187,11 +186,6 @@ main()
 	FakeBringupTraining training;
 	Dp21UhbrBringupReport report = RunBringup(backend, training,
 		1000000000ULL);
-	fprintf(stderr, "bringup stage=%u training=%u fec=%u capability=%u link=%u cleanup=%u disable=%u\\n",
-		(unsigned)report.stage, (unsigned)report.trainingResult,
-		(unsigned)report.fecResult, (unsigned)report.capabilityStatus,
-		(unsigned)report.linkSelectionStatus, (unsigned)report.cleanupResult,
-		(unsigned)report.linkDisableStatus);
 	assert(report.stage == Dp21UhbrBringupStage::Complete);
 	assert(report.capabilityStatus == Dp21CapabilityReadStatus::Ok);
 	assert(report.linkSelectionStatus == Dp21LinkStatus::Ok);

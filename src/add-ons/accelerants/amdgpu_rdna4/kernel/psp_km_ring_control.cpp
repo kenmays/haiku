@@ -207,8 +207,11 @@ DestroyPspV14KmRing(PspV14DeviceMemory* ringMemory, uint32_t timeoutMs,
 	if (ringMemory == nullptr || !ringMemory->acquired)
 		return PspV14KmRingControlStatus::InvalidArgument;
 	PspV14KmRingControlStatus status = DestroyPspV14KmRing(timeoutMs, io);
-	if (status == PspV14KmRingControlStatus::Ok)
-		ReleasePspV14DeviceMemory(ringMemory);
+	if (status == PspV14KmRingControlStatus::Ok
+		&& ReleasePspV14DeviceMemory(ringMemory)
+			!= PspV14DeviceMemoryStatus::Ok) {
+		return PspV14KmRingControlStatus::IoError;
+	}
 	return status;
 }
 

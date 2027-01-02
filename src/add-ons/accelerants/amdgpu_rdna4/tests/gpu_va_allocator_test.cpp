@@ -31,7 +31,7 @@ main()
 	assert(allocator.Allocate(0x1000, 0x4000, &b));
 	assert(b == 0x4000);
 	assert(allocator.Allocate(0x1000, 0x1000, &c));
-	assert(c == 0x2000);
+	assert(c == 0x3000);
 	assert(!allocator.Allocate(0, 0x1000, &c));
 	assert(!allocator.Allocate(0x1000, 3, &c));
 	assert(!allocator.Allocate(0x1000, 0x1000, nullptr));

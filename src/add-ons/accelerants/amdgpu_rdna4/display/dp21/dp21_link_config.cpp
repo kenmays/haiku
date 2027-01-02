@@ -59,6 +59,24 @@ BuildDp21UhbrDpcdLinkConfig(const Dp21UhbrLinkConfig& config,
 }
 
 
+Dp21LinkStatus
+SelectDp21UhbrLinkConfig(const Dp21Capabilities& capabilities,
+	uint8_t sourceLaneCount, uint8_t sinkLaneCount,
+	uint64_t requiredPayloadBps, bool enhancedFraming, bool downspread,
+	Dp21UhbrLinkConfig* config)
+{
+	if (config == nullptr)
+		return Dp21LinkStatus::InvalidArgument;
+	Dp21LinkConfig selected = {};
+	const Dp21LinkStatus status = SelectDp21Link(capabilities,
+		sourceLaneCount, sinkLaneCount, requiredPayloadBps, &selected);
+	if (status != Dp21LinkStatus::Ok)
+		return status;
+	return BuildDp21UhbrLinkConfig(selected, enhancedFraming, downspread,
+		config) ? Dp21LinkStatus::Ok : Dp21LinkStatus::InvalidArgument;
+}
+
+
 bool
 BuildDp21UhbrLinkConfig(const Dp21LinkConfig& selected,
 	bool enhancedFraming, bool downspread, Dp21UhbrLinkConfig* config)

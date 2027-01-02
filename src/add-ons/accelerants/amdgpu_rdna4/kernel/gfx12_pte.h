@@ -7,6 +7,8 @@
 
 #include <cstdint>
 
+#include "gtt_dma_mapping.h"
+
 namespace amd::rdna4 {
 
 // GFX12.0 memory-type encodings from AMD's soc_v1_0_enum.h.
@@ -34,6 +36,14 @@ struct Gfx12PteAttributes {
 // the PTE address field itself is 48 bits wide.
 bool EncodeGfx12Pte(uint64_t dmaAddress,
 	const Gfx12PteAttributes& attributes, uint64_t* pte);
+
+// Builds a flat, contiguous GART leaf-PTE array from an already validated
+// scatter/gather DMA mapping. This does not allocate page tables, program a
+// VM hub, or publish/invalidate entries. Output is unchanged on failure.
+bool BuildGfx12GartPtes(const GttDmaSegment* segments,
+	size_t segmentCount, uint64_t pageCount,
+	const Gfx12PteAttributes& attributes, uint64_t* ptes,
+	size_t pteCapacity);
 
 } // namespace amd::rdna4
 

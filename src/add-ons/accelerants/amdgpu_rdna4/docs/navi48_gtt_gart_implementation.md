@@ -80,8 +80,13 @@ The planned provider is split into independently testable components:
 - **DMA mapping**: map pinned pages through Haiku's supported DMA/IOMMU API and
   retain the returned device-visible addresses. If the platform cannot provide
   a DMA-safe mapping, fail allocation rather than guessing.
-- **GPU VA allocator**: reserve aligned 4 KiB GPU virtual ranges with overflow,
-  aperture-boundary, and overlap checks.
+- **GPU VA allocator**: reserve aligned GPU virtual ranges with overflow,
+  aperture-boundary, and overlap checks. A portable fixed-storage first-fit
+  allocator now exists in `gpu_va_allocator.*`; its caller supplies free-range
+  and live-allocation arrays so the kernel path need not allocate metadata from
+  the heap. It requires exact base/size pairs on free and coalesces adjacent
+  extents. The caller must serialize access; it is not yet wired to a
+  device-specific aperture or VMID.
 - **GFX12 PTE encoder**: encode the device-visible page address using the
   GFX12 address mask and verified flags. Keep the encoder pure and unit-tested.
 - **Page-table storage**: allocate and pin the page-table backing according to
@@ -146,7 +151,7 @@ these operations. Do not synthesize register offsets from an older generation.
 | PSP VRAM provider and shadow synchronization | Existing, VRAM-only |
 | System-page pinning and DMA mapping | Not implemented |
 | GFX12 PTE encoder | Not implemented |
-| GPU VA allocator | Not implemented |
+| GPU VA allocator | Portable fixed-storage allocator and unit tests; not wired to Navi 48 aperture/VMID |
 | GART page-table allocation/programming | Not implemented |
 | Hub TLB invalidation | Not implemented |
 | Safe GTT teardown after GPU quiescence | Not implemented |

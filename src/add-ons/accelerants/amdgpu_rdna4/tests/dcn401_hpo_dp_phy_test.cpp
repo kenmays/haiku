@@ -60,6 +60,7 @@ main()
 	Dcn401HpoDpPhyContext context = {};
 	context.hpoEncoderInstance = 2;
 	context.hpoEngineId = kDcn401HpoDpEngineIdBase + 2;
+	context.connectorObjectId = 0x100;
 	context.encoderObjectId = 0x211e;
 	context.transmitterIndex = 0;
 	context.hpdSource = 1;
@@ -80,6 +81,7 @@ main()
 		&builtContext));
 	assert(builtContext.hpoEncoderInstance == 2);
 	assert(builtContext.hpoEngineId == kDcn401HpoDpEngineIdBase + 2);
+	assert(builtContext.connectorObjectId == 0x100);
 	assert(builtContext.encoderObjectId == 0x211e);
 	assert(builtContext.transmitterIndex == 0);
 	assert(builtContext.hpdSource == 1);
@@ -111,6 +113,7 @@ main()
 	assert(backend.fFfeCalls == 1);
 	assert(backend.fLastPreset == 2);
 	assert(backend.fLastRequest.hpoEngineId == kDcn401HpoDpEngineIdBase + 2);
+	assert(backend.fLastRequest.connectorObjectId == 0x100);
 	assert(backend.fLastRequest.encoderObjectId == 0x211e);
 	assert(backend.fLastRequest.hpdSource == 1);
 	assert(backend.fLastRequest.pixelClockKHz == 1000000);

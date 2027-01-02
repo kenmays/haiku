@@ -210,6 +210,27 @@ int main()
 	assert(!ReadPspV14MailboxSnapshot(context.mailbox, &unchanged));
 	assert(unchanged.c2pmsg35 == 0x1234);
 
+	// A callback table copied by a client must fail closed after the
+	// owning platform context is revoked during device shutdown.
+	PspV14PlatformContext revoked{};
+	PspV14BootloaderOps revokedOps{};
+	revoked.stagingContext = &fake;
+	revoked.clearStagingBuffer = Clear;
+	revoked.copyToStagingBuffer = Copy;
+	revoked.syncStagingBufferForDevice = Sync;
+	revoked.mailbox = {&fake, Read, Write, Delay, Lock, Unlock};
+	assert(BuildPspV14BootloaderOps(&revoked, &revokedOps));
+	revoked = {};
+	assert(!revokedOps.readSosSignOfLife(revokedOps.context, &value));
+	assert(!revokedOps.waitForBootloaderReady(revokedOps.context, 1));
+	assert(!revokedOps.clearStagingBuffer(revokedOps.context));
+	assert(!revokedOps.copyToStagingBuffer(revokedOps.context, &byte, 1));
+	assert(!revokedOps.syncStagingBufferForDevice(revokedOps.context));
+	assert(!revokedOps.writeC2pmsg36(revokedOps.context, 0));
+	assert(!revokedOps.writeC2pmsg35(revokedOps.context, 0));
+	assert(!revokedOps.waitForSosSignOfLifeChange(revokedOps.context, 0, 1));
+	revokedOps.delayMilliseconds(revokedOps.context, 1);
+
 	PspV14PlatformContext incomplete{};
 	assert(!BuildPspV14BootloaderOps(&incomplete, &ops));
 	return 0;

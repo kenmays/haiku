@@ -14,7 +14,7 @@ public:
 		channelCoding(kDpCapAnsi128b132b),
 		uhbrRates(Uhbr10),
 		trainingInterval(0x80),
-		cableAttributes(0x08),
+		cableAttributes(0x09),
 		lttprCount(0),
 		fecCapability(kDpFecCapable),
 		sinkFecReady(false),

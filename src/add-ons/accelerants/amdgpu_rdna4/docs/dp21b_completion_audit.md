@@ -1123,3 +1123,12 @@ Jamfile; portable tests alone do not prove that a source file is linked into
 the driver. The current branch's latest completed full portable workflow
 before this register-offset change passed. The new register-offset test is
 being rerun now.
+
+
+The updated full portable workflow completed successfully on commit
+`679de0bcb2dae4db5ff24cbb16dc0091f1740270` (run `53223367808`). It
+includes the read-only VBIOS lease tests, generated DCN401 register-offset
+test, ATOMBIOS v1.7 table locator and payload adapter, GPIO route tests,
+HPO link-control tests, integrated UHBR bring-up tests, firmware verifier
+tests and the Haiku RDNA4 probe syntax check. This is still not a full Haiku
+kernel/accelerant build or a physical Navi48 DP link test.

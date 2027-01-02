@@ -8,9 +8,11 @@ using namespace amdgpu_rdna4;
 
 class FakeHpoRegisterIo : public Dcn401AuxRegisterIo {
 public:
-	FakeHpoRegisterIo() : fLocked(false), fFailRead(false), fFailWrite(false)
+	FakeHpoRegisterIo() : fLocked(false), fFailRead(false), fFailWrite(false),
+		writeCount(0)
 	{
 		memset(registers, 0, sizeof(registers));
+		memset(writeLog, 0, sizeof(writeLog));
 	}
 	bool Lock()
 	{
@@ -33,6 +35,9 @@ public:
 		if (!fLocked || fFailWrite || base != 2 || reg >= 0x4000)
 			return false;
 		registers[reg] = value;
+		if (writeCount < 64)
+			writeLog[writeCount] = reg;
+		++writeCount;
 		return true;
 	}
 	void DelayMicroseconds(uint32_t) {}
@@ -41,6 +46,8 @@ public:
 	bool fLocked;
 	bool fFailRead;
 	bool fFailWrite;
+	uint32_t writeCount;
+	uint32_t writeLog[64];
 };
 
 class FakeAtomBiosExecutor : public Dcn401AtomBiosTransmitterControlExecutor {
@@ -65,14 +72,18 @@ int
 main()
 {
 	Dcn401HpoDpPatternRegisterMap maps[4] = {};
+	assert(Dcn401Navi48HpoDpPatternRegisterMaps(maps));
+	assert(maps[0].controlRegister == 0x36b4);
+	assert(maps[1].controlRegister == 0x3788);
+	assert(maps[2].controlRegister == 0x385c);
+	assert(maps[3].controlRegister == 0x3930);
 	for (uint8_t i = 0; i < 4; ++i) {
-		maps[i].baseIndex = 2;
-		maps[i].controlRegister = 0x36c0 + uint32_t(i) * 0x10;
-		maps[i].modeMask = 0x7;
-		maps[i].modeShift = 0;
-		maps[i].modeLinkActive = 0;
-		maps[i].modeTps1 = 1;
-		maps[i].modeTps2 = 2;
+		assert(maps[i].baseIndex == 2);
+		assert(maps[i].modeMask == 0x30);
+		assert(maps[i].modeShift == 4);
+		assert(maps[i].modeTps1 == 0);
+		assert(maps[i].modeTps2 == 1);
+		assert(maps[i].modeLinkActive == 2);
 	}
 	FakeHpoRegisterIo io;
 	Dcn401HpoDpPatternWriter writer(io, maps);
@@ -118,13 +129,17 @@ main()
 	Dp21UhbrLinkConfig linkConfig = {
 		Dp21UhbrLinkRate::Uhbr10, 4, true, false
 	};
+	io.registers[controlMaps[1].statusRegister] = 0;
 	assert(backend.EnableHpoDpOutput(context, linkConfig));
 	assert(executor.fExecuteCount == 2);
+	assert((io.registers[controlMaps[1].controlRegister] & 0x305) == 0x305);
 	assert(executor.fLastRequest.action
 		== Dcn401AtomBiosTransmitterAction::EnableOutput);
 	assert(executor.fLastRequest.pixelClockKHz == 1000000);
 	assert(backend.DisableHpoDpOutput(context));
 	assert(executor.fExecuteCount == 3);
+	assert((io.registers[controlMaps[1].controlRegister] & 1) == 0);
+	assert((io.registers[controlMaps[1].clockControlRegister] & 1) == 0);
 	assert(executor.fLastRequest.action
 		== Dcn401AtomBiosTransmitterAction::DisableOutput);
 

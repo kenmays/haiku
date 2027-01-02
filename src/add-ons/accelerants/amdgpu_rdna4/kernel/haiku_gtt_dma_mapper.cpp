@@ -27,7 +27,6 @@ TranslatePhysicalAddress(uint64_t physicalAddress, void* context)
 
 HaikuGttDmaMapping::HaikuGttDmaMapping()
 	:
-	fPci(nullptr),
 	fBuffer(nullptr),
 	fSize(0),
 	fLockFlags(0),
@@ -71,7 +70,6 @@ HaikuGttDmaMapping::Map(pci_module_info* pci, void* buffer, size_t size,
 
 	// Retain ownership immediately: if any later step fails and the unlock
 	// itself fails, Unmap() can retry with the exact original parameters.
-	fPci = pci;
 	fBuffer = buffer;
 	fSize = size;
 	fLockFlags = lockFlags;
@@ -120,7 +118,6 @@ HaikuGttDmaMapping::Unmap()
 	if (status != B_OK)
 		return status;
 
-	fPci = nullptr;
 	fBuffer = nullptr;
 	fSize = 0;
 	fLockFlags = 0;

@@ -19,6 +19,10 @@ status_t MapDcn401RegisterBar(const Dcn401RegisterBar& registerBar,
 	area_id* mappedArea, volatile uint8_t** mmioBase);
 status_t UnmapDcn401RegisterBar(area_id mappedArea);
 
+status_t MapDcn401VbiosRom(uint64_t physicalBase, size_t romSize,
+	area_id* mappedArea, const uint8_t** romBytes);
+status_t UnmapDcn401VbiosRom(area_id mappedArea);
+
 class HaikuDcn401AuxMmioPlatformOps : public Dcn401AuxMmioPlatformOps {
 public:
 	HaikuDcn401AuxMmioPlatformOps();

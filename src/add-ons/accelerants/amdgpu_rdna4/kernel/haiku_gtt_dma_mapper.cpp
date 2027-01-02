@@ -5,9 +5,12 @@
 #include "haiku_gtt_dma_mapper.h"
 
 #include <cstring>
+#include <stdint.h>
 
 namespace amd::rdna4 {
 namespace {
+
+constexpr uint8_t kNavi48DmaAddressBits = 44;
 
 uint64_t
 TranslatePhysicalAddress(uint64_t physicalAddress, void* context)
@@ -45,8 +48,7 @@ HaikuGttDmaMapping::Map(pci_module_info* pci, void* buffer, size_t size,
 	bool deviceWritesToBuffer, physical_entry* physicalEntries,
 	uint32 physicalEntryCapacity, GttPhysicalSegment* physicalSegments,
 	size_t physicalSegmentCapacity, GttDmaSegment* dmaSegments,
-	size_t dmaSegmentCapacity, size_t* dmaSegmentCount,
-	uint8_t dmaAddressBits)
+	size_t dmaSegmentCapacity, size_t* dmaSegmentCount)
 {
 	if (fLocked)
 		return B_BUSY;
@@ -56,8 +58,7 @@ HaikuGttDmaMapping::Map(pci_module_info* pci, void* buffer, size_t size,
 		|| physicalEntries == nullptr || physicalEntryCapacity == 0
 		|| physicalSegments == nullptr || physicalSegmentCapacity == 0
 		|| dmaSegments == nullptr || dmaSegmentCapacity == 0
-		|| dmaSegmentCount == nullptr || dmaAddressBits == 0
-		|| dmaAddressBits > 64) {
+		|| dmaSegmentCount == nullptr) {
 		return B_BAD_VALUE;
 	}
 
@@ -96,10 +97,10 @@ HaikuGttDmaMapping::Map(pci_module_info* pci, void* buffer, size_t size,
 
 	size_t translatedCount = 0;
 	if (!BuildGttDmaSegments(physicalSegments, entryCount, B_PAGE_SIZE,
-		 dmaAddressBits, TranslatePhysicalAddress, pci, dmaSegments,
+		 kNavi48DmaAddressBits, TranslatePhysicalAddress, pci, dmaSegments,
 		 dmaSegmentCapacity, &translatedCount)
 		|| !ValidateGttDmaSegments(dmaSegments, translatedCount, size,
-			B_PAGE_SIZE, dmaAddressBits, false)) {
+			B_PAGE_SIZE, kNavi48DmaAddressBits, false)) {
 		const status_t unlockStatus = Unmap();
 		return unlockStatus != B_OK ? unlockStatus : B_NOT_SUPPORTED;
 	}

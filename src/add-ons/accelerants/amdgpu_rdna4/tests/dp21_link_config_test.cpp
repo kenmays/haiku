@@ -39,7 +39,6 @@ main()
 
 	Dp21Capabilities capabilities = {};
 	capabilities.usableRates = Uhbr13_5;
-	capabilities.maxLaneCount = 4;
 	Dp21LinkConfig selected = {};
 	assert(SelectDp21Link(capabilities, 4, 4, 1, &selected)
 		== Dp21LinkStatus::Ok);

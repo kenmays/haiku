@@ -67,6 +67,10 @@ DecodeDp21Capabilities(const Dp21SinkRegisters& registers,
 		return Dp21Status::InvalidArgument;
 
 	Dp21Capabilities decoded = {};
+	if (registers.lttprCountRead && registers.lttprCount != 0) {
+		*capabilities = decoded;
+		return Dp21Status::LttprUnsupported;
+	}
 	if (!registers.channelCodingCapabilityRead
 		|| (registers.channelCodingCapability & kDpCapAnsi128b132b) == 0) {
 		*capabilities = decoded;
@@ -111,6 +115,7 @@ DecodeDp21Capabilities(const Dp21SinkRegisters& registers,
 	decoded.usableRates = decoded.sinkRates
 		& decoded.cableRates & sourceRates & kAllUhbrRates;
 	decoded.trainingAuxInterval = registers.trainingAuxInterval;
+	decoded.lttprCount = registers.lttprCount;
 
 	*capabilities = decoded;
 	return decoded.usableRates != 0

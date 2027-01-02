@@ -20,7 +20,6 @@ struct Dcn401HpoDpPhyContext {
 	uint8_t hpoEncoderInstance;
 	uint8_t hpoEngineId;
 	uint16_t connectorObjectId;
-	uint16_t connectorObjectId;
 	uint16_t encoderObjectId;
 	uint8_t transmitterIndex;
 	uint8_t hpdSource;
@@ -45,6 +44,7 @@ enum class Dcn401AtomBiosSignal : uint8_t {
 struct Dcn401AtomBiosTransmitterControlRequest {
 	Dcn401AtomBiosTransmitterAction action;
 	Dcn401AtomBiosSignal signal;
+	uint16_t connectorObjectId;
 	uint16_t encoderObjectId;
 	uint8_t transmitterIndex;
 	uint8_t hpdSource;
@@ -69,8 +69,8 @@ public:
 	virtual bool SetHpoTrainingPattern(uint8_t hpoEncoderInstance,
 		Dp21UhbrTrainingPattern pattern) = 0;
 	virtual bool IsFfePresetSupported(uint8_t preset) const = 0;
-	// The command executor maps encoderObjectId to ATOM transmitter ID and
-	// executes TRANSMITTER_CONTROL_SET_VOLTAGE_AND_PREEMPASIS.
+	// The command executor maps transmitterIndex to ATOM PHY ID, carries the
+	// connector object ID in connobj_id, and executes TRANSMITTER_CONTROL.
 	virtual bool ExecuteTransmitterControl(
 		const Dcn401AtomBiosTransmitterControlRequest& request) = 0;
 };

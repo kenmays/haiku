@@ -56,4 +56,46 @@ BuildDp21UhbrDpcdLinkConfig(const Dp21UhbrLinkConfig& config,
 	return true;
 }
 
+
+bool
+BuildDp21UhbrLinkConfig(const Dp21LinkConfig& selected,
+	bool enhancedFraming, bool downspread, Dp21UhbrLinkConfig* config)
+{
+	if (config == nullptr
+		|| (selected.laneCount != 1 && selected.laneCount != 2
+			&& selected.laneCount != 4)) {
+		return false;
+	}
+
+	Dp21UhbrLinkRate rate;
+	switch (selected.rateMaskBit) {
+		case Uhbr10:
+			rate = Dp21UhbrLinkRate::Uhbr10;
+			break;
+		case Uhbr13_5:
+			rate = Dp21UhbrLinkRate::Uhbr13_5;
+			break;
+		case Uhbr20:
+			rate = Dp21UhbrLinkRate::Uhbr20;
+			break;
+		default:
+			return false;
+	}
+
+	const uint64_t expectedCapacity =
+		GetUhbrLineCodedCapacity(selected.rateMaskBit) * selected.laneCount;
+	if (expectedCapacity == 0
+		|| selected.lineCodedCapacityBps != expectedCapacity) {
+		return false;
+	}
+
+	Dp21UhbrLinkConfig decoded = {};
+	decoded.rate = rate;
+	decoded.laneCount = selected.laneCount;
+	decoded.enhancedFraming = enhancedFraming;
+	decoded.downspread = downspread;
+	*config = decoded;
+	return true;
+}
+
 } // namespace amdgpu_rdna4

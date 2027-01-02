@@ -51,9 +51,11 @@ HaikuGttDmaMapping::Map(pci_module_info* pci, void* buffer, size_t size,
 {
 	if (fLocked)
 		return B_BUSY;
+	const uintptr_t bufferAddress = reinterpret_cast<uintptr_t>(buffer);
 	if (pci == nullptr || pci->ram_address == nullptr || buffer == nullptr
-		|| size == 0 || (reinterpret_cast<uintptr_t>(buffer)
-			& (B_PAGE_SIZE - 1)) != 0 || (size & (B_PAGE_SIZE - 1)) != 0
+		|| size == 0 || (bufferAddress & (B_PAGE_SIZE - 1)) != 0
+		|| size > UINTPTR_MAX - bufferAddress
+		|| (size & (B_PAGE_SIZE - 1)) != 0
 		|| physicalEntries == nullptr || physicalEntryCapacity == 0
 		|| physicalSegments == nullptr || physicalSegmentCapacity == 0
 		|| dmaSegments == nullptr || dmaSegmentCapacity == 0

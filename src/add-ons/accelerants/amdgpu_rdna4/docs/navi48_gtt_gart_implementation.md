@@ -27,8 +27,10 @@ pre-GFX12 layout.
 
 The GFX12.1 path is materially different: Linux uses a 52-bit physical-address
 mask and 52-bit DMA width, with different hub topology and additional memory
-type/coherency policy. The new portable encoder is deliberately GFX12.0-only;
-it must not be selected for a GC 12.1 device.
+type/coherency policy. The portable encoder is deliberately GFX12.0-only and now exposes an explicit
+IP-version predicate accepting only GC 12.0.0 and 12.0.1, matching Linux GMC
+v12.0's supported switch cases. It must not be selected for GC 12.1 or later
+revisions that are not explicitly audited.
 
 ## Required address domains
 
@@ -131,8 +133,9 @@ The planned provider is split into independently testable components:
 
 - Exact Navi 48 GC, GFXHUB, MMHUB and NBIO IP revisions and instance topology
   from IP Discovery.
-- Confirm the detected Navi 48 GC IP is 12.0.0/12.0.1 before using the current
-  encoder. GC 12.1 has different address-width and hub assumptions.
+- Use `IsGfx12_0PteFormatSupported()` to gate the encoder to GC 12.0.0/12.0.1.
+  This is a format predicate, not a substitute for complete IP Discovery or
+  validation of the associated GFXHUB/MMHUB instances.
 - Which hub(s) require GART mappings for the intended consumer (PSP, SDMA, GFX,
   or display); do not assume one page table serves every client.
 - GART aperture base/size and page size from the actual Navi 48 register state.
@@ -153,8 +156,9 @@ these operations. Do not synthesize register offsets from an older generation.
    build, platform DMA-contract review, and explicit rollback/teardown tests.
 2. Add checked GPU-VA range allocator tests (alignment, overflow, fragmentation,
    double-free, stale token).
-3. GFX12.0 PTE encoding helper and portable tests now exist; integrate only
-   after IP-version gating and GTT mapping policy are implemented.
+3. GFX12.0 PTE encoding helper, exact IP-version predicate, and portable tests
+   now exist; the predicate still needs to be enforced by the device-side
+   mapping owner before any PTE can be published.
 4. Add a page-table memory object with explicit CPU and GPU/MC addresses.
 5. Add a hub-specific TLB invalidation interface with timeout and failure
    retention tests.

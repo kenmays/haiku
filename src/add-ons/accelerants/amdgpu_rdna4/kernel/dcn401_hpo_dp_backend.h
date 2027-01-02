@@ -22,6 +22,28 @@ struct Dcn401HpoDpPatternRegisterMap {
 	uint8_t modeTps2;
 };
 
+// Register values below are taken from the pinned DCN 4.1.0 generated
+// register headers. Indices are dword register indices in base segment 2.
+bool Dcn401Navi48HpoDpPatternRegisterMaps(
+	Dcn401HpoDpPatternRegisterMap maps[4]);
+
+struct Dcn401HpoDpControlRegisterMap {
+	uint32_t baseIndex;
+	uint32_t clockControlRegister;
+	uint32_t clockEnableMask;
+	uint32_t controlRegister;
+	uint32_t statusRegister;
+	uint32_t statusMask;
+	uint32_t dphyResetMask;
+	uint32_t dphyEnableMask;
+	uint32_t precoderEnableMask;
+	uint32_t laneCountMask;
+	uint8_t laneCountShift;
+};
+
+bool Dcn401Navi48HpoDpControlRegisterMaps(
+	Dcn401HpoDpControlRegisterMap maps[4]);
+
 class Dcn401HpoDpPatternWriter {
 public:
 	Dcn401HpoDpPatternWriter(Dcn401AuxRegisterIo& io,
@@ -34,6 +56,23 @@ public:
 private:
 	Dcn401AuxRegisterIo& fIo;
 	Dcn401HpoDpPatternRegisterMap fMaps[4];
+};
+
+class Dcn401HpoDpLinkControlWriter {
+public:
+	Dcn401HpoDpLinkControlWriter(Dcn401AuxRegisterIo& io,
+		const Dcn401HpoDpControlRegisterMap maps[4]);
+
+	bool IsValid(uint8_t hpoEncoderInstance) const;
+	bool Enable(uint8_t hpoEncoderInstance, uint8_t laneCount);
+	bool Disable(uint8_t hpoEncoderInstance);
+
+private:
+	bool UpdateField(const Dcn401HpoDpControlRegisterMap& map,
+		uint32_t registerIndex, uint32_t mask, uint32_t value);
+
+	Dcn401AuxRegisterIo& fIo;
+	Dcn401HpoDpControlRegisterMap fMaps[4];
 };
 
 class Dcn401AtomBiosTransmitterControlExecutor {
@@ -58,6 +97,7 @@ public:
 
 private:
 	Dcn401HpoDpPatternWriter& fPatternWriter;
+	Dcn401HpoDpLinkControlWriter& fLinkControlWriter;
 	Dcn401AtomBiosTransmitterControlExecutor& fBiosExecutor;
 };
 

@@ -1055,3 +1055,34 @@ bandwidth. Full portable workflow run `53221965469` completed successfully
 for commit `c942a86428c9502338eb6c7c0af8c705a2d8e993`, including both
 capability-driven bring-up tests and the Haiku probe add-on syntax check.
 This remains host-side validation only.
+
+
+### Read-only VBIOS ROM acquisition through the Haiku PCI lease
+
+The Haiku PCI lease now exposes an optional read-only VBIOS mapping path.
+It reads the PCI expansion-ROM BAR and maps it only when the ROM decode
+enable bit is already set. It does not enable ROM decode, write the ROM BAR,
+or change PCI command state. It also requires a type-0 PCI endpoint, checks
+the ROM BAR address against the PCI manager's cached address, enforces a
+512-byte minimum and 2 MiB maximum, and validates the option-ROM 0x55AA
+signature before publishing the image pointer.
+
+The mapping is read-only and uncached, page-aligned internally, and its
+area lifetime is tied to `HaikuDcn401DeviceLease`. Teardown unmaps the VBIOS
+area before BAR5 and PCI reservation cleanup. Failed unmaps retain the area
+handle for retry; invalid-signature mappings are also retained if cleanup
+fails. `HaikuRdna4Device` exposes `MapVbiosRom()`, `VbiosData()`, and
+`VbiosSize()` to the ATOMBIOS discovery layer.
+
+This path deliberately returns `B_NOT_ALLOWED` when firmware/boot policy
+has left the ROM BAR disabled. It will not turn the ROM BAR on merely to
+read it. Thus it does not guarantee that every board exposes a readable
+option ROM; boards with disabled ROM decode still require a trusted VBIOS
+source or a separately reviewed ROM-enable policy.
+
+The PCI lease tests now cover disabled ROM decode, successful read-only
+mapping, mismatched ROM BAR base, bridge-header rejection, mapping failure,
+invalid signature, retryable unmap failure, and proof that mapping does not
+write PCI configuration. The test run for commit
+`2da0b8fb5256ddaad2e014f63cdbf9533adedc8e` passed this lease test; full
+workflow completion is pending.

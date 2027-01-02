@@ -147,6 +147,20 @@ Dcn401AuxMmioWindow::DelayMicroseconds(uint32_t delay)
 
 
 bool
+Dcn401Navi48RegisterOffsets(const uint32_t** offsets, size_t* count)
+{
+	if (offsets == nullptr || count == nullptr)
+		return false;
+	// DCN_BASE__INST0_SEG2 from hw_translate_dcn401.c, expressed in
+	// dword register indices as required by Dcn401AuxMmioWindow.
+	static const uint32_t kRegisterOffsets[3] = {0, 0, 0x34c0};
+	*offsets = kRegisterOffsets;
+	*count = sizeof(kRegisterOffsets) / sizeof(kRegisterOffsets[0]);
+	return true;
+}
+
+
+bool
 Dcn401Navi48AuxRegisterMap(uint8_t instance,
 	Dcn401AuxRegisterMap* registerMap)
 {

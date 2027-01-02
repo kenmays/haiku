@@ -15,6 +15,10 @@ enum class Gfx12MemoryType : uint8_t {
 	Uncached = 3
 };
 
+// Linux GMC v12.0 defines this PTE/DMA format for GC IP 12.0.0 and 12.0.1.
+bool IsGfx12_0PteFormatSupported(uint8_t major, uint8_t minor,
+	uint8_t revision);
+
 struct Gfx12PteAttributes {
 	Gfx12MemoryType memoryType;
 	bool valid;

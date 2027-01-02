@@ -131,20 +131,31 @@ public:
 	{
 		return Dp21UhbrOperationStatus::Ok;
 	}
-	Dp21UhbrOperationStatus ReadTrainingStatus(uint8_t laneCount,
-		Dp21TrainingStatus* status)
+	Dp21UhbrOperationStatus ReadLinkStatus(
+		uint8_t status[kDp21LinkStatusSize])
 	{
 		if (status == nullptr)
 			return Dp21UhbrOperationStatus::PhyError;
-		memset(status, 0, sizeof(*status));
-		status->eqInterlaneAlignDone = true;
-		status->cdsInterlaneAlignDone = true;
-		for (uint8_t lane = 0; lane < laneCount; ++lane) {
-			status->laneSymbolLocked[lane] = true;
-			status->laneChannelEqDone[lane] = true;
-		}
+		memset(status, 0, kDp21LinkStatusSize);
+		status[0] = 0xff;
+		status[1] = 0xff;
+		status[2] = 0x06;
 		return Dp21UhbrOperationStatus::Ok;
 	}
+	Dp21UhbrOperationStatus ReadTrainingAuxIntervalUs(uint32_t* delayUs)
+	{
+		if (delayUs == nullptr)
+			return Dp21UhbrOperationStatus::PhyError;
+		*delayUs = 1000;
+		return Dp21UhbrOperationStatus::Ok;
+	}
+	Dp21UhbrOperationStatus WaitForIntraHopClear(uint32_t,
+		uint32_t)
+	{
+		return Dp21UhbrOperationStatus::Ok;
+	}
+	void DelayMicroseconds(uint32_t) {}
+
 	bool IsLaneFfePresetSupported(uint8_t, uint8_t preset) const
 	{
 		return preset <= 3;

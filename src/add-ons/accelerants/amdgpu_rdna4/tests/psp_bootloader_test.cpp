@@ -110,6 +110,17 @@ int main()
 	fw.sysDriver = {image, 8};
 	fw.secureOs = {image, 32};
 
+	assert(ValidatePspV14BootFirmware(fw, 0x12000000, 100)
+		== PspV14BootStatus::Ok);
+	assert(ValidatePspV14BootFirmware(fw, 0x12001000, 100)
+		== PspV14BootStatus::InvalidStagingAddress);
+	assert(ValidatePspV14BootFirmware(fw, 0x12000000, 0)
+		== PspV14BootStatus::InvalidArgument);
+	PspV14BootFirmware invalidPair = fw;
+	invalidPair.sysDriver.data = nullptr;
+	assert(ValidatePspV14BootFirmware(invalidPair, 0x12000000, 100)
+		== PspV14BootStatus::InvalidFirmwareSize);
+
 	Fake fake;
 	auto ops = MakeOps(fake);
 	assert(RunPspV14Bootloader(fw, 0x12000000, 100, ops)

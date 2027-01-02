@@ -123,7 +123,6 @@ public:
 	DpAuxChannel* AuxChannel() const;
 	// Borrowed MMIO register interface; valid only while AUX is initialized.
 	Dcn401AuxRegisterIo* DisplayRegisterIo() const;
-	DpAuxChannel* AuxChannel() const;
 	Dp21CapabilityReadStatus ReadDp21Capabilities(uint8_t sourceRates,
 		Dp21Capabilities* capabilities) const;
 

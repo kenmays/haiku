@@ -4,6 +4,8 @@
  */
 #include "gfx12_pte.h"
 
+#include <limits>
+
 namespace amd::rdna4 {
 
 namespace {
@@ -66,6 +68,49 @@ EncodeGfx12Pte(uint64_t dmaAddress,
 
 	*pte = value;
 	return true;
+}
+
+
+bool
+BuildGfx12GartPtes(const GttDmaSegment* segments, size_t segmentCount,
+	uint64_t pageCount, const Gfx12PteAttributes& attributes,
+	uint64_t* ptes, size_t pteCapacity)
+{
+	constexpr uint64_t kPageSize = 4096;
+	constexpr uint8_t kDmaAddressBits = 44;
+	if (segments == nullptr || segmentCount == 0 || pageCount == 0
+		|| ptes == nullptr || pageCount > pteCapacity
+		|| pageCount > static_cast<uint64_t>(
+			std::numeric_limits<size_t>::max())
+		|| !ValidateGttDmaSegments(segments, segmentCount,
+			pageCount * kPageSize, kPageSize, kDmaAddressBits, false)) {
+		return false;
+	}
+
+	// Preflight every page before writing anything. A bad address must not
+	// leave a partially updated table that a caller might accidentally publish.
+	for (size_t i = 0; i < segmentCount; ++i) {
+		const uint64_t pageTotal = segments[i].size / kPageSize;
+		for (uint64_t page = 0; page < pageTotal; ++page) {
+			const uint64_t address = segments[i].dmaAddress
+				+ page * kPageSize;
+			uint64_t ignored;
+			if (!EncodeGfx12Pte(address, attributes, &ignored))
+				return false;
+		}
+	}
+
+	size_t outputIndex = 0;
+	for (size_t i = 0; i < segmentCount; ++i) {
+		const uint64_t pageTotal = segments[i].size / kPageSize;
+		for (uint64_t page = 0; page < pageTotal; ++page) {
+			const uint64_t address = segments[i].dmaAddress
+				+ page * kPageSize;
+			if (!EncodeGfx12Pte(address, attributes, &ptes[outputIndex++]))
+				return false;
+		}
+	}
+	return outputIndex == pageCount;
 }
 
 } // namespace amd::rdna4

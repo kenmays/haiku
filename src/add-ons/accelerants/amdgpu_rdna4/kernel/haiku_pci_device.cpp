@@ -200,7 +200,7 @@ HaikuDcn401DeviceLease::MapVbiosRom()
 	if (!fReserved || fPci == nullptr || fPci->read_pci_config == nullptr)
 		return B_NOT_ALLOWED;
 	if (fVbiosArea >= B_OK)
-		return B_OK;
+		return fVbiosBytes != nullptr ? B_OK : B_ERROR;
 
 	const uint32 romBar = fPci->read_pci_config(fInfo.bus, fInfo.device,
 		fInfo.function, PCI_rom_base, 4);
@@ -232,7 +232,13 @@ HaikuDcn401DeviceLease::MapVbiosRom()
 		return B_ERROR;
 	}
 	if (bytes[0] != 0x55 || bytes[1] != 0xaa) {
-		(void)UnmapDcn401VbiosRom(area);
+		status = UnmapDcn401VbiosRom(area);
+		if (status != B_OK) {
+			// Preserve a retryable mapping handle even though its contents
+			// are not exposed to callers.
+			fVbiosArea = area;
+			return status;
+		}
 		return B_ERROR;
 	}
 

@@ -135,17 +135,17 @@ HaikuPspVramMemoryProvider::Allocate(void* context, uint64_t size,
 }
 
 
-void
+bool
 HaikuPspVramMemoryProvider::Release(void* context,
 	amd::rdna4::PspV14MemoryAllocation* allocation)
 {
 	auto* provider = static_cast<HaikuPspVramMemoryProvider*>(context);
 	if (provider == nullptr || allocation == nullptr
 		|| allocation->handle == nullptr) {
-		return;
+		return false;
 	}
 	if (acquire_sem(provider->fLock) != B_OK)
-		return;
+		return false;
 	auto* handle = static_cast<Allocation*>(allocation->handle);
 	if (handle->owner != provider || handle->cpuShadow == nullptr
 		|| allocation->cpuAddress != handle->cpuShadow
@@ -156,20 +156,21 @@ HaikuPspVramMemoryProvider::Release(void* context,
 		|| allocation->mcAddress != provider->fVramMcBase
 			+ handle->vramOffset) {
 		release_sem(provider->fLock);
-		return;
+		return false;
 	}
 
 	// The provider lock excludes concurrent sync callbacks. The VRAM allocator
 	// independently refuses to free a range that is still pinned by MM_INDEX IO.
 	if (provider->fVramAccess.Free(handle->vramOffset, handle->size) != B_OK) {
 		release_sem(provider->fLock);
-		return;
+		return false;
 	}
 	std::free(handle->cpuShadow);
 	std::free(handle);
 	atomic_add(&provider->fOutstandingAllocations, -1);
 	*allocation = {};
 	release_sem(provider->fLock);
+	return true;
 }
 
 

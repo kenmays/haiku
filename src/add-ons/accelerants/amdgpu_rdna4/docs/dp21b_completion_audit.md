@@ -874,3 +874,39 @@ field preservation, reset pulse ordering, no reset when already enabled,
 lane encodings, disable order, and BIOS/local backend composition. The map
 values are pinned to generated Linux definitions; they still require a full
 Haiku build and physical Navi48 qualification before hardware use.
+
+
+### DCN401 HPO link-control integration and engine-ID correction
+
+The generated HPO register maps are now consumed by a concrete
+`Dcn401HpoDpLinkControlWriter`. It performs the DCN31/32 HPO link-enable
+sequence against the DCN401 generated offsets: read the enabled status,
+enable the link clock, pulse DPHY reset only when the link was disabled,
+then set DPHY enable, precoder enable and lane-count encoding. Disable
+clears DPHY enable before clearing link-clock enable. All register updates
+use the shared DCN MMIO lock and masked read-modify-write. The HPO backend
+now requires this writer, composes it with ATOMBIOS transmitter enable/
+disable, and attempts to disable the ATOMBIOS PHY if local link enable fails.
+
+A further upstream cross-check corrected the HPO engine identifier
+semantics. In the pinned AMD Display Core `enum engine_id`, DIGA..DIGG
+and other engines precede `ENGINE_ID_HPO_DP_0`; the four DP HPO engine IDs
+are 12, 13, 14 and 15. The ATOMBIOS `TRANSMITTER_CONTROL` v1.7 path
+converts the engine ID to the zero-based firmware HPO instance by
+subtracting `ENGINE_ID_HPO_DP_0`. Haiku now preserves the distinction:
+`hpoEncoderInstance` is 0..3, while `hpoEngineId` must be 12..15 and must
+equal 12 + instance. Mismatched or out-of-range identifiers fail closed.
+The previous tests used small arbitrary IDs (5/6); those fixtures have
+been corrected to the actual enum values.
+
+The portable HPO tests now verify the exact four-instance DCN401 register
+maps, DP2 link-mode encoding, reset pulse ordering, no reset when already
+enabled, lane encodings, disable behavior, backend composition, and
+HPO engine-ID mismatch rejection. A separate pre-existing UHBR bring-up test
+also had a stale one-argument fake `WaitForIntraHopClear` overload that
+hid the two-argument pure virtual method; that obsolete overload was removed.
+
+The real ATOMBIOS command-table v1.7 executor is still not present. The
+backend interface remains an injected executor; no command-table execution,
+full Haiku kernel build, or physical Navi48 DP output is claimed by these
+portable tests.

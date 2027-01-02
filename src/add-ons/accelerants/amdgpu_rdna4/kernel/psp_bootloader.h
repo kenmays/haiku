@@ -75,11 +75,13 @@ enum class PspV14BootStatus {
 };
 
 // Runs the upstream PSP 14.x bootloader ordering through injected operations.
-// The caller owns the DMA staging buffer and must ensure it is 1 MiB aligned,
-// GPU-addressable, and at least kPspV14StagingBufferSize bytes. The clear
+// The caller owns the DMA staging buffer and must ensure the supplied DMA
+// address is 1 MiB aligned and the buffer is at least
+// kPspV14StagingBufferSize bytes. The address is the PCI DMA/bus address
+// written to C2PMSG36, not a GPU virtual address. The clear
 // callback must zero the entire 1 MiB staging area before each component copy.
 PspV14BootStatus RunPspV14Bootloader(const PspV14BootFirmware& firmware,
-	uint64_t stagingGpuAddress, uint32_t timeoutMs,
+	uint64_t stagingDmaAddress, uint32_t timeoutMs,
 	const PspV14BootloaderOps& ops);
 
 } // namespace amd::rdna4

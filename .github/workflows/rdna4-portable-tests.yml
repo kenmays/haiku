@@ -80,6 +80,21 @@ jobs:
             "$ROOT/display/dp21/dp21_link_config.cpp" \
             "$ROOT/tests/dp21_link_config_test.cpp" -o /tmp/dp21_link_config_test
           /tmp/dp21_link_config_test
+      - name: Build and run capability-driven UHBR bring-up tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp_aux.cpp" \
+            "$ROOT/display/dp21/dp_fec.cpp" \
+            "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/display/dp21/dp21_caps_aux.cpp" \
+            "$ROOT/display/dp21/dp21_link.cpp" \
+            "$ROOT/display/dp21/dp21_link_config.cpp" \
+            "$ROOT/display/dp21/dp21_training.cpp" \
+            "$ROOT/display/dp21/dp21_bringup.cpp" \
+            "$ROOT/tests/dp21_bringup_aux_test.cpp" -o /tmp/dp21_bringup_aux_test
+          /tmp/dp21_bringup_aux_test
       - name: Build and run DP UHBR AUX training adapter tests
         run: |
           set -eux

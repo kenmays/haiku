@@ -35,7 +35,7 @@ struct PspV14MemoryProvider {
 	void* context;
 	bool (*allocate)(void* context, uint64_t size, uint64_t alignment,
 		uint32_t allowedDomains, PspV14MemoryAllocation* allocation);
-	void (*release)(void* context, PspV14MemoryAllocation* allocation);
+	bool (*release)(void* context, PspV14MemoryAllocation* allocation);
 	bool (*syncForDevice)(void* context,
 		const PspV14MemoryAllocation* allocation, uint64_t offset,
 		uint64_t size);
@@ -47,7 +47,7 @@ struct PspV14MemoryProvider {
 struct PspV14DeviceMemory {
 	PspV14MemoryAllocation allocation;
 	void* providerContext;
-	void (*release)(void* context, PspV14MemoryAllocation* allocation);
+	bool (*release)(void* context, PspV14MemoryAllocation* allocation);
 	bool (*syncForDevice)(void* context,
 		const PspV14MemoryAllocation* allocation, uint64_t offset,
 		uint64_t size);
@@ -64,7 +64,8 @@ enum class PspV14DeviceMemoryStatus : uint8_t {
 	InvalidAllocation,
 	SyncFailed,
 	NotAcquired,
-	OutOfRange
+	OutOfRange,
+	ReleaseFailed
 };
 
 // Acquires CPU-mappable, PSP-visible memory from a VRAM/GTT-capable provider.
@@ -75,7 +76,8 @@ enum class PspV14DeviceMemoryStatus : uint8_t {
 PspV14DeviceMemoryStatus AcquirePspV14DeviceMemory(
 	const PspV14MemoryProvider& provider, uint64_t size, uint64_t alignment,
 	uint32_t allowedDomains, PspV14DeviceMemory* memory);
-void ReleasePspV14DeviceMemory(PspV14DeviceMemory* memory);
+// A failed release preserves the acquired object so the caller can retry.
+PspV14DeviceMemoryStatus ReleasePspV14DeviceMemory(PspV14DeviceMemory* memory);
 
 PspV14DeviceMemoryStatus SyncPspV14DeviceMemoryForDevice(
 	PspV14DeviceMemory* memory, uint64_t offset, uint64_t size);

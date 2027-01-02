@@ -103,8 +103,11 @@ public:
 	status_t InitializeHpdMonitor();
 	Dcn401HpdIrqStatus PollHpd(uint8_t hpdSource, bool* changed,
 		bool* connected);
+	status_t InitializeAux(uint8_t auxInstance);
 	status_t InitializeAux(uint8_t auxInstance,
 		const uint32_t* dcnRegOffsets, size_t offsetCount);
+	status_t Initialize(pci_module_info* pci, const pci_info& info,
+		const Dcn401RegisterBar& registerBar, uint8_t auxInstance);
 	status_t Initialize(pci_module_info* pci, const pci_info& info,
 		const Dcn401RegisterBar& registerBar, uint8_t auxInstance,
 		const uint32_t* dcnRegOffsets, size_t offsetCount);

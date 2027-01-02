@@ -99,7 +99,7 @@ public:
 	// latches uncertain/partial boots. A latched recovery state blocks teardown
 	// because no verified PSP reset/quiescence handshake is implemented yet.
 	amd::rdna4::PspV14BootStatus RunPspBootloader(
-		const amd::rdna4::PspV14BootFirmware& firmware, uint32_t timeoutMs);
+		amd::rdna4::PspV14SosFirmwareSet firmwareSet, uint32_t timeoutMs);
 	bool PspRecoveryRequired() const;
 	status_t ReadPspKmRingSnapshot(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t mp0Instance,

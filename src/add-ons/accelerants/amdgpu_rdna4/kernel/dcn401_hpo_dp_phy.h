@@ -19,6 +19,8 @@ static const uint8_t kDcn401HpoDpEngineCount = 4;
 struct Dcn401HpoDpPhyContext {
 	uint8_t hpoEncoderInstance;
 	uint8_t hpoEngineId;
+	uint16_t connectorObjectId;
+	uint16_t connectorObjectId;
 	uint16_t encoderObjectId;
 	uint8_t transmitterIndex;
 	uint8_t hpdSource;

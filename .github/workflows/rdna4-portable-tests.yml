@@ -280,6 +280,13 @@ jobs:
             "$ROOT/kernel/gtt_dma_mapping.cpp" \
             "$ROOT/tests/gtt_dma_mapping_test.cpp" -o /tmp/gtt_dma_mapping_test
           /tmp/gtt_dma_mapping_test
+      - name: Syntax-check Haiku GTT DMA adapter
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only \
+            -Iheaders/os/drivers -Iheaders/os -Iheaders/private/kernel \
+            "$ROOT/kernel/haiku_gtt_dma_mapper.cpp"
       - name: Build and run PSP platform adapter tests
         run: |
           set -eux

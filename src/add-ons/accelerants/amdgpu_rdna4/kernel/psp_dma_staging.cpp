@@ -42,10 +42,16 @@ CreatePspDmaStagingBuffer(pci_module_info* pci, PspDmaStagingBuffer* buffer)
 	if (area < B_OK)
 		return area;
 
+	// B_32_BIT_CONTIGUOUS makes the area resident and physically
+	// contiguous. Use the versioned API so the result count and overflow
+	// status are explicit; the legacy get_memory_map() returns an entry
+	// count and cannot be interpreted as a status_t.
 	physical_entry entry = {};
-	status_t status = get_memory_map(allocation, kPspV14DmaAllocationSize,
-		&entry, 1);
-	if (status != B_OK || entry.size < kPspV14DmaAllocationSize) {
+	uint32 entryCount = 1;
+	status_t status = get_memory_map_etc(B_CURRENT_TEAM, allocation,
+		kPspV14DmaAllocationSize, &entry, &entryCount);
+	if (status != B_OK || entryCount != 1
+		|| entry.size < kPspV14DmaAllocationSize) {
 		delete_area(area);
 		return status != B_OK ? status : B_BAD_DATA;
 	}

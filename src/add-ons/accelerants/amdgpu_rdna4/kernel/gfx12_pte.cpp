@@ -26,6 +26,13 @@ constexpr uint64_t kIsPte = 1ULL << 63;
 
 
 bool
+IsGfx12_0PteFormatSupported(uint8_t major, uint8_t minor, uint8_t revision)
+{
+	return major == 12 && minor == 0 && revision <= 1;
+}
+
+
+bool
 EncodeGfx12Pte(uint64_t dmaAddress,
 	const Gfx12PteAttributes& attributes, uint64_t* pte)
 {

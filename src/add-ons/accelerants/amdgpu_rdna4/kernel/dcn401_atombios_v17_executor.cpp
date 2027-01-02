@@ -7,7 +7,7 @@ Dcn401AtomBiosV17Executor::Dcn401AtomBiosV17Executor(const uint8_t* bios,
 	:
 	fTransport(transport),
 	fTableStatus(AtomBiosCommandTableStatus::InvalidArgument),
-	fTableView({})
+	fTableView()
 {
 	fTableStatus = FindDcn401TransmitterControlV17Table(bios, biosSize,
 		&fTableView);
@@ -42,6 +42,11 @@ Dcn401AtomBiosV17Executor::Execute(
 {
 	if (!IsValid())
 		return false;
+	if (request.action
+			== Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis
+		&& !IsFfePresetSupported(request.ffePreset)) {
+		return false;
+	}
 	Dcn401AtomBiosTransmitterControlV17Payload payload = {};
 	if (!BuildDcn401AtomBiosV17TransmitterControlPayload(request, &payload))
 		return false;

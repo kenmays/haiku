@@ -12,6 +12,7 @@
 namespace amdgpu_rdna4 {
 
 static const uint32_t kDpcdMainLinkChannelCoding = 0x006;
+static const uint32_t kDpcdPhyRepeaterCount = 0xf0002;
 static const uint8_t kDpCapAnsi128b132b = 1 << 1;
 static const uint32_t kDpcdUhbrSupportedRates = 0x2215;
 static const uint32_t kDpcdUhbrTrainingAuxInterval = 0x2216;
@@ -57,6 +58,8 @@ struct Dp21SinkRegisters {
 	uint8_t trainingAuxInterval;
 	uint8_t cableAttributes;
 	bool cableAttributesRead;
+	uint8_t lttprCount;
+	bool lttprCountRead;
 };
 
 struct Dp21Capabilities {
@@ -65,12 +68,14 @@ struct Dp21Capabilities {
 	uint8_t usableRates;
 	CableType cableType;
 	uint8_t trainingAuxInterval;
+	uint8_t lttprCount;
 };
 
 enum class Dp21Status : uint8_t {
 	Ok,
 	InvalidArgument,
-	NoUhbrRate
+	NoUhbrRate,
+	LttprUnsupported
 };
 
 // Decode only normalized register bytes. AUX transport and DPCD reads are

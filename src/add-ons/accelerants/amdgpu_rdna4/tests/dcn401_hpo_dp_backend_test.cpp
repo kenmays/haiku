@@ -1,4 +1,4 @@
-#include "../kernel/dcn401_hpo_dp_backend.h"
+#include "../kernel/dcn401_atombios_v17_executor.h"
 
 #include <assert.h>
 #include <stdint.h>
@@ -76,6 +76,67 @@ public:
 	uint32_t fExecuteCount;
 	Dcn401AtomBiosTransmitterControlRequest fLastRequest;
 };
+
+
+class FakeAtomBiosV17Transport : public Dcn401AtomBiosV17CommandTransport {
+public:
+	FakeAtomBiosV17Transport()
+		: maxPreset(7), callCount(0), failExecution(false)
+	{
+		memset(&lastTable, 0, sizeof(lastTable));
+		memset(&lastPayload, 0, sizeof(lastPayload));
+	}
+
+	bool IsFfePresetSupported(uint8_t preset) const
+	{
+		return preset <= maxPreset;
+	}
+
+	bool ExecuteV17Command(const AtomBiosCommandTableView& table,
+		const Dcn401AtomBiosTransmitterControlV17Payload& payload)
+	{
+		++callCount;
+		lastTable = table;
+		lastPayload = payload;
+		return !failExecution;
+	}
+
+	uint8_t maxPreset;
+	uint32_t callCount;
+	bool failExecution;
+	AtomBiosCommandTableView lastTable;
+	Dcn401AtomBiosTransmitterControlV17Payload lastPayload;
+};
+
+static void
+WriteLe16(uint8_t* data, uint16_t value)
+{
+	data[0] = value & 0xff;
+	data[1] = value >> 8;
+}
+
+static void
+BuildValidAtomBios(uint8_t* bios, size_t size)
+{
+	memset(bios, 0, size);
+	WriteLe16(bios, 0xaa55);
+	memcpy(bios + 0x30, " 761295520", 10);
+	WriteLe16(bios + 0x48, 0x80);
+	WriteLe16(bios + 0x80, 0x22);
+	memcpy(bios + 0x84, "ATOM", 4);
+	WriteLe16(bios + 0x9e, 0x100);
+	const uint16_t masterSize = 4
+		+ kAtomMasterCommandTableEntryCount * 2;
+	WriteLe16(bios + 0x100, masterSize);
+	bios[0x102] = 1;
+	bios[0x103] = 1;
+	WriteLe16(bios + 0x100 + 4
+		+ kAtomDig1TransmitterControlEntry * 2, 0x200);
+	WriteLe16(bios + 0x200, 0x80);
+	bios[0x202] = 1;
+	bios[0x203] = 7;
+	WriteLe16(bios + 0x204, 15 << 8);
+}
 
 int
 main()
@@ -258,6 +319,43 @@ main()
 	invalidRequest.hpoEngineId = 6;
 	assert(!backend.ExecuteTransmitterControl(invalidRequest));
 	assert(executor.fExecuteCount == 3);
+
+	// The v1.7 adapter validates ROM/table metadata before passing a
+	// zero-initialized payload to the injected safe command transport.
+	uint8_t bios[0x400];
+	BuildValidAtomBios(bios, sizeof(bios));
+	FakeAtomBiosV17Transport v17Transport;
+	Dcn401AtomBiosV17Executor v17Executor(bios, sizeof(bios),
+		v17Transport);
+	assert(v17Executor.IsValid());
+	assert(v17Executor.TableStatus() == AtomBiosCommandTableStatus::Ok);
+	assert(v17Executor.IsFfePresetSupported(7));
+	assert(!v17Executor.IsFfePresetSupported(8));
+	assert(v17Executor.Execute(request));
+	assert(v17Transport.callCount == 1);
+	assert(v17Transport.lastTable.commandTableOffset == 0x200);
+	assert(v17Transport.lastPayload.action == 11);
+	assert(v17Transport.lastPayload.modeLaneSet == 3);
+	assert(v17Transport.lastPayload.connectorObjectId == 1);
+	assert(v17Transport.lastPayload.hpoInstance == 1);
+
+	Dcn401AtomBiosTransmitterControlRequest unsupportedPreset = request;
+	unsupportedPreset.ffePreset = 8;
+	assert(!v17Executor.Execute(unsupportedPreset));
+	assert(v17Transport.callCount == 1);
+	v17Transport.failExecution = true;
+	assert(!v17Executor.Execute(request));
+	assert(v17Transport.callCount == 2);
+
+	bios[0] = 0;
+	Dcn401AtomBiosV17Executor invalidV17Executor(bios, sizeof(bios),
+		v17Transport);
+	assert(!invalidV17Executor.IsValid());
+	assert(invalidV17Executor.TableStatus()
+		== AtomBiosCommandTableStatus::InvalidRomSignature);
+	assert(!invalidV17Executor.IsFfePresetSupported(1));
+	assert(!invalidV17Executor.Execute(request));
+	assert(v17Transport.callCount == 2);
 
 	io.fFailRead = true;
 	assert(!patternWriter.SetPattern(2, Dp21UhbrTrainingPattern::Tps1));

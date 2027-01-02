@@ -189,8 +189,15 @@ HaikuPspVramMemoryProvider::SyncForCpu(void* context,
 		return false;
 	}
 	auto* handle = static_cast<Allocation*>(allocation->handle);
-	if (handle->owner != provider || offset > handle->size
-		|| size > handle->size - offset
+	if (handle->owner != provider || handle->cpuShadow == nullptr
+		|| allocation->cpuAddress != handle->cpuShadow
+		|| allocation->size != handle->size
+		|| allocation->domain != amd::rdna4::PspV14MemoryDomain::Vram
+		|| handle->vramOffset > std::numeric_limits<uint64_t>::max()
+			- provider->fVramMcBase
+		|| allocation->mcAddress != provider->fVramMcBase
+			+ handle->vramOffset
+		|| offset > handle->size || size > handle->size - offset
 		|| offset > std::numeric_limits<uint64_t>::max() - handle->vramOffset
 		|| size > std::numeric_limits<size_t>::max()) {
 		return false;

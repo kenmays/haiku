@@ -806,3 +806,19 @@ workflow passed the capability reader, link selection/config bridge, AUX
 configuration, UHBR training and HPO source-policy tests in run
 `53220556359` (push) for commit `22b5a0af33a970f7d9bd27edba407bc984076915`.
 This remains host-side validation; no physical sink or Navi48 has been used.
+
+
+### LTTPR and active-retimer fail-closed policy
+
+The AUX capability reader now probes DPCD `DP_PHY_REPEATER_CNT` at 0xF0002.
+A native NACK is treated as no LTTPR; transport failures remain AUX errors.
+A nonzero repeater count returns `UnsupportedTopology` and clears usable
+rates. A cable reported as `CableTypeRetimerActive` is also rejected until
+there is an LTTPR/retimer-aware training implementation. This is deliberate:
+the current training engine programs and polls the DPRX DPCD region only and
+must not train through an unqualified repeater as if it were a direct sink.
+
+This branch therefore supports only the direct-DPRX UHBR training topology
+at this stage. LTTPR 1–8 training, per-repeater training patterns/status and
+intervals, transparent/non-transparent repeater mode selection, and active
+retimer cable qualification remain required for full DP 2.1b interoperability.

@@ -168,6 +168,7 @@ private:
 	amd::rdna4::PspV14BootloaderOps fPspBootloaderOps;
 	bool fPspBootloaderOpsInitialized;
 	bool fPspRecoveryRequired;
+	bool fPspBootCompleted;
 	bool fHasDiscoveryTable;
 };
 

@@ -27,6 +27,8 @@ BuildDp21UhbrDpcdLinkConfig(const Dp21UhbrLinkConfig& config,
 		return false;
 	}
 
+	// DP_LINK_BW_SET codes from the DP 2.x DPCD definitions:
+	// UHBR10=0x01, UHBR13.5=0x04, UHBR20=0x02.
 	uint8_t bandwidthCode = 0;
 	switch (config.rate) {
 		case Dp21UhbrLinkRate::Uhbr10:

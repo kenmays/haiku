@@ -12,6 +12,10 @@
 
 namespace amdgpu_rdna4 {
 
+// Values from enum engine_id in the pinned AMD Display Core reference.
+static const uint8_t kDcn401HpoDpEngineIdBase = 12;
+static const uint8_t kDcn401HpoDpEngineCount = 4;
+
 struct Dcn401HpoDpPhyContext {
 	uint8_t hpoEncoderInstance;
 	uint8_t hpoEngineId;

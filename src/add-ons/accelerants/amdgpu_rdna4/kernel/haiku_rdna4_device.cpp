@@ -519,8 +519,10 @@ HaikuRdna4Device::RunPspBootloader(
 		return status;
 	}
 
-	if (status == PspV14BootStatus::Ok) {
-		// SOS is now live and may need PCI DMA for normal PSP services.
+	if (status == PspV14BootStatus::Ok
+		|| status == PspV14BootStatus::AlreadyRunning) {
+		// SOS is live (either newly booted or already running) and may need
+		// PCI DMA for normal PSP services.
 		// Keep bus mastering and all boot resources owned until a verified
 		// PSP shutdown/quiescence protocol exists.
 		fPspBootCompleted = true;

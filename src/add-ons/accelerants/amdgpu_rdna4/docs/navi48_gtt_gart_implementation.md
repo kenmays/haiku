@@ -15,11 +15,20 @@ is the reference for page-table format and hub behavior:
 - [Linux `gmc_v12_0.c`](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/gmc_v12_0.c)
 - [Linux `gmc_v12_1.c`](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/gmc_v12_1.c)
 
-The GFX12 GART setup uses 64-bit PTEs (`num_gpu_pages * 8`) and initializes
-GART PTE flags with the GFX12 uncached memory type, executable, and PTE marker
-bits. The VM path also distinguishes system-memory mappings from local VRAM
-mappings and applies GFX12 memory-type/coherency policy. These are not safe to
-replace with pre-GFX12 PTE bit layouts.
+The GFX12.0 GART setup uses 64-bit PTEs (`num_gpu_pages * 8`) and initializes
+GART PTE flags with `MTYPE_UC`, executable, and the GFX12 PTE marker. Linux
+GMC v12.0 accepts GC IP 12.0.0 and 12.0.1, uses a 48-bit PTE address mask
+(`0x0000FFFFFFFFF000`), but restricts DMA addresses to **44 bits** for those
+GC revisions. Do not mistake the wider PTE field for a 48-bit DMA capability.
+The GFX12.0 PTE layout places valid/system/snooped/execute/read/write in bits
+0/1/2/4/5/6, MTYPE in bits 55:54, and the PTE marker in bit 63. The MTYPE
+enumeration defines NC as 0 and UC as 3. These definitions are not the
+pre-GFX12 layout.
+
+The GFX12.1 path is materially different: Linux uses a 52-bit physical-address
+mask and 52-bit DMA width, with different hub topology and additional memory
+type/coherency policy. The new portable encoder is deliberately GFX12.0-only;
+it must not be selected for a GC 12.1 device.
 
 ## Required address domains
 
@@ -87,8 +96,10 @@ The planned provider is split into independently testable components:
   the heap. It requires exact base/size pairs on free and coalesces adjacent
   extents. The caller must serialize access; it is not yet wired to a
   device-specific aperture or VMID.
-- **GFX12 PTE encoder**: encode the device-visible page address using the
-  GFX12 address mask and verified flags. Keep the encoder pure and unit-tested.
+- **GFX12 PTE encoder**: a portable GFX12.0-only encoder now validates 4 KiB
+  alignment, the 44-bit DMA limit, NC/UC memory types, access permissions, and
+  emits the verified GFX12 PTE fields. It does not program page tables, select
+  hub-specific policy, or support GC 12.1.
 - **Page-table storage**: allocate and pin the page-table backing according to
   the selected Navi 48 hub configuration. Linux's GFX12 GART baseline allocates
   the GART table in VRAM; a system-memory table is not interchangeable without
@@ -104,8 +115,8 @@ The planned provider is split into independently testable components:
 
 - Exact Navi 48 GC, GFXHUB, MMHUB and NBIO IP revisions and instance topology
   from IP Discovery.
-- GFX12 PTE address mask, valid/system/snooped/execute bits and memory-type
-  encoding from the matching Linux source revision and AMD documentation.
+- Confirm the detected Navi 48 GC IP is 12.0.0/12.0.1 before using the current
+  encoder. GC 12.1 has different address-width and hub assumptions.
 - Which hub(s) require GART mappings for the intended consumer (PSP, SDMA, GFX,
   or display); do not assume one page table serves every client.
 - GART aperture base/size and page size from the actual Navi 48 register state.
@@ -123,7 +134,8 @@ these operations. Do not synthesize register offsets from an older generation.
    unmap rollback.
 2. Add checked GPU-VA range allocator tests (alignment, overflow, fragmentation,
    double-free, stale token).
-3. Add pure GFX12 PTE encoding tests from verified masks and flags.
+3. GFX12.0 PTE encoding helper and portable tests now exist; integrate only
+   after IP-version gating and GTT mapping policy are implemented.
 4. Add a page-table memory object with explicit CPU and GPU/MC addresses.
 5. Add a hub-specific TLB invalidation interface with timeout and failure
    retention tests.
@@ -150,7 +162,7 @@ these operations. Do not synthesize register offsets from an older generation.
 | VRAM reservation and MM_INDEX access | Existing foundation |
 | PSP VRAM provider and shadow synchronization | Existing, VRAM-only |
 | System-page pinning and DMA mapping | Not implemented |
-| GFX12 PTE encoder | Not implemented |
+| GFX12 PTE encoder | GFX12.0-only portable encoder and tests; not wired to page tables or device IP-version gating |
 | GPU VA allocator | Portable fixed-storage allocator and unit tests; not wired to Navi 48 aperture/VMID |
 | GART page-table allocation/programming | Not implemented |
 | Hub TLB invalidation | Not implemented |

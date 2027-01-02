@@ -745,6 +745,27 @@ HaikuRdna4Device::AuxChannel() const
 }
 
 
+status_t
+HaikuRdna4Device::MapVbiosRom()
+{
+	return fLease.MapVbiosRom();
+}
+
+
+const uint8_t*
+HaikuRdna4Device::VbiosData() const
+{
+	return fLease.VbiosBytes();
+}
+
+
+size_t
+HaikuRdna4Device::VbiosSize() const
+{
+	return fLease.VbiosSize();
+}
+
+
 Dp21CapabilityReadStatus
 HaikuRdna4Device::ReadDp21Capabilities(uint8_t sourceRates,
 	Dp21Capabilities* capabilities) const

@@ -85,6 +85,8 @@ main()
 	assert(builtContext.hpdSource == 1);
 	assert(!BuildDcn401HpoDpPhyContext(connectorRoute, 4, kDcn401HpoDpEngineIdBase + 2, linkConfig,
 		&builtContext));
+	assert(!BuildDcn401HpoDpPhyContext(connectorRoute, 2,
+		kDcn401HpoDpEngineIdBase + 1, linkConfig, &builtContext));
 
 	FakeHpoPhyBackend backend;
 	Dcn401HpoDpSourcePhyOps source(backend, context);
@@ -127,6 +129,10 @@ main()
 
 	Dcn401HpoDpPhyContext invalidContext = context;
 	invalidContext.hpoEncoderInstance = 4;
+	Dcn401HpoDpPhyContext mismatchedEngine = context;
+	mismatchedEngine.hpoEngineId--;
+	Dcn401HpoDpSourcePhyOps mismatchedSource(backend, mismatchedEngine);
+	assert(!mismatchedSource.IsValid());
 	Dcn401HpoDpSourcePhyOps invalidSource(backend, invalidContext);
 	assert(!invalidSource.IsValid());
 	assert(!invalidSource.SetTrainingPattern(Dp21UhbrTrainingPattern::Tps1));

@@ -113,7 +113,7 @@ GpuVaAllocator::Free(uint64_t gpuVa, uint64_t size)
 			break;
 		}
 	}
-	if (allocationIndex == fAllocationCount || fFreeCount == fFreeCapacity)
+	if (allocationIndex == fAllocationCount)
 		return false;
 
 	if (gpuVa < fApertureBase || size > fApertureSize
@@ -141,6 +141,8 @@ GpuVaAllocator::Free(uint64_t gpuVa, uint64_t size)
 			+ fFreeRanges[insertAt - 1].size == gpuVa;
 	const bool joinsNext = insertAt < fFreeCount
 		&& end == fFreeRanges[insertAt].base;
+	if (!joinsPrevious && !joinsNext && fFreeCount == fFreeCapacity)
+		return false;
 
 	if (joinsPrevious && joinsNext) {
 		fFreeRanges[insertAt - 1].size += size

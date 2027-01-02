@@ -593,6 +593,17 @@ HaikuRdna4Device::PollHpd(uint8_t hpdSource, bool* changed, bool* connected)
 
 
 status_t
+HaikuRdna4Device::InitializeAux(uint8_t auxInstance)
+{
+	const uint32_t* offsets = nullptr;
+	size_t count = 0;
+	if (!Dcn401Navi48RegisterOffsets(&offsets, &count))
+		return B_BAD_VALUE;
+	return InitializeAux(auxInstance, offsets, count);
+}
+
+
+status_t
 HaikuRdna4Device::InitializeAux(uint8_t auxInstance,
 	const uint32_t* dcnRegOffsets, size_t offsetCount)
 {
@@ -603,6 +614,18 @@ HaikuRdna4Device::InitializeAux(uint8_t auxInstance,
 
 	return fAux.InitializeMapped(fLease.MmioBase(),
 		(size_t)fRegisterBar.size, auxInstance, dcnRegOffsets, offsetCount);
+}
+
+
+status_t
+HaikuRdna4Device::Initialize(pci_module_info* pci, const pci_info& info,
+	const Dcn401RegisterBar& registerBar, uint8_t auxInstance)
+{
+	const uint32_t* offsets = nullptr;
+	size_t count = 0;
+	if (!Dcn401Navi48RegisterOffsets(&offsets, &count))
+		return B_BAD_VALUE;
+	return Initialize(pci, info, registerBar, auxInstance, offsets, count);
 }
 
 

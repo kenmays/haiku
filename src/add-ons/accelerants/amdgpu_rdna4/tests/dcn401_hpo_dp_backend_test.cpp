@@ -170,6 +170,7 @@ main()
 	Dcn401AtomBiosTransmitterControlRequest request = {};
 	request.action = Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis;
 	request.signal = Dcn401AtomBiosSignal::DisplayPortMst;
+	request.connectorObjectId = 0x100;
 	request.encoderObjectId = 0x211e;
 	request.transmitterIndex = 0;
 	request.hpdSource = 1;
@@ -184,6 +185,7 @@ main()
 	Dcn401HpoDpPhyContext context = {};
 	context.hpoEncoderInstance = 1;
 	context.hpoEngineId = kDcn401HpoDpEngineIdBase + 1;
+	context.connectorObjectId = 0x100;
 	context.encoderObjectId = 0x211e;
 	context.transmitterIndex = 0;
 	context.hpdSource = 1;
@@ -198,6 +200,8 @@ main()
 	assert((io.registers[controlMaps[1].controlRegister] & 0x305) == 0x305);
 	assert(executor.fLastRequest.action
 		== Dcn401AtomBiosTransmitterAction::EnableOutput);
+	assert(executor.fLastRequest.connectorObjectId == 0x100);
+	assert(executor.fLastRequest.encoderObjectId == 0x211e);
 	assert(executor.fLastRequest.hpoEngineId
 		== kDcn401HpoDpEngineIdBase + 1);
 	assert(executor.fLastRequest.pixelClockKHz == 1000000);

@@ -408,12 +408,13 @@ BuildPspV14BootloaderOps(PspV14PlatformContext* context,
 	ops->waitForSosSignOfLifeChange = WaitForSosSignOfLifeChange;
 	ops->lockMailbox = [](void* opaque) -> bool {
 		auto* platform = static_cast<PspV14PlatformContext*>(opaque);
-		return platform != nullptr && platform->mailbox.lock(
-			platform->mailbox.context);
+		return platform != nullptr
+			&& platform->mailbox.lock != nullptr
+			&& platform->mailbox.lock(platform->mailbox.context);
 	};
 	ops->unlockMailbox = [](void* opaque) {
 		auto* platform = static_cast<PspV14PlatformContext*>(opaque);
-		if (platform != nullptr)
+		if (platform != nullptr && platform->mailbox.unlock != nullptr)
 			platform->mailbox.unlock(platform->mailbox.context);
 	};
 	return true;

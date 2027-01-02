@@ -27,12 +27,19 @@ public:
 	// remaining ownership state are required for a safe retry.
 	status_t Release();
 
+	// Map only an already-enabled PCI option ROM. This method never enables
+	// ROM decode or modifies the ROM BAR.
+	status_t MapVbiosRom();
+
 	bool IsAcquired() const;
 	bool IsMapped() const;
 	// True while any PCI reservation, mapping, or saved config state remains.
 	bool HasPendingCleanup() const;
 	volatile uint8_t* MmioBase() const;
 	area_id MappedArea() const;
+	bool IsVbiosMapped() const;
+	const uint8_t* VbiosBytes() const;
+	size_t VbiosSize() const;
 
 private:
 	HaikuDcn401DeviceLease(const HaikuDcn401DeviceLease&);
@@ -43,6 +50,9 @@ private:
 	Dcn401RegisterBar fRegisterBar;
 	area_id fMappedArea;
 	volatile uint8_t* fMmioBase;
+	area_id fVbiosArea;
+	const uint8_t* fVbiosBytes;
+	size_t fVbiosSize;
 	bool fReserved;
 	bool fCommandSaved;
 	bool fMemoryDecodeChanged;

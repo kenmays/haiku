@@ -1003,3 +1003,30 @@ CI now builds and runs this test independently. The previous full portable
 workflow on commit `c942a86428c9502338eb6c7c0af8c705a2d8e993` completed
 successfully, including the Haiku RDNA4 probe syntax check; the new table
 locator test is being added in the current run.
+
+
+### ATOMBIOS v1.7 request-to-transport adapter
+
+Added `Dcn401AtomBiosV17Executor`, which implements the existing typed
+transmitter-control executor interface. At construction it validates and
+caches the bounded v1.7 table view. For each request it validates FFE
+support where applicable, builds the 60-byte payload, and hands the
+read-only table view and payload to an injected
+`Dcn401AtomBiosV17CommandTransport`. Invalid ROMs, missing tables,
+unsupported revisions, invalid requests and unsupported presets are
+rejected before transport invocation. Transport errors are propagated.
+
+This deliberately stops at a narrow execution boundary. The transport must
+still be implemented using a safe, bounded ATOM interpreter or a documented
+firmware command path. The old RadeonHD interpreter is not used because its
+BIOS offset reads are not bounded by a supplied image size. The adapter is
+therefore a complete request/table-validation layer, not yet a real
+hardware command-table executor.
+
+The HPO backend test now includes synthetic-ROM tests for the adapter:
+valid v1.7 table, exact table view, payload propagation, unsupported FFE
+preset, transport failure, and invalid ROM rejection. Full portable workflow
+run `53222302514` passed for commit
+`5596540f5905a9232691c84dd3721cb169b29eb7`, including the new table
+locator and adapter tests, HPO link control tests, integrated UHBR bring-up
+tests and the Haiku probe syntax check.

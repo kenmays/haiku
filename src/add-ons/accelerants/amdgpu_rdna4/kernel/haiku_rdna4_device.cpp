@@ -745,13 +745,6 @@ HaikuRdna4Device::AuxChannel() const
 }
 
 
-DpAuxChannel*
-HaikuRdna4Device::AuxChannel() const
-{
-	return fAux.Channel();
-}
-
-
 Dp21CapabilityReadStatus
 HaikuRdna4Device::ReadDp21Capabilities(uint8_t sourceRates,
 	Dp21Capabilities* capabilities) const

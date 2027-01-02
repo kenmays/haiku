@@ -41,7 +41,7 @@ main()
 	backend.dpcd[kDpcdMainLinkChannelCoding] = kDpCapAnsi128b132b;
 	backend.dpcd[kDpcdUhbrSupportedRates] = 0x07;
 	backend.dpcd[kDpcdUhbrTrainingAuxInterval] = 0x80;
-	backend.dpcd[kDpcdCableAttributesUpdatedByDprx] = 0x01 | (1 << 3);
+	backend.dpcd[kDpcdCableAttributesUpdatedByDprx] = 0x02 | (1 << 3);
 
 	Dp21Capabilities capabilities = {};
 	assert(ReadDp21Capabilities(aux, Uhbr10 | Uhbr13_5 | Uhbr20,

@@ -8,12 +8,19 @@
 #include <cstdint>
 
 using amd::rdna4::EncodeGfx12Pte;
+using amd::rdna4::IsGfx12_0PteFormatSupported;
 using amd::rdna4::Gfx12MemoryType;
 using amd::rdna4::Gfx12PteAttributes;
 
 int
 main()
 {
+	assert(IsGfx12_0PteFormatSupported(12, 0, 0));
+	assert(IsGfx12_0PteFormatSupported(12, 0, 1));
+	assert(!IsGfx12_0PteFormatSupported(12, 0, 2));
+	assert(!IsGfx12_0PteFormatSupported(12, 1, 0));
+	assert(!IsGfx12_0PteFormatSupported(11, 0, 0));
+
 	const Gfx12PteAttributes systemPage = {
 		Gfx12MemoryType::Uncached, true, true, true, true, true, false
 	};

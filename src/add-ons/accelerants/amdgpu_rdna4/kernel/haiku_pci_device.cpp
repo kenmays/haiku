@@ -199,6 +199,10 @@ HaikuDcn401DeviceLease::MapVbiosRom()
 {
 	if (!fReserved || fPci == nullptr || fPci->read_pci_config == nullptr)
 		return B_NOT_ALLOWED;
+	if ((fInfo.header_type & PCI_header_type_mask)
+		!= PCI_header_type_generic) {
+		return B_BAD_VALUE;
+	}
 	if (fVbiosArea >= B_OK)
 		return fVbiosBytes != nullptr ? B_OK : B_ERROR;
 

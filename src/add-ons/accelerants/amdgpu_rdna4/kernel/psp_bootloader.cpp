@@ -64,31 +64,16 @@ RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 		|| ops.syncStagingBufferForDevice == nullptr
 		|| ops.writeC2pmsg36 == nullptr || ops.writeC2pmsg35 == nullptr
 		|| ops.delayMilliseconds == nullptr
-		|| ops.waitForSosSignOfLifeChange == nullptr || timeoutMs == 0
-		|| timeoutMs > kPspV14MaximumBootTimeoutMs) {
+		|| ops.waitForSosSignOfLifeChange == nullptr) {
 		return PspV14BootStatus::InvalidArgument;
 	}
-	if ((stagingDmaAddress & (kPspV14StagingBufferSize - 1)) != 0
-		|| (stagingDmaAddress >> 20) > 0xffffffffULL) {
-		return PspV14BootStatus::InvalidStagingAddress;
-	}
 
-	// Preflight every supplied image before the first mailbox operation so a
-	// malformed late-stage image cannot leave the PSP partially initialized.
-	const PspV14FirmwareComponent* components[] = {
-		&firmware.keyDatabase, &firmware.splTable, &firmware.sysDriver,
-		&firmware.socDriver, &firmware.interfaceDriver,
-		&firmware.hardwareAuthDriver, &firmware.rasDriver,
-		&firmware.ipKeyManagerDriver, &firmware.secureOs
-	};
-	for (const PspV14FirmwareComponent* component : components) {
-		if ((component->data == nullptr) != (component->size == 0)
-			|| (component->size > kPspV14StagingBufferSize)) {
-			return PspV14BootStatus::InvalidFirmwareSize;
-		}
-	}
-	if (!IsPresent(firmware.sysDriver) || !IsPresent(firmware.secureOs))
-		return PspV14BootStatus::InvalidFirmwareSize;
+	// Keep runtime validation identical to the side-effect-free device
+	// preflight. A malformed late-stage image must never partially boot PSP.
+	const PspV14BootStatus validation = ValidatePspV14BootFirmware(
+		firmware, stagingDmaAddress, timeoutMs);
+	if (validation != PspV14BootStatus::Ok)
+		return validation;
 
 	uint32_t sosValue = 0;
 	if (!ops.readSosSignOfLife(ops.context, &sosValue))

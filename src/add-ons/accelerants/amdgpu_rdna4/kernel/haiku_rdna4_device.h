@@ -21,6 +21,7 @@
 #include "psp_device_memory.h"
 #include "psp_boot_firmware.h"
 #include "psp_dma_staging.h"
+#include "psp_bootloader.h"
 
 namespace amdgpu_rdna4 {
 
@@ -94,6 +95,12 @@ public:
 	// returned ops remain valid only until Shutdown() begins.
 	status_t BuildPspBootloaderOps(
 		amd::rdna4::PspV14BootloaderOps* ops);
+	// Executes the bootloader through the device-owned callback context and
+	// latches uncertain/partial boots. A latched recovery state blocks teardown
+	// because no verified PSP reset/quiescence handshake is implemented yet.
+	amd::rdna4::PspV14BootStatus RunPspBootloader(
+		const amd::rdna4::PspV14BootFirmware& firmware, uint32_t timeoutMs);
+	bool PspRecoveryRequired() const;
 	status_t ReadPspKmRingSnapshot(const IpDiscoveryInfo& info,
 		uint8_t dieId, uint8_t mp0Instance,
 		amd::rdna4::PspV14KmRingMailboxSnapshot* snapshot);
@@ -160,6 +167,7 @@ private:
 	amd::rdna4::PspV14PlatformContext fPspPlatformContext;
 	amd::rdna4::PspV14BootloaderOps fPspBootloaderOps;
 	bool fPspBootloaderOpsInitialized;
+	bool fPspRecoveryRequired;
 	bool fHasDiscoveryTable;
 };
 

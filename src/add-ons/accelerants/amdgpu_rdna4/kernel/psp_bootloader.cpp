@@ -20,7 +20,7 @@ IsPresent(const PspV14FirmwareComponent& component)
 
 PspV14BootStatus
 LoadComponent(const PspV14FirmwareComponent& component, uint32_t command,
-	uint64_t stagingGpuAddress, uint32_t timeoutMs,
+	uint64_t stagingDmaAddress, uint32_t timeoutMs,
 	const PspV14BootloaderOps& ops)
 {
 	uint32_t sosValue = 0;
@@ -37,7 +37,7 @@ LoadComponent(const PspV14FirmwareComponent& component, uint32_t command,
 		return PspV14BootStatus::IoError;
 	}
 	if (!ops.writeC2pmsg36(ops.context,
-		static_cast<uint32_t>(stagingGpuAddress >> 20))) {
+		static_cast<uint32_t>(stagingDmaAddress >> 20))) {
 		return PspV14BootStatus::IoError;
 	}
 	if (!ops.writeC2pmsg35(ops.context, command))
@@ -54,7 +54,7 @@ LoadComponent(const PspV14FirmwareComponent& component, uint32_t command,
 
 static PspV14BootStatus
 RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
-	uint64_t stagingGpuAddress, uint32_t timeoutMs,
+	uint64_t stagingDmaAddress, uint32_t timeoutMs,
 	const PspV14BootloaderOps& ops)
 {
 	if (ops.readSosSignOfLife == nullptr
@@ -68,8 +68,8 @@ RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 		|| timeoutMs > kPspV14MaximumBootTimeoutMs) {
 		return PspV14BootStatus::InvalidArgument;
 	}
-	if ((stagingGpuAddress & (kPspV14StagingBufferSize - 1)) != 0
-		|| (stagingGpuAddress >> 20) > 0xffffffffULL) {
+	if ((stagingDmaAddress & (kPspV14StagingBufferSize - 1)) != 0
+		|| (stagingDmaAddress >> 20) > 0xffffffffULL) {
 		return PspV14BootStatus::InvalidStagingAddress;
 	}
 
@@ -117,7 +117,7 @@ RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 		if (component.size > kPspV14StagingBufferSize)
 			return PspV14BootStatus::InvalidFirmwareSize;
 		PspV14BootStatus status = LoadComponent(component, stage.command,
-			stagingGpuAddress, timeoutMs, ops);
+			stagingDmaAddress, timeoutMs, ops);
 		if (status == PspV14BootStatus::AlreadyRunning)
 			return PspV14BootStatus::AlreadyRunning;
 		if (status != PspV14BootStatus::Ok)
@@ -142,7 +142,7 @@ RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 		return PspV14BootStatus::IoError;
 	}
 	if (!ops.writeC2pmsg36(ops.context,
-		static_cast<uint32_t>(stagingGpuAddress >> 20))) {
+		static_cast<uint32_t>(stagingDmaAddress >> 20))) {
 		return PspV14BootStatus::IoError;
 	}
 	if (!ops.writeC2pmsg35(ops.context, kPspV14LoadSecureOs))
@@ -157,7 +157,7 @@ RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 
 PspV14BootStatus
 RunPspV14Bootloader(const PspV14BootFirmware& firmware,
-	uint64_t stagingGpuAddress, uint32_t timeoutMs,
+	uint64_t stagingDmaAddress, uint32_t timeoutMs,
 	const PspV14BootloaderOps& ops)
 {
 	if (ops.lockMailbox == nullptr || ops.unlockMailbox == nullptr)
@@ -165,7 +165,7 @@ RunPspV14Bootloader(const PspV14BootFirmware& firmware,
 	if (!ops.lockMailbox(ops.context))
 		return PspV14BootStatus::IoError;
 	PspV14BootStatus status = RunPspV14BootloaderLocked(firmware,
-		stagingGpuAddress, timeoutMs, ops);
+		stagingDmaAddress, timeoutMs, ops);
 	ops.unlockMailbox(ops.context);
 	return status;
 }

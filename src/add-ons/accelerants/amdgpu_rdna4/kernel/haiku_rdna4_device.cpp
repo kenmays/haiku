@@ -470,24 +470,58 @@ HaikuRdna4Device::BuildPspBootloaderOps(
 
 amd::rdna4::PspV14BootStatus
 HaikuRdna4Device::RunPspBootloader(
-	const amd::rdna4::PspV14BootFirmware& firmware, uint32_t timeoutMs)
+	amd::rdna4::PspV14SosFirmwareSet firmwareSet, uint32_t timeoutMs)
 {
+	using amd::rdna4::PspV14BootStatus;
 	if (fPspRecoveryRequired)
-		return amd::rdna4::PspV14BootStatus::RecoveryRequired;
+		return PspV14BootStatus::RecoveryRequired;
+	if (!fLease.IsMapped() || !fHasDiscoveryTable
+		|| !fPspFirmwareBundle.acquired || !fPspDmaStagingBufferInitialized
+		|| fPspMailboxTransport == nullptr
+		|| !fPspMailboxTransport->IsInitialized()) {
+		return PspV14BootStatus::InvalidArgument;
+	}
 
-	amd::rdna4::PspV14BootloaderOps ops{};
-	if (BuildPspBootloaderOps(&ops) != B_OK)
-		return amd::rdna4::PspV14BootStatus::InvalidArgument;
+	// Build from the device-owned bundle. Firmware acquisition selected the
+	// package against the discovered MP0 IP revision; callers cannot inject
+	// arbitrary component pointers at this hardware activation boundary.
+	amd::rdna4::PspV14BootFirmware firmware{};
+	if (BuildPspBootFirmware(firmwareSet, &firmware) != B_OK)
+		return PspV14BootStatus::InvalidFirmwareSize;
 
 	uint64_t stagingAddress = 0;
 	if (GetPspDmaStagingBusAddress(&stagingAddress) != B_OK)
-		return amd::rdna4::PspV14BootStatus::InvalidStagingAddress;
+		return PspV14BootStatus::InvalidStagingAddress;
+	const PspV14BootStatus preflight
+		= amd::rdna4::ValidatePspV14BootFirmware(firmware,
+			stagingAddress, timeoutMs);
+	if (preflight != PspV14BootStatus::Ok)
+		return preflight;
 
-	const amd::rdna4::PspV14BootStatus status
-		= amd::rdna4::RunPspV14Bootloader(firmware, stagingAddress,
-			timeoutMs, ops);
-	if (status == amd::rdna4::PspV14BootStatus::RecoveryRequired)
+	amd::rdna4::PspV14BootloaderOps ops{};
+	if (BuildPspBootloaderOps(&ops) != B_OK)
+		return PspV14BootStatus::InvalidArgument;
+
+	// Bus mastering is the final gate before PSP mailbox commands can trigger
+	// DMA. All firmware and DMA-address checks have completed first.
+	if (fLease.EnableBusMastering() != B_OK)
+		return PspV14BootStatus::IoError;
+
+	PspV14BootStatus status = amd::rdna4::RunPspV14Bootloader(
+		firmware, stagingAddress, timeoutMs, ops);
+	if (status == PspV14BootStatus::RecoveryRequired) {
+		// A command may have reached PSP. Preserve bus mastering and staging
+		// memory until a real reset/quiescence handshake is implemented.
 		fPspRecoveryRequired = true;
+		return status;
+	}
+
+	// The bootloader only returns a non-recovery status before any uncertain
+	// command, or after observing SOS sign-of-life. DMA is then quiescent.
+	if (fLease.DisableBusMastering() != B_OK) {
+		fPspRecoveryRequired = true;
+		return PspV14BootStatus::RecoveryRequired;
+	}
 	return status;
 }
 

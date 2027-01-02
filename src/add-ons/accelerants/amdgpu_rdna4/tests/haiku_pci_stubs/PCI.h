@@ -20,5 +20,7 @@ typedef struct pci_module_info {
 #define PCI_rom_base 0x30
 #define PCI_rom_enable 0x00000001
 #define PCI_rom_address_mask 0xfffff800
+#define PCI_command_io 0x0001
 #define PCI_command_memory 0x0002
+#define PCI_command_master 0x0004
 #endif

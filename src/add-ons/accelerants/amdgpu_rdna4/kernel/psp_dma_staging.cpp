@@ -43,9 +43,9 @@ CreatePspDmaStagingBuffer(pci_module_info* pci, PspDmaStagingBuffer* buffer)
 		return area;
 
 	// B_32_BIT_CONTIGUOUS makes the area resident and physically
-	// contiguous. Use the versioned API so the result count and overflow
-	// status are explicit; the legacy get_memory_map() returns an entry
-	// count and cannot be interpreted as a status_t.
+	// contiguous. Use the versioned API so the segment count and overflow
+	// status are explicit instead of relying on the legacy sentinel-based
+	// compatibility interface.
 	physical_entry entry = {};
 	uint32 entryCount = 1;
 	status_t status = get_memory_map_etc(B_CURRENT_TEAM, allocation,

@@ -139,7 +139,7 @@ public:
 		memset(status, 0, kDp21LinkStatusSize);
 		status[0] = 0xff;
 		status[1] = 0xff;
-		status[2] = 0x06;
+		status[2] = 0x0c;
 		return Dp21UhbrOperationStatus::Ok;
 	}
 	Dp21UhbrOperationStatus ReadTrainingAuxIntervalUs(uint32_t* delayUs)

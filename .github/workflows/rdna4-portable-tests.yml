@@ -285,6 +285,7 @@ jobs:
           set -eux
           ROOT=src/add-ons/accelerants/amdgpu_rdna4
           c++ -std=c++17 -Wall -Wextra -Werror -D_KERNEL_MODE -fsyntax-only \
+            -Iheaders/build/os/support -Iheaders/os/support -Iheaders/build \
             -Iheaders/os/drivers -Iheaders/os -Iheaders/private/kernel \
             "$ROOT/kernel/haiku_gtt_dma_mapper.cpp"
       - name: Build and run PSP platform adapter tests

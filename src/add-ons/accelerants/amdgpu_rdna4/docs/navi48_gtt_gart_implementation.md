@@ -74,11 +74,26 @@ the base through `ram_address()`. This is a staging-buffer-specific
 constraint; GTT mappings must validate every returned segment and preserve
 scatter/gather boundaries.
 
-A portable `ValidateGttDmaSegments()` helper now validates already-translated
-DMA segments for page alignment, page-granular sizes, exact total coverage,
-address-width bounds, arithmetic overflow, and optional contiguity. It does
-not pin memory, perform DMA/IOMMU mapping, or establish that a segment is
-device-visible; those responsibilities remain with the future Haiku backend.
+The portable `ValidateGttDmaSegments()` helper validates translated DMA
+segments for page alignment, page-granular sizes, exact total coverage,
+address-width bounds, arithmetic overflow, and optional contiguity.
+`BuildGttDmaSegments()` now translates each physical page through a supplied
+platform callback and coalesces adjacent device addresses; it rejects zero,
+unaligned, out-of-width, or unrepresentable translations.
+
+A Haiku adapter, `HaikuGttDmaMapping`, now pins page-aligned kernel buffers
+with `lock_memory()`, obtains their physical segments with
+`get_memory_map_etc()`, translates every page through
+`pci_module_info::ram_address()`, and retains the pin until a successful
+`Unmap()`. It uses caller-owned scratch arrays and keeps ownership after an
+unlock failure so teardown can be retried. The adapter does **not** allocate
+or release IOMMU mappings. On x86/x86_64, Haiku's current PCI implementation
+returns the physical address unchanged; this adapter is therefore a direct
+DMA-address path, not proof of IOMMU isolation or universal device visibility.
+It must remain disabled until the platform/device DMA contract and Navi 48
+addressability are established. The portable page-translation builder is
+covered by host tests; the Haiku kernel adapter itself still needs a Haiku
+target build and hardware validation.
 
 ## GART architecture
 
@@ -86,9 +101,10 @@ The planned provider is split into independently testable components:
 
 - **Page pinning**: pin every backing system page for the complete GPU mapping
   lifetime; reject pageable/unpinnable memory.
-- **DMA mapping**: map pinned pages through Haiku's supported DMA/IOMMU API and
-  retain the returned device-visible addresses. If the platform cannot provide
-  a DMA-safe mapping, fail allocation rather than guessing.
+- **DMA mapping**: the initial Haiku adapter now pins kernel pages and derives
+  direct DMA addresses through `ram_address()`. It does not provide an IOMMU
+  mapping lifecycle; reject use until the direct-DMA contract, address width,
+  and platform visibility guarantees are confirmed.
 - **GPU VA allocator**: reserve aligned GPU virtual ranges with overflow,
   aperture-boundary, and overlap checks. A portable fixed-storage first-fit
   allocator now exists in `gpu_va_allocator.*`; its caller supplies free-range
@@ -122,16 +138,19 @@ The planned provider is split into independently testable components:
 - GART aperture base/size and page size from the actual Navi 48 register state.
 - Hub TLB invalidation request/acknowledgement registers, VMID selection,
   invalidate range semantics, and timeout/recovery behavior.
-- DMA API guarantees and physical-address width on each supported Haiku x86_64
-  platform.
+- Whether direct PCI DMA addresses returned by the current x86_64
+  `ram_address()` identity translation are valid for Navi 48 on the target
+  platform, including IOMMU/VT-d configuration and DMA mask constraints.
+- A supported IOMMU map/unmap contract if direct DMA is not sufficient.
 
 The current driver has no verified Navi 48 hub register programming path for
 these operations. Do not synthesize register offsets from an older generation.
 
 ## Implementation sequence
 
-1. Add a platform DMA mapping abstraction and fake backend tests for pin/map/
-   unmap rollback.
+1. Portable physical-to-DMA translation and fake translation tests now exist.
+   The Haiku adapter pins and retains pages, but still needs a Haiku target
+   build, platform DMA-contract review, and explicit rollback/teardown tests.
 2. Add checked GPU-VA range allocator tests (alignment, overflow, fragmentation,
    double-free, stale token).
 3. GFX12.0 PTE encoding helper and portable tests now exist; integrate only

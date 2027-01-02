@@ -36,6 +36,9 @@ HaikuRdna4Device::HaikuRdna4Device()
 	fVramAccess(nullptr),
 	fPspVramMemoryProvider(nullptr),
 	fPspMailboxTransport(nullptr),
+	fPspPlatformContext{},
+	fPspBootloaderOps{},
+	fPspBootloaderOpsInitialized(false),
 	fHasDiscoveryTable(false)
 {
 }
@@ -427,26 +430,40 @@ HaikuRdna4Device::BuildPspBootFirmware(
 
 status_t
 HaikuRdna4Device::BuildPspBootloaderOps(
-	amd::rdna4::PspV14PlatformContext* context,
-	amd::rdna4::PspV14BootloaderOps* ops) const
+	amd::rdna4::PspV14BootloaderOps* ops)
 {
-	if (context == nullptr || ops == nullptr)
+	if (ops == nullptr)
 		return B_BAD_VALUE;
 	if (!fPspDmaStagingBufferInitialized
 		|| fPspMailboxTransport == nullptr
 		|| !fPspMailboxTransport->IsInitialized()) {
 		return B_NOT_ALLOWED;
 	}
+	if (fPspBootloaderOpsInitialized) {
+		*ops = fPspBootloaderOps;
+		return B_OK;
+	}
 
-	context->stagingContext = const_cast<amd::rdna4::PspDmaStagingBuffer*>(
-		&fPspDmaStagingBuffer);
-	context->clearStagingBuffer = amd::rdna4::PspDmaStagingClearCallback;
-	context->copyToStagingBuffer = amd::rdna4::PspDmaStagingCopyCallback;
-	context->syncStagingBufferForDevice
+	// The generic bootloader callbacks retain a pointer to this context.
+	// Keep it in the device object rather than accepting a caller's stack
+	// object, so the context and its child transports share one lifetime.
+	fPspPlatformContext.stagingContext = &fPspDmaStagingBuffer;
+	fPspPlatformContext.clearStagingBuffer
+		= amd::rdna4::PspDmaStagingClearCallback;
+	fPspPlatformContext.copyToStagingBuffer
+		= amd::rdna4::PspDmaStagingCopyCallback;
+	fPspPlatformContext.syncStagingBufferForDevice
 		= amd::rdna4::PspDmaStagingSyncCallback;
-	context->mailbox = fPspMailboxTransport->Io();
-	return amd::rdna4::BuildPspV14BootloaderOps(context, ops)
-		? B_OK : B_BAD_VALUE;
+	fPspPlatformContext.mailbox = fPspMailboxTransport->Io();
+	if (!amd::rdna4::BuildPspV14BootloaderOps(&fPspPlatformContext,
+			&fPspBootloaderOps)) {
+		fPspPlatformContext = {};
+		fPspBootloaderOps = {};
+		return B_BAD_VALUE;
+	}
+	fPspBootloaderOpsInitialized = true;
+	*ops = fPspBootloaderOps;
+	return B_OK;
 }
 
 
@@ -683,6 +700,11 @@ HaikuRdna4Device::Shutdown()
 		delete fPspMailboxTransport;
 		fPspMailboxTransport = nullptr;
 	}
+	// Invalidate callback copies only after the mailbox and staging resources
+	// they reference have been shut down successfully.
+	fPspBootloaderOps = {};
+	fPspPlatformContext = {};
+	fPspBootloaderOpsInitialized = false;
 	if (fAcquiredDiscovery.tmrReserved
 		|| fAcquiredDiscovery.systemMemoryMapped) {
 		if (fTmrReader == nullptr)

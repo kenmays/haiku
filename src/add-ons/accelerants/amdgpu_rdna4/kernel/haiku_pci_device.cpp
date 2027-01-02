@@ -175,8 +175,10 @@ HaikuDcn401DeviceLease::Release()
 			fInfo.device, fInfo.function, PCI_command, 2);
 		if (current == 0xffffffff)
 			return B_ERROR;
-		const uint16 restoreCommand = RestorePciBusMasterBit(
-			(uint16)(current & 0xffff), fOriginalCommand);
+		const uint16 currentCommand = (uint16)(current & 0xffff);
+		const uint16 restoreCommand = (currentCommand
+			& ~PCI_command_master)
+			| (fOriginalCommand & PCI_command_master);
 		fPci->write_pci_config(fInfo.bus, fInfo.device, fInfo.function,
 			PCI_command, 2, restoreCommand);
 		const uint32 verified = fPci->read_pci_config(fInfo.bus,

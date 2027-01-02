@@ -45,6 +45,14 @@ main()
 	assert(DecodeDp21Capabilities(registers, Uhbr10 | Uhbr13_5 | Uhbr20,
 		&caps) == Dp21Status::Ok);
 	assert(caps.sinkRates == Uhbr10);
+	registers.lttprCountRead = true;
+	registers.lttprCount = 1;
+	assert(DecodeDp21Capabilities(registers, Uhbr10 | Uhbr13_5 | Uhbr20,
+		&caps) == Dp21Status::LttprUnsupported);
+	assert(caps.usableRates == 0);
+	registers.lttprCountRead = false;
+	registers.lttprCount = 0;
+
 	registers.channelCodingCapabilityRead = false;
 	assert(DecodeDp21Capabilities(registers, Uhbr10 | Uhbr13_5 | Uhbr20,
 		&caps) == Dp21Status::NoUhbrRate);

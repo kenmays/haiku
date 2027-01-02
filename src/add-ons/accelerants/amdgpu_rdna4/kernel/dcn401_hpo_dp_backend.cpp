@@ -313,6 +313,49 @@ Dcn401HpoDpPatternWriter::SetPattern(uint8_t hpoEncoderInstance,
 }
 
 
+Dcn401AtomBiosV17TransmitterControlExecutor::
+Dcn401AtomBiosV17TransmitterControlExecutor(
+	Dcn401AtomBiosV17CommandTableRunner& runner,
+	uint16_t commandTableOffset, uint8_t maxFfePreset)
+	:
+	fRunner(runner),
+	fCommandTableOffset(commandTableOffset),
+	fMaxFfePreset(maxFfePreset)
+{
+}
+
+
+bool
+Dcn401AtomBiosV17TransmitterControlExecutor::Execute(
+	const Dcn401AtomBiosTransmitterControlRequest& request)
+{
+	if (fCommandTableOffset == 0
+		|| (request.action
+			== Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis
+			&& !IsFfePresetSupported(request.ffePreset))) {
+		return false;
+	}
+
+	Dcn401AtomBiosTransmitterControlV17Payload payload = {};
+	if (!BuildDcn401AtomBiosV17TransmitterControlPayload(request,
+			&payload)) {
+		return false;
+	}
+	static_assert(sizeof(payload) == 60,
+		"ATOMBIOS transmitter-control V1.7 payload must be 60 bytes");
+	return fRunner.ExecuteCommandTable(fCommandTableOffset, &payload,
+		(uint16_t)sizeof(payload));
+}
+
+
+bool
+Dcn401AtomBiosV17TransmitterControlExecutor::IsFfePresetSupported(
+	uint8_t preset) const
+{
+	return preset <= fMaxFfePreset;
+}
+
+
 Dcn401HpoDpPhyBackendImpl::Dcn401HpoDpPhyBackendImpl(
 	Dcn401HpoDpPatternWriter& patternWriter,
 	Dcn401HpoDpLinkControlWriter& linkControlWriter,

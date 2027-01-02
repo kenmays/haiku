@@ -101,14 +101,12 @@ Dcn401HpoDpLinkControlWriter::IsValid(uint8_t hpoEncoderInstance) const
 	const uint32_t laneField = map.laneCountMask >> map.laneCountShift;
 	if ((laneField & (laneField + 1)) != 0)
 		return false;
-	const uint32_t controlFields = map.dphyResetMask
-		| map.dphyEnableMask | map.precoderEnableMask | map.laneCountMask;
 	if ((map.dphyResetMask & map.dphyEnableMask) != 0
 		|| (map.dphyResetMask & map.precoderEnableMask) != 0
+		|| (map.dphyResetMask & map.laneCountMask) != 0
 		|| (map.dphyEnableMask & map.precoderEnableMask) != 0
-		|| (controlFields & (controlFields - map.dphyResetMask
-			- map.dphyEnableMask - map.precoderEnableMask
-			- map.laneCountMask)) != 0) {
+		|| (map.dphyEnableMask & map.laneCountMask) != 0
+		|| (map.precoderEnableMask & map.laneCountMask) != 0) {
 		return false;
 	}
 	return true;

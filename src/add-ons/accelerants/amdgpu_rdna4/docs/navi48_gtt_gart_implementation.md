@@ -1,0 +1,122 @@
+# Navi 48 GTT/GART implementation plan
+
+Status: engineering design and source audit; **not an enabled implementation**.
+
+This document records the hardware/software contract that must be satisfied before the
+RDNA4 driver can expose system-memory allocations to the GPU. The current
+`HaikuPspVramMemoryProvider` is a VRAM-only provider and must not be relabeled as
+GTT support.
+
+## Reference baseline
+
+Navi 48 is an RDNA4/GFX12-class device. The Linux AMDGPU GFX12 GMC implementation
+is the reference for page-table format and hub behavior:
+
+- [Linux `gmc_v12_0.c`](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/gmc_v12_0.c)
+- [Linux `gmc_v12_1.c`](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/amdgpu/gmc_v12_1.c)
+
+The GFX12 GART setup uses 64-bit PTEs (`num_gpu_pages * 8`) and initializes
+GART PTE flags with the GFX12 uncached memory type, executable, and PTE marker
+bits. The VM path also distinguishes system-memory mappings from local VRAM
+mappings and applies GFX12 memory-type/coherency policy. These are not safe to
+replace with pre-GFX12 PTE bit layouts.
+
+## Required address domains
+
+The implementation must keep these addresses distinct:
+
+1. CPU virtual address: Haiku kernel mapping used by the CPU.
+2. CPU physical/page address: page-frame address returned by the VM/page APIs.
+3. PCI DMA/bus address: address valid for the PCI device's DMA engine after
+   platform DMA translation/IOMMU handling.
+4. GPU virtual address: address allocated from the GPU VM/GART aperture.
+5. GPU MC address: address encoded in a GFX12 page-table entry or VRAM access.
+
+No address may be cast or copied between these domains without an explicit,
+validated translation step. In particular, CPU physical addresses are not
+assumed to equal PCI DMA addresses or GPU-visible addresses.
+
+## GART architecture
+
+The planned provider is split into independently testable components:
+
+- **Page pinning**: pin every backing system page for the complete GPU mapping
+  lifetime; reject pageable/unpinnable memory.
+- **DMA mapping**: map pinned pages through Haiku's supported DMA/IOMMU API and
+  retain the returned device-visible addresses. If the platform cannot provide
+  a DMA-safe mapping, fail allocation rather than guessing.
+- **GPU VA allocator**: reserve aligned 4 KiB GPU virtual ranges with overflow,
+  aperture-boundary, and overlap checks.
+- **GFX12 PTE encoder**: encode the device-visible page address using the
+  GFX12 address mask and verified flags. Keep the encoder pure and unit-tested.
+- **Page-table storage**: allocate and pin the page-table backing according to
+  the selected Navi 48 hub configuration. Linux's GFX12 GART baseline allocates
+  the GART table in VRAM; a system-memory table is not interchangeable without
+  proving hub access and coherency.
+- **PTE publication**: write entries, issue the required CPU/device memory
+  ordering and cache maintenance, then invalidate the affected hub TLB.
+- **Retirement**: stop all GPU users, invalidate/unmap the GPU VA, wait for
+  invalidation completion, clear PTEs, then unmap DMA and unpin pages. A timeout
+  leaves the mapping owned and retryable; it must never free pages still
+  reachable by the GPU.
+
+## GFX12 details that must be verified before coding register writes
+
+- Exact Navi 48 GC, GFXHUB, MMHUB and NBIO IP revisions and instance topology
+  from IP Discovery.
+- GFX12 PTE address mask, valid/system/snooped/execute bits and memory-type
+  encoding from the matching Linux source revision and AMD documentation.
+- Which hub(s) require GART mappings for the intended consumer (PSP, SDMA, GFX,
+  or display); do not assume one page table serves every client.
+- GART aperture base/size and page size from the actual Navi 48 register state.
+- Hub TLB invalidation request/acknowledgement registers, VMID selection,
+  invalidate range semantics, and timeout/recovery behavior.
+- DMA API guarantees and physical-address width on each supported Haiku x86_64
+  platform.
+
+The current driver has no verified Navi 48 hub register programming path for
+these operations. Do not synthesize register offsets from an older generation.
+
+## Implementation sequence
+
+1. Add a platform DMA mapping abstraction and fake backend tests for pin/map/
+   unmap rollback.
+2. Add checked GPU-VA range allocator tests (alignment, overflow, fragmentation,
+   double-free, stale token).
+3. Add pure GFX12 PTE encoding tests from verified masks and flags.
+4. Add a page-table memory object with explicit CPU and GPU/MC addresses.
+5. Add a hub-specific TLB invalidation interface with timeout and failure
+   retention tests.
+6. Integrate a GTT provider only after all preceding pieces are testable.
+7. Keep GTT disabled in device initialization until Navi 48 register behavior
+   and real hardware tests confirm map, read/write, unmap, and reuse.
+
+## Safety invariants
+
+- A failed DMA map releases all prior pins and reservations.
+- A failed PTE write or TLB invalidation retains ownership of all possibly
+  reachable pages and page-table memory.
+- No PTE is marked valid before its address and attributes are complete.
+- Unmap does not release backing pages until GPU quiescence and TLB invalidation
+  are confirmed.
+- PCI bus mastering is not enabled merely because a GTT provider exists.
+- PSP staging buffers and GPU GTT allocations have separate ownership and
+  mapping lifecycles.
+
+## Current completion state
+
+| Component | State |
+|---|---|
+| VRAM reservation and MM_INDEX access | Existing foundation |
+| PSP VRAM provider and shadow synchronization | Existing, VRAM-only |
+| System-page pinning and DMA mapping | Not implemented |
+| GFX12 PTE encoder | Not implemented |
+| GPU VA allocator | Not implemented |
+| GART page-table allocation/programming | Not implemented |
+| Hub TLB invalidation | Not implemented |
+| Safe GTT teardown after GPU quiescence | Not implemented |
+| Navi 48 hardware validation | Not performed |
+
+The first implementation milestone is the DMA mapping abstraction, not a guessed
+PTE writer. This preserves a clean boundary between Haiku page ownership and
+Navi 48 GPU address translation.

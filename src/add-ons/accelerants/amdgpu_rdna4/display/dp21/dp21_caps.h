@@ -11,7 +11,9 @@
 
 namespace amdgpu_rdna4 {
 
-static const uint32_t kDpcdMainLinkChannelCoding = 0x006;\nstatic const uint8_t kDpCapAnsi128b132b = 1 << 1;\nstatic const uint32_t kDpcdUhbrSupportedRates = 0x2215;
+static const uint32_t kDpcdMainLinkChannelCoding = 0x006;
+static const uint8_t kDpCapAnsi128b132b = 1 << 1;
+static const uint32_t kDpcdUhbrSupportedRates = 0x2215;
 static const uint32_t kDpcdUhbrTrainingAuxInterval = 0x2216;
 static const uint32_t kDpcdCableAttributesUpdatedByDprx = 0x2217;
 
@@ -49,6 +51,8 @@ void DecodeDp21SourceCapabilities(uint32_t atomEncoderCaps,
 	uint8_t validatedPhyRates, Dp21SourceCapabilities* capabilities);
 
 struct Dp21SinkRegisters {
+	uint8_t channelCodingCapability;
+	bool channelCodingCapabilityRead;
 	uint8_t supportedRates;
 	uint8_t trainingAuxInterval;
 	uint8_t cableAttributes;

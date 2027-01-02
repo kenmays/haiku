@@ -42,6 +42,8 @@ enum class Dp21UhbrOperationStatus : uint8_t {
 enum class Dp21UhbrTrainingResult : uint8_t {
 	Success,
 	InvalidArgument,
+	CapabilityUnsupported,
+	LinkSelectionFailed,
 	AuxError,
 	PhyError,
 	SinkReportedFailure,

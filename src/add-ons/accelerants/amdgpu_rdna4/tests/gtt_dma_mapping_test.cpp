@@ -20,6 +20,12 @@ TranslateIdentity(uint64_t physicalAddress, void* context)
 }
 
 static uint64_t
+TranslateZero(uint64_t, void*)
+{
+	return 0;
+}
+
+static uint64_t
 TranslateSplit(uint64_t physicalAddress, void*)
 {
 	return physicalAddress < 0x2000
@@ -92,6 +98,8 @@ main()
 	const GttPhysicalSegment unalignedPhysical[] = {{0x4001, kPage}};
 	assert(!BuildGttDmaSegments(unalignedPhysical, 1, kPage, 44,
 		TranslateIdentity, &bias, translated, 4, &translatedCount));
+	assert(!BuildGttDmaSegments(physical, 2, kPage, 44,
+		TranslateZero, nullptr, translated, 4, &translatedCount));
 	assert(!BuildGttDmaSegments(physical, 2, kPage, 44,
 		nullptr, &bias, translated, 4, &translatedCount));
 	assert(!BuildGttDmaSegments(physical, 2, kPage, 44,

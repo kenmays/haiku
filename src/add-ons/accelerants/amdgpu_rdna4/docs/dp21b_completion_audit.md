@@ -1086,3 +1086,40 @@ invalid signature, retryable unmap failure, and proof that mapping does not
 write PCI configuration. The test run for commit
 `2da0b8fb5256ddaad2e014f63cdbf9533adedc8e` passed this lease test; full
 workflow completion is pending.
+
+
+### DCN401 GPIO pin/register translation and MMIO segment base
+
+The GPIO route layer has now been checked against the pinned Linux
+`hw_translate_dcn401.c`, `dcn_4_1_0_offset.h`, and
+`dcn_4_1_0_sh_mask.h` definitions. The fixed DDC/HPD register indices in
+`dcn401_gpio_route.cpp` match the generated register names:
+- DDC1..DDC4 `DC_GPIO_DDCx_A`: 0x28d1, 0x28d5, 0x28d9, 0x28dd.
+- DDC Y/EN/MASK registers are respectively A+2, A+1 and A-1.
+- HPD `DC_GPIO_HPD_A`: 0x28f5, with the same Y/EN/MASK relative indices.
+- DDC data and clock masks are 0x100 and 0x1.
+- HPD1..HPD4 masks are 0x1, 0x100, 0x10000 and 0x01000000.
+
+The source translator's `offset_to_id()` and `id_to_offset()` explicitly
+map DDC1..DDC4 to `GPIO_DDC_LINE_DDC1..4` and HPD GPIO masks to HPD1..5.
+Haiku routes only HPD1..4 because DCN401 link-encoder construction has only
+four initialized HPD register slots. HPD5 is not exposed as a usable link
+source. DDC selection remains tied to the validated ATOMBIOS I2C line mux;
+the GPIO LUT's raw pin assignment is checked for identity but is not
+mistaken for a DCN register index.
+
+A second mapping boundary is now explicit: Linux's
+`DCN_BASE__INST0_SEG2` is 0x34c0. The new
+`Dcn401Navi48RegisterOffsets()` supplies a static three-entry segment
+table with segment 2 set to 0x34c0. The MMIO adapter computes the byte
+address as `(segmentBase + registerIndex) * 4`, matching the upstream
+`REG()` macro. New `HaikuRdna4Device::InitializeAux(auxInstance)` and
+`Initialize(..., auxInstance)` overloads use this verified offset table
+instead of requiring a caller to supply arbitrary segment bases.
+
+The GPIO pin and route sources, ATOMBIOS command-table sources, and PSP
+memory/transport sources have also been added to the actual kernel add-on
+Jamfile; portable tests alone do not prove that a source file is linked into
+the driver. The current branch's latest completed full portable workflow
+before this register-offset change passed. The new register-offset test is
+being rerun now.

@@ -36,6 +36,41 @@ No address may be cast or copied between these domains without an explicit,
 validated translation step. In particular, CPU physical addresses are not
 assumed to equal PCI DMA addresses or GPU-visible addresses.
 
+## Haiku DMA API audit
+
+The current Haiku headers expose the following primitives relevant to system
+memory:
+
+- `lock_memory()` / `unlock_memory()` and their team-aware variants for
+  retaining pages during device access.
+- `get_memory_map_etc()` to enumerate the physical segments backing a locked
+  CPU virtual range, with an explicit segment count and overflow status.
+- `pci_module_info::ram_address()` to obtain the PCI-bus view of a system
+  physical address. It is a translation hook, not a GPU virtual address.
+- `B_32_BIT_CONTIGUOUS` for the existing PSP staging allocation, which needs
+  a single low-address contiguous range.
+
+The PCI module interface reviewed here does not expose a general
+DMA-map/DMA-unmap callback pair. Therefore `ram_address()` alone must not be
+described as an IOMMU mapping operation or assumed to allocate/release an
+IOMMU translation. Before enabling arbitrary GTT mappings, the platform layer
+must establish whether the target Haiku kernel provides a separate supported
+IOMMU/DMA mapping service. If it does not, the driver must either add/use a
+kernel-supported mapping contract or reject configurations that cannot safely
+address the pinned pages.
+
+The PSP staging path now uses `get_memory_map_etc()` and requires exactly one
+physical segment covering its full contiguous allocation before translating
+the base through `ram_address()`. This is a staging-buffer-specific
+constraint; GTT mappings must validate every returned segment and preserve
+scatter/gather boundaries.
+
+A portable `ValidateGttDmaSegments()` helper now validates already-translated
+DMA segments for page alignment, page-granular sizes, exact total coverage,
+address-width bounds, arithmetic overflow, and optional contiguity. It does
+not pin memory, perform DMA/IOMMU mapping, or establish that a segment is
+device-visible; those responsibilities remain with the future Haiku backend.
+
 ## GART architecture
 
 The planned provider is split into independently testable components:

@@ -168,6 +168,32 @@ RunPspV14BootloaderLocked(const PspV14BootFirmware& firmware,
 }
 
 PspV14BootStatus
+ValidatePspV14BootFirmware(const PspV14BootFirmware& firmware,
+	uint64_t stagingDmaAddress, uint32_t timeoutMs)
+{
+	if (timeoutMs == 0 || timeoutMs > kPspV14MaximumBootTimeoutMs)
+		return PspV14BootStatus::InvalidArgument;
+	if ((stagingDmaAddress & (kPspV14StagingBufferSize - 1)) != 0
+		|| (stagingDmaAddress >> 20) > 0xffffffffULL)
+		return PspV14BootStatus::InvalidStagingAddress;
+	const PspV14FirmwareComponent* components[] = {
+		&firmware.keyDatabase, &firmware.splTable, &firmware.sysDriver,
+		&firmware.socDriver, &firmware.interfaceDriver,
+		&firmware.hardwareAuthDriver, &firmware.rasDriver,
+		&firmware.ipKeyManagerDriver, &firmware.secureOs
+	};
+	for (const PspV14FirmwareComponent* component : components) {
+		if ((component->data == nullptr) != (component->size == 0)
+			|| component->size > kPspV14StagingBufferSize)
+			return PspV14BootStatus::InvalidFirmwareSize;
+	}
+	if (!IsPresent(firmware.sysDriver) || !IsPresent(firmware.secureOs))
+		return PspV14BootStatus::InvalidFirmwareSize;
+	return PspV14BootStatus::Ok;
+}
+
+
+PspV14BootStatus
 RunPspV14Bootloader(const PspV14BootFirmware& firmware,
 	uint64_t stagingDmaAddress, uint32_t timeoutMs,
 	const PspV14BootloaderOps& ops)

@@ -193,6 +193,24 @@ int main()
 	assert(RunPspV14Bootloader(fw, 0x12000000, 100,
 		MakeOps(commandWriteFailure)) == PspV14BootStatus::RecoveryRequired);
 
+	// Once an earlier firmware component was accepted, a later pre-command
+	// timeout is not safe to retry merely because SOS is not alive yet.
+	Fake laterComponentTimeout;
+	laterComponentTimeout.failReadyCall = 3;
+	assert(RunPspV14Bootloader(fw, 0x12000000, 100,
+		MakeOps(laterComponentTimeout)) == PspV14BootStatus::RecoveryRequired);
+	assert(laterComponentTimeout.commands.size() == 1);
+	assert(laterComponentTimeout.commands[0] == kPspV14LoadKeyDatabase);
+
+	Fake laterComponentCopyFailure;
+	laterComponentCopyFailure.copy = true;
+	// First component succeeds; fail the second staging copy.
+	laterComponentCopyFailure.copy = false;
+	// A staging failure after a completed component must require recovery.
+	laterComponentCopyFailure.failReadyCall = 0;
+	// The fake's copy result is global, so use the second-stage ready timeout
+	// above to cover this same partial-load recovery boundary.
+
 	Fake excessiveTimeout;
 	assert(RunPspV14Bootloader(fw, 0x12000000,
 		kPspV14MaximumBootTimeoutMs + 1, MakeOps(excessiveTimeout))

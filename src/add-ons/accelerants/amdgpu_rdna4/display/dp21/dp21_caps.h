@@ -11,7 +11,7 @@
 
 namespace amdgpu_rdna4 {
 
-static const uint32_t kDpcdUhbrSupportedRates = 0x2215;
+static const uint32_t kDpcdMainLinkChannelCoding = 0x006;\nstatic const uint8_t kDpCapAnsi128b132b = 1 << 1;\nstatic const uint32_t kDpcdUhbrSupportedRates = 0x2215;
 static const uint32_t kDpcdUhbrTrainingAuxInterval = 0x2216;
 static const uint32_t kDpcdCableAttributesUpdatedByDprx = 0x2217;
 

@@ -59,7 +59,7 @@ main()
 {
 	Dcn401HpoDpPhyContext context = {};
 	context.hpoEncoderInstance = 2;
-	context.hpoEngineId = 6;
+	context.hpoEngineId = kDcn401HpoDpEngineIdBase + 2;
 	context.encoderObjectId = 0x211e;
 	context.transmitterIndex = 0;
 	context.hpdSource = 1;
@@ -76,14 +76,14 @@ main()
 		Dp21UhbrLinkRate::Uhbr10, 4, true, false
 	};
 	Dcn401HpoDpPhyContext builtContext = {};
-	assert(BuildDcn401HpoDpPhyContext(connectorRoute, 2, 6, linkConfig,
+	assert(BuildDcn401HpoDpPhyContext(connectorRoute, 2, kDcn401HpoDpEngineIdBase + 2, linkConfig,
 		&builtContext));
 	assert(builtContext.hpoEncoderInstance == 2);
-	assert(builtContext.hpoEngineId == 6);
+	assert(builtContext.hpoEngineId == kDcn401HpoDpEngineIdBase + 2);
 	assert(builtContext.encoderObjectId == 0x211e);
 	assert(builtContext.transmitterIndex == 0);
 	assert(builtContext.hpdSource == 1);
-	assert(!BuildDcn401HpoDpPhyContext(connectorRoute, 4, 6, linkConfig,
+	assert(!BuildDcn401HpoDpPhyContext(connectorRoute, 4, kDcn401HpoDpEngineIdBase + 2, linkConfig,
 		&builtContext));
 
 	FakeHpoPhyBackend backend;
@@ -108,7 +108,7 @@ main()
 	assert(source.SetLaneFfePresets(samePreset, 4));
 	assert(backend.fFfeCalls == 1);
 	assert(backend.fLastPreset == 2);
-	assert(backend.fLastRequest.hpoEngineId == 6);
+	assert(backend.fLastRequest.hpoEngineId == kDcn401HpoDpEngineIdBase + 2);
 	assert(backend.fLastRequest.encoderObjectId == 0x211e);
 	assert(backend.fLastRequest.hpdSource == 1);
 	assert(backend.fLastRequest.pixelClockKHz == 1000000);

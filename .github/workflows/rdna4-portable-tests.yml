@@ -264,6 +264,14 @@ jobs:
             "$ROOT/kernel/gpu_va_allocator.cpp" \
             "$ROOT/tests/gpu_va_allocator_test.cpp" -o /tmp/gpu_va_allocator_test
           /tmp/gpu_va_allocator_test
+      - name: Build and run GFX12.0 PTE encoder tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/gfx12_pte.cpp" \
+            "$ROOT/tests/gfx12_pte_test.cpp" -o /tmp/gfx12_pte_test
+          /tmp/gfx12_pte_test
       - name: Build and run GTT DMA segment validation tests
         run: |
           set -eux

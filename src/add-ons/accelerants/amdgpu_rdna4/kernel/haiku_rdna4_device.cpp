@@ -40,6 +40,7 @@ HaikuRdna4Device::HaikuRdna4Device()
 	fPspBootloaderOps{},
 	fPspBootloaderOpsInitialized(false),
 	fPspRecoveryRequired(false),
+	fPspBootCompleted(false),
 	fHasDiscoveryTable(false)
 {
 }
@@ -475,6 +476,8 @@ HaikuRdna4Device::RunPspBootloader(
 	using amd::rdna4::PspV14BootStatus;
 	if (fPspRecoveryRequired)
 		return PspV14BootStatus::RecoveryRequired;
+	if (fPspBootCompleted)
+		return PspV14BootStatus::AlreadyRunning;
 	if (!fLease.IsMapped() || !fHasDiscoveryTable
 		|| !fPspFirmwareBundle.acquired || !fPspDmaStagingBufferInitialized
 		|| fPspMailboxTransport == nullptr
@@ -516,8 +519,16 @@ HaikuRdna4Device::RunPspBootloader(
 		return status;
 	}
 
-	// The bootloader only returns a non-recovery status before any uncertain
-	// command, or after observing SOS sign-of-life. DMA is then quiescent.
+	if (status == PspV14BootStatus::Ok) {
+		// SOS is now live and may need PCI DMA for normal PSP services.
+		// Keep bus mastering and all boot resources owned until a verified
+		// PSP shutdown/quiescence protocol exists.
+		fPspBootCompleted = true;
+		return status;
+	}
+
+	// All other non-recovery outcomes occur before a command was accepted
+	// (for example, PSP already running or a pre-command I/O failure).
 	if (fLease.DisableBusMastering() != B_OK) {
 		fPspRecoveryRequired = true;
 		return PspV14BootStatus::RecoveryRequired;
@@ -738,7 +749,7 @@ HaikuRdna4Device::Shutdown()
 	// Without a hardware-confirmed PSP reset/stop handshake, an uncertain
 	// partial boot may still own or access the DMA staging buffer. Retain all
 	// PSP/PCI resources rather than freeing memory or restoring bus mastering.
-	if (fPspRecoveryRequired)
+	if (fPspRecoveryRequired || fPspBootCompleted)
 		return B_BUSY;
 
 	// Revoke any previously returned bootloader callback context before
@@ -822,7 +833,7 @@ HaikuRdna4Device::HasPendingCleanup() const
 		|| fTmrReader != nullptr || fHasDiscoveryTable
 		|| fPspDmaStagingBufferInitialized
 		|| fPspFirmwareBundle.acquired || fVramAccess != nullptr
-		|| fPspRecoveryRequired
+		|| fPspRecoveryRequired || fPspBootCompleted
 		|| fPspVramMemoryProvider != nullptr || fPspMailboxTransport != nullptr
 		|| fAcquiredDiscovery.tmrReserved
 		|| fAcquiredDiscovery.systemMemoryMapped;

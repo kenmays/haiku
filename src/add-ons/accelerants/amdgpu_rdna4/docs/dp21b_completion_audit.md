@@ -822,3 +822,55 @@ This branch therefore supports only the direct-DPRX UHBR training topology
 at this stage. LTTPR 1–8 training, per-repeater training patterns/status and
 intervals, transparent/non-transparent repeater mode selection, and active
 retimer cable qualification remain required for full DP 2.1b interoperability.
+
+
+### DCN401 HPO link-encoder register maps and enable sequencing
+
+The HPO register map is no longer left entirely to a caller-supplied board
+map. The pinned Linux DCN401 resource implementation establishes that the
+HPO DP link encoder uses the DCN31 HPO encoder implementation, the
+DCN3.2 HPO field masks, and the DCN4.1.0 generated register offsets. This
+combination matters: using DCN3.1/3.2 offsets for a DCN401 instance would
+address the wrong register blocks.
+
+The branch now provides
+`Dcn401Navi48HpoDpPatternRegisterMaps()` and
+`Dcn401Navi48HpoDpControlRegisterMaps()`, based on
+`dcn_4_1_0_offset.h` and `dcn_4_1_0_sh_mask.h` at pinned Linux commit
+`b82f0759346617b2cb84d8cc2d4a179795d4efd0`. For HPO instances 0..3,
+the control/status/clock register indices are:
+
+| HPO instance | DPHY control | DPHY status | Link clock control |
+| ---: | ---: | ---: | ---: |
+| 0 | 0x36b4 | 0x36b5 | 0x369f |
+| 1 | 0x3788 | 0x3789 | 0x3773 |
+| 2 | 0x385c | 0x385d | 0x3847 |
+| 3 | 0x3930 | 0x3931 | 0x391b |
+
+All use DCN register base selector 2. The relevant masks are clock enable
+0x1, DPHY status 0x1, DPHY reset 0x2, DPHY enable 0x1, precoder enable 0x4,
+and lane count 0x300 at shift 8. Lane encodings follow the upstream HPO
+implementation: one lane=0, two lanes=1, four lanes=3.
+
+The audit also found and fixed a mode-encoding hazard in the prior
+injected-pattern tests. Linux `enum dp2_link_mode` defines TPS1=0, TPS2=1,
+link-active=2 and test-pattern=3. The MODE field is mask 0x30, shift 4.
+The previous test fixture used arbitrary 0/1/2 values with a different mask;
+the Navi48 factory now supplies the generated values rather than requiring
+callers to reconstruct them.
+
+`Dcn401HpoDpLinkControlWriter` now implements the upstream link-enable
+sequence: read enabled status, enable the link clock, pulse DPHY reset only
+when transitioning from disabled, then enable DPHY and precoder and program
+lane count. Disable clears DPHY enable before disabling the link clock.
+Updates are serialized through the shared DCN register-I/O lock and preserve
+unrelated fields. A failed enable attempts best-effort DPHY/clock rollback.
+The HPO backend now composes this writer with the ATOMBIOS PHY enable/disable
+requests, rolling back the BIOS PHY enable if the local HPO link encoder
+cannot be enabled.
+
+Portable tests cover all four generated register maps, exact mode values,
+field preservation, reset pulse ordering, no reset when already enabled,
+lane encodings, disable order, and BIOS/local backend composition. The map
+values are pinned to generated Linux definitions; they still require a full
+Haiku build and physical Navi48 qualification before hardware use.

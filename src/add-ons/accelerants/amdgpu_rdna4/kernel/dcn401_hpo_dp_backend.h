@@ -85,6 +85,7 @@ public:
 class Dcn401HpoDpPhyBackendImpl : public Dcn401HpoDpPhyBackend {
 public:
 	Dcn401HpoDpPhyBackendImpl(Dcn401HpoDpPatternWriter& patternWriter,
+		Dcn401HpoDpLinkControlWriter& linkControlWriter,
 		Dcn401AtomBiosTransmitterControlExecutor& biosExecutor);
 
 	bool EnableHpoDpOutput(const Dcn401HpoDpPhyContext& context,

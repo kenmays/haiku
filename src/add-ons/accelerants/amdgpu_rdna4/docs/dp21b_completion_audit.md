@@ -1030,3 +1030,28 @@ run `53222302514` passed for commit
 `5596540f5905a9232691c84dd3721cb169b29eb7`, including the new table
 locator and adapter tests, HPO link control tests, integrated UHBR bring-up
 tests and the Haiku probe syntax check.
+
+
+### Capability-driven direct-DPRX bring-up API
+
+A new `BringUpDp21UhbrLinkFromAux()` orchestration entry point now joins
+the previously separate stages: it reads sink coding/rate/cable/LTTPR
+capabilities over AUX, selects a supported UHBR rate and lane count for the
+requested payload, configures the source HPO output and sink DPCD, prepares
+FEC, runs TPS1/TPS2/CDS training, and enables FEC after training. Its report
+separately records capability-read status, link-selection status, source/sink
+link-config status, training result, FEC status and cleanup status. Capability
+or topology rejection occurs before source output configuration.
+
+The Haiku device composition root now exposes
+`HaikuRdna4Device::ReadDp21Capabilities()`, using its owned AUX channel, so
+callers do not need to reach into the AUX device to perform the initial sink
+capability read. The borrowed AUX channel remains available for constructing
+the FEC and UHBR training adapters while the device is initialized.
+
+The end-to-end portable test covers a successful direct UHBR10 path, a sink
+without 128b/132b capability, an LTTPR topology, and insufficient link
+bandwidth. Full portable workflow run `53221965469` completed successfully
+for commit `c942a86428c9502338eb6c7c0af8c705a2d8e993`, including both
+capability-driven bring-up tests and the Haiku probe add-on syntax check.
+This remains host-side validation only.

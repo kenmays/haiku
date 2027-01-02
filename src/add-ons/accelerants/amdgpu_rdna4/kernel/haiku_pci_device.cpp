@@ -72,6 +72,16 @@ HaikuDcn401DeviceLease::Acquire(pci_module_info* pci, const pci_info& info,
 	}
 	fOriginalCommand = (uint16)(command & 0xffff);
 	fCommandSaved = true;
+
+	// Acquire the device with DMA disabled, even if firmware left bus
+	// mastering on. The original bit is restored by Release() after engines
+	// and DMA-visible allocations have been shut down.
+	status = SetBusMastering(false);
+	if (status != B_OK) {
+		status_t cleanupStatus = Release();
+		return cleanupStatus != B_OK ? cleanupStatus : status;
+	}
+
 	if ((fOriginalCommand & PCI_command_memory) == 0) {
 		fMemoryDecodeChanged = true;
 		pci->write_pci_config(info.bus, info.device, info.function,
@@ -128,7 +138,12 @@ HaikuDcn401DeviceLease::SetBusMastering(bool enabled)
 	const uint16 updatedCommand = enabled
 		? currentCommand | PCI_command_master
 		: currentCommand & ~PCI_command_master;
+	fBusMasteringChanged
+		= ((updatedCommand & PCI_command_master)
+			!= (fOriginalCommand & PCI_command_master));
 	if (updatedCommand != currentCommand) {
+		// Mark the state dirty before the write: a failed readback does not
+		// prove that the configuration write failed, so Release() must retry.
 		fPci->write_pci_config(fInfo.bus, fInfo.device, fInfo.function,
 			PCI_command, 2, updatedCommand);
 		const uint32 verified = fPci->read_pci_config(fInfo.bus,
@@ -138,10 +153,6 @@ HaikuDcn401DeviceLease::SetBusMastering(bool enabled)
 			return B_ERROR;
 		}
 	}
-
-	fBusMasteringChanged
-		= ((updatedCommand & PCI_command_master)
-			!= (fOriginalCommand & PCI_command_master));
 	return B_OK;
 }
 

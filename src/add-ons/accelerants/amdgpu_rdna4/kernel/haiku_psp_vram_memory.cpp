@@ -33,7 +33,7 @@ HaikuPspVramMemoryProvider::HaikuPspVramMemoryProvider(
 
 HaikuPspVramMemoryProvider::~HaikuPspVramMemoryProvider()
 {
-	if (fOutstandingAllocations != 0)
+	if (atomic_get(&fOutstandingAllocations) != 0)
 		panic("amdgpu_rdna4: destroying PSP VRAM provider with live allocations");
 	if (fLock >= B_OK) {
 		status_t status = delete_sem(fLock);
@@ -116,6 +116,7 @@ HaikuPspVramMemoryProvider::Allocate(void* context, uint64_t size,
 	if (handle == nullptr) {
 		std::free(cpuShadow);
 		provider->fVramAccess.Free(vramOffset, size);
+		release_sem(provider->fLock);
 		return false;
 	}
 	handle->owner = provider;
@@ -154,12 +155,16 @@ HaikuPspVramMemoryProvider::Release(void* context,
 			- provider->fVramMcBase
 		|| allocation->mcAddress != provider->fVramMcBase
 			+ handle->vramOffset) {
+		release_sem(provider->fLock);
 		return;
 	}
 
-	// Sync operations pin/unpin their ranges before returning. The caller must
-	// serialize release against sync and destroy the PSP ring before freeing.
-	provider->fVramAccess.Free(handle->vramOffset, handle->size);
+	// The provider lock excludes concurrent sync callbacks. The VRAM allocator
+	// independently refuses to free a range that is still pinned by MM_INDEX IO.
+	if (provider->fVramAccess.Free(handle->vramOffset, handle->size) != B_OK) {
+		release_sem(provider->fLock);
+		return;
+	}
 	std::free(handle->cpuShadow);
 	std::free(handle);
 	atomic_add(&provider->fOutstandingAllocations, -1);
@@ -198,8 +203,10 @@ HaikuPspVramMemoryProvider::SyncForDevice(void* context,
 	status_t status = provider->fVramAccess.Write(
 		handle->vramOffset + offset, handle->cpuShadow + offset,
 		static_cast<size_t>(size));
-	if (status != B_OK)
+	if (status != B_OK) {
+		release_sem(provider->fLock);
 		return false;
+	}
 	// Order MM_INDEX data writes before the subsequent PSP ring-pointer write.
 	memory_write_barrier();
 	release_sem(provider->fLock);
@@ -236,6 +243,7 @@ HaikuPspVramMemoryProvider::SyncForCpu(void* context,
 	}
 	if (provider->fVramAccess.Read(handle->vramOffset + offset,
 			handle->cpuShadow + offset, static_cast<size_t>(size)) != B_OK) {
+		release_sem(provider->fLock);
 		return false;
 	}
 	// Make the MM_INDEX readback visible before the caller parses the shadow.

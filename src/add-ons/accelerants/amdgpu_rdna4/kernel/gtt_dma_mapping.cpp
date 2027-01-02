@@ -90,7 +90,7 @@ BuildGttDmaSegments(const GttPhysicalSegment* physicalSegments,
 			}
 			const uint64_t dmaAddress = translate(
 				physical.physicalAddress + offset, context);
-			if ((dmaAddress & (pageSize - 1)) != 0) {
+			if (dmaAddress == 0 || (dmaAddress & (pageSize - 1)) != 0) {
 				*dmaSegmentCount = 0;
 				return false;
 			}

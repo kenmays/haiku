@@ -36,7 +36,7 @@ private:
 	static bool Allocate(void* context, uint64_t size, uint64_t alignment,
 		uint32_t allowedDomains,
 		amd::rdna4::PspV14MemoryAllocation* allocation);
-	static void Release(void* context,
+	static bool Release(void* context,
 		amd::rdna4::PspV14MemoryAllocation* allocation);
 	static bool SyncForDevice(void* context,
 		const amd::rdna4::PspV14MemoryAllocation* allocation,

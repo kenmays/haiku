@@ -83,9 +83,16 @@ HaikuDcn401DeviceLease::Acquire(pci_module_info* pci, const pci_info& info,
 	}
 
 	if ((fOriginalCommand & PCI_command_memory) == 0) {
+		const uint32 currentCommand = pci->read_pci_config(info.bus,
+			info.device, info.function, PCI_command, 2);
+		if (currentCommand == 0xffffffff) {
+			status_t cleanupStatus = Release();
+			return cleanupStatus != B_OK ? cleanupStatus : B_ERROR;
+		}
 		fMemoryDecodeChanged = true;
 		pci->write_pci_config(info.bus, info.device, info.function,
-			PCI_command, 2, fOriginalCommand | PCI_command_memory);
+			PCI_command, 2, (currentCommand & 0xffff)
+				| PCI_command_memory);
 		const uint32 updatedCommand = pci->read_pci_config(info.bus,
 			info.device, info.function, PCI_command, 2);
 		if (updatedCommand == 0xffffffff

@@ -362,5 +362,64 @@ int main()
   assert(!lease.HasPendingCleanup());
   assert(fake.reads == 0 && fake.unreserves == 0);
  }
+
+ // Bus mastering is an explicit opt-in and only toggles PCI_COMMAND_MASTER.
+ // Unrelated command bits and memory decode remain intact.
+ {
+  FakePci fake{}; fake.command = PCI_command_io;
+  auto module = MakeModule(fake);
+  HaikuDcn401DeviceLease lease;
+  assert(lease.Acquire(&module, MakeInfo(), MakeBar()) == B_OK);
+  assert((fake.command & PCI_command_master) == 0);
+  assert(lease.EnableBusMastering() == B_OK);
+  assert((fake.command & PCI_command_master) != 0);
+  assert((fake.command & PCI_command_memory) != 0);
+  assert((fake.command & PCI_command_io) != 0);
+  assert(lease.DisableBusMastering() == B_OK);
+  assert((fake.command & PCI_command_master) == 0);
+  assert(lease.Release() == B_OK);
+  assert(fake.command == PCI_command_io);
+ }
+
+ // A pre-enabled bus-master bit is restored after driver shutdown.
+ {
+  FakePci fake{}; fake.command = PCI_command_master | PCI_command_io;
+  auto module = MakeModule(fake);
+  HaikuDcn401DeviceLease lease;
+  assert(lease.Acquire(&module, MakeInfo(), MakeBar()) == B_OK);
+  assert(lease.DisableBusMastering() == B_OK);
+  assert((fake.command & PCI_command_master) == 0);
+  assert(lease.Release() == B_OK);
+  assert(fake.command == (PCI_command_master | PCI_command_io));
+ }
+
+ // A failed bus-master enable readback is reported without claiming DMA
+ // permission was acquired.
+ {
+  FakePci fake{}; auto module = MakeModule(fake);
+  HaikuDcn401DeviceLease lease;
+  assert(lease.Acquire(&module, MakeInfo(), MakeBar()) == B_OK);
+  fake.failWriteAt = fake.writes + 1;
+  assert(lease.EnableBusMastering() == B_ERROR);
+  assert((fake.command & PCI_command_master) == 0);
+  fake.failWriteAt = -1;
+  assert(lease.Release() == B_OK);
+ }
+
+ // Failed bus-master restoration is retryable and does not discard the lease.
+ {
+  FakePci fake{}; auto module = MakeModule(fake);
+  HaikuDcn401DeviceLease lease;
+  assert(lease.Acquire(&module, MakeInfo(), MakeBar()) == B_OK);
+  assert(lease.EnableBusMastering() == B_OK);
+  fake.failWriteAt = fake.writes + 1;
+  assert(lease.Release() == B_ERROR);
+  assert(lease.HasPendingCleanup() && lease.IsMapped());
+  assert((fake.command & PCI_command_master) != 0);
+  fake.failWriteAt = -1;
+  assert(lease.Release() == B_OK);
+  assert(!lease.HasPendingCleanup());
+  assert((fake.command & PCI_command_master) == 0);
+ }
  return 0;
 }

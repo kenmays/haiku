@@ -9,6 +9,9 @@ HaikuDcn401DeviceLease::HaikuDcn401DeviceLease()
 	fPci(nullptr),
 	fMappedArea(-1),
 	fMmioBase(nullptr),
+	fVbiosArea(-1),
+	fVbiosBytes(nullptr),
+	fVbiosSize(0),
 	fReserved(false),
 	fCommandSaved(false),
 	fMemoryDecodeChanged(false),
@@ -95,6 +98,15 @@ HaikuDcn401DeviceLease::Acquire(pci_module_info* pci, const pci_info& info,
 status_t
 HaikuDcn401DeviceLease::Release()
 {
+	if (fVbiosArea >= B_OK) {
+		status_t status = UnmapDcn401VbiosRom(fVbiosArea);
+		if (status != B_OK)
+			return status;
+		fVbiosArea = -1;
+		fVbiosBytes = nullptr;
+		fVbiosSize = 0;
+	}
+
 	if (fMappedArea >= B_OK) {
 		status_t status = UnmapDcn401RegisterBar(fMappedArea);
 		if (status != B_OK)
@@ -163,7 +175,8 @@ HaikuDcn401DeviceLease::IsMapped() const
 bool
 HaikuDcn401DeviceLease::HasPendingCleanup() const
 {
-	return fReserved || fMappedArea >= B_OK || fCommandSaved;
+	return fReserved || fMappedArea >= B_OK || fVbiosArea >= B_OK
+		|| fCommandSaved;
 }
 
 
@@ -178,6 +191,76 @@ area_id
 HaikuDcn401DeviceLease::MappedArea() const
 {
 	return fMappedArea;
+}
+
+
+status_t
+HaikuDcn401DeviceLease::MapVbiosRom()
+{
+	if (!fReserved || fPci == nullptr || fPci->read_pci_config == nullptr)
+		return B_NOT_ALLOWED;
+	if (fVbiosArea >= B_OK)
+		return B_OK;
+
+	const uint32 romBar = fPci->read_pci_config(fInfo.bus, fInfo.device,
+		fInfo.function, PCI_rom_base, 4);
+	if (romBar == 0xffffffff)
+		return B_ERROR;
+	// Do not enable expansion-ROM decoding here. Mapping is permitted only
+	// when firmware/boot policy already left the ROM BAR enabled.
+	if ((romBar & PCI_rom_enable) == 0)
+		return B_NOT_ALLOWED;
+
+	const uint32 pciBase = romBar & PCI_rom_address_mask;
+	const uint32 infoPciBase = fInfo.u.h0.rom_base_pci
+		& PCI_rom_address_mask;
+	const uint32 hostBase = fInfo.u.h0.rom_base;
+	const uint32 romSize = fInfo.u.h0.rom_size;
+	if (pciBase == 0 || pciBase != infoPciBase || hostBase == 0
+		|| romSize < 0x200 || romSize > 2 * 1024 * 1024) {
+		return B_BAD_VALUE;
+	}
+
+	area_id area = -1;
+	const uint8_t* bytes = nullptr;
+	status_t status = MapDcn401VbiosRom(hostBase, romSize, &area, &bytes);
+	if (status != B_OK)
+		return status;
+	if (area < B_OK || bytes == nullptr) {
+		if (area >= B_OK)
+			(void)UnmapDcn401VbiosRom(area);
+		return B_ERROR;
+	}
+	if (bytes[0] != 0x55 || bytes[1] != 0xaa) {
+		(void)UnmapDcn401VbiosRom(area);
+		return B_ERROR;
+	}
+
+	fVbiosArea = area;
+	fVbiosBytes = bytes;
+	fVbiosSize = romSize;
+	return B_OK;
+}
+
+
+bool
+HaikuDcn401DeviceLease::IsVbiosMapped() const
+{
+	return fVbiosArea >= B_OK && fVbiosBytes != nullptr && fVbiosSize != 0;
+}
+
+
+const uint8_t*
+HaikuDcn401DeviceLease::VbiosBytes() const
+{
+	return IsVbiosMapped() ? fVbiosBytes : nullptr;
+}
+
+
+size_t
+HaikuDcn401DeviceLease::VbiosSize() const
+{
+	return IsVbiosMapped() ? fVbiosSize : 0;
 }
 
 } // namespace amdgpu_rdna4

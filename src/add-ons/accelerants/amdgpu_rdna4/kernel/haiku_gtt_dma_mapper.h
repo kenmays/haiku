@@ -27,7 +27,7 @@ public:
 		uint32 physicalEntryCapacity, GttPhysicalSegment* physicalSegments,
 		size_t physicalSegmentCapacity, GttDmaSegment* dmaSegments,
 		size_t dmaSegmentCapacity, size_t* dmaSegmentCount,
-		uint8_t dmaAddressBits = 44);
+		);
 	status_t Unmap();
 
 	bool IsMapped() const { return fLocked; }

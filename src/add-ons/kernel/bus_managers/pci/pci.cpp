@@ -24,6 +24,7 @@
 #include "pci_info.h"
 #include "pci_private.h"
 #include "pci.h"
+#include "pci_unreserve_nodes.h"
 
 
 #define TRACE_CAP(x...) dprintf(x)
@@ -295,7 +296,7 @@ pci_unreserve_device(uchar virtualBus, uchar device, uchar function,
 		{"legacy_driver_cookie", B_UINT64_TYPE, {.ui64 = (uint64)nodeCookie}},
 		{NULL}
 	};
-	device_node *pci, *node, *legacy, *drv;
+	device_node *pci, *node, *legacy;
 
 	status = B_DEVICE_NOT_FOUND;
 
@@ -312,24 +313,17 @@ pci_unreserve_device(uchar virtualBus, uchar device, uchar function,
 	if (gDeviceManager->get_next_child_node(node, legacyAttrs, &legacy) < B_OK)
 		goto err2;
 
-	drv = NULL;
-	if (gDeviceManager->get_next_child_node(legacy, drvAttrs, &drv) < B_OK)
-		goto err3;
-
-	gDeviceManager->put_node(drv);
-	status = gDeviceManager->unregister_node(drv);
-	//dprintf("unreg:drv:%s\n", strerror(status));
-
-	gDeviceManager->put_node(legacy);
-	status = gDeviceManager->unregister_node(legacy);
-	//dprintf("unreg:legacy:%s\n", strerror(status));
-	// we'll get EBUSY here anyway...
+	// The helper owns and releases the legacy-node reference on every
+	// return path. It tolerates a missing driver child after a previous
+	// partial unreserve and propagates all unregister failures.
+	status = UnregisterPciLegacyReservationNodes(gDeviceManager, legacy,
+		drvAttrs);
+	if (status < B_OK)
+		goto err2;
 
 	gDeviceManager->put_node(node);
 	return B_OK;
 
-err3:
-	gDeviceManager->put_node(legacy);
 err2:
 	gDeviceManager->put_node(node);
 err1:

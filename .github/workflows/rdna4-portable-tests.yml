@@ -1,0 +1,639 @@
+name: RDNA4 portable display tests
+
+on:
+  push:
+    branches:
+      - rdna4/dcn401-hdmi-frl-foundation
+    paths:
+      - 'src/add-ons/accelerants/amdgpu_rdna4/**'
+      - 'src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/**'
+      - 'src/add-ons/kernel/bus_managers/pci/pci.cpp'
+      - 'src/add-ons/kernel/bus_managers/pci/pci_unreserve_nodes.h'
+      - 'src/add-ons/kernel/bus_managers/pci/tests/**'
+      - 'src/system/kernel/device_manager/**'
+      - 'headers/private/kernel/vm/**'
+      - 'headers/private/kernel/boot/kernel_args.h'
+      - 'src/system/kernel/vm/**'
+      - 'headers/os/drivers/Drivers.h'
+      - '.github/workflows/rdna4-portable-tests.yml'
+  pull_request:
+    paths:
+      - 'src/add-ons/accelerants/amdgpu_rdna4/**'
+      - 'src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/**'
+      - 'src/add-ons/kernel/bus_managers/pci/pci.cpp'
+      - 'src/add-ons/kernel/bus_managers/pci/pci_unreserve_nodes.h'
+      - 'src/add-ons/kernel/bus_managers/pci/tests/**'
+      - 'src/system/kernel/device_manager/**'
+      - 'headers/private/kernel/vm/**'
+      - 'headers/private/kernel/boot/kernel_args.h'
+      - 'src/system/kernel/vm/**'
+      - 'headers/os/drivers/Drivers.h'
+      - '.github/workflows/rdna4-portable-tests.yml'
+
+jobs:
+  portable-display-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run DP 2.1 capability tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/tests/dp21_caps_test.cpp" -o /tmp/dp21_caps_test
+          /tmp/dp21_caps_test
+      - name: Build and run DP 2.1 link tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/display/dp21/dp21_link.cpp" \
+            "$ROOT/tests/dp21_link_test.cpp" -o /tmp/dp21_link_test
+          /tmp/dp21_link_test
+      - name: Build and run DP AUX and E-EDID tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp_aux.cpp" \
+            "$ROOT/tests/dp_aux_test.cpp" -o /tmp/dp_aux_test
+          /tmp/dp_aux_test
+      - name: Build and run DP 2.1 AUX capability reader tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp_aux.cpp" \
+            "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/display/dp21/dp21_caps_aux.cpp" \
+            "$ROOT/tests/dp21_caps_aux_test.cpp" -o /tmp/dp21_caps_aux_test
+          /tmp/dp21_caps_aux_test
+      - name: Build and run DP UHBR link configuration tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/display/dp21/dp21_link.cpp" \
+            "$ROOT/display/dp21/dp21_link_config.cpp" \
+            "$ROOT/tests/dp21_link_config_test.cpp" -o /tmp/dp21_link_config_test
+          /tmp/dp21_link_config_test
+      - name: Build and run capability-driven UHBR bring-up tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp_aux.cpp" \
+            "$ROOT/display/dp21/dp_fec.cpp" \
+            "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/display/dp21/dp21_caps_aux.cpp" \
+            "$ROOT/display/dp21/dp21_link.cpp" \
+            "$ROOT/display/dp21/dp21_link_config.cpp" \
+            "$ROOT/display/dp21/dp21_training.cpp" \
+            "$ROOT/display/dp21/dp21_bringup.cpp" \
+            "$ROOT/tests/dp21_bringup_aux_test.cpp" -o /tmp/dp21_bringup_aux_test
+          /tmp/dp21_bringup_aux_test
+      - name: Build and run DP UHBR AUX training adapter tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp_aux.cpp" \
+            "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/display/dp21/dp21_link.cpp" \
+            "$ROOT/display/dp21/dp21_link_config.cpp" \
+            "$ROOT/display/dp21/dp21_training.cpp" \
+            "$ROOT/display/dp21/dp21_training_aux.cpp" \
+            "$ROOT/tests/dp21_training_aux_test.cpp" -o /tmp/dp21_training_aux_test
+          /tmp/dp21_training_aux_test
+      - name: Build and run DP UHBR training status tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp21_training.cpp" \
+            "$ROOT/tests/dp21_training_test.cpp" -o /tmp/dp21_training_test
+          /tmp/dp21_training_test
+      - name: Build and run DCN401 AUX backend tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dcn401_aux_backend.cpp" \
+            "$ROOT/tests/dcn401_aux_backend_test.cpp" -o /tmp/dcn401_aux_backend_test
+          /tmp/dcn401_aux_backend_test
+      - name: Build and run EDID and CTA parser tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/edid_parser.cpp" \
+            "$ROOT/tests/edid_parser_test.cpp" -o /tmp/edid_parser_test
+          /tmp/edid_parser_test
+      - name: Build and run display mode policy tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/edid_parser.cpp" \
+            "$ROOT/display/mode_policy.cpp" \
+            "$ROOT/tests/mode_policy_test.cpp" -o /tmp/mode_policy_test
+          /tmp/mode_policy_test
+      - name: Build and run HDMI FRL selector tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/hdmi/frl_link.cpp" \
+            "$ROOT/tests/hdmi_frl_link_test.cpp" -o /tmp/hdmi_frl_link_test
+          /tmp/hdmi_frl_link_test
+      - name: Build and run CPU 2D renderer tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/renderer/cpu_renderer.cpp" \
+            "$ROOT/tests/cpu_renderer_test.cpp" -o /tmp/cpu_renderer_test
+          /tmp/cpu_renderer_test
+      - name: Build and run versioned device ABI tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/tests/device_abi_test.cpp" -o /tmp/device_abi_test
+          /tmp/device_abi_test
+      - name: Build and run RDNA4 probe device-info tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/pci_ids.cpp" \
+            "$ROOT/kernel/device_probe_info.cpp" \
+            "$ROOT/tests/device_probe_info_test.cpp" -o /tmp/device_probe_info_test
+          /tmp/device_probe_info_test
+      - name: Build and run RDNA4 PCI ID tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/pci_ids.cpp" \
+            "$ROOT/tests/pci_ids_test.cpp" -o /tmp/pci_ids_test
+          /tmp/pci_ids_test
+      - name: Build and run RDNA4 PCI BAR resource tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/pci_resources.cpp" \
+            "$ROOT/tests/pci_resources_test.cpp" -o /tmp/pci_resources_test
+          /tmp/pci_resources_test
+      - name: Build and run RDNA4 persistent owner lifecycle tests
+        run: |
+          set -eux
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            src/add-ons/accelerants/amdgpu_rdna4/tests/owner_lifecycle_test.cpp \
+            -o /tmp/owner_lifecycle_test
+          /tmp/owner_lifecycle_test
+      - name: Build and run legacy driver unload preflight tests
+        run: |
+          set -eux
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            src/system/kernel/device_manager/tests/legacy_driver_unload_test.cpp \
+            -o /tmp/legacy_driver_unload_test
+          /tmp/legacy_driver_unload_test
+      - name: Build and run Haiku RDNA4 PCI lease failure-injection tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            -I"$ROOT/tests/haiku_pci_stubs" \
+            -I"$ROOT/display/dp21" \
+            "$ROOT/kernel/pci_resources.cpp" \
+            "$ROOT/kernel/haiku_pci_device.cpp" \
+            "$ROOT/tests/haiku_pci_device_lease_test.cpp" \
+            -o /tmp/haiku_pci_device_lease_test
+          /tmp/haiku_pci_device_lease_test
+      - name: Build and run PCI reservation-node retry tests
+        run: |
+          set -eux
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            src/add-ons/kernel/bus_managers/pci/tests/pci_unreserve_nodes_test.cpp \
+            -o /tmp/pci_unreserve_nodes_test
+          /tmp/pci_unreserve_nodes_test
+      - name: Build and run PSP 14 firmware container validation tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_firmware.cpp" \
+            "$ROOT/tests/psp_firmware_test.cpp" -o /tmp/psp_firmware_test
+          /tmp/psp_firmware_test
+      - name: Build and run PSP firmware handoff ABI tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_firmware.cpp" \
+            "$ROOT/kernel/psp_firmware_handoff.cpp" \
+            "$ROOT/tests/psp_firmware_handoff_test.cpp" -o /tmp/psp_firmware_handoff_test
+          /tmp/psp_firmware_handoff_test
+      - name: Build and run PSP SOS boot firmware adapter tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_firmware.cpp" \
+            "$ROOT/kernel/psp_boot_firmware.cpp" \
+            "$ROOT/tests/psp_boot_firmware_test.cpp" -o /tmp/psp_boot_firmware_test
+          /tmp/psp_boot_firmware_test
+      - name: Build and run PSP DMA layout tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_dma_layout.cpp" \
+            "$ROOT/tests/psp_dma_layout_test.cpp" -o /tmp/psp_dma_layout_test
+          /tmp/psp_dma_layout_test
+      - name: Build and run PSP platform adapter tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_platform.cpp" \
+            "$ROOT/tests/psp_platform_test.cpp" -o /tmp/psp_platform_test
+          /tmp/psp_platform_test
+      - name: Build and run PSP 14 KM ring and TA command ABI tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_km_ring.cpp" \
+            "$ROOT/tests/psp_km_ring_test.cpp" -o /tmp/psp_km_ring_test
+          /tmp/psp_km_ring_test
+      - name: Build and run PSP 14 KM ring control tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_km_ring.cpp" \
+            "$ROOT/kernel/psp_device_memory.cpp" \
+            "$ROOT/kernel/psp_km_ring_control.cpp" \
+            "$ROOT/tests/psp_km_ring_control_test.cpp" -o /tmp/psp_km_ring_control_test
+          /tmp/psp_km_ring_control_test
+      - name: Build and run PSP 14 TA session lifecycle tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_km_ring.cpp" \
+            "$ROOT/kernel/psp_ta_session.cpp" \
+            "$ROOT/tests/psp_ta_session_test.cpp" -o /tmp/psp_ta_session_test
+          /tmp/psp_ta_session_test
+      - name: Build and run PSP device-visible memory provider tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_device_memory.cpp" \
+            "$ROOT/tests/psp_device_memory_test.cpp" -o /tmp/psp_device_memory_test
+          /tmp/psp_device_memory_test
+      - name: Build and run PSP KM ring transport and fence tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_km_ring.cpp" \
+            "$ROOT/kernel/psp_device_memory.cpp" \
+            "$ROOT/kernel/psp_km_ring_control.cpp" \
+            "$ROOT/kernel/psp_km_ring_transport.cpp" \
+            "$ROOT/tests/psp_km_ring_transport_test.cpp" -o /tmp/psp_km_ring_transport_test
+          /tmp/psp_km_ring_transport_test
+      - name: Build and run PSP 14 bootloader sequence tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/psp_bootloader.cpp" \
+            "$ROOT/tests/psp_bootloader_test.cpp" -o /tmp/psp_bootloader_test
+          /tmp/psp_bootloader_test
+      - name: Build and run DCN401 modeset transaction tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dcn401/dcn401_modeset_transaction.cpp" \
+            "$ROOT/tests/dcn401_modeset_transaction_test.cpp" -o /tmp/dcn401_modeset_transaction_test
+          /tmp/dcn401_modeset_transaction_test
+      - name: Build and run EFI firmware reserved-memory range tests
+        run: |
+          set -eux
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            -Iheaders/private/kernel \
+            src/add-ons/accelerants/amdgpu_rdna4/tests/firmware_reserved_memory_test.cpp \
+            -o /tmp/firmware_reserved_memory_test
+          /tmp/firmware_reserved_memory_test
+      - name: Build and run AMD discovery TMR resolver tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/discovery_tmr.cpp" \
+            "$ROOT/tests/discovery_tmr_test.cpp" -o /tmp/discovery_tmr_test
+          /tmp/discovery_tmr_test
+      - name: Build and run AMD XCC ACPI DSM parser tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/xcc_dsm.cpp" \
+            "$ROOT/tests/xcc_dsm_test.cpp" -o /tmp/xcc_dsm_test
+          /tmp/xcc_dsm_test
+      - name: Build and run AMD IP Discovery v4 parser tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/ip_discovery.cpp" \
+            "$ROOT/tests/ip_discovery_test.cpp" -o /tmp/ip_discovery_test
+          /tmp/ip_discovery_test
+      - name: Build and run ATOMBIOS DCN401 connector routing tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/atombios_topology.cpp" \
+            "$ROOT/tests/atombios_topology_test.cpp" -o /tmp/atombios_topology_test
+          /tmp/atombios_topology_test
+      - name: Build and run ATOMBIOS display object-info parser tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/atom_object_info.cpp" \
+            "$ROOT/kernel/atombios_topology.cpp" \
+            "$ROOT/tests/atom_object_info_test.cpp" -o /tmp/atom_object_info_test
+          /tmp/atom_object_info_test
+      - name: Build and run ATOMBIOS GPIO pin LUT tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/atom_gpio_pin_lut.cpp" \
+            "$ROOT/tests/atom_gpio_pin_lut_test.cpp" -o /tmp/atom_gpio_pin_lut_test
+          /tmp/atom_gpio_pin_lut_test
+      - name: Build and run DCN401 HPO DP backend tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/display/dp21/dp21_link.cpp" \
+            "$ROOT/display/dp21/dp21_link_config.cpp" \
+            "$ROOT/kernel/dcn401_hpo_dp_phy.cpp" \
+            "$ROOT/kernel/dcn401_hpo_dp_backend.cpp" \
+            "$ROOT/tests/dcn401_hpo_dp_backend_test.cpp" -o /tmp/dcn401_hpo_dp_backend_test
+          /tmp/dcn401_hpo_dp_backend_test
+      - name: Build and run DCN401 HPO DP source PHY policy tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/display/dp21/dp21_link.cpp" \
+            "$ROOT/display/dp21/dp21_link_config.cpp" \
+            "$ROOT/kernel/dcn401_hpo_dp_phy.cpp" \
+            "$ROOT/tests/dcn401_hpo_dp_phy_test.cpp" -o /tmp/dcn401_hpo_dp_phy_test
+          /tmp/dcn401_hpo_dp_phy_test
+      - name: Build and run Haiku HPD monitor ownership tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/dcn401_hpd_irq.cpp" \
+            "$ROOT/kernel/haiku_hpd_monitor.cpp" \
+            "$ROOT/tests/haiku_hpd_monitor_test.cpp" -o /tmp/haiku_hpd_monitor_test
+          /tmp/haiku_hpd_monitor_test
+      - name: Build and run DCN401 HPD interrupt controller tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/dcn401_hpd_irq.cpp" \
+            "$ROOT/tests/dcn401_hpd_irq_test.cpp" -o /tmp/dcn401_hpd_irq_test
+          /tmp/dcn401_hpd_irq_test
+      - name: Build and run DCN401 GPIO pin operation tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/dcn401_gpio_pin.cpp" \
+            "$ROOT/tests/dcn401_gpio_pin_test.cpp" -o /tmp/dcn401_gpio_pin_test
+          /tmp/dcn401_gpio_pin_test
+      - name: Build and run DCN401 GPIO register translation tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/dcn401_gpio_route.cpp" \
+            "$ROOT/tests/dcn401_gpio_route_test.cpp" -o /tmp/dcn401_gpio_route_test
+          /tmp/dcn401_gpio_route_test
+      - name: Build and run integrated ATOMBIOS connector route-input tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/atom_connector_route.cpp" \
+            "$ROOT/kernel/atom_object_info.cpp" \
+            "$ROOT/kernel/atom_object_id.cpp" \
+            "$ROOT/kernel/atom_gpio_pin_lut.cpp" \
+            "$ROOT/tests/atom_connector_route_test.cpp" -o /tmp/atom_connector_route_test
+          /tmp/atom_connector_route_test
+      - name: Build and run ATOMBIOS object-ID mapping tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/atom_object_id.cpp" \
+            "$ROOT/tests/atom_object_id_test.cpp" -o /tmp/atom_object_id_test
+          /tmp/atom_object_id_test
+      - name: Build and run VRAM allocator and pinned-range lifetime tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/vram_allocator.cpp" \
+            "$ROOT/tests/vram_allocator_test.cpp" -o /tmp/vram_allocator_test
+          /tmp/vram_allocator_test
+      - name: Build and run AMD MM_INDEX VRAM read tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/vram_mm_index.cpp" \
+            "$ROOT/tests/vram_mm_index_test.cpp" -o /tmp/vram_mm_index_test
+          /tmp/vram_mm_index_test
+      - name: Build and run AMD discovery bootstrap tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/discovery_tmr.cpp" \
+            "$ROOT/kernel/discovery_bootstrap.cpp" \
+            "$ROOT/tests/discovery_bootstrap_test.cpp" -o /tmp/discovery_bootstrap_test
+          /tmp/discovery_bootstrap_test
+      - name: Build and run TMR reservation registry tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/tmr_reservation.cpp" \
+            "$ROOT/tests/tmr_reservation_test.cpp" -o /tmp/tmr_reservation_test
+          /tmp/tmr_reservation_test
+      - name: Build and run Navi48 discovery register tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dcn401_aux_mmio.cpp" \
+            "$ROOT/kernel/discovery_tmr.cpp" \
+            "$ROOT/kernel/ip_discovery.cpp" \
+            "$ROOT/kernel/discovery_registers.cpp" \
+            "$ROOT/tests/discovery_registers_test.cpp" -o /tmp/discovery_registers_test
+          /tmp/discovery_registers_test
+      - name: Build and run AMD discovery acquisition tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/discovery_tmr.cpp" \
+            "$ROOT/kernel/ip_discovery.cpp" \
+            "$ROOT/kernel/discovery_acquire.cpp" \
+            "$ROOT/tests/discovery_acquire_test.cpp" -o /tmp/discovery_acquire_test
+          /tmp/discovery_acquire_test
+      - name: Build and run Haiku accelerant 2D adapter tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/renderer/cpu_renderer.cpp" \
+            "$ROOT/renderer/accelerant_2d.cpp" \
+            "$ROOT/tests/accelerant_2d_test.cpp" -o /tmp/accelerant_2d_test
+          /tmp/accelerant_2d_test
+      - name: Build and run HDMI SCDC tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/hdmi/scdc.cpp" \
+            "$ROOT/tests/scdc_test.cpp" -o /tmp/scdc_test
+          /tmp/scdc_test
+      - name: Build and run HDMI FRL training tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/hdmi/scdc.cpp" \
+            "$ROOT/display/hdmi/frl_training.cpp" \
+            "$ROOT/tests/frl_training_test.cpp" -o /tmp/frl_training_test
+          /tmp/frl_training_test
+      - name: Build and run DCN401 AUX MMIO register tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dcn401_aux_mmio.cpp" \
+            "$ROOT/display/dp21/dcn401_aux_backend.cpp" \
+            "$ROOT/display/dp21/dp_aux.cpp" \
+            "$ROOT/tests/dcn401_aux_mmio_test.cpp" -o /tmp/dcn401_aux_mmio_test
+          /tmp/dcn401_aux_mmio_test
+      - name: Build and run DisplayPort FEC tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp_aux.cpp" \
+            "$ROOT/display/dp21/dp_fec.cpp" \
+            "$ROOT/tests/dp_fec_test.cpp" -o /tmp/dp_fec_test
+          /tmp/dp_fec_test
+      - name: Build and run integrated DP 2.1 UHBR bring-up tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/dp21/dp_aux.cpp" \
+            "$ROOT/display/dp21/dp_fec.cpp" \
+            "$ROOT/display/dp21/dp21_caps.cpp" \
+            "$ROOT/display/dp21/dp21_caps_aux.cpp" \
+            "$ROOT/display/dp21/dp21_link.cpp" \
+            "$ROOT/display/dp21/dp21_link_config.cpp" \
+            "$ROOT/display/dp21/dp21_training.cpp" \
+            "$ROOT/display/dp21/dp21_bringup.cpp" \
+            "$ROOT/tests/dp21_bringup_test.cpp" -o /tmp/dp21_bringup_test
+          /tmp/dp21_bringup_test
+      - name: Build and run Haiku color-space mapping tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/renderer/haiku_format.cpp" \
+            "$ROOT/tests/haiku_format_test.cpp" -o /tmp/haiku_format_test
+          /tmp/haiku_format_test
+      - name: Syntax-check Haiku RDNA4 probe kernel add-on
+        run: |
+          set -eux
+          c++ -std=c++17 -Wall -Wextra -Werror -Wno-multichar -fsyntax-only -include config/types.h \
+            -Iheaders/build -Iheaders/build/os/kernel -Iheaders -Iheaders/os -Iheaders/os/kernel -Iheaders/os/drivers -Iheaders/os/storage -Iheaders/os/support \
+            -Iheaders/private/kernel -Iheaders/private/kernel/arch/x86 -Iheaders/private/system \
+            -Iheaders/private/shared -Iheaders/private/graphics \
+            -Isrc/add-ons/accelerants/amdgpu_rdna4/kernel \
+            -Isrc/add-ons/accelerants/amdgpu_rdna4/display/dp21 \
+            src/add-ons/kernel/drivers/graphics/amdgpu_rdna4/driver.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_mmio_platform.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_aux_device.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_pci_device.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_rdna4_device.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_hpd_monitor.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/dcn401_hpd_irq.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_registers.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_registers.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_index_io.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_reservation.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_access.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_psp_vram_memory.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_psp_mailbox.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_firmware.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_boot_firmware.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_bootloader.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_dma_staging.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/psp_dma_layout.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_tmr.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_discovery_tmr_reader.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/xcc_dsm.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_xcc_dsm.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_tmr.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/ip_discovery.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/discovery_acquire.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/vram_mm_index.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/vram_allocator.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_reservation.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/kernel/haiku_vram_access.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dcn401_aux_mmio.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dcn401_aux_backend.cpp \
+            src/add-ons/accelerants/amdgpu_rdna4/display/dp21/dp_aux.cpp
+      - name: Build and run HDMI Forum VSDB parser tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/display/hdmi/hdmi_forum_caps.cpp" \
+            "$ROOT/tests/hdmi_forum_caps_test.cpp" -o /tmp/hdmi_forum_caps_test
+          /tmp/hdmi_forum_caps_test
+
+      - name: Run PSP firmware package verifier tests
+        run: |
+          set -eux
+          python3 -m unittest discover \
+            -s src/add-ons/accelerants/amdgpu_rdna4/tests \
+            -p 'test_psp_firmware_package.py'

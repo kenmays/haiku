@@ -36,6 +36,11 @@ extern "C" {
 #endif
 
 void vm_page_init_num_pages(struct kernel_args *args);
+
+// Returns true only when the complete page-rounded range is covered by
+// trusted EFI ReservedMemoryType or ACPI NVS descriptors from boot.
+bool vm_is_firmware_reserved_range(phys_addr_t physicalAddress,
+	phys_size_t size);
 status_t vm_page_init(struct kernel_args *args);
 status_t vm_page_init_post_area(struct kernel_args *args);
 status_t vm_page_init_post_thread(struct kernel_args *args);

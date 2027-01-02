@@ -229,6 +229,8 @@ int main()
 	assert(!revokedOps.writeC2pmsg36(revokedOps.context, 0));
 	assert(!revokedOps.writeC2pmsg35(revokedOps.context, 0));
 	assert(!revokedOps.waitForSosSignOfLifeChange(revokedOps.context, 0, 1));
+	assert(!revokedOps.lockMailbox(revokedOps.context));
+	revokedOps.unlockMailbox(revokedOps.context);
 	revokedOps.delayMilliseconds(revokedOps.context, 1);
 
 	PspV14PlatformContext incomplete{};

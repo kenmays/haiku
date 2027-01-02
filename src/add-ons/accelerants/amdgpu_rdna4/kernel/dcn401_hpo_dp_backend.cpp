@@ -262,9 +262,11 @@ Dcn401HpoDpPatternWriter::SetPattern(uint8_t hpoEncoderInstance,
 
 Dcn401HpoDpPhyBackendImpl::Dcn401HpoDpPhyBackendImpl(
 	Dcn401HpoDpPatternWriter& patternWriter,
+	Dcn401HpoDpLinkControlWriter& linkControlWriter,
 	Dcn401AtomBiosTransmitterControlExecutor& biosExecutor)
 	:
 	fPatternWriter(patternWriter),
+	fLinkControlWriter(linkControlWriter),
 	fBiosExecutor(biosExecutor)
 {
 }
@@ -284,7 +286,21 @@ Dcn401HpoDpPhyBackendImpl::EnableHpoDpOutput(
 			Dcn401AtomBiosTransmitterAction::EnableOutput, &request)) {
 		return false;
 	}
-	return ExecuteTransmitterControl(request);
+	if (!ExecuteTransmitterControl(request))
+		return false;
+	if (fLinkControlWriter.Enable(context.hpoEncoderInstance,
+			context.laneCount)) {
+		return true;
+	}
+
+	// BIOS enabled the PHY but the HPO link encoder failed to enable.
+	// Attempt to return the PHY to its disabled state.
+	Dcn401AtomBiosTransmitterControlRequest disableRequest = {};
+	if (BuildDcn401AtomBiosOutputRequest(context,
+			Dcn401AtomBiosTransmitterAction::DisableOutput, &disableRequest)) {
+		fBiosExecutor.Execute(disableRequest);
+	}
+	return false;
 }
 
 
@@ -297,7 +313,9 @@ Dcn401HpoDpPhyBackendImpl::DisableHpoDpOutput(
 			Dcn401AtomBiosTransmitterAction::DisableOutput, &request)) {
 		return false;
 	}
-	return fBiosExecutor.Execute(request);
+	if (!fBiosExecutor.Execute(request))
+		return false;
+	return fLinkControlWriter.Disable(context.hpoEncoderInstance);
 }
 
 

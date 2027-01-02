@@ -121,6 +121,9 @@ public:
 	bool IsAuxInitialized() const;
 	bool IsInitialized() const;
 	DpAuxChannel* AuxChannel() const;
+	status_t MapVbiosRom();
+	const uint8_t* VbiosData() const;
+	size_t VbiosSize() const;
 	// Borrowed MMIO register interface; valid only while AUX is initialized.
 	Dcn401AuxRegisterIo* DisplayRegisterIo() const;
 	Dp21CapabilityReadStatus ReadDp21Capabilities(uint8_t sourceRates,

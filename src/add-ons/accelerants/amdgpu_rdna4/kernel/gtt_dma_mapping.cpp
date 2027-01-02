@@ -88,9 +88,13 @@ BuildGttDmaSegments(const GttPhysicalSegment* physicalSegments,
 				*dmaSegmentCount = 0;
 				return false;
 			}
-			const uint64_t dmaAddress = translate(
-				physical.physicalAddress + offset, context);
-			if (dmaAddress == 0 || (dmaAddress & (pageSize - 1)) != 0) {
+			const uint64_t physicalPage = physical.physicalAddress + offset;
+			const uint64_t dmaAddress = translate(physicalPage, context);
+			if (dmaAddress == 0 || (dmaAddress & (pageSize - 1)) != 0
+				|| pageSize - 1 > std::numeric_limits<uint64_t>::max()
+					- dmaAddress
+				|| translate(physicalPage + pageSize - 1, context)
+					!= dmaAddress + pageSize - 1) {
 				*dmaSegmentCount = 0;
 				return false;
 			}

@@ -148,24 +148,8 @@ HaikuDcn401DeviceLease::SetBusMastering(bool enabled)
 
 status_t
 HaikuDcn401DeviceLease::Release()
-{
-	if (fVbiosArea >= B_OK) {
-		status_t status = UnmapDcn401VbiosRom(fVbiosArea);
-		if (status != B_OK)
-			return status;
-		fVbiosArea = -1;
-		fVbiosBytes = nullptr;
-		fVbiosSize = 0;
-	}
-
-	if (fMappedArea >= B_OK) {
-		status_t status = UnmapDcn401RegisterBar(fMappedArea);
-		if (status != B_OK)
-			return status;
-		fMappedArea = -1;
-		fMmioBase = nullptr;
-	}
-
+	// Restore DMA permission before tearing down BAR mappings. The caller
+	// must first stop PSP/GPU engines and release their DMA-visible buffers.
 	if (fCommandSaved && fBusMasteringChanged) {
 		if (fPci == nullptr || fPci->read_pci_config == nullptr
 			|| fPci->write_pci_config == nullptr) {
@@ -190,6 +174,25 @@ HaikuDcn401DeviceLease::Release()
 		}
 		fBusMasteringChanged = false;
 	}
+
+{
+	if (fVbiosArea >= B_OK) {
+		status_t status = UnmapDcn401VbiosRom(fVbiosArea);
+		if (status != B_OK)
+			return status;
+		fVbiosArea = -1;
+		fVbiosBytes = nullptr;
+		fVbiosSize = 0;
+	}
+
+	if (fMappedArea >= B_OK) {
+		status_t status = UnmapDcn401RegisterBar(fMappedArea);
+		if (status != B_OK)
+			return status;
+		fMappedArea = -1;
+		fMmioBase = nullptr;
+	}
+
 
 	if (fCommandSaved) {
 		if (fPci == nullptr || fPci->read_pci_config == nullptr

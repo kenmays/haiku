@@ -39,6 +39,7 @@ HaikuRdna4Device::HaikuRdna4Device()
 	fPspPlatformContext{},
 	fPspBootloaderOps{},
 	fPspBootloaderOpsInitialized(false),
+	fPspRecoveryRequired(false),
 	fHasDiscoveryTable(false)
 {
 }
@@ -467,6 +468,37 @@ HaikuRdna4Device::BuildPspBootloaderOps(
 }
 
 
+amd::rdna4::PspV14BootStatus
+HaikuRdna4Device::RunPspBootloader(
+	const amd::rdna4::PspV14BootFirmware& firmware, uint32_t timeoutMs)
+{
+	if (fPspRecoveryRequired)
+		return amd::rdna4::PspV14BootStatus::RecoveryRequired;
+
+	amd::rdna4::PspV14BootloaderOps ops{};
+	if (BuildPspBootloaderOps(&ops) != B_OK)
+		return amd::rdna4::PspV14BootStatus::InvalidArgument;
+
+	uint64_t stagingAddress = 0;
+	if (GetPspDmaStagingBusAddress(&stagingAddress) != B_OK)
+		return amd::rdna4::PspV14BootStatus::InvalidStagingAddress;
+
+	const amd::rdna4::PspV14BootStatus status
+		= amd::rdna4::RunPspV14Bootloader(firmware, stagingAddress,
+			timeoutMs, ops);
+	if (status == amd::rdna4::PspV14BootStatus::RecoveryRequired)
+		fPspRecoveryRequired = true;
+	return status;
+}
+
+
+bool
+HaikuRdna4Device::PspRecoveryRequired() const
+{
+	return fPspRecoveryRequired;
+}
+
+
 status_t
 HaikuRdna4Device::ReadPspKmRingSnapshot(const IpDiscoveryInfo& info,
 	uint8_t dieId, uint8_t mp0Instance,
@@ -669,6 +701,12 @@ HaikuRdna4Device::Initialize(pci_module_info* pci, const pci_info& info,
 status_t
 HaikuRdna4Device::Shutdown()
 {
+	// Without a hardware-confirmed PSP reset/stop handshake, an uncertain
+	// partial boot may still own or access the DMA staging buffer. Retain all
+	// PSP/PCI resources rather than freeing memory or restoring bus mastering.
+	if (fPspRecoveryRequired)
+		return B_BUSY;
+
 	// Revoke any previously returned bootloader callback context before
 	// tearing down the staging area or mailbox. A caller must not race
 	// Shutdown() with PSP work; the callbacks become inert for later calls.
@@ -750,6 +788,7 @@ HaikuRdna4Device::HasPendingCleanup() const
 		|| fTmrReader != nullptr || fHasDiscoveryTable
 		|| fPspDmaStagingBufferInitialized
 		|| fPspFirmwareBundle.acquired || fVramAccess != nullptr
+		|| fPspRecoveryRequired
 		|| fPspVramMemoryProvider != nullptr || fPspMailboxTransport != nullptr
 		|| fAcquiredDiscovery.tmrReserved
 		|| fAcquiredDiscovery.systemMemoryMapped;

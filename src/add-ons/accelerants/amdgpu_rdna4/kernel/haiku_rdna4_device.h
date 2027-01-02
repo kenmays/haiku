@@ -10,6 +10,7 @@
 #include "haiku_pci_device.h"
 #include "haiku_aux_device.h"
 #include "haiku_hpd_monitor.h"
+#include "../display/dp21/dp21_caps_aux.h"
 #include "haiku_discovery_registers.h"
 #include "haiku_discovery_tmr_reader.h"
 #include "discovery_acquire.h"
@@ -122,6 +123,9 @@ public:
 	DpAuxChannel* AuxChannel() const;
 	// Borrowed MMIO register interface; valid only while AUX is initialized.
 	Dcn401AuxRegisterIo* DisplayRegisterIo() const;
+	DpAuxChannel* AuxChannel() const;
+	Dp21CapabilityReadStatus ReadDp21Capabilities(uint8_t sourceRates,
+		Dp21Capabilities* capabilities) const;
 
 private:
 	HaikuRdna4Device(const HaikuRdna4Device&);

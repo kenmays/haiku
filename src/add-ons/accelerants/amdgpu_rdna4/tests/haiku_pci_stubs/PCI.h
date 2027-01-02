@@ -2,7 +2,7 @@
 #define RDNA4_TEST_PCI_H
 #include <SupportDefs.h>
 typedef struct pci_info {
-	uint8 bus, device, function;
+	uint8 bus, device, function, header_type;
 	union {
 		struct { uint32 rom_base, rom_base_pci, rom_size; } h0;
 	} u;
@@ -14,6 +14,8 @@ typedef struct pci_module_info {
  void (*write_pci_config)(uint8,uint8,uint8,uint16,uint8,uint32);
 } pci_module_info;
 #define PCI_command 0x04
+#define PCI_header_type_mask 0x7f
+#define PCI_header_type_generic 0x00
 #define PCI_rom_base 0x30
 #define PCI_rom_enable 0x00000001
 #define PCI_rom_address_mask 0xfffff800

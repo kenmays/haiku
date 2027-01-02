@@ -938,3 +938,33 @@ compile command had duplicate source-file entries after dependency
 correction. Both have been corrected. The HPO backend portable test has
 passed with the generated DCN401 maps and engine-ID validation; the
 integrated workflow is being rerun after the build-list correction.
+
+
+### ATOMBIOS transmitter-control v1.7 payload encoder
+
+A portable v1.7 payload builder now translates the typed HPO transmitter
+request into the 60-byte `dig_transmitter_control_parameters_v1_7`/
+DMUB v1.7 wire layout. It validates the HPO engine/instance, connector
+object-ID low byte, PHY A-D index, HPD source, lane count, symbol clock and
+FFE preset before producing any payload.
+
+The mapping follows the pinned Linux `command_table2.c`,
+`command_table_helper.c`, `dce112/command_table_helper_dce112.c`, and
+`atomfirmware.h`:
+- PHY IDs A-D are 0..3.
+- HPO instance is `hpoEngineId - ENGINE_ID_HPO_DP_0` (12..15 -> 0..3).
+- HPD selectors are one-based (`hpdSource + 1`).
+- DIG front-end select is zero because DCN31/401 manually connects DIG FE.
+- Connector object ID is the low eight-bit `graphics_object_id.id`, not
+  the raw 16-bit object ID and not the internal encoder object ID.
+- DP MST dig mode is 5; the symbol clock is `pixelClockKHz / 10`.
+- The direct ATOM transmitter-control action values are DISABLE=0,
+  ENABLE=1 and SETUP_VSEMPH=11. The HPO output method uses ENABLE/DISABLE,
+  not the distinct ENABLE_OUTPUT/DISABLE_OUTPUT action codes.
+
+The payload builder zeros all reserved fields and asserts a 60-byte layout.
+Tests check the FFE, enable and disable encodings, PHY/HPD/HPO selectors,
+connector-ID extraction, symbol-clock conversion, reserved zeroing and
+invalid-ID rejection. This is only payload construction; the firmware
+command-table revision discovery and safe ATOM interpreter/DMUB transport
+are still required before this can execute on hardware.

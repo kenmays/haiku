@@ -766,6 +766,18 @@ HaikuRdna4Device::VbiosSize() const
 }
 
 
+AtomBiosCommandTableStatus
+HaikuRdna4Device::FindTransmitterControlV17Table(
+	AtomBiosCommandTableView* view) const
+{
+	const uint8_t* bios = fLease.VbiosBytes();
+	const size_t biosSize = fLease.VbiosSize();
+	if (bios == nullptr || biosSize == 0)
+		return AtomBiosCommandTableStatus::InvalidArgument;
+	return FindDcn401TransmitterControlV17Table(bios, biosSize, view);
+}
+
+
 Dp21CapabilityReadStatus
 HaikuRdna4Device::ReadDp21Capabilities(uint8_t sourceRates,
 	Dp21Capabilities* capabilities) const

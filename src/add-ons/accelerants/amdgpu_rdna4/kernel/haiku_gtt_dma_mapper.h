@@ -26,8 +26,7 @@ public:
 		bool deviceWritesToBuffer, physical_entry* physicalEntries,
 		uint32 physicalEntryCapacity, GttPhysicalSegment* physicalSegments,
 		size_t physicalSegmentCapacity, GttDmaSegment* dmaSegments,
-		size_t dmaSegmentCapacity, size_t* dmaSegmentCount,
-		);
+		size_t dmaSegmentCapacity, size_t* dmaSegmentCount);
 	status_t Unmap();
 
 	bool IsMapped() const { return fLocked; }

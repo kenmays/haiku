@@ -16,6 +16,7 @@ struct HaikuPspVramMemoryProvider::Allocation {
 	HaikuPspVramMemoryProvider* owner;
 	uint64_t vramOffset;
 	uint64_t size;
+	uint64_t mcAddress;
 	uint8_t* cpuShadow;
 };
 
@@ -84,29 +85,12 @@ HaikuPspVramMemoryProvider::Allocate(void* context, uint64_t size,
 	if (acquire_sem(provider->fLock) != B_OK)
 		return false;
 
-	uint64_t vramOffset = 0;
-	if (provider->fVramAccess.Allocate(size, alignment, &vramOffset) != B_OK) {
-		release_sem(provider->fLock);
-		return false;
-	}
-
-	if (vramOffset > std::numeric_limits<uint64_t>::max()
-			- provider->fVramMcBase) {
-		provider->fVramAccess.Free(vramOffset, size);
-		release_sem(provider->fLock);
-		return false;
-	}
-	const uint64_t mcAddress = provider->fVramMcBase + vramOffset;
-	if ((mcAddress & (alignment - 1)) != 0) {
-		provider->fVramAccess.Free(vramOffset, size);
-		release_sem(provider->fLock);
-		return false;
-	}
-
+	// Allocate host-side bookkeeping before reserving VRAM. Once the VRAM
+	// allocator grants a range, every rollback path must retain enough state
+	// to retry Free() if the allocator refuses the first release attempt.
 	uint8_t* cpuShadow = static_cast<uint8_t*>(std::malloc(
 		static_cast<size_t>(size)));
 	if (cpuShadow == nullptr) {
-		provider->fVramAccess.Free(vramOffset, size);
 		release_sem(provider->fLock);
 		return false;
 	}
@@ -115,14 +99,48 @@ HaikuPspVramMemoryProvider::Allocate(void* context, uint64_t size,
 	auto* handle = static_cast<Allocation*>(std::malloc(sizeof(Allocation)));
 	if (handle == nullptr) {
 		std::free(cpuShadow);
-		provider->fVramAccess.Free(vramOffset, size);
 		release_sem(provider->fLock);
 		return false;
 	}
+
+	uint64_t vramOffset = 0;
+	if (provider->fVramAccess.Allocate(size, alignment, &vramOffset) != B_OK) {
+		std::free(handle);
+		std::free(cpuShadow);
+		release_sem(provider->fLock);
+		return false;
+	}
+
+	const bool addressOverflows = vramOffset
+		> std::numeric_limits<uint64_t>::max() - provider->fVramMcBase;
+	const uint64_t mcAddress = addressOverflows
+		? 0 : provider->fVramMcBase + vramOffset;
 	handle->owner = provider;
 	handle->vramOffset = vramOffset;
 	handle->size = size;
+	handle->mcAddress = mcAddress;
 	handle->cpuShadow = cpuShadow;
+
+	if (addressOverflows || (mcAddress & (alignment - 1)) != 0) {
+		if (provider->fVramAccess.Free(vramOffset, size) == B_OK) {
+			std::free(cpuShadow);
+			std::free(handle);
+			release_sem(provider->fLock);
+			return false;
+		}
+
+		// Return the invalid allocation as owned memory so the generic
+		// acquire layer can invoke Release(). If that also fails, its
+		// ReleaseFailed result retains this handle for a later retry.
+		allocation->cpuAddress = cpuShadow;
+		allocation->mcAddress = mcAddress;
+		allocation->size = size;
+		allocation->handle = handle;
+		allocation->domain = amd::rdna4::PspV14MemoryDomain::Vram;
+		atomic_add(&provider->fOutstandingAllocations, 1);
+		release_sem(provider->fLock);
+		return true;
+	}
 
 	allocation->cpuAddress = cpuShadow;
 	allocation->mcAddress = mcAddress;
@@ -151,10 +169,7 @@ HaikuPspVramMemoryProvider::Release(void* context,
 		|| allocation->cpuAddress != handle->cpuShadow
 		|| allocation->size != handle->size
 		|| allocation->domain != amd::rdna4::PspV14MemoryDomain::Vram
-		|| handle->vramOffset > std::numeric_limits<uint64_t>::max()
-			- provider->fVramMcBase
-		|| allocation->mcAddress != provider->fVramMcBase
-			+ handle->vramOffset) {
+		|| allocation->mcAddress != handle->mcAddress) {
 		release_sem(provider->fLock);
 		return false;
 	}
@@ -191,10 +206,8 @@ HaikuPspVramMemoryProvider::SyncForDevice(void* context,
 		|| allocation->cpuAddress != handle->cpuShadow
 		|| allocation->size != handle->size
 		|| allocation->domain != amd::rdna4::PspV14MemoryDomain::Vram
-		|| handle->vramOffset > std::numeric_limits<uint64_t>::max()
-			- provider->fVramMcBase
-		|| allocation->mcAddress != provider->fVramMcBase
-			+ handle->vramOffset
+		|| handle->mcAddress == 0
+		|| allocation->mcAddress != handle->mcAddress
 		|| offset > handle->size || size > handle->size - offset
 		|| offset > std::numeric_limits<uint64_t>::max() - handle->vramOffset
 		|| size > std::numeric_limits<size_t>::max()) {
@@ -232,10 +245,8 @@ HaikuPspVramMemoryProvider::SyncForCpu(void* context,
 		|| allocation->cpuAddress != handle->cpuShadow
 		|| allocation->size != handle->size
 		|| allocation->domain != amd::rdna4::PspV14MemoryDomain::Vram
-		|| handle->vramOffset > std::numeric_limits<uint64_t>::max()
-			- provider->fVramMcBase
-		|| allocation->mcAddress != provider->fVramMcBase
-			+ handle->vramOffset
+		|| handle->mcAddress == 0
+		|| allocation->mcAddress != handle->mcAddress
 		|| offset > handle->size || size > handle->size - offset
 		|| offset > std::numeric_limits<uint64_t>::max() - handle->vramOffset
 		|| size > std::numeric_limits<size_t>::max()) {

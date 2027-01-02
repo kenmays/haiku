@@ -198,6 +198,14 @@ int main()
   assert(!lease.IsVbiosMapped());
   assert(sVbiosUnmapCalls == 1);
   assert(lease.Release() == B_OK);
+
+  sVbiosUnmapStatus = B_ERROR;
+  assert(lease.Acquire(&module, MakeInfo(), MakeBar()) == B_OK);
+  assert(lease.MapVbiosRom() == B_ERROR);
+  assert(!lease.IsVbiosMapped() && lease.HasPendingCleanup());
+  assert(lease.Release() == B_ERROR);
+  sVbiosUnmapStatus = B_OK;
+  assert(lease.Release() == B_OK);
  }
 
  // A failed VBIOS unmap retains the ROM mapping and PCI lease for retry.

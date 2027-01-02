@@ -785,3 +785,24 @@ executor is still an injected backend and is not implemented in this branch.
 The portable tests cover rate selection/config conversion, DPCD register
 writes, source/sink rollback, output enable/disable request construction, and
 bring-up failure cleanup.
+
+
+### Sink capability acquisition and link selection integration
+
+The UHBR sink decoder now requires a successfully read
+`DP_MAIN_LINK_CHANNEL_CODING` byte at DPCD 0x006 with
+`DP_CAP_ANSI_128B132B` set. A new `ReadDp21Capabilities()` AUX reader first
+reads that byte; only when 128b/132b is advertised does it read the three-byte
+range 0x2215..0x2217 (UHBR supported rates, training AUX interval and cable
+attributes). It then intersects sink, cable and already-qualified source
+rates. A sink that lacks 128b/132b support or has no usable UHBR intersection
+returns Unsupported rather than proceeding to link setup.
+
+`SelectDp21UhbrLinkConfig()` now joins the normalized capability result to
+`SelectDp21Link()` and the DPCD/source link-config encoder. It verifies the
+selected line-coded capacity and returns a config carrying the chosen UHBR
+rate, lane count, Enhanced Framing and downspread settings. The full portable
+workflow passed the capability reader, link selection/config bridge, AUX
+configuration, UHBR training and HPO source-policy tests in run
+`53220556359` (push) for commit `22b5a0af33a970f7d9bd27edba407bc984076915`.
+This remains host-side validation; no physical sink or Navi48 has been used.

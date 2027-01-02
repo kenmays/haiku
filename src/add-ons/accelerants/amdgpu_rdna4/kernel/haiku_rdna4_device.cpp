@@ -745,6 +745,25 @@ HaikuRdna4Device::AuxChannel() const
 }
 
 
+DpAuxChannel*
+HaikuRdna4Device::AuxChannel() const
+{
+	return fAux.Channel();
+}
+
+
+Dp21CapabilityReadStatus
+HaikuRdna4Device::ReadDp21Capabilities(uint8_t sourceRates,
+	Dp21Capabilities* capabilities) const
+{
+	DpAuxChannel* channel = fAux.Channel();
+	if (channel == nullptr)
+		return Dp21CapabilityReadStatus::InvalidArgument;
+	return amdgpu_rdna4::ReadDp21Capabilities(*channel, sourceRates,
+		capabilities);
+}
+
+
 Dcn401AuxRegisterIo*
 HaikuRdna4Device::DisplayRegisterIo() const
 {

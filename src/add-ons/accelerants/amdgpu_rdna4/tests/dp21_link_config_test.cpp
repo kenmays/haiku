@@ -37,6 +37,21 @@ main()
 	assert(dpcd.pixelClockKHz == 2000000);
 
 
+
+	Dp21Capabilities selectable = {};
+	selectable.usableRates = Uhbr10 | Uhbr13_5;
+	Dp21UhbrLinkConfig selectedConfig = {};
+	assert(SelectDp21UhbrLinkConfig(selectable, 4, 4, 1000000000ULL,
+		true, false, &selectedConfig) == Dp21LinkStatus::Ok);
+	assert(selectedConfig.rate == Dp21UhbrLinkRate::Uhbr10);
+	assert(selectedConfig.laneCount == 1);
+	assert(selectedConfig.enhancedFraming && !selectedConfig.downspread);
+	assert(SelectDp21UhbrLinkConfig(selectable, 4, 4,
+		100000000000ULL, true, false, &selectedConfig)
+		== Dp21LinkStatus::InsufficientBandwidth);
+	assert(SelectDp21UhbrLinkConfig(selectable, 4, 4, 1,
+		true, false, nullptr) == Dp21LinkStatus::InvalidArgument);
+
 	Dp21Capabilities capabilities = {};
 	capabilities.usableRates = Uhbr13_5;
 	Dp21LinkConfig selected = {};

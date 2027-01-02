@@ -71,6 +71,59 @@ Dcn401Navi48HpoDpControlRegisterMaps(
 }
 
 
+
+bool
+BuildDcn401AtomBiosV17TransmitterControlPayload(
+	const Dcn401AtomBiosTransmitterControlRequest& request,
+	Dcn401AtomBiosTransmitterControlV17Payload* payload)
+{
+	if (payload == nullptr
+		|| request.signal != Dcn401AtomBiosSignal::DisplayPortMst
+		|| request.connectorObjectId == 0
+		|| (request.connectorObjectId & 0x00ff) == 0
+		|| request.encoderObjectId == 0 || request.transmitterIndex >= 4
+		|| request.hpdSource >= 4
+		|| request.hpoEngineId < kDcn401HpoDpEngineIdBase
+		|| request.hpoEngineId >= kDcn401HpoDpEngineIdBase
+			+ kDcn401HpoDpEngineCount
+		|| (request.laneCount != 1 && request.laneCount != 2
+			&& request.laneCount != 4)
+		|| request.pixelClockKHz < 10 || request.ffePreset > 0x0f) {
+		return false;
+	}
+
+	Dcn401AtomBiosTransmitterControlV17Payload decoded = {};
+	decoded.phyId = request.transmitterIndex; // ATOM PHY A..D are 0..3.
+	decoded.laneCount = request.laneCount;
+	decoded.symbolClock10Khz = request.pixelClockKHz / 10;
+	decoded.hpdSelect = request.hpdSource + 1; // ATOM HPD selectors are 1-based.
+	decoded.digFrontEndSelect = 0; // DCN31/401 connects DIG FE in display HW.
+	decoded.connectorObjectId = request.connectorObjectId & 0x00ff;
+	decoded.hpoInstance = request.hpoEngineId - kDcn401HpoDpEngineIdBase;
+
+	// bp_transmitter_control_action is intentionally a direct ATOM mapping:
+	// DISABLE=0, ENABLE=1, SET_VOLTAGE_AND_PREEMPASIS=11.
+	switch (request.action) {
+		case Dcn401AtomBiosTransmitterAction::DisableOutput:
+			decoded.action = 0;
+			decoded.modeLaneSet = 5; // ATOM_ENCODER_MODE_DP_MST
+			break;
+		case Dcn401AtomBiosTransmitterAction::EnableOutput:
+			decoded.action = 1;
+			decoded.modeLaneSet = 5; // ATOM_ENCODER_MODE_DP_MST
+			break;
+		case Dcn401AtomBiosTransmitterAction::SetVoltageAndPreemphasis:
+			decoded.action = 11;
+			decoded.modeLaneSet = request.ffePreset;
+			break;
+		default:
+			return false;
+	}
+	*payload = decoded;
+	return true;
+}
+
+
 Dcn401HpoDpLinkControlWriter::Dcn401HpoDpLinkControlWriter(
 	Dcn401AuxRegisterIo& io, const Dcn401HpoDpControlRegisterMap maps[4])
 	:

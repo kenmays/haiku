@@ -31,6 +31,11 @@ public:
 	// ROM decode or modifies the ROM BAR.
 	status_t MapVbiosRom();
 
+	// Explicit DMA gate. Call only after device-visible DMA buffers have
+	// been allocated and validated; Release() restores the original bit.
+	status_t EnableBusMastering();
+	status_t DisableBusMastering();
+
 	bool IsAcquired() const;
 	bool IsMapped() const;
 	// True while any PCI reservation, mapping, or saved config state remains.
@@ -56,6 +61,7 @@ private:
 	bool fReserved;
 	bool fCommandSaved;
 	bool fMemoryDecodeChanged;
+	bool fBusMasteringChanged;
 	uint16 fOriginalCommand;
 };
 

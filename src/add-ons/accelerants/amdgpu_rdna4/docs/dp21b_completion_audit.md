@@ -968,3 +968,38 @@ connector-ID extraction, symbol-clock conversion, reserved zeroing and
 invalid-ID rejection. This is only payload construction; the firmware
 command-table revision discovery and safe ATOM interpreter/DMUB transport
 are still required before this can execute on hardware.
+
+
+### Bounds-checked ATOMBIOS DIG1 transmitter-control table discovery
+
+Added `kernel/atom_bios_command_table.h/.cpp` and portable tests. The
+locator validates the PCI option-ROM signature, ATi/ATOM signatures, ROM
+header bounds, master command table bounds, the `DIG1TransmitterControl`
+master-table entry (index 76 in the 81-entry master command table), command
+table bounds, format/content revision 1.7, and at least 60 bytes of
+parameter space. It returns a read-only table view and never executes BIOS
+bytecode.
+
+The v1.7 payload encoder and table locator are now distinct layers:
+- the encoder validates and serializes the 60-byte v1.7 request;
+- the locator proves that the supplied VBIOS contains a bounded
+  `DIG1TransmitterControl` table with the expected revision and parameter
+  space;
+- a future executor must still safely invoke that table through an ATOM
+  interpreter or the supported firmware/DMUB path.
+
+The existing RadeonHD ATOM interpreter was reviewed as a possible reuse
+candidate. Its `atom_parse()` API does not receive a BIOS image length, and
+its `CU8/CU16/CU32` helpers and command-table execution path read directly
+from BIOS offsets without the bounds model required by this kernel driver.
+It is therefore not reused for Navi48. The new locator is explicitly
+bounds-checked and does not grant permission to execute untrusted table
+bytecode.
+
+The test fixture builds a synthetic ROM/master-table layout and checks
+successful v1.7 lookup, missing entries, invalid signatures, truncated
+master/command tables, wrong revisions and insufficient parameter space.
+CI now builds and runs this test independently. The previous full portable
+workflow on commit `c942a86428c9502338eb6c7c0af8c705a2d8e993` completed
+successfully, including the Haiku RDNA4 probe syntax check; the new table
+locator test is being added in the current run.

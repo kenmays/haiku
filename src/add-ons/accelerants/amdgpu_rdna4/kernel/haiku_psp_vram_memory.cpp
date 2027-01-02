@@ -25,8 +25,21 @@ HaikuPspVramMemoryProvider::HaikuPspVramMemoryProvider(
 	:
 	fVramAccess(vramAccess),
 	fVramMcBase(vramMcBase),
-	fOutstandingAllocations(0)
+	fOutstandingAllocations(0),
+	fLock(create_sem(1, "amdgpu_rdna4 PSP VRAM provider"))
 {
+}
+
+
+HaikuPspVramMemoryProvider::~HaikuPspVramMemoryProvider()
+{
+	if (fOutstandingAllocations != 0)
+		panic("amdgpu_rdna4: destroying PSP VRAM provider with live allocations");
+	if (fLock >= B_OK) {
+		status_t status = delete_sem(fLock);
+		if (status != B_OK)
+			panic("amdgpu_rdna4: failed to delete PSP VRAM provider lock");
+	}
 }
 
 
@@ -35,7 +48,7 @@ HaikuPspVramMemoryProvider::IsValid() const
 {
 	const uint64_t totalSize = fVramAccess.IsValid()
 		? fVramAccess.TotalSize() : 0;
-	return totalSize != 0
+	return fLock >= B_OK && totalSize != 0
 		&& totalSize <= std::numeric_limits<uint64_t>::max() - fVramMcBase;
 }
 
@@ -68,18 +81,25 @@ HaikuPspVramMemoryProvider::Allocate(void* context, uint64_t size,
 		return false;
 	}
 
-	uint64_t vramOffset = 0;
-	if (provider->fVramAccess.Allocate(size, alignment, &vramOffset) != B_OK)
+	if (acquire_sem(provider->fLock) != B_OK)
 		return false;
+
+	uint64_t vramOffset = 0;
+	if (provider->fVramAccess.Allocate(size, alignment, &vramOffset) != B_OK) {
+		release_sem(provider->fLock);
+		return false;
+	}
 
 	if (vramOffset > std::numeric_limits<uint64_t>::max()
 			- provider->fVramMcBase) {
 		provider->fVramAccess.Free(vramOffset, size);
+		release_sem(provider->fLock);
 		return false;
 	}
 	const uint64_t mcAddress = provider->fVramMcBase + vramOffset;
 	if ((mcAddress & (alignment - 1)) != 0) {
 		provider->fVramAccess.Free(vramOffset, size);
+		release_sem(provider->fLock);
 		return false;
 	}
 
@@ -87,6 +107,7 @@ HaikuPspVramMemoryProvider::Allocate(void* context, uint64_t size,
 		static_cast<size_t>(size)));
 	if (cpuShadow == nullptr) {
 		provider->fVramAccess.Free(vramOffset, size);
+		release_sem(provider->fLock);
 		return false;
 	}
 	std::memset(cpuShadow, 0, static_cast<size_t>(size));
@@ -108,6 +129,7 @@ HaikuPspVramMemoryProvider::Allocate(void* context, uint64_t size,
 	allocation->handle = handle;
 	allocation->domain = amd::rdna4::PspV14MemoryDomain::Vram;
 	atomic_add(&provider->fOutstandingAllocations, 1);
+	release_sem(provider->fLock);
 	return true;
 }
 
@@ -121,6 +143,8 @@ HaikuPspVramMemoryProvider::Release(void* context,
 		|| allocation->handle == nullptr) {
 		return;
 	}
+	if (acquire_sem(provider->fLock) != B_OK)
+		return;
 	auto* handle = static_cast<Allocation*>(allocation->handle);
 	if (handle->owner != provider || handle->cpuShadow == nullptr
 		|| allocation->cpuAddress != handle->cpuShadow
@@ -140,6 +164,7 @@ HaikuPspVramMemoryProvider::Release(void* context,
 	std::free(handle);
 	atomic_add(&provider->fOutstandingAllocations, -1);
 	*allocation = {};
+	release_sem(provider->fLock);
 }
 
 
@@ -153,6 +178,8 @@ HaikuPspVramMemoryProvider::SyncForDevice(void* context,
 		|| allocation->handle == nullptr || size == 0) {
 		return false;
 	}
+	if (acquire_sem(provider->fLock) != B_OK)
+		return false;
 	auto* handle = static_cast<Allocation*>(allocation->handle);
 	if (handle->owner != provider || handle->cpuShadow == nullptr
 		|| allocation->cpuAddress != handle->cpuShadow
@@ -165,6 +192,7 @@ HaikuPspVramMemoryProvider::SyncForDevice(void* context,
 		|| offset > handle->size || size > handle->size - offset
 		|| offset > std::numeric_limits<uint64_t>::max() - handle->vramOffset
 		|| size > std::numeric_limits<size_t>::max()) {
+		release_sem(provider->fLock);
 		return false;
 	}
 	status_t status = provider->fVramAccess.Write(
@@ -174,6 +202,7 @@ HaikuPspVramMemoryProvider::SyncForDevice(void* context,
 		return false;
 	// Order MM_INDEX data writes before the subsequent PSP ring-pointer write.
 	memory_write_barrier();
+	release_sem(provider->fLock);
 	return true;
 }
 
@@ -188,6 +217,8 @@ HaikuPspVramMemoryProvider::SyncForCpu(void* context,
 		|| allocation->handle == nullptr || size == 0) {
 		return false;
 	}
+	if (acquire_sem(provider->fLock) != B_OK)
+		return false;
 	auto* handle = static_cast<Allocation*>(allocation->handle);
 	if (handle->owner != provider || handle->cpuShadow == nullptr
 		|| allocation->cpuAddress != handle->cpuShadow
@@ -200,6 +231,7 @@ HaikuPspVramMemoryProvider::SyncForCpu(void* context,
 		|| offset > handle->size || size > handle->size - offset
 		|| offset > std::numeric_limits<uint64_t>::max() - handle->vramOffset
 		|| size > std::numeric_limits<size_t>::max()) {
+		release_sem(provider->fLock);
 		return false;
 	}
 	if (provider->fVramAccess.Read(handle->vramOffset + offset,
@@ -208,6 +240,7 @@ HaikuPspVramMemoryProvider::SyncForCpu(void* context,
 	}
 	// Make the MM_INDEX readback visible before the caller parses the shadow.
 	memory_read_barrier();
+	release_sem(provider->fLock);
 	return true;
 }
 

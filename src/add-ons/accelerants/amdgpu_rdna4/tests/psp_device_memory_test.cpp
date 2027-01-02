@@ -35,12 +35,13 @@ Allocate(void* context, uint64_t size, uint64_t alignment,
 	return true;
 }
 
-static void
+static bool
 Release(void* context, PspV14MemoryAllocation* allocation)
 {
 	FakeProvider* fake = static_cast<FakeProvider*>(context);
 	++fake->releaseCalls;
 	*allocation = {};
+	return true;
 }
 
 static bool
@@ -100,7 +101,8 @@ int main()
 	assert(fake.syncCpuCalls == 1);
 	assert(SyncPspV14DeviceMemoryForDevice(&memory, 0x1f00, 0x200)
 		== PspV14DeviceMemoryStatus::OutOfRange);
-	ReleasePspV14DeviceMemory(&memory);
+	assert(ReleasePspV14DeviceMemory(&memory)
+		== PspV14DeviceMemoryStatus::Ok);
 	assert(!memory.acquired && fake.releaseCalls == 1);
 
 	// Reject a provider result outside the caller's allowed domains.
@@ -148,6 +150,7 @@ int main()
 
 	assert(SyncPspV14DeviceMemoryForCpu(&memory, 0, 4)
 		== PspV14DeviceMemoryStatus::NotAcquired);
-	ReleasePspV14DeviceMemory(nullptr);
+	assert(ReleasePspV14DeviceMemory(nullptr)
+		== PspV14DeviceMemoryStatus::InvalidArgument);
 	return 0;
 }

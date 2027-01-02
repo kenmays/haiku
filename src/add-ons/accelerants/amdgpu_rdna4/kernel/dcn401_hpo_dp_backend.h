@@ -82,6 +82,30 @@ public:
 	virtual bool Execute(const Dcn401AtomBiosTransmitterControlRequest& request) = 0;
 };
 
+class Dcn401AtomBiosV17CommandTableRunner {
+public:
+	virtual ~Dcn401AtomBiosV17CommandTableRunner() {}
+	// Synchronously consumes/copies the parameter block and executes the
+	// ATOM command table at the supplied VBIOS-relative offset.
+	virtual bool ExecuteCommandTable(uint16_t commandTableOffset,
+		const void* parameters, uint16_t parameterSize) = 0;
+};
+
+class Dcn401AtomBiosV17TransmitterControlExecutor
+	: public Dcn401AtomBiosTransmitterControlExecutor {
+public:
+	Dcn401AtomBiosV17TransmitterControlExecutor(
+		Dcn401AtomBiosV17CommandTableRunner& runner,
+		uint16_t commandTableOffset, uint8_t maxFfePreset);
+	bool Execute(const Dcn401AtomBiosTransmitterControlRequest& request);
+	bool IsFfePresetSupported(uint8_t preset) const;
+
+private:
+	Dcn401AtomBiosV17CommandTableRunner& fRunner;
+	uint16_t fCommandTableOffset;
+	uint8_t fMaxFfePreset;
+};
+
 class Dcn401HpoDpPhyBackendImpl : public Dcn401HpoDpPhyBackend {
 public:
 	Dcn401HpoDpPhyBackendImpl(Dcn401HpoDpPatternWriter& patternWriter,

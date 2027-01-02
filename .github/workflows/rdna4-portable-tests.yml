@@ -256,6 +256,14 @@ jobs:
             "$ROOT/kernel/psp_dma_layout.cpp" \
             "$ROOT/tests/psp_dma_layout_test.cpp" -o /tmp/psp_dma_layout_test
           /tmp/psp_dma_layout_test
+      - name: Build and run GPU virtual address allocator tests
+        run: |
+          set -eux
+          ROOT=src/add-ons/accelerants/amdgpu_rdna4
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            "$ROOT/kernel/gpu_va_allocator.cpp" \
+            "$ROOT/tests/gpu_va_allocator_test.cpp" -o /tmp/gpu_va_allocator_test
+          /tmp/gpu_va_allocator_test
       - name: Build and run GTT DMA segment validation tests
         run: |
           set -eux

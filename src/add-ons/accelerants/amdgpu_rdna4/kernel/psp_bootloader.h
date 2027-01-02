@@ -80,7 +80,7 @@ enum class PspV14BootStatus {
 // kPspV14StagingBufferSize bytes. The address is the PCI DMA/bus address
 // written to C2PMSG36, not a GPU virtual address. The clear
 // callback must zero the entire 1 MiB staging area before each component copy.
-PspV14BootStatus RunPspV14Bootloader(const PspV14BootFirmware& firmware,
+PspV14BootStatus ValidatePspV14BootFirmware(const PspV14BootFirmware& firmware,\n\tuint64_t stagingDmaAddress, uint32_t timeoutMs);\n\nPspV14BootStatus RunPspV14Bootloader(const PspV14BootFirmware& firmware,
 	uint64_t stagingDmaAddress, uint32_t timeoutMs,
 	const PspV14BootloaderOps& ops);
 

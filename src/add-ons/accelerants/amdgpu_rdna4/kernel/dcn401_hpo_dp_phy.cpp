@@ -11,7 +11,8 @@ BuildDcn401HpoDpPhyContext(const Dcn401ConnectorRoute& route,
 	if (context == nullptr || route.connectorObjectId == 0
 		|| route.encoderObjectId == 0 || route.transmitterIndex >= 4
 		|| route.auxChannel == 0 || route.auxChannel > 4
-		|| route.hpdSource >= 4 || hpoEncoderInstance >= 4
+		|| route.hpdSource >= 4 || hpoEncoderInstance >= kDcn401HpoDpEngineCount
+		|| hpoEngineId != kDcn401HpoDpEngineIdBase + hpoEncoderInstance
 		|| !BuildDp21UhbrDpcdLinkConfig(config, &dpcdConfig)) {
 		return false;
 	}
@@ -34,7 +35,9 @@ BuildDcn401AtomBiosTransmitterControlRequest(
 	const Dcn401HpoDpPhyContext& context, uint8_t preset,
 	Dcn401AtomBiosTransmitterControlRequest* request)
 {
-	if (request == nullptr || context.hpoEncoderInstance >= 4
+	if (request == nullptr || context.hpoEncoderInstance >= kDcn401HpoDpEngineCount
+		|| context.hpoEngineId != kDcn401HpoDpEngineIdBase
+			+ context.hpoEncoderInstance
 		|| context.encoderObjectId == 0 || context.transmitterIndex >= 4
 		|| context.hpdSource >= 4
 		|| (context.laneCount != 1 && context.laneCount != 2
@@ -66,8 +69,10 @@ BuildDcn401AtomBiosOutputRequest(const Dcn401HpoDpPhyContext& context,
 	if (request == nullptr
 		|| (action != Dcn401AtomBiosTransmitterAction::EnableOutput
 			&& action != Dcn401AtomBiosTransmitterAction::DisableOutput)
-		|| context.hpoEncoderInstance >= 4 || context.encoderObjectId == 0
-		|| context.transmitterIndex >= 4 || context.hpdSource >= 4
+		|| context.hpoEncoderInstance >= kDcn401HpoDpEngineCount
+		|| context.hpoEngineId != kDcn401HpoDpEngineIdBase
+			+ context.hpoEncoderInstance
+		|| context.encoderObjectId == 0 || context.transmitterIndex >= 4 || context.hpdSource >= 4
 		|| (context.laneCount != 1 && context.laneCount != 2
 			&& context.laneCount != 4)
 		|| context.pixelClockKHz == 0) {
@@ -100,7 +105,9 @@ Dcn401HpoDpSourcePhyOps::Dcn401HpoDpSourcePhyOps(
 bool
 Dcn401HpoDpSourcePhyOps::IsValid() const
 {
-	return fContext.hpoEncoderInstance < 4
+	return fContext.hpoEncoderInstance < kDcn401HpoDpEngineCount
+		&& fContext.hpoEngineId == kDcn401HpoDpEngineIdBase
+			+ fContext.hpoEncoderInstance
 		&& fContext.encoderObjectId != 0
 		&& fContext.transmitterIndex < 4
 		&& fContext.hpdSource < 4

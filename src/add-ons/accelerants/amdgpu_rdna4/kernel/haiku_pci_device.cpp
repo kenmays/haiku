@@ -159,6 +159,7 @@ HaikuDcn401DeviceLease::SetBusMastering(bool enabled)
 
 status_t
 HaikuDcn401DeviceLease::Release()
+{
 	// Restore DMA permission before tearing down BAR mappings. The caller
 	// must first stop PSP/GPU engines and release their DMA-visible buffers.
 	if (fCommandSaved && fBusMasteringChanged) {
@@ -186,7 +187,6 @@ HaikuDcn401DeviceLease::Release()
 		fBusMasteringChanged = false;
 	}
 
-{
 	if (fVbiosArea >= B_OK) {
 		status_t status = UnmapDcn401VbiosRom(fVbiosArea);
 		if (status != B_OK)

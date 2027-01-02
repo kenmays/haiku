@@ -61,7 +61,7 @@ main()
 	Dp21Capabilities capabilities = {};
 	assert(ReadDp21Capabilities(aux, Uhbr10 | Uhbr13_5 | Uhbr20,
 		&capabilities) == Dp21CapabilityReadStatus::Ok);
-	assert(backend.fReadCount == 2);
+	assert(backend.fReadCount == 3);
 	assert(capabilities.usableRates == (Uhbr10 | Uhbr20));
 	assert(capabilities.trainingAuxInterval == 0x80);
 	assert(capabilities.cableType == CableTypePassive);

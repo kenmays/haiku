@@ -127,10 +127,6 @@ public:
 		++patternCount;
 		return Dp21UhbrOperationStatus::Ok;
 	}
-	Dp21UhbrOperationStatus WaitForIntraHopClear(uint32_t)
-	{
-		return Dp21UhbrOperationStatus::Ok;
-	}
 	Dp21UhbrOperationStatus ReadLinkStatus(
 		uint8_t status[kDp21LinkStatusSize])
 	{

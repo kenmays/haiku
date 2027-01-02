@@ -7,6 +7,8 @@
 #ifndef HAIKU_AMDGPU_RDNA4_HAIKU_PSP_VRAM_MEMORY_H
 #define HAIKU_AMDGPU_RDNA4_HAIKU_PSP_VRAM_MEMORY_H
 
+#include <KernelExport.h>
+
 #include "haiku_vram_access.h"
 #include "psp_device_memory.h"
 
@@ -19,6 +21,7 @@ public:
 	// This provider must outlive every PspV14DeviceMemory allocated through it.
 	HaikuPspVramMemoryProvider(HaikuDcn401VramAccess& vramAccess,
 		uint64_t vramMcBase);
+	~HaikuPspVramMemoryProvider();
 
 	bool IsValid() const;
 	int32 OutstandingAllocations();
@@ -45,6 +48,7 @@ private:
 	HaikuDcn401VramAccess& fVramAccess;
 	uint64_t fVramMcBase;
 	int32 fOutstandingAllocations;
+	sem_id fLock;
 };
 
 } // namespace amdgpu_rdna4

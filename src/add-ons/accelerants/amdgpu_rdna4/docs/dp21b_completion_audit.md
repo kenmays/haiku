@@ -910,3 +910,31 @@ The real ATOMBIOS command-table v1.7 executor is still not present. The
 backend interface remains an injected executor; no command-table execution,
 full Haiku kernel build, or physical Navi48 DP output is claimed by these
 portable tests.
+
+
+### ATOMBIOS transmitter request object-ID correction
+
+The HPO-to-ATOMBIOS request path now preserves both object identities:
+the internal encoder object ID is retained for source transmitter routing,
+while the connector object ID is carried separately for the ATOMBIOS
+`connobj_id` field. The Linux Display Core v1.7 transmitter-control
+implementation passes `cntl.connector_obj_id.id` into `connobj_id`; it does
+not pass the encoder object ID. The earlier Haiku request model only carried
+the encoder object ID, which would have been incorrect for a real
+`TRANSMITTER_CONTROL` command.
+
+`Dcn401HpoDpPhyContext` and
+`Dcn401AtomBiosTransmitterControlRequest` now carry both IDs, the topology
+builder copies the connector object ID from the resolved route, and the
+output/FFE request builders preserve it. The executor boundary rejects
+requests with a missing connector ID. Tests assert that connector ID
+0x100 remains distinct from internal encoder object ID 0x211e through both
+PHY context and transmitter-control request construction.
+
+The portable test run also caught two CI fixture/build-list issues:
+the cable capability fixture advertised cable type but omitted the
+UHBR10-capable bit (changed from 0x08 to 0x09), and the integrated bring-up
+compile command had duplicate source-file entries after dependency
+correction. Both have been corrected. The HPO backend portable test has
+passed with the generated DCN401 maps and engine-ID validation; the
+integrated workflow is being rerun after the build-list correction.

@@ -49,6 +49,7 @@ public:
 private:
 	HaikuDcn401DeviceLease(const HaikuDcn401DeviceLease&);
 	HaikuDcn401DeviceLease& operator=(const HaikuDcn401DeviceLease&);
+	status_t SetBusMastering(bool enabled);
 
 	pci_module_info* fPci;
 	pci_info fInfo;
